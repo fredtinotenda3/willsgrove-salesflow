@@ -157,9 +157,12 @@ export type OrderNextAction = { key: OrderNextActionKey; label: string };
 export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "NONE", completed = false }: EffectiveOrderStatusInput): OrderNextAction[] {
   if (status !== "READY_TO_INVOICE" || completed) return [];
 
-  const departedNotDelivered = dispatchStatuses.some((s) => s === "DEPARTED");
-  const hasPlanned = dispatchStatuses.some((s) => s === "PLANNED");
-  const allDelivered = dispatchStatuses.length > 0 && dispatchStatuses.every((s) => s === "DELIVERED");
+  // A cancelled dispatch is not part of the order's delivery any more: ignoring it stops an order whose only live
+  // dispatch was delivered from offering "Dispatch" again just because an earlier, cancelled attempt exists.
+  const live = dispatchStatuses.filter((s) => s !== "CANCELLED");
+  const departedNotDelivered = live.some((s) => s === "DEPARTED");
+  const hasPlanned = live.some((s) => s === "PLANNED");
+  const allDelivered = live.length > 0 && live.every((s) => s === "DELIVERED");
   const actions: OrderNextAction[] = [];
 
   // A delivered order is finished with: no invoicing/dispatch buttons, only "Mark as Done". (Orders delivered before

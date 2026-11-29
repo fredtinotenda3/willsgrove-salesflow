@@ -20,6 +20,10 @@ export type OrderListQuery = {
   includeDemo: boolean;
   page: number;
   pageSize: number;
+  // "orderDate": newest customer order date first (the Orders page), with
+  // entry time as tie-break and undated orders last. Default "created" keeps
+  // every other caller (dashboard, reports) on entry-time order.
+  sort?: "created" | "orderDate";
 };
 
 export type ParsedOrderListQuery =
@@ -59,7 +63,8 @@ export function parseOrderListQuery(params: URLSearchParams): ParsedOrderListQue
 
   const includeDemo = params.get("includeDemo") === "true";
 
-  return { ok: true, query: { search, status, includeDemo, page, pageSize } };
+  const sort = params.get("sort") === "orderDate" ? "orderDate" : "created";
+  return { ok: true, query: { search, status, includeDemo, page, pageSize, sort } };
 }
 
 const orderListSelect = {
@@ -211,7 +216,10 @@ export async function listOrders(query: OrderListQuery) {
     prisma.customerOrder.count({ where }),
     prisma.customerOrder.findMany({
       where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy:
+        query.sort === "orderDate"
+          ? [{ orderDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }]
+          : [{ createdAt: "desc" }, { id: "desc" }],
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
       select: orderListSelect,

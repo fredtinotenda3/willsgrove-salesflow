@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Sidebar from "../components/sidebar";
 import {
@@ -83,6 +83,35 @@ async function fetchOrderCount(status: OrderStatusValue | null): Promise<number 
   }
 }
 
+// Orders are listed newest customer order date first; these headers split
+// the list into Today / Yesterday / This week / older months so the current
+// day's work is obvious at a glance. Dates are compared as calendar days.
+function dayDiff(iso: string): number {
+  const d = new Date(iso);
+  const day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((today - day) / 86_400_000);
+}
+
+function orderDateBucket(iso: string | null): string {
+  if (!iso) return "No order date";
+  const diff = dayDiff(iso);
+  if (diff <= 0) return diff < 0 ? "Upcoming" : "Today";
+  if (diff === 1) return "Yesterday";
+  if (diff < 7) return "Earlier this week";
+  return new Date(iso).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+function deliveryDueLabel(iso: string | null, closed: boolean): { label: string; className: string } | null {
+  if (!iso || closed) return null;
+  const diff = dayDiff(iso);
+  if (diff === 0) return { label: "Due today", className: "bg-amber-100 text-amber-800" };
+  if (diff > 0) return { label: "Overdue", className: "bg-red-100 text-red-700" };
+  if (diff === -1) return { label: "Tomorrow", className: "bg-sky-100 text-sky-800" };
+  return null;
+}
+
 export default function OrdersPage() {
   const [orders, setOrders] = useState<ApiOrderSummary[]>([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 50, totalItems: 0, totalPages: 1 });
@@ -119,7 +148,7 @@ export default function OrdersPage() {
   useEffect(() => {
     let ignore = false;
 
-    const params = new URLSearchParams({ page: String(page), pageSize: "20" });
+    const params = new URLSearchParams({ page: String(page), pageSize: "20", sort: "orderDate" });
     if (activeStatus !== "ALL") params.set("status", activeStatus);
     if (debouncedSearch) params.set("search", debouncedSearch);
 
@@ -395,10 +424,21 @@ export default function OrdersPage() {
                   )}
 
                   {!loading &&
-                    orders.map((order) => {
+                    orders.map((order, index) => {
                       const customerName = order.customer?.name ?? "Unknown customer";
+                      const bucket = orderDateBucket(order.orderDate ?? order.createdAt);
+                      const previousBucket = index > 0 ? orderDateBucket(orders[index - 1]!.orderDate ?? orders[index - 1]!.createdAt) : null;
+                      const delivery = deliveryDueLabel(order.requestedDeliveryDate, order.completed || order.status === "CANCELLED" || order.status === "REJECTED" || order.dispatchStatuses.includes("DELIVERED"));
                       return (
-                        <tr key={order.id} className="border-b border-gray-50 transition hover:bg-gray-50/70">
+                        <Fragment key={order.id}>
+                        {bucket !== previousBucket && (
+                          <tr className="bg-[#F7F8F6]">
+                            <td colSpan={8} className="px-6 py-2 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                              {bucket}
+                            </td>
+                          </tr>
+                        )}
+                        <tr className="border-b border-gray-50 transition hover:bg-gray-50/70">
                           <td className="whitespace-nowrap px-6 py-4">
                             <Link
                               href={`/orders/${order.id}`}
@@ -436,6 +476,9 @@ export default function OrdersPage() {
 
                           <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-500">
                             {formatDate(order.requestedDeliveryDate)}
+                            {delivery && (
+                              <span className={`ml-2 rounded-full px-2 py-0.5 text-[9px] font-semibold ${delivery.className}`}>{delivery.label}</span>
+                            )}
                           </td>
 
                           <td className="whitespace-nowrap px-6 py-4 text-xs font-semibold text-gray-700">
@@ -485,6 +528,7 @@ export default function OrdersPage() {
                             </Link>
                           </td>
                         </tr>
+                        </Fragment>
                       );
                     })}
 

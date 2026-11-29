@@ -309,10 +309,15 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3C: handover generation (a
     await workbook.xlsx.load(fileBytes as any);
     const sheet = workbook.getWorksheet("Handover");
     expect(sheet).toBeDefined();
-    // 8 header/metadata rows + 1 blank + 1 column-header row + 2 data
-    // rows + (one line is flagged: the snapshot-only match) 1 blank +
-    // 1 "needing attention" header + 1 column-header row + 1 flagged row.
-    expect(sheet!.rowCount).toBe(16);
+    // Styled layout (title band, summary, table, per-unit totals): assert
+    // the product table itself -- its header and the 2 data rows -- and the
+    // "needing attention" section (one line is the snapshot-only match).
+    const texts: string[] = [];
+    sheet!.eachRow((row) => texts.push((row.values as unknown[]).slice(1).map((v) => (v == null ? "" : String(v))).join("|")));
+    const headerAt = texts.findIndex((t) => t.startsWith("#|SAP Item Code|Description|Quantity|Unit"));
+    expect(headerAt).toBeGreaterThan(-1);
+    expect(texts.slice(headerAt + 1, headerAt + 3).every((t) => /^\d+\|/.test(t))).toBe(true);
+    expect(texts.some((t) => t.startsWith("Lines needing attention before processing"))).toBe(true);
 
     const orderAfterFirst = await prisma.customerOrder.findUniqueOrThrow({ where: { id: orderId }, select: { handedToSapAt: true } });
     expect(orderAfterFirst.handedToSapAt).not.toBeNull();

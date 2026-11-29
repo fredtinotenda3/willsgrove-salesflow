@@ -11,7 +11,7 @@ import type { NextRequest } from "next/server";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { analysePo } from "@/lib/po-parse/analyse";
-import { resolveCustomer, resolveLines } from "@/lib/po-parse/resolve";
+import { customerAliasKey, resolveCustomer, resolveLines } from "@/lib/po-parse/resolve";
 
 export const maxDuration = 60;
 
@@ -65,6 +65,8 @@ export async function POST(request: NextRequest) {
           orderDate: output.header.orderDate,
           requestedDeliveryDate: output.header.requestedDeliveryDate,
           deliveryAddress: output.header.deliveryAddress,
+          deliveryPhone: output.header.deliveryPhone,
+          customerAliasKey: customerAliasKey(output.header),
           currency: output.header.currency,
           customerNameCandidates: output.header.customerNameCandidates,
         },

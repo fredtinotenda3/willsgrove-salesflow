@@ -58,6 +58,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import DispatchAssignmentHistory from "../../components/dispatch-assignment-history";
 import HandoverPanel from "./handover-panel";
+import AddItemsPanel from "./add-items-panel";
+import { AMENDABLE_ORDER_STATUSES } from "@/lib/order-amendments";
 import SapIntegrationPanel from "./sap-integration-panel";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 
@@ -185,7 +187,11 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                   role-restricted (picking has no dedicated role either --
                   see lib/picking/start-picking.ts's module comment) and
                   has no side effect for any role to be restricted from. */}
-              {order.lines.length > 0 && !NOT_ASSEMBLABLE_STATUSES.has(order.status) && (
+              {order.lines.length > 0 &&
+                !NOT_ASSEMBLABLE_STATUSES.has(order.status) &&
+                // Picking is over once goods have left the warehouse or the order is done.
+                !order.completed &&
+                !order.dispatchStatuses.some((status) => status === "DEPARTED" || status === "DELIVERED") && (
                 <Link
                   href={`/orders/${order.id}/assembly-form`}
                   target="_blank"
@@ -432,6 +438,12 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                   </div>
                 </div>
               </section>
+
+              {/* Items the customer adds after the order exists: appended while
+                  the order is before picking, otherwise a follow-up order. */}
+              {!NOT_ASSEMBLABLE_STATUSES.has(order.status) && !order.completed && (
+                <AddItemsPanel orderId={order.id} amendable={AMENDABLE_ORDER_STATUSES.has(order.status)} />
+              )}
 
               {/* Original Message & Documents -- one compact section. The pasted
                   message is collapsed behind a trigger (first lines previewed,

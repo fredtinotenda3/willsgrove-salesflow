@@ -52,6 +52,7 @@ type ListResponse = {
     totalPages: number;
   };
   categories: { name: string; count: number }[];
+  uncategorisedCount?: number;
   stats: {
     total: number;
     active: number;
@@ -892,12 +893,19 @@ export default function CustomersPage() {
                     }}
                     className="max-w-[220px] bg-transparent py-2 text-sm outline-none"
                   >
-                    <option value="All">All categories</option>
+                    <option value="All">
+                      All categories{data?.stats ? ` (${formatNumber(data.stats.total)})` : ""}
+                    </option>
                     {categories.map((category) => (
                       <option key={category.name} value={category.name}>
                         {category.name} ({category.count})
                       </option>
                     ))}
+                    {(data?.uncategorisedCount ?? 0) > 0 && (
+                      <option value="__UNCATEGORISED__">
+                        Uncategorised ({formatNumber(data?.uncategorisedCount)})
+                      </option>
+                    )}
                   </select>
                 </div>
               </div>

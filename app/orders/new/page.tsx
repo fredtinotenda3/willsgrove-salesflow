@@ -7,6 +7,8 @@ import Sidebar from "../../components/sidebar";
 import { DatePicker } from "../../components/date-picker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { unitFromProductName } from "@/lib/po-parse/units";
+import { QuickCreateCustomerDialog, QuickCreateProductDialog, splitAddress, type QuickCustomerDraft } from "./quick-create-dialogs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -81,6 +83,8 @@ type ParsePoResponse = {
     orderDate: string | null;
     requestedDeliveryDate: string | null;
     deliveryAddress: string | null;
+    deliveryPhone?: string | null;
+    customerAliasKey?: string | null;
     currency: string | null;
     customerNameCandidates: string[];
   };
@@ -140,6 +144,9 @@ type LineDraft = {
   // Auto-read from a pasted message / attached PO: what the reader wants the
   // operator to double-check on this line (never blocks submission).
   parseNote: string | null;
+  // The PO's own wording for this line when it was read automatically;
+  // used after submit to remember "this wording = this product".
+  parsedFrom: string | null;
 };
 
 // `key` is an explicit parameter (rather than always generating one
@@ -170,6 +177,7 @@ function newLine(key?: string): LineDraft {
     error: null,
     priceListHint: null,
     parseNote: null,
+    parsedFrom: null,
   };
 }
 
@@ -251,6 +259,24 @@ type DocumentUploadState = {
   message: string | null;
 };
 
+// Groups customer search results by trading chain ("1043-OK Supermarkets
+// Bindura" -> "OK", "TM Supermarkets (Pvt) Ltd - Bindura" -> "TM") so a town
+// search like "bindura" lists each chain's branch together. Display only.
+function customerChain(name: string): string {
+  const cleaned = name.replace(/^\s*\d+\s*-\s*/, "").trim();
+  return (cleaned.split(/[\s\-]+/)[0] || cleaned).toUpperCase();
+}
+
+function groupCustomersByChain<T extends { name: string }>(customers: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const customer of customers) {
+    const key = customerChain(customer.name);
+    groups.set(key, [...(groups.get(key) ?? []), customer]);
+  }
+  const showHeader = groups.size > 1;
+  return [...groups.entries()].map(([chain, list]) => ({ chain, customers: list, showHeader }));
+}
+
 export default function NewOrderPage() {
   // Same prerender constraint as newLine() above: crypto.randomUUID() must
   // not run as part of the initial render. Initialize to an empty string
@@ -278,6 +304,13 @@ export default function NewOrderPage() {
   const [analysis, setAnalysis] = useState<PoAnalysisState | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [lastAnalysedText, setLastAnalysedText] = useState("");
+  // Learning: the PO's customer key ("<name> <Deliver To address>"), and the
+  // pre-filled draft for "create this customer" when it isn't on file.
+  const [analysisAliasKey, setAnalysisAliasKey] = useState<string | null>(null);
+  const [customerDraft, setCustomerDraft] = useState<QuickCustomerDraft | null>(null);
+  const [createCustomerOpen, setCreateCustomerOpen] = useState(false);
+  const [productDialogLineKey, setProductDialogLineKey] = useState<string | null>(null);
+  const [canManageCatalogue, setCanManageCatalogue] = useState(false);
   // Currency of the price list that prefilled line prices. Sent with the order so
   // the order is priced and denominated in the same currency as its snapshot prices.
   const [priceListCurrency, setPriceListCurrency] = useState<string | null>(null);
@@ -372,13 +405,29 @@ export default function NewOrderPage() {
   // effect-body setState is needed for that case (an effect whose only job
   // is mirroring a value into state, with no real subscription, is exactly
   // what react-hooks/set-state-in-effect flags -- see CHANGES.md).
+  // Display-only: whether to offer "Add product" (POST /api/products
+  // enforces the role server-side regardless).
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        const role = data?.user?.role;
+        if (!cancelled && (role === "SALES_MANAGER" || role === "ADMINISTRATOR")) setCanManageCatalogue(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     const query = customerQuery.trim();
     if (query === "") return;
 
     const timer = setTimeout(() => {
       setCustomerSearchLoading(true);
-      fetch(`/api/customers?search=${encodeURIComponent(query)}&pageSize=8`, { cache: "no-store" })
+      fetch(`/api/customers?search=${encodeURIComponent(query)}&pageSize=30&status=ACTIVE`, { cache: "no-store" })
         .then((res) => res.json())
         .then((data) => {
           if (data.success) setCustomerResults(data.customers ?? []);
@@ -446,8 +495,12 @@ export default function NewOrderPage() {
     if (repeatFromAppliedRef.current) return;
     repeatFromAppliedRef.current = true;
 
-    const repeatFrom = new URLSearchParams(window.location.search).get("repeatFrom");
+    const searchParams = new URLSearchParams(window.location.search);
+    const repeatFrom = searchParams.get("repeatFrom");
     if (!repeatFrom) return;
+    // followUp=1: extra items for an order whose picking already started --
+    // same customer/location/PO, but no copied lines (only the new items).
+    const followUp = searchParams.get("followUp") === "1";
 
     let ignore = false;
     (async () => {
@@ -462,6 +515,7 @@ export default function NewOrderPage() {
 
         const original = orderBody.order as {
           reference: string;
+          customerPoReference?: string | null;
           deliveryAddress: string | null;
           customer: { id: string } | null;
           customerLocation: { id: string } | null;
@@ -501,6 +555,13 @@ export default function NewOrderPage() {
         // resolves -- never read directly in this effect.
         pendingRepeatLocationIdRef.current = original.customerLocation?.id ?? null;
         setDeliveryAddress(original.deliveryAddress ?? "");
+
+        if (followUp) {
+          if (original.customerPoReference) setCustomerPoReference(original.customerPoReference);
+          setInternalNotes(`Additional items for order ${original.reference} (added after picking started).`);
+          setRepeatBannerText(`Follow-up to order ${original.reference} -- add only the extra items the customer asked for, then submit.`);
+          return;
+        }
 
         if (original.lines.length > 0) {
           setLines(
@@ -552,8 +613,10 @@ export default function NewOrderPage() {
   // or barcode (the same /api/products search the Products page itself
   // uses; see lib/product-queries.ts's listProducts for the OR'd match).
   const productSearchTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  function handleProductQueryChange(key: string, value: string) {
-    updateLine(key, { productQuery: value, showSuggestions: true });
+  function handleProductQueryChange(key: string, value: string, options?: { keepQuery?: boolean }) {
+    // keepQuery: searching for the PO's own wording on focus, without
+    // writing it into the search box.
+    updateLine(key, options?.keepQuery ? { showSuggestions: true } : { productQuery: value, showSuggestions: true });
 
     if (productSearchTimers.current[key]) clearTimeout(productSearchTimers.current[key]);
     if (value.trim() === "") {
@@ -561,7 +624,7 @@ export default function NewOrderPage() {
       return;
     }
     productSearchTimers.current[key] = setTimeout(() => {
-      fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=6`, { cache: "no-store" })
+      fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=10`, { cache: "no-store" })
         .then((res) => res.json())
         .then((data) => {
           if (data.success) {
@@ -595,9 +658,11 @@ export default function NewOrderPage() {
               // unit-of-measure (KG / EA / BOX) -- only when the operator
               // hasn't already typed one, same non-clobber rule as the
               // price-list prefill below.
+              // Most catalogue items have no SAP unit, so fall back to the
+              // unit written in the item name (P/KG, 250G-PTN, EACH, BOX...).
               requestedUnitCode: line.requestedUnitCode.trim()
                 ? line.requestedUnitCode
-                : product.unitOfMeasure ?? line.requestedUnitCode,
+                : product.unitOfMeasure ?? unitFromProductName(product.itemName) ?? line.requestedUnitCode,
               suggestions: [],
               showSuggestions: false,
               priceListHint: null,
@@ -678,6 +743,19 @@ export default function NewOrderPage() {
       }
 
       const header = data.header;
+      setAnalysisAliasKey(header?.customerAliasKey ?? null);
+      if (data.customer && data.customer.status !== "matched") {
+        const { addressLine1, city } = splitAddress(header?.deliveryAddress);
+        setCustomerDraft({
+          name: header?.customerNameCandidates[0] ?? "",
+          sapCustomerCode: "",
+          phone: header?.deliveryPhone ?? "",
+          addressLine1,
+          city,
+        });
+      } else {
+        setCustomerDraft(null);
+      }
       if (header) {
         if (header.poNumber) setCustomerPoReference((prev) => (prev.trim() ? prev : header.poNumber!));
         if (header.orderDate) setOrderDate((prev) => prev || header.orderDate!);
@@ -692,6 +770,7 @@ export default function NewOrderPage() {
         return {
           ...newLine(),
           originalProductDescription: l.description,
+          parsedFrom: l.description,
           productQuery: matched ? matched.itemName : "",
           productId: matched ? matched.id : null,
           sapItemCodeSnapshot: matched ? matched.sapItemCode : null,
@@ -754,6 +833,34 @@ export default function NewOrderPage() {
     }
   }
 
+  function applyCreatedCustomer(customer: { id: string; name: string; sapCustomerCode: string | null }) {
+    setSelectedCustomer({ id: customer.id, name: customer.name, sapCustomerCode: customer.sapCustomerCode, primaryLocation: null });
+    toast.success("Customer created", { description: customer.name });
+    for (const line of lines) {
+      if (line.productId && line.customerUnitPrice.trim() === "") lookupPriceListPrice(line.key, customer.id, line.productId);
+    }
+  }
+
+  function applyCreatedProduct(lineKey: string, product: { id: string; sapItemCode: string; itemName: string; unitOfMeasure: string | null }) {
+    selectProduct(lineKey, product);
+    toast.success("Product added to the catalogue", { description: `${product.sapItemCode} ${product.itemName}` });
+  }
+
+  // Remember what the operator confirmed on a PO-read order (customer for
+  // this Deliver To block, product for each line's wording). Best-effort:
+  // a failure here never affects the order that was just created.
+  function learnFromConfirmedOrder(customerId: string, submitted: LineDraft[]) {
+    const products = submitted
+      .filter((line) => line.parsedFrom && line.productId)
+      .map((line) => ({ rawText: line.parsedFrom!, productId: line.productId! }));
+    if (!analysisAliasKey && products.length === 0) return;
+    void fetch("/api/orders/parse-po/learn", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customerId, customerAliasKey: analysisAliasKey, products }),
+    }).catch(() => {});
+  }
+
   function handleFilesPicked(picked: File[]) {
     if (picked.length === 0) return;
     setSelectedFiles((prev) => [...prev, ...picked]);
@@ -766,7 +873,7 @@ export default function NewOrderPage() {
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   }
 
-  function validateClientSide(): { error: string | null; startedLines: LineDraft[] } {
+  function validateClientSide(): { error: string | null; startedLines: LineDraft[]; lineKey?: string } {
     const startedLines = getStartedLines(lines);
 
     if (!selectedCustomer) {
@@ -775,25 +882,26 @@ export default function NewOrderPage() {
 
     for (const line of startedLines) {
       if (!line.originalProductDescription.trim()) {
-        return { error: "Every order line you've started needs a product description.", startedLines };
+        return { error: "Every order line you've started needs a product description.", startedLines, lineKey: line.key };
       }
       if (!line.requestedQuantity.trim()) {
-        return { error: "Every order line you've started needs a quantity.", startedLines };
+        return { error: "Every order line you've started needs a quantity.", startedLines, lineKey: line.key };
       }
       if (!/^\d{1,14}(\.\d{1,4})?$/.test(line.requestedQuantity.trim()) || Number(line.requestedQuantity) <= 0) {
         return {
           error: "Quantity must be a positive number with up to 4 decimal places.",
           startedLines,
+          lineKey: line.key,
         };
       }
       if (!line.requestedUnitCode.trim()) {
-        return { error: "Every order line you've started needs a unit (e.g. KG, EA, BOX).", startedLines };
+        return { error: "Every order line you've started needs a unit (e.g. KG, EA, BOX).", startedLines, lineKey: line.key };
       }
       if (!line.customerUnitPrice.trim()) {
-        return { error: "Every order line you've started needs a unit price.", startedLines };
+        return { error: "Every order line you've started needs a unit price.", startedLines, lineKey: line.key };
       }
       if (!/^\d{1,14}(\.\d{1,4})?$/.test(line.customerUnitPrice.trim())) {
-        return { error: "Unit price must be a number with up to 4 decimal places.", startedLines };
+        return { error: "Unit price must be a number with up to 4 decimal places.", startedLines, lineKey: line.key };
       }
     }
 
@@ -855,9 +963,21 @@ export default function NewOrderPage() {
     setFormError(null);
     setFieldErrors({});
 
-    const { error: clientError, startedLines } = validateClientSide();
+    const { error: clientError, startedLines, lineKey } = validateClientSide();
     if (clientError) {
       setFormError(clientError);
+      // The form is long (a 43-line PO is common): show the problem where the
+      // user is looking (toast) AND take them to it, instead of leaving the
+      // message at the top of the page.
+      toast.error("Can't submit yet", { description: clientError });
+      if (lineKey) {
+        const lineIndex = getStartedLines(lines).findIndex((line) => line.key === lineKey);
+        setLines((prev) => prev.map((line) => (line.key === lineKey ? { ...line, error: clientError } : line)));
+        document.getElementById(`order-line-${lineKey}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (lineIndex >= 0) setFormError(`Line ${lineIndex + 1}: ${clientError}`);
+      } else if (!selectedCustomer) {
+        document.getElementById("order-customer-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return;
     }
     if (!selectedCustomer) return;
@@ -935,6 +1055,7 @@ export default function NewOrderPage() {
 
       setCreatedOrder(data.order);
       toast.success("Order created", { description: data.order.reference });
+      learnFromConfirmedOrder(selectedCustomer.id, startedLines);
 
       if (selectedFiles.length > 0) {
         const initial: DocumentUploadState[] = selectedFiles.map((file) => ({
@@ -1063,13 +1184,6 @@ export default function NewOrderPage() {
 <Alert variant="destructive">
               <AlertCircle />
               <AlertDescription className="text-xs">{repeatLoadError}</AlertDescription>
-            </Alert>
-          )}
-
-          {formError && (
-<Alert variant="destructive">
-              <AlertCircle />
-              <AlertDescription className="text-xs">{formError}</AlertDescription>
             </Alert>
           )}
 
@@ -1231,11 +1345,20 @@ export default function NewOrderPage() {
                     </div>
                   )}
                   {analysis.customer?.status === "not_found" && !selectedCustomer && (
-                    <p className="text-amber-700">
+                    <p className="text-amber-800">
                       {analysis.customer.searchedFor.length > 0
-                        ? `No customer matching "${analysis.customer.searchedFor[0]}" exists yet. Create the customer first (Customers page), or search for them below, then the lines above are kept.`
-                        : "The document does not name a customer. Select the customer below."}
+                        ? `No customer matching "${analysis.customer.searchedFor[0]}" is on file.`
+                        : "The document does not name a customer."}
                     </p>
+                  )}
+                  {analysis.customer && analysis.customer.status !== "matched" && !selectedCustomer && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+                      <span>Assign it to an existing customer with the search below (e.g. &ldquo;tm bindura&rdquo;), or</span>
+                      <Button type="button" size="xs" variant="outline" onClick={() => setCreateCustomerOpen(true)} className="bg-white text-[11px]">
+                        Create customer from PO
+                      </Button>
+                      <span className="text-[11px] text-amber-800">The lines already read are kept either way.</span>
+                    </div>
                   )}
                 </div>
               )}
@@ -1243,7 +1366,7 @@ export default function NewOrderPage() {
           )}
 
           {/* Customer */}
-<Card className="gap-0 rounded-xl border-[#E8EBE6] bg-white p-6 shadow-none">
+<Card id="order-customer-card" className="scroll-mt-24 gap-0 rounded-xl border-[#E8EBE6] bg-white p-6 shadow-none">
             <h2 className="text-[15px] font-bold text-[#17251E]">Customer</h2>
 
             {selectedCustomer ? (
@@ -1282,7 +1405,7 @@ export default function NewOrderPage() {
                   className="h-10 pl-9 pr-4 text-xs md:text-xs"
                 />
                 {showCustomerResults && customerQuery.trim() !== "" && (
-                  <div className="absolute z-10 mt-1 w-full rounded-lg border border-gray-100 bg-white shadow-lg">
+                  <div className="absolute z-30 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
                     {customerSearchLoading && (
                       <p className="px-4 py-3 text-xs text-gray-400">Searching...</p>
                     )}
@@ -1290,7 +1413,14 @@ export default function NewOrderPage() {
                       <p className="px-4 py-3 text-xs text-gray-400">No customers found.</p>
                     )}
                     {!customerSearchLoading &&
-                      customerResults.map((customer) => (
+                      groupCustomersByChain(customerResults).map((group) => (
+                        <div key={group.chain}>
+                          {group.showHeader && (
+                            <p className="sticky top-0 border-b border-gray-100 bg-gray-50 px-4 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                              {group.chain} ({group.customers.length})
+                            </p>
+                          )}
+                          {group.customers.map((customer) => (
 <Button
                           key={customer.id}
                           type="button"
@@ -1312,11 +1442,13 @@ export default function NewOrderPage() {
                           }}
 className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-left text-xs font-normal"
                         >
-                          <p className="font-medium text-gray-700">{customer.name}</p>
-                          {customer.primaryLocation && (
-                            <p className="text-[10px] text-gray-400">{customer.primaryLocation.city}</p>
-                          )}
+                          <p className="font-medium text-gray-800">{customer.name}</p>
+                          <p className="text-[10px] text-gray-500">
+                            {[customer.sapCustomerCode, customer.primaryLocation?.city].filter(Boolean).join(" · ") || "No SAP code"}
+                          </p>
                         </Button>
+                          ))}
+                        </div>
                       ))}
                   </div>
                 )}
@@ -1493,7 +1625,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                 <TableBody>
                   {lines.map((line, index) => (
                     <Fragment key={line.key}>
-                      <TableRow className="border-b border-gray-100 align-top">
+                      <TableRow id={`order-line-${line.key}`} className="scroll-mt-24 border-b border-gray-100 align-top">
                         <TableCell className="border-r border-gray-100 bg-gray-50 px-2 py-2 text-center text-[10px] text-gray-400">
                           {index + 1}
                         </TableCell>
@@ -1502,26 +1634,60 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             type="text"
                             value={line.productQuery}
                             onChange={(event) => handleProductQueryChange(line.key, event.target.value)}
-                            onFocus={() => updateLine(line.key, { showSuggestions: true })}
+                            onFocus={() => {
+                              // Re-run the search every time the field is entered, so
+                              // leaving and coming back never leaves a dead dropdown.
+                              const query = line.productQuery.trim() || (line.productId ? "" : line.originalProductDescription.trim());
+                              if (query) handleProductQueryChange(line.key, line.productQuery.trim() ? line.productQuery : query, { keepQuery: !line.productQuery.trim() });
+                              else updateLine(line.key, { showSuggestions: true });
+                            }}
+                            onBlur={() => {
+                              // Delay so a click on a suggestion lands before the list closes.
+                              setTimeout(() => updateLine(line.key, { showSuggestions: false }), 150);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "Escape") updateLine(line.key, { showSuggestions: false });
+                            }}
                             placeholder="SAP code, name or barcode..."
+                            aria-autocomplete="list"
                             className={CELL_INPUT}
                           />
-                          {line.showSuggestions && line.suggestions.length > 0 && (
-                            <div className="absolute left-0 top-full z-20 w-64 rounded-lg border border-gray-100 bg-white shadow-lg">
+                          {line.showSuggestions && (line.suggestions.length > 0 || (canManageCatalogue && (line.productQuery.trim() || line.originalProductDescription.trim()))) && (
+                            <div
+                              role="listbox"
+                              className="absolute left-0 top-full z-40 max-h-72 w-80 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl ring-1 ring-black/5"
+                            >
                               {line.suggestions.map((product) => (
                                 <Button
                                   key={product.id}
                                   type="button"
                                   variant="ghost"
+                                  role="option"
+                                  onMouseDown={(event) => event.preventDefault()}
                                   onClick={() => selectProduct(line.key, product)}
-                                  className="h-auto w-full flex-col items-start gap-0 rounded-none px-3 py-2 text-left text-xs font-normal"
+                                  className="h-auto w-full flex-col items-start gap-0 rounded-none border-b border-gray-50 bg-white px-3 py-2 text-left text-xs font-normal hover:bg-[#EEF3EF]"
                                 >
-                                  <p className="font-medium text-gray-700">{product.itemName}</p>
-                                  {product.sapItemCode && (
-                                    <p className="text-[10px] text-gray-400">{product.sapItemCode}</p>
-                                  )}
+                                  <p className="whitespace-normal font-medium text-gray-900">{product.itemName}</p>
+                                  <p className="text-[10px] text-gray-500">
+                                    {product.sapItemCode}
+                                    {(product.unitOfMeasure ?? unitFromProductName(product.itemName)) ? ` · ${product.unitOfMeasure ?? unitFromProductName(product.itemName)}` : ""}
+                                  </p>
                                 </Button>
                               ))}
+                              {canManageCatalogue && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  onMouseDown={(event) => event.preventDefault()}
+                                  onClick={() => {
+                                    updateLine(line.key, { showSuggestions: false });
+                                    setProductDialogLineKey(line.key);
+                                  }}
+                                  className="h-auto w-full justify-start rounded-none bg-gray-50 px-3 py-2 text-left text-[11px] font-medium text-[#173D2E] hover:bg-[#EEF3EF]"
+                                >
+                                  + Not in the catalogue? Add it from SAP
+                                </Button>
+                              )}
                             </div>
                           )}
                           {line.productId && (
@@ -1622,7 +1788,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                       {line.parseNote && (
                         <TableRow className="border-b border-gray-100">
                           <TableCell />
-                          <TableCell colSpan={8} className="px-2 py-1 text-[11px] text-amber-700">
+                          <TableCell colSpan={8} className="bg-amber-50 px-2 py-1.5 text-[11px] font-medium text-amber-900">
                             {line.parseNote}
                           </TableCell>
                         </TableRow>
@@ -1667,7 +1833,15 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
             </p>
 </Card>
 
-          {/* Submit */}
+          {/* Submit -- sticky so the button and the reason it can't submit
+              stay on screen however long the order is. */}
+          <div className="sticky bottom-0 z-20 -mx-2 space-y-2 border-t border-[#E8EBE6] bg-[#F7F8F6]/95 px-2 py-3 backdrop-blur">
+          {formError && (
+            <Alert variant="destructive" role="alert">
+              <AlertCircle />
+              <AlertDescription className="text-xs">{formError}</AlertDescription>
+            </Alert>
+          )}
           <div className="flex items-center justify-end gap-3">
 <Button asChild variant="outline">
               <Link href="/orders">Cancel</Link>
@@ -1677,7 +1851,25 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
               {submitting ? "Submitting..." : "Submit Order"}
             </Button>
           </div>
+          </div>
         </form>
+        {customerDraft && createCustomerOpen && (
+          <QuickCreateCustomerDialog open={createCustomerOpen} onOpenChange={setCreateCustomerOpen} initial={customerDraft} onCreated={applyCreatedCustomer} />
+        )}
+        {productDialogLineKey && (
+          <QuickCreateProductDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setProductDialogLineKey(null);
+            }}
+            initialName={(() => {
+              const l = lines.find((x) => x.key === productDialogLineKey);
+              return l?.productQuery.trim() || l?.originalProductDescription.trim() || "";
+            })()}
+            initialUnit={lines.find((x) => x.key === productDialogLineKey)?.requestedUnitCode ?? ""}
+            onCreated={(product) => applyCreatedProduct(productDialogLineKey, product)}
+          />
+        )}
       </main>
     </div>
   );

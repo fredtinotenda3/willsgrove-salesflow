@@ -28,14 +28,25 @@ import {
   TopUnavailableBarChart,
   RequestedFoundUnavailableChart,
   RequestedFoundUnavailableValueChart,
-  RequestedFoundVsAmountByProductChart,
-  QuantityVsLostValueTrendChart,
   ShortageRateBarChart,
   CompositionStackedBar,
   UnavailableQuantityDistribution,
 } from "./_components/charts";
 import { AlertCircle, ChevronRight, Download, Info } from "lucide-react";
 import { formatCurrencyAmount } from "@/lib/format/currency";
+import { ChartInsight } from "@/components/charts/chart-insight";
+import { EarnedVsLostChart } from "@/components/charts/earned-vs-lost";
+import { getEarnedVsLost } from "@/lib/reporting/earned-vs-lost";
+import {
+  compositionInsight,
+  earnedVsLostInsight,
+  lossReasonInsight,
+  lostValueInsight,
+  shortageRateInsight,
+  topCustomersInsight,
+  topProductsInsight,
+  trendInsight,
+} from "@/lib/lost-sales/insights";
 
 /**
  * Additional Implementation Requirements (spec section 3: "Lost Sales
@@ -147,12 +158,31 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
   // The claims/unified figures use the SAME effective date window as the
   // rest of this page (the page's own 30-day default when none is set).
   const { effectiveFrom, effectiveTo } = resolveEffectiveDateRange(filters);
-  const [analytics, consolidated, unifiedReport, filterOptions] = await Promise.all([
+  const canSeeRevenue = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
+  const [analytics, consolidated, unifiedReport, filterOptions, earnedVsLost] = await Promise.all([
     getLostSalesAnalytics(filters, period, pagination),
     getConsolidatedLostSalesAnalytics(filters, consolidatedPage),
     getUnifiedLostSalesReport({ includeDemo: filters.includeDemo, customerId: filters.customerId, dateFrom: effectiveFrom, dateTo: effectiveTo }),
     getReportFilterOptions(),
+    // Invoiced revenue is shown to management roles only (same rule as the dashboard's money KPIs).
+    canSeeRevenue && effectiveFrom && effectiveTo ? getEarnedVsLost({ dateFrom: effectiveFrom, dateTo: effectiveTo, period }) : Promise.resolve(null),
   ]);
+
+  // "What to do" lines, all derived from the figures above (lib/lost-sales/insights.ts).
+  const insights = {
+    trend: trendInsight(analytics),
+    value: lostValueInsight(analytics),
+    topProducts: topProductsInsight(analytics.topUnavailableProducts, analytics),
+    topCustomers: topCustomersInsight(analytics.topUnavailableCustomers),
+    rateProduct: shortageRateInsight(analytics.shortageRateByProduct, "product"),
+    rateCustomer: shortageRateInsight(analytics.shortageRateByCustomer, "customer"),
+    composition: compositionInsight(analytics),
+    reasons: lossReasonInsight(analytics.lossReasonBreakdown),
+    earned: earnedVsLost ? earnedVsLostInsight(earnedVsLost.series.map((series) => series.totals)) : null,
+  };
+  const decisions = [insights.earned, insights.value, insights.topProducts, insights.topCustomers, insights.rateProduct, insights.composition, insights.reasons]
+    .filter((i): i is NonNullable<typeof i> => i !== null && i.tone === "action")
+    .slice(0, 5);
 
   const basePath = "/lost-sales/analytics";
   // Chart intelligence enhancement: every rich-tooltip drill-down link
@@ -542,28 +572,51 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
             />
           </SectionCard>
 
-          <SectionCard title="Quantity vs. lost value over time" description="Requested and unavailable quantity (left axis) against requested amount and lost value in USD (right axis) -- separate axes because quantity and money are different units">
-            <QuantityVsLostValueTrendChart data={analytics.trend} />
+          {/* Chart curation: the dual-axis "Quantity vs. lost value over time" and
+              "Requested and found quantity vs. sales amount, by product" charts
+              were removed -- they repeated, on two mixed axes, exactly what the
+              quantity and value charts below show on their own axes (with
+              drill-down). */}
+          <SectionCard title="Management & decisions" description="What the figures on this page say to do next -- each line is computed from the data in the current filters">
+            {decisions.length === 0 ? (
+              <ChartInsight insight={{ tone: "ok", text: "Nothing needs action in this period." }} />
+            ) : (
+              <div className="-mt-3">
+                {decisions.map((insight) => (
+                  <ChartInsight key={insight.text} insight={insight} />
+                ))}
+              </div>
+            )}
           </SectionCard>
 
-          <SectionCard title="Requested and found quantity vs. sales amount, by product" description="Same top products as below: how much was requested and found (left axis) against the amount that represents in USD (right axis)">
-            <RequestedFoundVsAmountByProductChart data={analytics.requestedFoundUnavailableByProduct} />
-          </SectionCard>
+          {earnedVsLost && (
+            <SectionCard
+              title="What we get vs. what we lose"
+              description={`Invoiced (SAP, by invoice date) vs. estimated lost (shortages, by date recorded) and confirmed lost (by date confirmed), ${period === "day" ? "daily" : period === "week" ? "weekly" : "monthly"} -- all customers, one chart per currency${earnedVsLost.unpricedShortages > 0 ? `; ${earnedVsLost.unpricedShortages} shortage(s) have no price and are not valued` : ""}`}
+            >
+              <EarnedVsLostChart series={earnedVsLost.series} />
+              {insights.earned && <ChartInsight insight={insights.earned} />}
+            </SectionCard>
+          )}
 
           <SectionCard title="Requested vs. unavailable quantity over time" description="Same unit (quantity), one shared axis -- hover a point for the full product/customer breakdown behind it">
             <RequestedVsUnavailableTrendChart data={analytics.trend} basePath={basePath} baseQuery={baseQuery} />
+            <ChartInsight insight={insights.trend} />
           </SectionCard>
 
           <SectionCard title="Requested vs. unavailable value (Total) over time" description="Order-line Total (Amount) for the same quantities as above -- a currency scale, so its own chart and axis -- hover a point for the product-contribution table and the estimated-vs-confirmed split">
             <EstimatedLostValueTrendChart data={analytics.trend} basePath={basePath} baseQuery={baseQuery} />
+            <ChartInsight insight={insights.value} />
           </SectionCard>
 
           <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <SectionCard title="Top unavailable products" description={`Top ${analytics.topUnavailableProducts.length} by unavailable quantity -- hover a bar for its full breakdown`}>
               <TopUnavailableBarChart rows={analytics.topUnavailableProducts} entityLabel="products" kind="product" basePath={basePath} baseQuery={baseQuery} />
+              <ChartInsight insight={insights.topProducts} />
             </SectionCard>
             <SectionCard title="Top unavailable customers" description={`Top ${analytics.topUnavailableCustomers.length} by unavailable quantity -- hover a bar for its full breakdown`}>
               <TopUnavailableBarChart rows={analytics.topUnavailableCustomers} entityLabel="customers" kind="customer" basePath={basePath} baseQuery={baseQuery} />
+              <ChartInsight insight={insights.topCustomers} />
             </SectionCard>
           </section>
 
@@ -578,14 +631,17 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
           <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <SectionCard title="Shortage rate by product" description="Ranked only among products with 3+ demand records -- a single-record 100% is never shown as a rate">
               <ShortageRateBarChart rows={analytics.shortageRateByProduct} entityLabel="product" kind="product" basePath={basePath} baseQuery={baseQuery} />
+              <ChartInsight insight={insights.rateProduct} />
             </SectionCard>
             <SectionCard title="Shortage rate by customer" description="Ranked only among customers with 3+ demand records -- a single-record 100% is never shown as a rate">
               <ShortageRateBarChart rows={analytics.shortageRateByCustomer} entityLabel="customer" kind="customer" basePath={basePath} baseQuery={baseQuery} />
+              <ChartInsight insight={insights.rateCustomer} />
             </SectionCard>
           </section>
 
           <SectionCard title="Composition of unavailable quantity" description="What became of every unavailable unit -- confirmedLost is a subset of cancelled, split out rather than double-counted">
             <CompositionStackedBar composition={analytics.composition} />
+            <ChartInsight insight={insights.composition} />
           </SectionCard>
 
           <SectionCard title="Distribution of unavailable quantity per demand" description="Percentiles and a histogram -- shown only once the sample is large enough to be meaningful">
@@ -630,6 +686,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
                 ))}
               </div>
             )}
+            <ChartInsight insight={insights.reasons} />
           </SectionCard>
 
           <UnifiedLostSalesSummary unified={unifiedReport.unified} periodLabel={`${effectiveFrom} to ${effectiveTo}`} />

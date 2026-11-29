@@ -195,3 +195,10 @@ describe("invoice-aware effective status and next actions", () => {
     expect(keys({ ...base, invoiceState: "NONE", dispatchStatuses: ["DEPARTED"] })).toEqual(["INVOICE", "RECORD_DELIVERY"]);
   });
 });
+
+describe("next actions ignore cancelled dispatches", () => {
+  it("offers Mark as Done, not Dispatch, when the only live dispatch was delivered", () => {
+    const keys = getOrderNextActions({ status: "READY_TO_INVOICE", dispatchStatuses: ["CANCELLED", "DELIVERED"], invoiceState: "FULL" }).map((a) => a.key);
+    expect(keys).toEqual(["MARK_DONE"]);
+  });
+});

@@ -66,49 +66,160 @@ export function generateHandoverReference(): string {
   return `HND-${datePart}-${randomPart}`;
 }
 
-async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverRow[], handoverReference: string): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet("Handover");
+// Brand palette (matches the app: deep green header, soft sage accents).
+const XL_GREEN = "FF173D2E";
+const XL_SAGE = "FFEEF3EF";
+const XL_LINE = "FFD9E0DA";
+const XL_AMBER = "FFFFF4DB";
+const XL_MUTED = "FF5F6B63";
 
-  // The spec's "richer header" -- the original 5 order/customer fields,
-  // plus this handover's own reference and the picking-authorization
-  // traceability (who verified the picked quantities, and when), so the
-  // document is self-contained evidence of that chain without needing to
-  // look anything else up.
-  sheet.addRow(["Handover Reference", handoverReference]);
-  sheet.addRow(["Order Reference", order.reference]);
-  sheet.addRow(["Customer", order.customerSapCode ? `${order.customerName} (${order.customerSapCode})` : order.customerName]);
-  sheet.addRow(["Customer PO Reference", order.customerPoReference ?? ""]);
-  sheet.addRow(["Order Date", order.orderDate ?? ""]);
-  sheet.addRow(["Requested Delivery Date", order.requestedDeliveryDate ?? ""]);
-  sheet.addRow(["Picking Authorized By", order.authorizedByName]);
-  sheet.addRow(["Picking Authorized At", order.authorizedAt ? new Date(order.authorizedAt).toLocaleString() : ""]);
+function thinBorder(): Partial<ExcelJS.Borders> {
+  const side = { style: "thin" as const, color: { argb: XL_LINE } };
+  return { top: side, left: side, bottom: side, right: side };
+}
+
+/** "32" -> 32, "1.5" -> 1.5 -- a real number so Excel can sum/filter it; the stored text value is unchanged. */
+function quantityCell(value: string): number | string {
+  const n = Number(value);
+  return Number.isFinite(n) && /^\d+(\.\d+)?$/.test(value.trim()) ? n : value;
+}
+
+/**
+ * The SAP Invoice Handover workbook. Presentation-only redesign: the rows,
+ * quantities, units and "needing attention" list are exactly the ones
+ * buildHandoverRows produced (the CSV/clipboard formats are unchanged).
+ * Layout: brand title band, two-column order summary, a styled product
+ * table (frozen header, filter, zebra rows, flagged rows highlighted),
+ * per-unit totals (never adding KG to EA), the attention list, and print
+ * setup (A4 portrait, fit to width, header row repeated on every page).
+ */
+export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverRow[], handoverReference: string): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "Willsgrove SalesFlow";
+  workbook.created = new Date();
+  const sheet = workbook.addWorksheet("Handover", {
+    views: [{ showGridLines: false }],
+    pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
+    headerFooter: { oddFooter: `&L${handoverReference}&RPage &P of &N` },
+  });
+  sheet.columns = [{ width: 6 }, { width: 16 }, { width: 46 }, { width: 12 }, { width: 9 }, { width: 18 }];
+  const lastCol = "F";
+
+  // Title band
+  sheet.mergeCells(`A1:${lastCol}1`);
+  const title = sheet.getCell("A1");
+  title.value = "WILLSGROVE FARM ENTERPRISES";
+  title.font = { name: "Calibri", size: 16, bold: true, color: { argb: "FFFFFFFF" } };
+  title.fill = { type: "pattern", pattern: "solid", fgColor: { argb: XL_GREEN } };
+  title.alignment = { vertical: "middle", indent: 1 };
+  sheet.getRow(1).height = 30;
+  sheet.mergeCells(`A2:${lastCol}2`);
+  const subtitle = sheet.getCell("A2");
+  subtitle.value = "SAP Invoice Handover";
+  subtitle.font = { size: 12, bold: true, color: { argb: XL_GREEN } };
+  subtitle.fill = { type: "pattern", pattern: "solid", fgColor: { argb: XL_SAGE } };
+  subtitle.alignment = { vertical: "middle", indent: 1 };
+  sheet.getRow(2).height = 22;
   sheet.addRow([]);
 
-  // The spec's 4-column product table -- see lib/handover/format-rows.ts's
-  // module comment for why the old Line/Original Description/Note columns
-  // are gone from this grid specifically (not gone from the document: see
-  // the "needing attention" section appended below when needed).
-  const headerRow = sheet.addRow(["SAP Item Code", "Description", "Quantity", "Unit"]);
-  headerRow.font = { bold: true };
+  // Order summary: label/value pairs in two columns (A-B-C | D-E-F).
+  const pairs: Array<[string, string, string, string]> = [
+    ["Handover Reference", handoverReference, "Order Reference", order.reference],
+    ["Customer", order.customerName, "Customer SAP Code", order.customerSapCode ?? "-"],
+    ["Customer PO Reference", order.customerPoReference ?? "-", "Order Date", order.orderDate ?? "-"],
+    ["Requested Delivery", order.requestedDeliveryDate ?? "-", "Picking Authorized By", order.authorizedByName],
+    ["Picking Authorized At", order.authorizedAt ? new Date(order.authorizedAt).toLocaleString("en-GB") : "-", "Lines", String(rows.length)],
+  ];
+  for (const [l1, v1, l2, v2] of pairs) {
+    const r = sheet.addRow([l1, "", v1, l2, "", v2]);
+    sheet.mergeCells(`A${r.number}:B${r.number}`);
+    sheet.mergeCells(`D${r.number}:E${r.number}`);
+    for (const c of ["A", "D"]) {
+      const cell = sheet.getCell(`${c}${r.number}`);
+      cell.font = { size: 9, bold: true, color: { argb: XL_MUTED } };
+    }
+    for (const c of ["C", "F"]) sheet.getCell(`${c}${r.number}`).font = { size: 10, bold: true };
+    r.height = 18;
+  }
+  sheet.addRow([]);
 
+  // Product table
+  const header = sheet.addRow(["#", "SAP Item Code", "Description", "Quantity", "Unit", "Status"]);
+  const headerRowNumber = header.number;
+  header.height = 20;
+  header.eachCell((cell) => {
+    cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: XL_GREEN } };
+    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.border = thinBorder();
+  });
+
+  rows.forEach((row, index) => {
+    const r = sheet.addRow([
+      index + 1,
+      row.sapItemCode ?? "",
+      row.officialDescription ?? row.originalDescription,
+      quantityCell(row.quantity),
+      row.unit,
+      row.note ? "Needs attention" : "Ready",
+    ]);
+    const fill = row.note ? XL_AMBER : index % 2 === 1 ? XL_SAGE : "FFFFFFFF";
+    r.eachCell({ includeEmpty: true }, (cell, col) => {
+      cell.border = thinBorder();
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fill } };
+      cell.font = { size: 10, color: col === 6 && row.note ? { argb: "FF9A5B00" } : undefined, bold: col === 6 && Boolean(row.note) };
+      cell.alignment = { vertical: "middle", horizontal: col === 1 || col === 5 || col === 6 ? "center" : col === 4 ? "right" : "left", wrapText: col === 3 };
+    });
+  });
+  const lastDataRow = sheet.lastRow?.number ?? headerRowNumber;
+  sheet.autoFilter = { from: { row: headerRowNumber, column: 1 }, to: { row: lastDataRow, column: 6 } };
+  sheet.views = [{ state: "frozen", ySplit: headerRowNumber, showGridLines: false }];
+  sheet.pageSetup.printTitlesRow = `${headerRowNumber}:${headerRowNumber}`;
+
+  // Totals per unit -- quantities in different units are never added together.
+  const perUnit = new Map<string, number>();
   for (const row of rows) {
-    sheet.addRow([row.sapItemCode ?? "", row.officialDescription ?? row.originalDescription, row.quantity, row.unit]);
+    const n = Number(row.quantity);
+    if (Number.isFinite(n)) perUnit.set(row.unit, (perUnit.get(row.unit) ?? 0) + n);
+  }
+  sheet.addRow([]);
+  for (const [unit, total] of [...perUnit.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const r = sheet.addRow(["", "", `Total quantity (${unit})`, Number(total.toFixed(4)), unit, ""]);
+    r.getCell(3).font = { bold: true, size: 10 };
+    r.getCell(3).alignment = { horizontal: "right" };
+    r.getCell(4).font = { bold: true, size: 10 };
+    r.getCell(4).border = { top: { style: "thin", color: { argb: XL_GREEN } }, bottom: { style: "double", color: { argb: XL_GREEN } } };
+    r.getCell(5).alignment = { horizontal: "center" };
   }
 
   const flagged = rows.filter((row) => row.note !== null);
   if (flagged.length > 0) {
     sheet.addRow([]);
-    const flaggedHeaderRow = sheet.addRow(["Lines needing attention before processing"]);
-    flaggedHeaderRow.font = { bold: true };
-    const flaggedColumnRow = sheet.addRow(["SAP Item Code", "Description", "Reason"]);
-    flaggedColumnRow.font = { italic: true };
+    const t = sheet.addRow(["Lines needing attention before processing"]);
+    sheet.mergeCells(`A${t.number}:${lastCol}${t.number}`);
+    t.getCell(1).font = { bold: true, color: { argb: "FF9A5B00" }, size: 11 };
+    t.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: XL_AMBER } };
+    const h = sheet.addRow(["", "SAP Item Code", "Description", "Reason"]);
+    sheet.mergeCells(`D${h.number}:${lastCol}${h.number}`);
+    h.eachCell((cell) => {
+      cell.font = { bold: true, size: 9, color: { argb: XL_MUTED } };
+      cell.border = { bottom: { style: "thin", color: { argb: XL_LINE } } };
+    });
     for (const row of flagged) {
-      sheet.addRow([row.sapItemCode ?? "", row.officialDescription ?? row.originalDescription, row.note ?? ""]);
+      const r = sheet.addRow(["", row.sapItemCode ?? "", row.officialDescription ?? row.originalDescription, row.note ?? ""]);
+      sheet.mergeCells(`D${r.number}:${lastCol}${r.number}`);
+      r.eachCell((cell) => {
+        cell.font = { size: 10 };
+        cell.alignment = { vertical: "top", wrapText: true };
+      });
     }
   }
 
-  sheet.columns = [{ width: 18 }, { width: 44 }, { width: 12 }, { width: 10 }];
+  const footer = sheet.addRow([]);
+  const note = sheet.addRow([`Generated ${new Date().toLocaleString("en-GB")} by Willsgrove SalesFlow. Quantities are the authorized picked quantities.`]);
+  sheet.mergeCells(`A${note.number}:${lastCol}${note.number}`);
+  note.getCell(1).font = { italic: true, size: 8, color: { argb: XL_MUTED } };
+  void footer;
 
   // Same root cause as lib/extraction/deterministic/excel.ts's read-side
   // cast (Milestone 2A): exceljs's own `index.d.ts` declares a bogus

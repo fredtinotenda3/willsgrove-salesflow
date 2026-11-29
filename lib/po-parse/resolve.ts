@@ -16,12 +16,13 @@ import { scoreProductMatch, scoreTokens } from "@/lib/matching/product-scorer";
 import { normalizeMatchText } from "@/lib/matching/normalize";
 import { customerTokens, scoreCustomerName } from "@/lib/po-parse/customer-score";
 import type { ParsedHeader, ParsedLine } from "@/lib/po-parse/types";
-import { parsePackSize, packSizesEqual, toDecimalString } from "@/lib/po-parse/units";
+import { parsePackSize, packSizesEqual, toDecimalString, unitFromProductName } from "@/lib/po-parse/units";
 
-const PRODUCT_CONFIDENT = 0.68;
-const PRODUCT_GAP = 0.08;
+const PRODUCT_CONFIDENT = 0.7;
+const PRODUCT_GAP = 0.06;
 const MAX_SUGGESTIONS = 5;
-const DB_POOL_PER_LINE = 80;
+// Big enough that a common word ("strawberry": juices, yoghurts, jams...) cannot crowd out the fresh item; rows are tiny.
+const DB_POOL_PER_LINE = 400;
 
 // ---------------------------------------------------------------------------
 // Customer
@@ -34,15 +35,30 @@ export type CustomerResolution =
   | { status: "ambiguous"; searchedFor: string[]; candidates: CustomerCandidate[] }
   | { status: "not_found"; searchedFor: string[] };
 
+/**
+ * The text a confirmed customer choice is remembered under: the document's
+ * own customer name plus its Deliver To address ("Bindura NO 750 RAKWAY
+ * AVENUE, BINDURA"). A bare store name like "Bindura" is shared by several
+ * chains, so it is never remembered on its own; the address makes the key
+ * specific to one delivery point.
+ */
+export function customerAliasKey(header: Pick<ParsedHeader, "customerNameCandidates" | "deliveryAddress">): string | null {
+  const name = header.customerNameCandidates[0]?.trim();
+  const address = header.deliveryAddress?.trim();
+  if (!name || !address) return null;
+  return `${name} ${address}`.slice(0, 500);
+}
+
 export async function resolveCustomer(header: ParsedHeader): Promise<CustomerResolution> {
   const searched = header.customerNameCandidates.filter((n) => n.trim() !== "");
   if (searched.length === 0) return { status: "not_found", searchedFor: [] };
 
-  for (const name of searched) {
+  const key = customerAliasKey(header);
+  for (const name of key ? [key, ...searched] : searched) {
     const alias = await lookupCustomerAlias(name);
     if (alias) {
       const c = await prisma.customer.findUnique({ where: { id: alias.customerId }, select: { id: true, name: true, sapCustomerCode: true, storeCode: true, status: true } });
-      if (c && c.status === "ACTIVE") return { status: "matched", customer: { ...c, score: 1 }, matchedOn: name, note: null, alternatives: [] };
+      if (c && c.status === "ACTIVE") return { status: "matched", customer: { id: c.id, name: c.name, sapCustomerCode: c.sapCustomerCode, storeCode: c.storeCode, score: 1 }, matchedOn: name, note: null, alternatives: [] };
     }
   }
 
@@ -89,7 +105,7 @@ export async function resolveCustomer(header: ParsedHeader): Promise<CustomerRes
   if (clear) {
     return { status: "matched", customer: top, matchedOn: top.via, note: null, alternatives: ranked.slice(1, MAX_SUGGESTIONS) };
   }
-  return { status: "ambiguous", searchedFor: searched, candidates: ranked.slice(0, 8) };
+  return { status: "ambiguous", searchedFor: searched, candidates: ranked.slice(0, 12) };
 }
 
 // ---------------------------------------------------------------------------
@@ -132,15 +148,30 @@ function dbFilterTerms(description: string): string[] {
 
 type Pool = Array<{ id: string; sapItemCode: string; itemName: string; unitOfMeasure: string | null; packSize: string | null }>;
 
+// Retrieval before scoring. Every significant word must appear (AND) so a
+// common word like "apple" cannot fill the pool with 80 alphabetically-first
+// items ("Apple Juice ...") before "Apples Fuji 1.5Kg" is reached; only when
+// that finds too little is it widened to any-word (OR).
 async function candidatePool(description: string): Promise<Pool> {
   const terms = dbFilterTerms(description);
   if (terms.length === 0) return [];
-  return prisma.product.findMany({
+  const select = { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true, packSize: true } as const;
+  const strict = terms.filter((t) => t.length >= 3 && !/^(per|kg|pnt|ptn|pnp|pack|fresh|loose)$/.test(t)).slice(0, 4);
+  const pool = strict.length
+    ? await prisma.product.findMany({
+        where: { status: "ACTIVE", AND: strict.map((term) => ({ itemName: { contains: term, mode: "insensitive" as const } })) },
+        select,
+        take: DB_POOL_PER_LINE,
+      })
+    : [];
+  if (pool.length >= 8) return pool;
+  const wide = await prisma.product.findMany({
     where: { status: "ACTIVE", OR: terms.map((term) => ({ itemName: { contains: term, mode: "insensitive" as const } })) },
-    select: { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true, packSize: true },
+    select,
     take: DB_POOL_PER_LINE,
-    orderBy: { itemName: "asc" },
   });
+  const seen = new Set(pool.map((p) => p.id));
+  return [...pool, ...wide.filter((p) => !seen.has(p.id))];
 }
 
 async function resolveOne(line: ParsedLine, customerId: string | null): Promise<ResolvedLine> {
@@ -174,7 +205,10 @@ async function resolveOne(line: ParsedLine, customerId: string | null): Promise<
   const suggestions: ProductSuggestionOut[] = scored.slice(0, MAX_SUGGESTIONS).map(({ p, score }) => ({ ...p, score: Number(score.toFixed(3)) }));
   const top = scored[0];
   const second = scored[1];
-  const confident = !!top && top.score >= PRODUCT_CONFIDENT && (!second || top.score - second.score >= PRODUCT_GAP);
+  // When the customer wrote a pack size ("strawberries 400g"), only auto-select an
+  // item of that exact size; a 250g punnet or a tray is offered, never assumed.
+  const packOk = !top || !aTokens.pack || top.packMatch === "equal";
+  const confident = !!top && packOk && top.score >= PRODUCT_CONFIDENT && (!second || top.score - second.score >= PRODUCT_GAP);
 
   if (confident && top) {
     const out = suggestions[0]!;
@@ -190,20 +224,25 @@ function finalise(r: Omit<ResolvedLine, "finalQuantity" | "finalUnit">): Resolve
   const warnings = [...r.warnings];
 
   if (r.matched) {
-    const productUnit = r.matched.unitOfMeasure;
+    const productUnit = r.matched.unitOfMeasure ?? unitFromProductName(r.matched.itemName);
     if (r.measureOnly) {
       // "Mangoes 2.5kg": was that 2.5 kg of loose mangoes, or one 2.5 kg pack?
       const wrote = parsePackSize(r.description);
       const have = r.matched.packSize ? parsePackSize(r.matched.packSize) : parsePackSize(r.matched.itemName);
-      if (wrote && have && packSizesEqual(wrote, have) && productUnit && productUnit.toUpperCase() !== "KG") {
+      const smallMeasure = r.quantity === null; // "broccoli 500g": a pack size with no count
+      if (wrote && have && packSizesEqual(wrote, have) && (smallMeasure || (productUnit && productUnit.toUpperCase() !== "KG"))) {
         qty = "1";
-        unit = productUnit;
-        const idx = warnings.findIndex((w) => w.startsWith("Only a weight"));
+        unit = productUnit ?? null;
+        const idx = warnings.findIndex((w) => w.startsWith("Only a weight") || w.startsWith("Only a pack size"));
         if (idx !== -1) warnings.splice(idx, 1);
         warnings.push(`Read "${r.description}" as 1 x ${r.matched.itemName}. Change the quantity if you meant more.`);
       }
     }
     if (!unit && productUnit) unit = productUnit;
+    // "English cucumber x 2" is a count; if the item sells per KG, the 2 may not be kilos.
+    if (!r.unit && !r.measureOnly && productUnit === "KG" && qty) {
+      warnings.push(`The PO gives a count (${qty}) but ${r.matched.itemName} is sold per KG -- confirm the quantity.`);
+    }
     // The catalogue sells this item in a different unit than the PO wrote (e.g. PO "PNT", catalogue "KG").
     if (unit && productUnit && unit.toUpperCase() !== productUnit.toUpperCase() && !r.measureOnly) {
       warnings.push(`PO unit ${unit} differs from the catalogue unit ${productUnit} -- check.`);

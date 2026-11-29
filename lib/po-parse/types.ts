@@ -29,6 +29,8 @@ export type ParsedHeader = {
   orderDate: string | null;
   requestedDeliveryDate: string | null;
   deliveryAddress: string | null;
+  /** Phone written in the Deliver To / customer block, if any. */
+  deliveryPhone: string | null;
   currency: string | null;
 };
 
@@ -40,5 +42,5 @@ export type ParseOutput = {
 };
 
 export function emptyHeader(): ParsedHeader {
-  return { customerNameCandidates: [], poNumber: null, orderDate: null, requestedDeliveryDate: null, deliveryAddress: null, currency: null };
+  return { customerNameCandidates: [], poNumber: null, orderDate: null, requestedDeliveryDate: null, deliveryAddress: null, deliveryPhone: null, currency: null };
 }

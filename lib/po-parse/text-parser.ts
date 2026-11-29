@@ -149,8 +149,20 @@ export function parseItemText(input: string): RawParse | null {
       if (measure) {
         warnings.push("Only a weight/size was written (no pack count) -- confirm the quantity.");
       }
+      // "broccoli 500g": 500 grams is a pack size, nobody orders a fresh-produce
+      // line in grams -- keep the size in the description, leave the count blank.
+      if (unit === "G" || unit === "ML") {
+        return {
+          description: cleanDescription(`${trailingUnit[1]} ${trailingUnit[2]}${unit === "G" ? "g" : "ml"}`),
+          quantity: null,
+          unit: null,
+          measureOnly: true,
+          warnings: ["Only a pack size was written -- enter how many."],
+          confidence: 0.45,
+        };
+      }
       return {
-        description: cleanDescription(measure ? `${trailingUnit[1]} ${trailingUnit[2]}${unit === "KG" ? "kg" : unit === "G" ? "g" : unit.toLowerCase()}` : trailingUnit[1]!),
+        description: cleanDescription(measure ? `${trailingUnit[1]} ${trailingUnit[2]}${unit === "KG" ? "kg" : unit.toLowerCase()}` : trailingUnit[1]!),
         quantity: q,
         unit,
         measureOnly: measure,

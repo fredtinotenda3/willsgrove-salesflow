@@ -5,7 +5,7 @@ import { extractPdfText } from "@/lib/po-parse/pdf-text";
 import { parseTable } from "@/lib/po-parse/table-parser";
 import { parseFreeText, parseItemText } from "@/lib/po-parse/text-parser";
 import { extractHeader } from "@/lib/po-parse/header";
-import { parsePackSize, parseDateFromText, parseQuantityNumber, packSizesEqual } from "@/lib/po-parse/units";
+import { parsePackSize, parseDateFromText, parseQuantityNumber, packSizesEqual, unitFromProductName } from "@/lib/po-parse/units";
 import { scoreProductMatch } from "@/lib/matching/product-scorer";
 import { scoreCustomerName } from "@/lib/po-parse/customer-score";
 
@@ -145,5 +145,22 @@ describe("customer scoring", () => {
     expect(scoreCustomerName("Bindura", "1043-OK Supermarkets Bindura")).toBeGreaterThan(0.6);
     expect(scoreCustomerName("St Annes Hospital", "St Annes Hospital T/A Mary Mother F Hope")).toBeGreaterThan(0.7);
     expect(scoreCustomerName("Bindura", "Choppies Harare")).toBe(0);
+  });
+});
+
+describe("unit from catalogue item name", () => {
+  it.each([
+    ["Bananas P/KG", "KG"],
+    ["Tomatoes 250G-PTN", "PNT"],
+    ["Broccoli 300G Pnt", "PNT"],
+    ["Carrots KG", "KG"],
+    ["Pineapple Each", "EA"],
+    ["Lettuce Box", "BOX"],
+    ["Eggs Tray", "TRAY"],
+    ["Sugar 2KG", null],
+    ["Milk 500ML", null],
+    ["Apple Fuji", null],
+  ])("%s -> %s", (name, unit) => {
+    expect(unitFromProductName(name)).toBe(unit);
   });
 });

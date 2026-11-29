@@ -4,6 +4,10 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { type ActionQueueItem, type ActionQueueSeverity, type OperationalDashboard } from "@/lib/reporting/operational-dashboard";
 import { getDecisionDashboard, type DashboardKpi } from "@/lib/reporting/decision-dashboard";
 import { RequestedVsUnavailableTrendChart, EstimatedLostValueTrendChart } from "@/components/charts/lost-sales-trend";
+import { EarnedVsLostChart } from "@/components/charts/earned-vs-lost";
+import { ChartInsight } from "@/components/charts/chart-insight";
+import { getEarnedVsLost } from "@/lib/reporting/earned-vs-lost";
+import { dashboardTrendInsight, earnedVsLostInsight } from "@/lib/lost-sales/insights";
 import { listOrders } from "@/lib/order-queries";
 import { getEffectiveOrderStatus, formatOrderDate, formatOrderAmountWithEstimate, initialsFor, avatarColorFor } from "@/lib/order-display";
 import type { ReportFilters } from "@/lib/reporting/types";
@@ -182,7 +186,19 @@ function SectionHeading({
   );
 }
 
-export default async function Home() {
+// Earned vs lost window per period toggle: 30 days by day, 12 weeks by week, 6 months by month.
+function earnedVsLostWindow(period: "day" | "week" | "month"): { dateFrom: string; dateTo: string } {
+  const today = new Date();
+  const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  const start = new Date(end);
+  if (period === "day") start.setUTCDate(start.getUTCDate() - 29);
+  else if (period === "week") start.setUTCDate(start.getUTCDate() - 83);
+  else start.setUTCMonth(start.getUTCMonth() - 5, 1);
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  return { dateFrom: iso(start), dateTo: iso(end) };
+}
+
+export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   // Real auth enforcement, not just proxy.ts's optimistic cookie check --
   // this component reads live order/report data directly, with no route
   // handler in between to re-check authorization, so the check has to
@@ -219,9 +235,15 @@ export default async function Home() {
     recommendationStatus: null,
   };
 
-  const [dashboard, recentOrders] = await Promise.all([
+  const rawPeriod = (await searchParams).period;
+  const earnedPeriod: "day" | "week" | "month" = rawPeriod === "week" || rawPeriod === "month" ? rawPeriod : "day";
+  const canSeeMoney = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
+
+  const [dashboard, recentOrders, earnedVsLost] = await Promise.all([
     getDecisionDashboard(user.id, user.role, filters),
     listOrders({ search: "", status: null, includeDemo: false, page: 1, pageSize: 5 }),
+    // Money figures follow the dashboard's existing rule: management roles only.
+    canSeeMoney ? getEarnedVsLost({ ...earnedVsLostWindow(earnedPeriod), period: earnedPeriod }) : Promise.resolve(null),
   ]);
 
   // Role-based access (spec section 3 / lib/reporting/access.ts's own
@@ -355,16 +377,42 @@ export default async function Home() {
                 actionHref="/lost-sales/analytics"
               />
               <RequestedVsUnavailableTrendChart data={dashboard.trend} />
+              <ChartInsight insight={dashboardTrendInsight(dashboard.trend)} />
             </div>
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
-              <SectionHeading
-                title="Requested vs. Unavailable value (trend)"
-                description="Order-line Total (Amount) for requested vs. lost quantity by day, trailing 30 days"
-                action="Full analytics"
-                actionHref="/lost-sales/analytics"
-              />
-              <EstimatedLostValueTrendChart data={dashboard.trend} />
-            </div>
+            {earnedVsLost ? (
+              <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
+                <SectionHeading
+                  title="Money we get vs. lost sales"
+                  description={`Invoiced (SAP) vs. estimated and confirmed lost sales, ${earnedPeriod === "day" ? "daily, last 30 days" : earnedPeriod === "week" ? "weekly, last 12 weeks" : "monthly, last 6 months"}`}
+                  action="Full analytics"
+                  actionHref="/lost-sales/analytics"
+                />
+                <div className="-mt-3 mb-3 flex gap-1" aria-label="Period">
+                  {(["day", "week", "month"] as const).map((p) => (
+                    <Link
+                      key={p}
+                      href={p === "day" ? "/" : `/?period=${p}`}
+                      scroll={false}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${earnedPeriod === p ? "bg-[#173D2E] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+                    >
+                      {p === "day" ? "Daily" : p === "week" ? "Weekly" : "Monthly"}
+                    </Link>
+                  ))}
+                </div>
+                <EarnedVsLostChart series={earnedVsLost.series} height={200} />
+                <ChartInsight insight={earnedVsLostInsight(earnedVsLost.series.map((s) => s.totals))} />
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
+                <SectionHeading
+                  title="Requested vs. Unavailable value (trend)"
+                  description="Order-line Total (Amount) for requested vs. lost quantity by day, trailing 30 days"
+                  action="Full analytics"
+                  actionHref="/lost-sales/analytics"
+                />
+                <EstimatedLostValueTrendChart data={dashboard.trend} />
+              </div>
+            )}
           </section>
 
           {/* Pipeline and exceptions */}

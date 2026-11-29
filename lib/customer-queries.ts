@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 export const CUSTOMER_DEFAULT_PAGE_SIZE = 50;
 export const CUSTOMER_MAX_PAGE_SIZE = 100;
 
+/** Category filter sentinel for customers with no category set. */
+export const UNCATEGORISED_CATEGORY = "__UNCATEGORISED__";
+
 const MAX_PAGE = 100000;
 const MAX_SEARCH_LENGTH = 100;
 
@@ -239,15 +242,39 @@ export function buildCustomerListWhere(
   const where: Prisma.CustomerWhereInput = {};
 
   if (query.search) {
-    where.OR = [
-      { name: { contains: query.search, mode: "insensitive" } },
-      { sapCustomerCode: { contains: query.search, mode: "insensitive" } },
-      { email: { contains: query.search, mode: "insensitive" } },
-      { phone: { contains: query.search } },
-    ];
+    // Deep search: every word typed must appear somewhere on the customer
+    // (name, SAP/store/branch code, email, phone, or one of its delivery
+    // locations), in any order. "tm bindura" finds "TM Supermarkets (Pvt)
+    // Ltd - Bindura"; a single word behaves exactly as the old whole-string
+    // "contains" did, plus the extra fields.
+    const tokens = query.search.split(/\s+/).filter(Boolean).slice(0, 6);
+    const tokenClause = (token: string): Prisma.CustomerWhereInput => ({
+      OR: [
+        { name: { contains: token, mode: "insensitive" } },
+        { sapCustomerCode: { contains: token, mode: "insensitive" } },
+        { storeCode: { contains: token, mode: "insensitive" } },
+        { branchCode: { contains: token, mode: "insensitive" } },
+        { email: { contains: token, mode: "insensitive" } },
+        { phone: { contains: token } },
+        {
+          locations: {
+            some: {
+              OR: [
+                { label: { contains: token, mode: "insensitive" } },
+                { city: { contains: token, mode: "insensitive" } },
+                { addressLine1: { contains: token, mode: "insensitive" } },
+              ],
+            },
+          },
+        },
+      ],
+    });
+    where.AND = tokens.map(tokenClause);
   }
 
-  if (query.category) {
+  if (query.category === UNCATEGORISED_CATEGORY) {
+    where.category = null;
+  } else if (query.category) {
     where.category = query.category;
   }
 
@@ -295,6 +322,9 @@ export async function listCustomers(query: CustomerListQuery) {
         group.category !== null
     )
     .map((group) => ({ name: group.category, count: group._count._all }));
+  // Customers with no category were invisible in the category dropdown,
+  // so the listed counts never added up to the total.
+  const uncategorisedCount = groups.find((group) => group.category === null)?._count._all ?? 0;
 
   return {
     customers: rows.map((customer) => {
@@ -325,6 +355,7 @@ export async function listCustomers(query: CustomerListQuery) {
       totalPages: Math.max(1, Math.ceil(filteredTotal / query.pageSize)),
     },
     categories,
+    uncategorisedCount,
     stats: {
       total,
       active,

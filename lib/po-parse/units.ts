@@ -17,7 +17,7 @@ const UNIT_ALIASES: Record<string, UnitCode> = {
   l: "L", lt: "L", ltr: "L", ltrs: "L", litre: "L", litres: "L", liter: "L", liters: "L",
   ea: "EA", each: "EA", pc: "EA", pcs: "EA", piece: "EA", pieces: "EA", unit: "EA", units: "EA", single: "EA", singles: "EA", ones: "EA",
   pnt: "PNT", pnts: "PNT", pnp: "PNT", pnnet: "PNT", punnet: "PNT", punnets: "PNT", punet: "PNT", punnett: "PNT", pun: "PNT",
-  pkt: "PKT", pkts: "PKT", pk: "PKT", pks: "PKT", pack: "PKT", packs: "PKT", packet: "PKT", packets: "PKT", pkg: "PKT", sachet: "PKT", sachets: "PKT", satchet: "PKT", satchets: "PKT",
+  pkt: "PKT", pkts: "PKT", pk: "PKT", pac: "PKT", pacs: "PKT", pks: "PKT", pack: "PKT", packs: "PKT", packet: "PKT", packets: "PKT", pkg: "PKT", sachet: "PKT", sachets: "PKT", satchet: "PKT", satchets: "PKT",
   box: "BOX", boxes: "BOX", bx: "BOX", bxs: "BOX",
   bag: "BAG", bags: "BAG", sack: "BAG", sacks: "BAG",
   bunch: "BUNCH", bunches: "BUNCH", bundle: "BUNCH", bundles: "BUNCH", bndl: "BUNCH", bunc: "BUNCH",
@@ -201,5 +201,32 @@ export function parseDateFromText(text: string): string | null {
       if (r) return r;
     }
   }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Selling unit from a catalogue item name
+// ---------------------------------------------------------------------------
+
+/**
+ * Most catalogue items carry no SAP unitOfMeasure; the selling unit is in
+ * the item name's suffix instead ("Bananas P/KG", "Tomatoes 250G-PTN",
+ * "Broccoli 300G Pnt", "Pineapple Each"). Returns null when the name does
+ * not state a selling unit -- a bare pack size ("Sugar 2KG") is NOT read as
+ * a unit, because whether that sells per bag or per kg is not knowable from
+ * the name.
+ */
+export function unitFromProductName(name: string | null | undefined): UnitCode | null {
+  if (!name) return null;
+  const n = name.toUpperCase().replace(/\s+/g, " ").trim();
+  if (/(?:\bP\s*\/\s*KG|\bPER\s+KG|\/\s*KG|\bPKG)\s*$/.test(n)) return "KG";
+  if (/(?:^|[\s\-])(?:PNT|PNTS|PTN|PNP|PUNNETS?)\s*$/.test(n)) return "PNT";
+  if (/\d(?:G|KG)\s*-\s*(?:PNT|PTN|PNP)\b/.test(n)) return "PNT";
+  if (/\bKGS?\s*$/.test(n) && !/\d\s*KGS?\s*$/.test(n)) return "KG"; // "Carrots KG", not "Sugar 2KG"
+  if (/(?:^|[\s\-\/])(?:PNT|PTN|PNP|PUNNETS?)(?=[\s\-\/]|$)/.test(n)) return "PNT"; // "Broccoli Pnt 300G"
+  if (/(?:^|[\s\-])(?:EACH|EA)(?=[\s\-]|$)/.test(n)) return "EA"; // "Cabbage - each LARGE"
+  const last = n.split(" ").at(-1) ?? "";
+  const unit = canonicalUnit(last);
+  if (unit && !isMeasureUnit(unit)) return unit; // EACH, BOX, TRAY, BUNCH, HEAD, PKT, BAG ...
   return null;
 }

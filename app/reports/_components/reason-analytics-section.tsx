@@ -3,6 +3,8 @@ import type { ReasonBreakdown } from "@/lib/lost-sales/unified-core";
 import { formatMoney, formatQuantity } from "@/lib/format/analytics";
 import { ClaimsByReasonChart, ExposureByReasonChart, QuantityByReasonChart, ReasonTrendChart } from "@/components/charts/claim-reason-charts";
 import { SectionCard } from "./ui";
+import { ChartInsight } from "@/components/charts/chart-insight";
+import { claimsByReasonInsight, exposureByReasonInsight, rejectedReturnedInsight } from "@/lib/lost-sales/insights";
 
 /**
  * The four standardised-reason visuals, rendered identically on the Invoice
@@ -29,6 +31,7 @@ export function ReasonAnalyticsSection({ breakdown, periodLabel, truncated }: { 
         description={`${periodLabel}. Real reason values recorded on claim lines, ranked by number of claims. ${breakdown.totalClaims} claim(s), ${breakdown.totalClaimLines} claim line(s).${truncated ? " Showing the most recent 5,000 claims only." : ""}`}
       >
         <ClaimsByReasonChart rows={rows} totalClaims={breakdown.totalClaims} />
+        <ChartInsight insight={claimsByReasonInsight(rows, breakdown.totalClaims)} />
         {rows.length > 0 && (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-sm">
@@ -79,6 +82,7 @@ export function ReasonAnalyticsSection({ breakdown, periodLabel, truncated }: { 
             ))}
           </div>
         )}
+        <ChartInsight insight={exposureByReasonInsight(rows)} />
       </SectionCard>
 
       <SectionCard title="Rejected and returned quantity by reason" description="Rejected quantity and physically returned quantity are separate measures: a rejected product is not assumed to have come back. One chart per unit of measure.">
@@ -94,6 +98,7 @@ export function ReasonAnalyticsSection({ breakdown, periodLabel, truncated }: { 
             ))}
           </div>
         )}
+        <ChartInsight insight={rejectedReturnedInsight(rows)} />
       </SectionCard>
 
       <SectionCard

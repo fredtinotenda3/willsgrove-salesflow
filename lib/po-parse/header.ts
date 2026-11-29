@@ -86,7 +86,7 @@ function findDates(lines: string[]): { orderDate: string | null; deliveryDate: s
   return { orderDate: orderDate ?? generic, deliveryDate };
 }
 
-function findDeliverTo(lines: string[], names: string[]): string | null {
+function findDeliverTo(lines: string[], names: string[]): { address: string | null; phone: string | null } | null {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     const label = /(deliver(?:y)?\s*to|ship(?:ped)?\s*to|delivery\s*address|consignee|deliver\s*at)\s*[:\-.=>]*\s*/i.exec(line);
@@ -116,10 +116,12 @@ function findDeliverTo(lines: string[], names: string[]): string | null {
 
     const [first, ...rest] = blockLines.filter(Boolean);
     if (first) pushUnique(names, first);
+    const phone = rest.find((r) => /^\+?[\d\s()\-/]{6,}$/.test(r)) ?? null;
     if (rest.length > 0) {
-      const addr = rest.filter((r) => !/^\+?[\d\s()\-/]{6,}$/.test(r)).join(", ");
-      if (addr) return addr.slice(0, 480);
+      const addr = rest.filter((r) => r !== phone).join(", ");
+      if (addr) return { address: addr.slice(0, 480), phone };
     }
+    if (phone) return { address: null, phone };
   }
   return null;
 }
@@ -175,7 +177,9 @@ export function extractHeader(lines: string[]): ParsedHeader {
 
   const names: string[] = [];
   findLabelled(nonEmpty, names);
-  header.deliveryAddress = findDeliverTo(nonEmpty, names);
+  const deliverTo = findDeliverTo(nonEmpty, names);
+  header.deliveryAddress = deliverTo?.address ?? null;
+  header.deliveryPhone = deliverTo?.phone ?? null;
   findLetterhead(nonEmpty, names);
   findFreeText(nonEmpty, names);
   header.customerNameCandidates = names.slice(0, 5);
