@@ -66,11 +66,17 @@ export async function resolveCustomer(header: ParsedHeader): Promise<CustomerRes
   for (const name of searched) for (const t of customerTokens(name)) tokenSet.add(t);
   if (tokenSet.size === 0) return { status: "not_found", searchedFor: searched };
 
-  const rows = await prisma.customer.findMany({
-    where: { status: "ACTIVE", OR: [...tokenSet].map((t) => ({ name: { contains: t, mode: "insensitive" as const } })) },
-    select: { id: true, name: true, sapCustomerCode: true, storeCode: true },
-    take: 400,
-  });
+  // Retrieval by DISTINCTIVE words only (4+ letters): a short word like "OK"
+  // appears in hundreds of names and would fill the result cap before the
+  // right branch ("Chisipite") is reached. Short words still count in scoring.
+  const distinctive = [...tokenSet].filter((t) => t.length >= 4);
+  const select = { id: true, name: true, sapCustomerCode: true, storeCode: true } as const;
+  const perWord = await Promise.all(
+    (distinctive.length > 0 ? distinctive : [...tokenSet]).slice(0, 10).map((t) =>
+      prisma.customer.findMany({ where: { status: "ACTIVE", name: { contains: t, mode: "insensitive" as const } }, select, take: 150 })
+    )
+  );
+  const rows = [...new Map(perWord.flat().map((r) => [r.id, r])).values()];
 
   const scored = new Map<string, CustomerCandidate & { via: string }>();
   for (const row of rows) {
@@ -80,7 +86,20 @@ export async function resolveCustomer(header: ParsedHeader): Promise<CustomerRes
       if (score > 0 && (!prev || score > prev.score)) scored.set(row.id, { ...row, score, via: name });
     }
   }
-  const ranked = [...scored.values()].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  // Candidates are in priority order (most specific first). The first one
+  // that clearly identifies customers decides; a weaker, generic name later
+  // in the list (a group letterhead) never overrides it.
+  let ranked = [...scored.values()].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  for (const name of searched) {
+    const forName = rows
+      .map((row) => ({ ...row, score: scoreCustomerName(name, row.name), via: name }))
+      .filter((r) => r.score >= 0.6)
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+    if (forName.length > 0) {
+      ranked = forName;
+      break;
+    }
+  }
   if (ranked.length === 0 || ranked[0]!.score < 0.45) return { status: "not_found", searchedFor: searched };
 
   const top = ranked[0]!;

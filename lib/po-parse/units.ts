@@ -172,8 +172,30 @@ function fullYear(y: number): number {
   return y < 100 ? 2000 + y : y;
 }
 
-/** Returns the FIRST valid date in `text` as YYYY-MM-DD, day-first. */
-export function parseDateFromText(text: string): string | null {
+export type DateOrder = "DMY" | "MDY";
+
+/**
+ * Which way round a document writes numeric dates. Day-first is the local
+ * convention, but ERP prints from US-configured systems (e.g. Microsoft
+ * Dynamics: "11/29/26") are month-first. Any date with a first part > 12
+ * proves day-first; a second part > 12 proves month-first. Null = can't tell
+ * (then day-first is assumed).
+ */
+export function detectDateOrder(text: string): DateOrder | null {
+  let dmy = 0;
+  let mdy = 0;
+  for (const m of text.matchAll(/\b(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{2}|\d{4})\b/g)) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    if (a > 12 && b <= 12) dmy++;
+    if (b > 12 && a <= 12) mdy++;
+  }
+  if (dmy === 0 && mdy === 0) return null;
+  return mdy > dmy ? "MDY" : "DMY";
+}
+
+/** Returns the FIRST valid date in `text` as YYYY-MM-DD (day-first unless the document is known to be month-first). */
+export function parseDateFromText(text: string, order: DateOrder | null = null): string | null {
   const iso = /\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/.exec(text);
   if (iso) {
     const r = validYmd(Number(iso[1]), Number(iso[2]), Number(iso[3]));
@@ -181,7 +203,10 @@ export function parseDateFromText(text: string): string | null {
   }
   const numeric = /\b(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{2}|\d{4})\b/.exec(text);
   if (numeric) {
-    const r = validYmd(fullYear(Number(numeric[3])), Number(numeric[2]), Number(numeric[1]));
+    const y = fullYear(Number(numeric[3]));
+    const a = Number(numeric[1]);
+    const b = Number(numeric[2]);
+    const r = order === "MDY" ? validYmd(y, a, b) : validYmd(y, b, a);
     if (r) return r;
   }
   const named = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?\s*(\d{2,4})?\b/i.exec(text);

@@ -8,7 +8,7 @@
  * "Supplier" on a customer PO) is never returned as the customer.
  */
 import { emptyHeader, type ParsedHeader } from "@/lib/po-parse/types";
-import { parseDateFromText } from "@/lib/po-parse/units";
+import { detectDateOrder, parseDateFromText, type DateOrder } from "@/lib/po-parse/units";
 
 const OWN_COMPANY = /willsgrove|wills\s*grove|wilfar/i;
 const ORG_WORD =
@@ -55,6 +55,8 @@ function pushUnique(list: string[], value: string) {
 
 function findPoNumber(lines: string[]): string | null {
   const patterns: RegExp[] = [
+    // "PO-2566656", "PO 12345", "PO#4471": keep the number exactly as the customer prints it.
+    /\b(P\.?O\.?[-#]\s?\d[A-Z0-9\-/]{2,24})\b/i,
     /(?:purchase\s*order|p\.?\s?o\.?|order)\s*(?:no\.?|number|num|nr|#|ref(?:erence)?)\s*[:#.\-]*\s*([A-Z0-9][A-Z0-9\-/]{2,24})/i,
     /purchase\s*order\s*[:#\-]*\s*([A-Z0-9][A-Z0-9\-/]{2,24})/i,
     /\bP\.?O\.?\s*[#:\-]?\s*([A-Z0-9][A-Z0-9\-/]{2,24})/,
@@ -63,25 +65,38 @@ function findPoNumber(lines: string[]): string | null {
     for (const line of lines) {
       const m = pattern.exec(line);
       const candidate = m?.[1];
-      if (candidate && /\d/.test(candidate) && !/^(status|date)$/i.test(candidate)) return candidate;
+      if (candidate && /\d/.test(candidate) && !/^(status|date)$/i.test(candidate)) return candidate.replace(/\s+/g, "");
     }
   }
   return null;
 }
 
+// Labels are matched with the date that FOLLOWS them, because ERP prints put
+// two labelled dates on one line ("Due Date 12/06/26   Posting Date 11/29/26").
+const DELIVERY_LABEL = /expected\s*(?:delivery|receipt)(?:\s*date)?|delivery\s*date|deliver(?:y|ed)?\s*(?:on|by)|required\s*(?:by|date|on)|date\s*required|needed\s*(?:by|on)|for\s*delivery\s*on|deliver\s*on/i;
+const ORDER_LABEL = /date\s*ordered|order\s*date|po\s*date|date\s*of\s*order|ordered\s*on|order\s*placed|document\s*date/i;
+// Payment terms, not delivery: never read as the delivery date.
+const IGNORED_LABEL = /due\s*date|pmt\.?\s*discount\s*date|payment|posting\s*date|print(?:ed)?\s*(?:on|date)/i;
+
+function dateAfterLabel(line: string, label: RegExp, order: DateOrder | null): string | null {
+  const m = label.exec(line);
+  if (!m) return null;
+  const after = line.slice(m.index + m[0].length);
+  // Stop at the next label on the same line.
+  const next = after.search(/\s{3,}[A-Za-z]/);
+  return parseDateFromText(next === -1 ? after : after.slice(0, next), order);
+}
+
 function findDates(lines: string[]): { orderDate: string | null; deliveryDate: string | null } {
+  const order = detectDateOrder(lines.join("\n"));
   let orderDate: string | null = null;
   let deliveryDate: string | null = null;
   let generic: string | null = null;
 
   for (const line of lines) {
-    if (/expected\s*delivery|delivery\s*date|deliver(?:y|ed)?\s*(?:on|by|date)|required\s*(?:by|date|on)|date\s*required|needed\s*(?:by|on)|due\s*(?:date|on)|for\s*delivery\s*on|deliver\s*on/i.test(line)) {
-      deliveryDate ??= parseDateFromText(line);
-    } else if (/date\s*ordered|order\s*date|po\s*date|date\s*of\s*order|ordered\s*on|order\s*placed/i.test(line)) {
-      orderDate ??= parseDateFromText(line);
-    } else if (/(^|\s)date\s*[:.\-=]*/i.test(line)) {
-      generic ??= parseDateFromText(line);
-    }
+    deliveryDate ??= dateAfterLabel(line, DELIVERY_LABEL, order);
+    orderDate ??= dateAfterLabel(line, ORDER_LABEL, order);
+    if (!generic && !IGNORED_LABEL.test(line) && /(^|\s)date\s*[:.\-=]*/i.test(line)) generic = parseDateFromText(line, order);
   }
   return { orderDate: orderDate ?? generic, deliveryDate };
 }

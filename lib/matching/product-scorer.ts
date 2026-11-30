@@ -41,7 +41,7 @@ const SYNONYMS: Record<string, string> = {
 const NOISE = new Set([
   "fresh", "local", "p", "per", "pack", "pnt", "each", "ea", "kg", "x", "of", "the", "and", "&", "a", "an", "with", "in", "for",
   "large", "lrg", "med", "medium", "small", "sml", "econo", "ptn", "pkg", "unit", "box", "bag", "also", "mixed", "clean", "s",
-  "head", "bunch", "tray", "dozen", "pac", "pnp", "punnet",
+  "head", "bunch", "tray", "dozen", "pac", "pnp", "punnet", "pp", "prepack", "imp", "local",
 ]);
 
 const SIZE_TOKEN = /^\d+(?:\.\d+)?(?:kg|g|gm|ml|l|s)?$/;
@@ -65,8 +65,22 @@ export type ScoreTokens = {
 // "R/Gala", "R/G", "G/Del", "G/S": catalogue and customers abbreviate variety
 // names with a slash. Both sides are reduced to the same initials ("rg",
 // "gd", "gs") so "APPLES R/G" finds "Apples R/Gala". Never applied to P/KG.
+// Apple varieties are written every possible way across customers and the
+// catalogue: "Golden Delicious", "G/Del", "G.D", "GD". All reduce to "gd".
+const VARIETY_PHRASES: Array<[RegExp, string]> = [
+  [/\bgolden\s+del(icious)?\b/gi, " gd "],
+  [/\bgranny\s+smith\b/gi, " gs "],
+  [/\broyal\s+gala\b/gi, " rg "],
+  [/\bcripps?\s+pink\b/gi, " cpink "],
+  [/\bcrisp\s+pink\b/gi, " cpink "],
+  [/\bc\.?\s*pink\b/gi, " cpink "],
+];
+
 function slashInitials(text: string): string {
-  return text.replace(/\b([a-z])\s*\/\s*([a-z])[a-z]*\b/gi, (match, a: string, b: string) => (`${a}${b}`.toLowerCase() === "pk" ? match : ` ${a}${b} `.toLowerCase()));
+  let t = text;
+  for (const [re, to] of VARIETY_PHRASES) t = t.replace(re, to);
+  // "R/Gala", "G/Del", "G.D", "G/S" -> initials. Never "P/KG" (price per kg).
+  return t.replace(/\b([a-z])\s*[\/.]\s*([a-z])[a-z]*\b/gi, (match, a: string, b: string) => (`${a}${b}`.toLowerCase() === "pk" ? match : ` ${a}${b} `.toLowerCase()));
 }
 
 function sellModeOf(text: string): string | null {
@@ -105,7 +119,7 @@ export function scoreTokens(text: string): ScoreTokens {
   return { words, allWords, sizes, pack, sellMode };
 }
 
-export type ScoreResult = { score: number; packMatch: "equal" | "different" | "unknown" };
+export type ScoreResult = { score: number; packMatch: "equal" | "case" | "different" | "unknown" };
 
 /** 0..1, higher is better. */
 export function scoreProductMatch(descriptionOrTokens: string | ScoreTokens, candidateName: string, candidateTokens?: ScoreTokens, customerCode?: { wrote: string | null; candidateCode: string }): ScoreResult {
@@ -134,8 +148,9 @@ export function scoreProductMatch(descriptionOrTokens: string | ScoreTokens, can
   let packMatch: ScoreResult["packMatch"] = "unknown";
   if (a.pack && b.pack) {
     if (packSizesEqual(a.pack, b.pack)) {
-      packMatch = "equal";
-      // A case of 8 x 1.5kg is the same pack size but not the same item as one 1.5kg bag.
+      // A case of 8 x 1.5kg is the same pack size but not the same item as one 1.5kg bag:
+      // reported as "case" so it is suggested, never auto-selected.
+      packMatch = a.pack.kind === b.pack.kind ? "equal" : "case";
       base += a.pack.kind === b.pack.kind ? 0.1 : 0.03;
     } else {
       packMatch = "different";

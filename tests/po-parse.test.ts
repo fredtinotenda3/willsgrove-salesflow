@@ -168,3 +168,44 @@ describe("unit from catalogue item name", () => {
     expect(unitFromProductName(name)).toBe(unit);
   });
 });
+
+describe("ERP purchase document with wrapped headers (Microsoft Dynamics layout)", () => {
+  const pdf = readFileSync(path.join(__dirname, "fixtures", "purchase-order-dynamics-chisipite.pdf"));
+  const extracted = extractPdfText(pdf);
+
+  it("reads quantity and unit cost, never the line amount, as the quantity", () => {
+    if (!extracted.ok) throw new Error("no text");
+    const table = parseTable(extracted.pages.flat());
+    expect(table?.lines).toHaveLength(44);
+    const first = table!.lines[0]!;
+    expect(first.description).toBe("Top Red Apples 1.5kg");
+    expect(first.quantity).toBe("10");
+    expect(first.unitPrice).toBe("3.28");
+    expect(first.customerItemCode).toBe("185302");
+    // Every row reconciles: the sum of qty x price equals the PO's "Total USD Excl. VAT".
+    const total = table!.lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0);
+    expect(total.toFixed(2)).toBe("2021.62");
+    expect(table!.lines.every((l) => l.warnings.length === 0)).toBe(true);
+  });
+
+  it("reads the PO number as printed and US-format dates correctly", () => {
+    if (!extracted.ok) throw new Error("no text");
+    const header = extractHeader(extracted.pages.flat());
+    expect(header.poNumber).toBe("PO-2566656");
+    expect(header.orderDate).toBe("2026-11-29");
+    // "Due Date" is a payment term, not a delivery date.
+    expect(header.requestedDeliveryDate).toBeNull();
+  });
+});
+
+describe("customer hint from the file name", async () => {
+  const { customerHintFromFileName } = await import("@/lib/po-parse/analyse");
+  it.each([
+    ["CHISIPITE.pdf", "CHISIPITE"],
+    ["OK Borrowdale PO 1234.pdf", "Borrowdale"],
+    ["Purchase_Order_180506.pdf", null],
+    ["scan_0042.pdf", null],
+  ])("%s -> %s", (name, hint) => {
+    expect(customerHintFromFileName(name)).toBe(hint);
+  });
+});

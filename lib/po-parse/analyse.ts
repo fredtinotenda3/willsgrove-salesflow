@@ -108,7 +108,42 @@ async function viaVision(buffer: Buffer, kind: "pdf" | "jpeg" | "png", name: str
   return { ok: true, output, source: "vision" };
 }
 
+/**
+ * Staff often save a customer's PO under the branch name ("CHISIPITE.pdf")
+ * when the PO itself only names the group ("OK Zimbabwe") and leaves
+ * Ship-to blank. Such a file name is offered as one more customer hint,
+ * after everything read from the document. Generic names ("PO 123",
+ * "scan_0042", "Purchase Order") are ignored.
+ */
+export function customerHintFromFileName(name: string): string | null {
+  const stem = name.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
+  if (stem.length < 3 || stem.length > 60) return null;
+  const words = stem.split(" ").filter((w) => !/\d/.test(w));
+  const generic = /^(po|p\.?o|purchase|order|orders|document|doc|scan|scanned|img|image|photo|file|copy|invoice|new|final|test|pdf|print|attachment|untitled|wa|whatsapp|from|to|for|the|and|of|ok)$/i;
+  const meaningful = words.filter((w) => w.length >= 3 && !generic.test(w));
+  if (meaningful.length === 0) return null;
+  return meaningful.join(" ");
+}
+
+function withFileNameHint(output: ParseOutput, fileName: string): ParseOutput {
+  const hint = customerHintFromFileName(fileName);
+  if (!hint) return output;
+  const names = output.header.customerNameCandidates;
+  if (names.some((n) => n.toLowerCase().includes(hint.toLowerCase()))) return output;
+  // With no Deliver-To / Ship-to block, the document's own names are only the
+  // group letterhead ("OK Zimbabwe"); the branch in the file name is more
+  // specific, so it is tried first. Otherwise it is the last resort.
+  const ordered = output.header.deliveryAddress ? [...names, hint] : [hint, ...names];
+  return { ...output, header: { ...output.header, customerNameCandidates: ordered } };
+}
+
 export async function analysePo(input: AnalyseInput): Promise<AnalyseResult> {
+  const result = await analysePoInner(input);
+  if (result.ok && input.file) return { ...result, output: withFileNameHint(result.output, input.file.name) };
+  return result;
+}
+
+async function analysePoInner(input: AnalyseInput): Promise<AnalyseResult> {
   const text = input.text?.trim() ?? "";
   const file = input.file;
 
