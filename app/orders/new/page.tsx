@@ -263,6 +263,32 @@ type DocumentUploadState = {
   message: string | null;
 };
 
+// Bolds the parts of a product name that match the typed words (stem-tolerant,
+// same rule as the server search) so the right item is easy to spot.
+function HighlightMatch({ text, query }: { text: string; query: string }) {
+  const stems = query
+    .toLowerCase()
+    .split(/[\s,;]+/)
+    .filter((t) => t.length >= 2)
+    .map((t) => (t.length > 4 && t.endsWith("ies") ? t.slice(0, -3) : t.length > 4 && t.endsWith("y") ? t.slice(0, -1) : t.length > 3 && t.endsWith("s") && !t.endsWith("ss") ? t.slice(0, -1) : t))
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (stems.length === 0) return <>{text}</>;
+  const parts = text.split(new RegExp(`(${stems.join("|")})`, "ig"));
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <mark key={i} className="rounded-sm bg-[#DCEBDF] px-0.5 font-semibold text-[#17251E]">
+            {part}
+          </mark>
+        ) : (
+          part
+        )
+      )}
+    </>
+  );
+}
+
 // Groups customer search results by trading chain ("1043-OK Supermarkets
 // Bindura" -> "OK", "TM Supermarkets (Pvt) Ltd - Bindura" -> "TM") so a town
 // search like "bindura" lists each chain's branch together. Display only.
@@ -617,20 +643,32 @@ export default function NewOrderPage() {
   // or barcode (the same /api/products search the Products page itself
   // uses; see lib/product-queries.ts's listProducts for the OR'd match).
   const productSearchTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Latest request per line: a slow response for an older search must never
+  // replace the results of what the user is typing now.
+  const productSearchSeq = useRef<Record<string, number>>({});
+  const [productSearchMeta, setProductSearchMeta] = useState<Record<string, { query: string; total: number; loading: boolean }>>({});
   function handleProductQueryChange(key: string, value: string, options?: { keepQuery?: boolean }) {
     // keepQuery: searching for the PO's own wording on focus, without
     // writing it into the search box.
     updateLine(key, options?.keepQuery ? { showSuggestions: true } : { productQuery: value, showSuggestions: true });
 
     if (productSearchTimers.current[key]) clearTimeout(productSearchTimers.current[key]);
+    const seq = (productSearchSeq.current[key] ?? 0) + 1;
+    productSearchSeq.current[key] = seq;
     if (value.trim() === "") {
       updateLine(key, { suggestions: [] });
+      setProductSearchMeta((prev) => ({ ...prev, [key]: { query: "", total: 0, loading: false } }));
       return;
     }
+    setProductSearchMeta((prev) => ({ ...prev, [key]: { query: value.trim(), total: prev[key]?.total ?? 0, loading: true } }));
     productSearchTimers.current[key] = setTimeout(() => {
-      fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=10`, { cache: "no-store" })
+      // Up to 50 best matches, ranked by relevance on the server (every word
+      // must match, plural/singular tolerant); the list scrolls.
+      fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=50`, { cache: "no-store" })
         .then((res) => res.json())
         .then((data) => {
+          if (productSearchSeq.current[key] !== seq) return;
+          setProductSearchMeta((prev) => ({ ...prev, [key]: { query: value.trim(), total: data?.pagination?.totalItems ?? (data.products ?? []).length, loading: false } }));
           if (data.success) {
             updateLine(key, {
               suggestions: (data.products ?? []).map((p: ProductSuggestion) => ({
@@ -642,8 +680,10 @@ export default function NewOrderPage() {
             });
           }
         })
-        .catch(() => {});
-    }, 300);
+        .catch(() => {
+          if (productSearchSeq.current[key] === seq) setProductSearchMeta((prev) => ({ ...prev, [key]: { query: value.trim(), total: 0, loading: false } }));
+        });
+    }, 250);
   }
 
   // Unit for a product: its SAP unit of measure if set, otherwise the
@@ -1671,11 +1711,26 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             aria-autocomplete="list"
                             className={CELL_INPUT}
                           />
-                          {line.showSuggestions && (line.suggestions.length > 0 || (canManageCatalogue && (line.productQuery.trim() || line.originalProductDescription.trim()))) && (
+                          {line.showSuggestions && (line.suggestions.length > 0 || productSearchMeta[line.key]?.query || (canManageCatalogue && (line.productQuery.trim() || line.originalProductDescription.trim()))) && (
                             <div
                               role="listbox"
-                              className="absolute left-0 top-full z-40 max-h-72 w-80 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl ring-1 ring-black/5"
+                              className="absolute left-0 top-full z-40 max-h-96 w-[26rem] max-w-[90vw] overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl ring-1 ring-black/5"
                             >
+                              {productSearchMeta[line.key]?.query && (
+                                <p className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                                  <span>
+                                    {productSearchMeta[line.key]!.loading
+                                      ? "Searching..."
+                                      : `${productSearchMeta[line.key]!.total} product${productSearchMeta[line.key]!.total === 1 ? "" : "s"} match "${productSearchMeta[line.key]!.query}"`}
+                                  </span>
+                                  {!productSearchMeta[line.key]!.loading && productSearchMeta[line.key]!.total > line.suggestions.length && (
+                                    <span className="normal-case tracking-normal text-gray-400">best {line.suggestions.length} shown -- add a word to narrow</span>
+                                  )}
+                                </p>
+                              )}
+                              {!productSearchMeta[line.key]?.loading && productSearchMeta[line.key]?.query && line.suggestions.length === 0 && (
+                                <p className="px-3 py-3 text-xs text-gray-500">No catalogue item contains every word of &ldquo;{productSearchMeta[line.key]!.query}&rdquo;. Try fewer words or the SAP code.</p>
+                              )}
                               {line.suggestions.map((product) => (
                                 <Button
                                   key={product.id}
@@ -1686,7 +1741,9 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                                   onClick={() => selectProduct(line.key, product)}
                                   className="h-auto w-full flex-col items-start gap-0 rounded-none border-b border-gray-50 bg-white px-3 py-2 text-left text-xs font-normal hover:bg-[#EEF3EF]"
                                 >
-                                  <p className="whitespace-normal font-medium text-gray-900">{product.itemName}</p>
+                                  <p className="whitespace-normal font-medium text-gray-900">
+                                    <HighlightMatch text={product.itemName} query={productSearchMeta[line.key]?.query ?? ""} />
+                                  </p>
                                   <p className="text-[10px] text-gray-500">
                                     {product.sapItemCode}
                                     {productUnit(product) ? ` · ${productUnit(product)}` : ""}

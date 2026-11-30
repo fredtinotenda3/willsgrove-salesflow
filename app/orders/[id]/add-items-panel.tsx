@@ -41,7 +41,7 @@ export default function AddItemsPanel(props: { orderId: string; amendable: boole
     clearTimeout(timers.current[key]);
     if (!value.trim()) return update(key, { suggestions: [] });
     timers.current[key] = setTimeout(() => {
-      fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=8`, { cache: "no-store" })
+      fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=30`, { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => d.success && update(key, { suggestions: d.products ?? [] }))
         .catch(() => {});

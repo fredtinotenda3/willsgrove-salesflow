@@ -128,16 +128,133 @@ function readUnusableSourceBarcode(
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Catalogue search
+//
+// Every word typed must appear (in any order) in the item name, or match the
+// SAP code / barcode -- "apple red" finds "Apples Top Red 1.5Kg". Each word
+// is reduced to a stem first so singular/plural spellings still match the
+// catalogue's wording: "strawberry" -> "strawberr" finds "Strawberries 250G",
+// "tomatoes" -> "tomato", "lemons" -> "lemon". Results are then RANKED by
+// relevance (exact code, name starting with the search, words starting with
+// the search terms, active before inactive, simpler names first) instead of
+// plain A-Z, so "Lemons Per Kg" is not pushed off the list by "Lemon
+// Cordial", "Lemon Curd", "Lemon Juice"...
+// ---------------------------------------------------------------------------
+
+const SEARCH_RANK_POOL = 2000;
+
+export function searchStem(token: string): string {
+  const t = token.toLowerCase();
+  if (t.length > 4 && t.endsWith("ies")) return t.slice(0, -3); // strawberries -> strawberr
+  if (t.length > 4 && t.endsWith("y")) return t.slice(0, -1); // strawberry -> strawberr
+  if (t.length > 4 && /(oes|ches|shes|xes)$/.test(t)) return t.slice(0, -2); // tomatoes -> tomato
+  if (t.length > 3 && t.endsWith("s") && !t.endsWith("ss")) return t.slice(0, -1); // lemons -> lemon
+  return t;
+}
+
+export function searchTokens(search: string): string[] {
+  return search
+    .toLowerCase()
+    .split(/[\s,;]+/)
+    .map((t) => t.replace(/^[^a-z0-9]+|[^a-z0-9/.]+$/g, ""))
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
+export function buildProductSearchWhere(search: string): Prisma.ProductWhereInput | null {
+  const tokens = searchTokens(search);
+  if (tokens.length === 0) return null;
+  return {
+    AND: tokens.map((token) => ({
+      OR: [
+        { itemName: { contains: searchStem(token), mode: "insensitive" as const } },
+        { sapItemCode: { contains: token, mode: "insensitive" as const } },
+        { barcode: { contains: token } },
+      ],
+    })),
+  };
+}
+
+/** Higher is more relevant. Pure, so it is unit-tested. */
+export function productSearchScore(search: string, product: { itemName: string; sapItemCode: string; status?: RecordStatus | string }): number {
+  const q = search.trim().toLowerCase();
+  const name = product.itemName.toLowerCase();
+  const code = product.sapItemCode.toLowerCase();
+  const tokens = searchTokens(search);
+  const words = name.split(/[\s\-/(),.]+/).filter(Boolean);
+  let score = 0;
+  if (code === q) score += 1000;
+  else if (code.startsWith(q)) score += 300;
+  if (name === q) score += 600;
+  if (name.startsWith(q)) score += 250;
+  else if (tokens[0] && name.startsWith(searchStem(tokens[0]))) score += 180;
+  for (const token of tokens) {
+    const stem = searchStem(token);
+    if (words.some((w) => w.startsWith(stem))) score += 60;
+    else if (name.includes(stem)) score += 15;
+  }
+  // Willsgrove sells fresh produce: items named with a selling measure
+  // ("Lemons 1Kg", "Lemon per kg", "Blueberries 125G Pnt") come before
+  // processed goods that merely contain the word ("Lemon Loaf").
+  if (/\b(per\s*kg|p\/kg|lse|\d+(\.\d+)?\s*kgs?|pnt|ptn|punnet|each|head|bunch)\b/i.test(name)) score += 40;
+  if (product.status === RecordStatus.INACTIVE) score -= 500;
+  score -= Math.min(60, name.length) / 2; // simpler names first
+  return score;
+}
+
+const PRODUCT_LIST_SELECT = {
+        id: true,
+        sapItemCode: true,
+        itemName: true,
+        barcode: true,
+        category: true,
+        status: true,
+        importedAt: true,
+        sourceData: true,
+        // Real-world fix: order-line entry (app/orders/new/page.tsx) reuses
+        // this same search for its catalogue lookup and auto-fills the
+        // Unit field from this once a product is picked -- additive, the
+        // Products page itself doesn't render it.
+        unitOfMeasure: true,
+      } satisfies Prisma.ProductSelect;
+
+/**
+ * One page of rows. Without a search: A-Z by name, paged in the database
+ * (unchanged). With a search: every match (up to SEARCH_RANK_POOL) is
+ * ranked by relevance first, then the page is cut from that ranking.
+ */
+async function findPageRows(where: Prisma.ProductWhereInput, query: ProductListQuery) {
+  if (!query.search) {
+    return prisma.product.findMany({
+      where,
+      orderBy: [{ itemName: "asc" }, { sapItemCode: "asc" }],
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+      select: PRODUCT_LIST_SELECT,
+    });
+  }
+  const candidates = await prisma.product.findMany({
+    where,
+    select: { id: true, itemName: true, sapItemCode: true, status: true },
+    orderBy: [{ itemName: "asc" }, { sapItemCode: "asc" }],
+    take: SEARCH_RANK_POOL,
+  });
+  const ranked = candidates
+    .map((c) => ({ id: c.id, name: c.itemName, score: productSearchScore(query.search, c) }))
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const pageIds = ranked.slice((query.page - 1) * query.pageSize, query.page * query.pageSize).map((r) => r.id);
+  if (pageIds.length === 0) return [];
+  const rows = await prisma.product.findMany({ where: { id: { in: pageIds } }, select: PRODUCT_LIST_SELECT });
+  const position = new Map(pageIds.map((id, i) => [id, i]));
+  return rows.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
+}
+
 export async function listProducts(query: ProductListQuery) {
   const where: Prisma.ProductWhereInput = {};
 
-  if (query.search) {
-    where.OR = [
-      { itemName: { contains: query.search, mode: "insensitive" } },
-      { sapItemCode: { contains: query.search, mode: "insensitive" } },
-      { barcode: { contains: query.search } },
-    ];
-  }
+  const searchWhere = query.search ? buildProductSearchWhere(query.search) : null;
+  if (searchWhere) Object.assign(where, searchWhere);
 
   if (query.category) {
     where.category = query.category;
@@ -156,27 +273,7 @@ export async function listProducts(query: ProductListQuery) {
     groups,
   ] = await Promise.all([
     prisma.product.count({ where }),
-    prisma.product.findMany({
-      where,
-      orderBy: [{ itemName: "asc" }, { sapItemCode: "asc" }],
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
-      select: {
-        id: true,
-        sapItemCode: true,
-        itemName: true,
-        barcode: true,
-        category: true,
-        status: true,
-        importedAt: true,
-        sourceData: true,
-        // Real-world fix: order-line entry (app/orders/new/page.tsx) reuses
-        // this same search for its catalogue lookup and auto-fills the
-        // Unit field from this once a product is picked -- additive, the
-        // Products page itself doesn't render it.
-        unitOfMeasure: true,
-      },
-    }),
+    findPageRows(where, query),
     prisma.product.count(),
     prisma.product.count({ where: { status: RecordStatus.ACTIVE } }),
     prisma.product.count({ where: { barcode: { not: null } } }),
