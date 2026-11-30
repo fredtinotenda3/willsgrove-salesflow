@@ -157,8 +157,12 @@ describe("unit from catalogue item name", () => {
     ["Pineapple Each", "EA"],
     ["Lettuce Box", "BOX"],
     ["Eggs Tray", "TRAY"],
-    ["Sugar 2KG", null],
-    ["Milk 500ML", null],
+    ["Apples Fuji 1.5Kg", "KG"],
+    ["Tomato Sauce 500G", "G"],
+    ["Milk 500ML", "ML"],
+    ["Cooking Oil 2L", "L"],
+    ["Bananas Mix/Kg", "KG"],
+    ["Apples 6s", null],
     ["Apple Fuji", null],
   ])("%s -> %s", (name, unit) => {
     expect(unitFromProductName(name)).toBe(unit);

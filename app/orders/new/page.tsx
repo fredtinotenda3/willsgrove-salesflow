@@ -147,6 +147,9 @@ type LineDraft = {
   // The PO's own wording for this line when it was read automatically;
   // used after submit to remember "this wording = this product".
   parsedFrom: string | null;
+  // True while the Unit was filled by the system (from the product); a
+  // different product then replaces it. Typing in the Unit box clears it.
+  unitAutoFilled: boolean;
 };
 
 // `key` is an explicit parameter (rather than always generating one
@@ -178,6 +181,7 @@ function newLine(key?: string): LineDraft {
     priceListHint: null,
     parseNote: null,
     parsedFrom: null,
+    unitAutoFilled: false,
   };
 }
 
@@ -642,6 +646,12 @@ export default function NewOrderPage() {
     }, 300);
   }
 
+  // Unit for a product: its SAP unit of measure if set, otherwise the
+  // measurement at the end of its name (P/KG, PNT, 1.5Kg, 500G, EACH...).
+  function productUnit(product: { itemName: string; unitOfMeasure: string | null }): string | null {
+    return product.unitOfMeasure?.trim() || unitFromProductName(product.itemName);
+  }
+
   function selectProduct(key: string, product: ProductSuggestion) {
     setLines((prev) =>
       prev.map((line) =>
@@ -660,9 +670,16 @@ export default function NewOrderPage() {
               // price-list prefill below.
               // Most catalogue items have no SAP unit, so fall back to the
               // unit written in the item name (P/KG, 250G-PTN, EACH, BOX...).
-              requestedUnitCode: line.requestedUnitCode.trim()
-                ? line.requestedUnitCode
-                : product.unitOfMeasure ?? unitFromProductName(product.itemName) ?? line.requestedUnitCode,
+              // Filled when empty, and replaced when it was filled by the
+              // system for a previously selected product; never overwrites a
+              // unit the operator (or the PO) wrote.
+              ...(() => {
+                const derived = productUnit(product);
+                if (derived && (!line.requestedUnitCode.trim() || line.unitAutoFilled)) {
+                  return { requestedUnitCode: derived, unitAutoFilled: true };
+                }
+                return {};
+              })(),
               suggestions: [],
               showSuggestions: false,
               priceListHint: null,
@@ -776,6 +793,8 @@ export default function NewOrderPage() {
           sapItemCodeSnapshot: matched ? matched.sapItemCode : null,
           requestedQuantity: l.quantity ?? "",
           requestedUnitCode: l.unit ?? "",
+          // Unit taken from the matched product rather than written on the PO.
+          unitAutoFilled: Boolean(matched && l.unit && l.unit === productUnit(matched)),
           customerUnitPrice: l.unitPrice ?? "",
           priceListHint: l.unitPrice ? "From the customer's PO" : null,
           suggestions: !matched ? l.suggestions.map((p) => ({ id: p.id, itemName: p.itemName, sapItemCode: p.sapItemCode, unitOfMeasure: p.unitOfMeasure })) : [],
@@ -1670,7 +1689,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                                   <p className="whitespace-normal font-medium text-gray-900">{product.itemName}</p>
                                   <p className="text-[10px] text-gray-500">
                                     {product.sapItemCode}
-                                    {(product.unitOfMeasure ?? unitFromProductName(product.itemName)) ? ` · ${product.unitOfMeasure ?? unitFromProductName(product.itemName)}` : ""}
+                                    {productUnit(product) ? ` · ${productUnit(product)}` : ""}
                                   </p>
                                 </Button>
                               ))}
@@ -1721,7 +1740,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                           <Input
                             type="text"
                             value={line.requestedUnitCode}
-                            onChange={(event) => updateLine(line.key, { requestedUnitCode: event.target.value })}
+                            onChange={(event) => updateLine(line.key, { requestedUnitCode: event.target.value, unitAutoFilled: false })}
                             placeholder="KG / EA"
                             className={CELL_INPUT}
                           />

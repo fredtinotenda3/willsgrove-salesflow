@@ -216,7 +216,7 @@ export function parseDateFromText(text: string): string | null {
  * a unit, because whether that sells per bag or per kg is not knowable from
  * the name.
  */
-export function unitFromProductName(name: string | null | undefined): UnitCode | null {
+export function sellingUnitFromName(name: string | null | undefined): UnitCode | null {
   if (!name) return null;
   const n = name.toUpperCase().replace(/\s+/g, " ").trim();
   if (/(?:\bP\s*\/\s*KG|\bPER\s+KG|\/\s*KG|\bPKG)\s*$/.test(n)) return "KG";
@@ -229,4 +229,21 @@ export function unitFromProductName(name: string | null | undefined): UnitCode |
   const unit = canonicalUnit(last);
   if (unit && !isMeasureUnit(unit)) return unit; // EACH, BOX, TRAY, BUNCH, HEAD, PKT, BAG ...
   return null;
+}
+
+/**
+ * The Unit to pre-fill on an order line from a catalogue item name.
+ *
+ * Business rule (Willsgrove): the unit is the measurement written at the END
+ * of the item description. First the explicit selling unit (P/KG, PER KG,
+ * PNT, 250G-PTN, EACH, BOX, TRAY...), otherwise the unit of the trailing pack
+ * size: "Apples Fuji 1.5Kg" -> KG, "Tomato Sauce 500G" -> G, "Milk 2L" -> L,
+ * "Juice 750ML" -> ML. The field stays editable; nothing is filled when the
+ * name ends in neither (e.g. "Apples 6s", "Bread Loaf").
+ */
+export function unitFromProductName(name: string | null | undefined): UnitCode | null {
+  const explicit = sellingUnitFromName(name);
+  if (explicit || !name) return explicit;
+  const tail = /(\d+(?:[.,]\d+)?)\s*(KGS?|G|GM|GMS|GRAMS?|ML|LTRS?|LITRES?|LITERS?|LT|L)\s*$/i.exec(name.trim());
+  return tail ? canonicalUnit(tail[2]) : null;
 }

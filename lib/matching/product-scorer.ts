@@ -11,7 +11,7 @@
  *  - distinguishing tokens that appear in only one side (e.g. "red" vs "white") reduce the score
  */
 import { diceCoefficient, normalizeMatchText } from "@/lib/matching/normalize";
-import { packSizesEqual, parsePackSize, unitFromProductName } from "@/lib/po-parse/units";
+import { packSizesEqual, parsePackSize, sellingUnitFromName } from "@/lib/po-parse/units";
 
 const SYNONYMS: Record<string, string> = {
   eggplant: "brinjal", eggplants: "brinjal", aubergine: "brinjal", brinjals: "brinjal",
@@ -72,7 +72,7 @@ function slashInitials(text: string): string {
 function sellModeOf(text: string): string | null {
   const t = text.toUpperCase();
   if (/\b(P\s*\/\s*KG|PER\s*KG|LSE\s*-?\s*KG|LOOSE)\b|\/\s*KG\b|-\s*KGS?\s*$/.test(t)) return "KG";
-  return unitFromProductName(text);
+  return sellingUnitFromName(text);
 }
 
 export function scoreTokens(text: string): ScoreTokens {

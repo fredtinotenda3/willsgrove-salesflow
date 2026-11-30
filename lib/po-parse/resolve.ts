@@ -16,7 +16,7 @@ import { scoreProductMatch, scoreTokens } from "@/lib/matching/product-scorer";
 import { normalizeMatchText } from "@/lib/matching/normalize";
 import { customerTokens, scoreCustomerName } from "@/lib/po-parse/customer-score";
 import type { ParsedHeader, ParsedLine } from "@/lib/po-parse/types";
-import { parsePackSize, packSizesEqual, toDecimalString, unitFromProductName } from "@/lib/po-parse/units";
+import { parsePackSize, packSizesEqual, sellingUnitFromName, toDecimalString, unitFromProductName } from "@/lib/po-parse/units";
 
 const PRODUCT_CONFIDENT = 0.7;
 const PRODUCT_GAP = 0.06;
@@ -240,7 +240,8 @@ function finalise(r: Omit<ResolvedLine, "finalQuantity" | "finalUnit">): Resolve
     }
     if (!unit && productUnit) unit = productUnit;
     // "English cucumber x 2" is a count; if the item sells per KG, the 2 may not be kilos.
-    if (!r.unit && !r.measureOnly && productUnit === "KG" && qty) {
+    // Only for loose per-kg items ("Cucumber per kg"), not packs that merely end in a weight ("Apples 1.5Kg").
+    if (!r.unit && !r.measureOnly && sellingUnitFromName(r.matched.itemName) === "KG" && qty) {
       warnings.push(`The PO gives a count (${qty}) but ${r.matched.itemName} is sold per KG -- confirm the quantity.`);
     }
     // The catalogue sells this item in a different unit than the PO wrote (e.g. PO "PNT", catalogue "KG").
