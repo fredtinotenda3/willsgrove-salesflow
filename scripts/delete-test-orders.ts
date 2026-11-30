@@ -20,9 +20,16 @@
  *   recommendations, SAP order-sync operations, PO documents attached to
  *   the order + their extraction runs.
  *
+ * Also deleted: invoices RECORDED IN SALESFLOW for these orders (SF-INV-...,
+ *   rawSourceData.source = "NATIVE_RECORDING") with their lines, delivery
+ *   outcome and any claim raised on them. They are test data created with
+ *   the order, and would otherwise keep counting as invoiced revenue.
+ *   An order that was already deleted by an earlier run can be passed
+ *   again: its leftover SalesFlow-recorded invoices and claims are removed.
+ *
  * Kept, only UNLINKED from the deleted order (they are not test-only data):
- *   SAP invoices and invoice lines, credit notes, quotations, inbound
- *   messages, outbound messages, extracted lines from other documents.
+ *   invoices imported from SAP and their lines, credit notes, quotations,
+ *   inbound messages, outbound messages, extracted lines from other documents.
  *
  * Never touched: customers, products, price lists, users, audit log (the
  * audit log is append-only by design; this run adds one entry recording
@@ -58,11 +65,33 @@ async function main() {
     where: { reference: { in: references } },
     select: { id: true, reference: true, status: true, customer: { select: { name: true } } },
   });
-  const missing = references.filter((r) => !orders.some((o) => o.reference === r));
+  const NATIVE = { path: ["source"], equals: "NATIVE_RECORDING" } as const;
+  // SalesFlow-recorded invoices for these orders: still linked, or (order already deleted) named in the invoice's own note.
+  const nativeInvoices = await prisma.sapInvoice.findMany({
+    where: {
+      AND: [
+        { rawSourceData: NATIVE },
+        {
+          OR: [
+            { matchedOrderId: { in: orders.map((o) => o.id) } },
+            ...references.map((ref) => ({ rawSourceData: { path: ["note"], string_contains: ref } })),
+          ],
+        },
+      ],
+    },
+    select: { id: true, sapDocNum: true },
+  });
+  const missing: string[] = [];
+  for (const r of references.filter((ref) => !orders.some((o) => o.reference === ref))) {
+    const leftovers = await prisma.sapInvoice.count({ where: { AND: [{ rawSourceData: NATIVE }, { rawSourceData: { path: ["note"], string_contains: r } }] } });
+    if (leftovers === 0) missing.push(r);
+  }
   if (missing.length > 0) {
     console.error(`Not found, nothing deleted: ${missing.join(", ")}`);
     process.exit(1);
   }
+  const alreadyGone = references.filter((r) => !orders.some((o) => o.reference === r));
+  if (alreadyGone.length > 0) console.log(`Already deleted (cleaning up leftovers only): ${alreadyGone.join(", ")}`);
 
   console.log(`Database: ${new URL(url!).host}`);
   for (const o of orders) console.log(`  ${o.reference}  ${o.status.padEnd(18)} ${o.customer?.name ?? ""}`);
@@ -71,6 +100,9 @@ async function main() {
   const lineIds = ids(await prisma.orderLine.findMany({ where: { orderId: { in: orderIds } }, select: { id: true } }));
   const dispatchIds = ids(await prisma.dispatchRecord.findMany({ where: { orderId: { in: orderIds } }, select: { id: true } }));
   const deliveryIds = ids(await prisma.deliveryRecord.findMany({ where: { dispatchRecordId: { in: dispatchIds } }, select: { id: true } }));
+  const invoiceIds = ids(nativeInvoices);
+  const invoiceLineIds = ids(await prisma.sapInvoiceLine.findMany({ where: { sapInvoiceId: { in: invoiceIds } }, select: { id: true } }));
+  const invoiceDeliveryIds = ids(await prisma.invoiceDeliveryRecord.findMany({ where: { sapInvoiceId: { in: invoiceIds } }, select: { id: true } }));
   const deliveryLineIds = ids(await prisma.deliveryLine.findMany({ where: { deliveryRecordId: { in: deliveryIds } }, select: { id: true } }));
   const demandIds = ids(await prisma.unfulfilledDemand.findMany({ where: { orderId: { in: orderIds } }, select: { id: true } }));
   const claimIds = ids(
@@ -79,7 +111,13 @@ async function main() {
         OR: [
           { orderId: { in: orderIds } },
           { deliveryRecordId: { in: deliveryIds } },
-          { lines: { some: { OR: [{ orderLineId: { in: lineIds } }, { deliveryLineId: { in: deliveryLineIds } }] } } },
+          { sapInvoiceId: { in: invoiceIds } },
+          { invoiceDeliveryRecordId: { in: invoiceDeliveryIds } },
+          {
+            lines: {
+              some: { OR: [{ orderLineId: { in: lineIds } }, { deliveryLineId: { in: deliveryLineIds } }, { sapInvoiceLineId: { in: invoiceLineIds } }] },
+            },
+          },
         ],
       },
       select: { id: true },
@@ -90,11 +128,13 @@ async function main() {
   const documentIds = ids(await prisma.orderDocument.findMany({ where: { orderId: { in: orderIds } }, select: { id: true } }));
   const runIds = ids(await prisma.extractionRun.findMany({ where: { documentId: { in: documentIds } }, select: { id: true } }));
 
-  const linkedSapLines = await prisma.sapInvoiceLine.count({ where: { OR: [{ matchedOrderId: { in: orderIds } }, { matchedOrderLineId: { in: lineIds } }] } });
+  const linkedSapLines = await prisma.sapInvoiceLine.count({
+    where: { sapInvoiceId: { notIn: invoiceIds }, OR: [{ matchedOrderId: { in: orderIds } }, { matchedOrderLineId: { in: lineIds } }] },
+  });
   console.log(
     `\nWill delete: ${orders.length} orders, ${lineIds.length} lines, ${dispatchIds.length} dispatches, ${deliveryIds.length} deliveries, ` +
       `${demandIds.length} shortage records, ${claimIds.length} invoice claims, ${approvalRequestIds.length} approval requests, ` +
-      `${documentIds.length} PO documents (+ picking, handovers, history).` +
+      `${documentIds.length} PO documents, ${invoiceIds.length} SalesFlow-recorded invoice(s)${nativeInvoices.length ? ` (${nativeInvoices.map((i) => i.sapDocNum).join(", ")})` : ""} (+ picking, handovers, history).` +
       `\nWill keep but unlink: ${linkedSapLines} SAP invoice line(s) matched to these orders.`
   );
 
@@ -124,13 +164,19 @@ async function main() {
       await tx.outboundMessage.updateMany({ where: { relatedDispatchRecordId: { in: dispatchIds } }, data: { relatedDispatchRecordId: null } });
       await tx.outboundMessage.updateMany({ where: { relatedDeliveryRecordId: { in: deliveryIds } }, data: { relatedDeliveryRecordId: null } });
 
-      // 2. Invoice claims raised against these orders.
+      // 2. Invoice claims raised against these orders or their SalesFlow-recorded invoices.
       await tx.claimReturnLostSale.deleteMany({ where: { claimId: inClaims } });
       await tx.claimReturn.deleteMany({ where: { claimId: inClaims } });
       await tx.invoiceClaimAttachment.deleteMany({ where: { claimId: inClaims } });
       await tx.claimResolution.deleteMany({ where: { claimId: inClaims } });
       await tx.invoiceClaimLine.deleteMany({ where: { claimId: inClaims } });
       await tx.invoiceClaim.deleteMany({ where: { id: inClaims } });
+
+      // 2b. SalesFlow-recorded invoices (test data). Credit notes are only unlinked.
+      await tx.creditNote.updateMany({ where: { sapInvoiceId: { in: invoiceIds } }, data: { sapInvoiceId: null } });
+      await tx.invoiceDeliveryRecord.deleteMany({ where: { id: { in: invoiceDeliveryIds } } });
+      await tx.sapInvoiceLine.deleteMany({ where: { id: { in: invoiceLineIds } } });
+      await tx.sapInvoice.deleteMany({ where: { id: { in: invoiceIds } } });
 
       // 3. Shortages and their outcomes.
       await tx.lostSaleRecord.deleteMany({ where: { unfulfilledDemandId: { in: demandIds } } });
@@ -179,7 +225,7 @@ async function main() {
           action: "TEST_ORDERS_DELETED",
           entityType: "CustomerOrder",
           entityId: "bulk",
-          beforeData: { references, lines: lineIds.length, dispatches: dispatchIds.length, claims: claimIds.length, shortages: demandIds.length },
+          beforeData: { references, nativeInvoices: nativeInvoices.map((i) => i.sapDocNum), lines: lineIds.length, dispatches: dispatchIds.length, claims: claimIds.length, shortages: demandIds.length },
         },
       });
     },
@@ -187,7 +233,11 @@ async function main() {
   );
 
   const left = await prisma.customerOrder.count({ where: { reference: { in: references } } });
-  console.log(left === 0 ? `\nDeleted ${orders.length} orders and their related records.` : `\nWARNING: ${left} order(s) still present.`);
+  console.log(
+    left === 0
+      ? `\nDeleted ${orders.length} order(s), ${invoiceIds.length} SalesFlow-recorded invoice(s) and ${claimIds.length} claim(s), with their related records.`
+      : `\nWARNING: ${left} order(s) still present.`
+  );
 }
 
 main()
