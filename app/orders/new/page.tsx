@@ -1326,11 +1326,12 @@ export default function NewOrderPage() {
                   <Label className="mt-1 flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-200 py-3 text-center hover:border-[#7C9D87]">
                     <Upload size={15} className="text-gray-400" />
                     <span className="text-xs font-medium text-gray-600">
-                      {selectedFiles.length > 0 ? "Click to add more" : "Click to select file(s) -- up to 20 MB each"}
+                      {selectedFiles.length > 0 ? "Click to add more" : "PDF, Excel (.xlsx), CSV, photo or text -- up to 20 MB each"}
                     </span>
                     <Input
                       type="file"
                       multiple
+                      accept=".pdf,.xlsx,.xls,.csv,.tsv,.txt,image/jpeg,image/png,application/pdf,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                       className="hidden"
                       onChange={(event) => {
                         handleFilesPicked(Array.from(event.target.files ?? []));

@@ -19,6 +19,7 @@ import { sniffContentType } from "@/lib/storage/content-sniff";
 import { createAnthropicProvider } from "@/lib/extraction/providers/anthropic";
 import { parseCustomerPoCsv } from "@/lib/extraction/deterministic/csv";
 import { parseCustomerPoExcel } from "@/lib/extraction/deterministic/excel";
+import { parseCsv, readWorkbookAsText, renderGrid } from "@/lib/po-parse/spreadsheet";
 import type { ExtractionResult } from "@/lib/extraction/schema";
 
 export type AnalyseInput = { text?: string; file?: { buffer: Buffer; name: string; claimedMime: string } };
@@ -82,6 +83,22 @@ function parseLayoutText(lines: string[]): ParseOutput | null {
   const free = parseFreeText(lines.join("\n"));
   if (free.lines.length === 0) return null;
   return { mode: "text", header, lines: free.lines, notes: [] };
+}
+
+function pickBestSheet(outputs: Array<ParseOutput | null>): ParseOutput | null {
+  let best: ParseOutput | null = null;
+  for (const o of outputs) {
+    if (!o) continue;
+    // A real table beats loose text; then more lines win.
+    const score = (x: ParseOutput) => (x.mode === "table" ? 10_000 : 0) + x.lines.length;
+    if (!best || score(o) > score(best)) best = o;
+  }
+  return best;
+}
+
+/** Old binary Excel / OLE2 compound file (.xls). */
+function isLegacyExcel(buffer: Buffer): boolean {
+  return buffer.length > 8 && buffer.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
 }
 
 async function viaVision(buffer: Buffer, kind: "pdf" | "jpeg" | "png", name: string): Promise<AnalyseResult> {
@@ -168,15 +185,29 @@ async function analysePoInner(input: AnalyseInput): Promise<AnalyseResult> {
     if (kind === "jpeg" || kind === "png") return viaVision(file.buffer, kind, file.name);
 
     if (kind === "zip-based" && /\.xlsx$/.test(lowerName)) {
-      const parsed = await parseCustomerPoExcel(file.buffer);
-      if (!parsed.ok) return { ok: false, code: "UNREADABLE", message: parsed.message };
-      const output = fromExtraction(parsed.result);
-      return output.lines.length > 0 ? { ok: true, output, source: "spreadsheet" } : { ok: false, code: "NO_LINES", message: "No order lines were found in this spreadsheet." };
+      const book = await readWorkbookAsText(file.buffer);
+      if (!book.ok) return { ok: false, code: "UNREADABLE", message: book.message };
+      // Read every visible sheet the same way as a PDF; keep the one with the most order lines.
+      const best = pickBestSheet(book.sheets.map((sheet) => parseLayoutText(sheet.lines)));
+      if (best) return { ok: true, output: best, source: "spreadsheet" };
+      // Last resort: the strict "header in row 1" reader.
+      const strict = await parseCustomerPoExcel(file.buffer);
+      if (strict.ok) {
+        const output = fromExtraction(strict.result);
+        if (output.lines.length > 0) return { ok: true, output, source: "spreadsheet" };
+      }
+      return { ok: false, code: "NO_LINES", message: "No order lines were found in this spreadsheet. It needs a header row with at least a description and a quantity column." };
+    }
+
+    if (isLegacyExcel(file.buffer) || /\.(xls|ods|numbers)$/.test(lowerName)) {
+      return { ok: false, code: "UNSUPPORTED", message: "This is an old-format (.xls) or non-Excel spreadsheet. Open it and use Save As > Excel Workbook (.xlsx), then upload that file." };
     }
 
     if (kind === "text") {
       const content = file.buffer.toString("utf-8");
-      if (/\.csv$/.test(lowerName) || /\.tsv$/.test(lowerName)) {
+      if (/\.(csv|tsv)$/.test(lowerName)) {
+        const viaLayout = parseLayoutText(renderGrid(parseCsv(content.replace(/^\uFEFF/, ""))));
+        if (viaLayout) return { ok: true, output: viaLayout, source: "spreadsheet" };
         const parsed = parseCustomerPoCsv(content);
         if (parsed.ok) {
           const output = fromExtraction(parsed.result);
