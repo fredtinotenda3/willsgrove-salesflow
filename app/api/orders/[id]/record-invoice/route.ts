@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isValidId, readJsonObject } from "@/lib/http";
+import { isValidId, readJsonObject, MAX_LINE_ITEMS_JSON_BODY_CHARS } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { getInvoiceRecordingEligibility, listRecordedInvoicesForOrder } from "@/lib/invoice-recording/queries";
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ success: false, message: "Invalid order id." }, { status: 400 });
   }
 
-  const body = await readJsonObject(request);
+  const body = await readJsonObject(request, MAX_LINE_ITEMS_JSON_BODY_CHARS);
   if (!body.ok) {
     return NextResponse.json({ success: false, message: body.message }, { status: 400 });
   }

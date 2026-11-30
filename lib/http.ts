@@ -1,5 +1,16 @@
 export const MAX_JSON_BODY_CHARS = 20000;
 
+/**
+ * Body cap for requests that carry a list of order/quotation/picking/invoice
+ * lines. 20,000 characters (the default above, right for single-record
+ * forms) is only ~70 order lines, so a normal 150-line PO was rejected with
+ * "Request body is too large". The line-level schemas already cap each list
+ * (e.g. 200 order lines, each field length-limited), and 200 worst-case
+ * lines are ~400,000 characters; 1,000,000 leaves headroom while staying far
+ * below the platform's 4.5 MB request limit.
+ */
+export const MAX_LINE_ITEMS_JSON_BODY_CHARS = 1_000_000;
+
 export type JsonObjectResult =
   | { ok: true; body: Record<string, unknown> }
   | { ok: false; message: string };

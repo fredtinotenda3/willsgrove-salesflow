@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonObject } from "@/lib/http";
+import { readJsonObject, MAX_LINE_ITEMS_JSON_BODY_CHARS } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { createQuotationSchema } from "@/lib/quotations/validation";
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return auth.response;
   const { user } = auth;
 
-  const body = await readJsonObject(request);
+  const body = await readJsonObject(request, MAX_LINE_ITEMS_JSON_BODY_CHARS);
   if (!body.ok) {
     return NextResponse.json({ success: false, message: body.message }, { status: 400 });
   }

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { isValidId, MAX_JSON_BODY_CHARS } from "@/lib/http";
+import { isValidId, MAX_LINE_ITEMS_JSON_BODY_CHARS } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { completePickingSession } from "@/lib/picking/complete-picking";
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   } catch {
     return Response.json({ success: false, message: "Unable to read the request body." }, { status: 400 });
   }
-  if (rawBody.length > MAX_JSON_BODY_CHARS) {
+  if (rawBody.length > MAX_LINE_ITEMS_JSON_BODY_CHARS) {
     return Response.json({ success: false, message: "Request body is too large." }, { status: 400 });
   }
 
