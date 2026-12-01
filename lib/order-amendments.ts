@@ -3,30 +3,23 @@
  * boxes of tomatoes" to a PO already on the system).
  *
  * Rules:
- *  - Allowed only while the order has not reached the warehouse (status
- *    RECEIVED / PENDING_VERIFICATION / READY_FOR_APPROVAL / APPROVED).
- *    Once picking has started the picked quantities, assembly form,
- *    invoice handover and dispatch are all built from the existing lines,
- *    so silently growing the order would make them disagree; the caller is
- *    told to put the extra items on a follow-up order instead.
+ *  - Allowed before picking and while picking is still in progress
+ *    (lib/order-editing.ts decides). Once picking is finished, the
+ *    authorized quantities, invoice handover and dispatch are built from
+ *    the existing lines, so the caller is told to put the extra items on a
+ *    follow-up order instead.
  *  - Lines are APPENDED (never edits or deletes of existing lines), priced
  *    the same way order creation prices them (customer's price list, never
  *    mixing currencies), and recorded in the audit log and the order's
  *    status timeline, so the original order stays reconstructable.
  */
 import "server-only";
-import { Prisma, OrderStatus } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
 import type { OrderLineInput } from "@/lib/order-validation";
-
-export const AMENDABLE_ORDER_STATUSES: ReadonlySet<OrderStatus> = new Set([
-  OrderStatus.RECEIVED,
-  OrderStatus.PENDING_VERIFICATION,
-  OrderStatus.READY_FOR_APPROVAL,
-  OrderStatus.APPROVED,
-]);
+import { getOrderEditPolicyTx } from "@/lib/order-editing";
 
 export type AddLinesResult =
   | { ok: true; addedLineNumbers: number[] }
@@ -55,12 +48,14 @@ export async function addOrderLines(
       select: { id: true, reference: true, status: true, customerId: true, currency: true, isDemo: true, lines: { select: { lineNumber: true }, orderBy: { lineNumber: "desc" }, take: 1 } },
     });
     if (!order) return { ok: false as const, status: 404, message: "Order not found." };
-    if (!AMENDABLE_ORDER_STATUSES.has(order.status)) {
+    // Same rule as line edits (lib/order-editing.ts): before picking, or while picking is still in progress.
+    const policy = await getOrderEditPolicyTx(tx, orderId);
+    if (!policy?.canAddLines) {
       return {
         ok: false as const,
         status: 409,
         code: "NOT_AMENDABLE" as const,
-        message: "Picking has already started on this order, so its lines are fixed. Put the extra items on a follow-up order for the same customer.",
+        message: "Picking is finished (or the order is dispatched or invoiced), so lines can no longer be added. Put the extra items on a follow-up order for the same customer.",
       };
     }
 

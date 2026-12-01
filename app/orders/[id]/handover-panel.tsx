@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
 import { Clipboard, Download, FileSpreadsheet, FileText, Loader2, Mail, RefreshCw } from "lucide-react";
+import { SAP_INVOICING_EMAIL } from "@/lib/handover/recipients";
 
 /**
  * Milestone 2C, reworked in Milestone 3C (SAP Invoice Handover
@@ -90,19 +91,25 @@ export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: st
   const [emailTo, setEmailTo] = useState("");
   const [emailSending, setEmailSending] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailingNowId, setEmailingNowId] = useState<string | null>(null);
 
-  async function sendEmail(handoverId: string) {
+  // to: explicit recipients (the "other address" form) or, for the one-click
+  // button, the invoicing team's mailbox.
+  async function sendEmail(handoverId: string, to: string = emailTo) {
     setEmailSending(true);
     setEmailError(null);
+    setEmailingNowId(handoverId);
     try {
       const response = await fetch(`/api/orders/${orderId}/handover/${handoverId}/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: emailTo }),
+        body: JSON.stringify({ to }),
       });
       const body = await readJson(response);
       if (!response.ok || !body.success) {
-        setEmailError((body.message as string) ?? "Unable to send this email.");
+        const message = (body.message as string) ?? "Unable to send this email.";
+        setEmailError(message);
+        toast.error("Handover not emailed", { description: message });
         return;
       }
       toast.success("Handover emailed", { description: ((body.sentTo as string[]) ?? []).join(", ") });
@@ -112,6 +119,7 @@ export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: st
       setEmailError("Could not reach the server.");
     } finally {
       setEmailSending(false);
+      setEmailingNowId(null);
     }
   }
 
@@ -285,16 +293,27 @@ export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: st
                 </div>
                 {handover.downloadUrl ? (
                   <div className="flex shrink-0 items-center gap-1.5">
+                    {/* One click: send this file to the SAP invoicing mailbox. */}
+                    <button
+                      type="button"
+                      disabled={emailSending}
+                      onClick={() => void sendEmail(handover.id, SAP_INVOICING_EMAIL)}
+                      title={`Send this file to ${SAP_INVOICING_EMAIL}`}
+                      className="flex items-center gap-1.5 rounded-lg bg-[#173D2E] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#24543F] disabled:opacity-60"
+                    >
+                      {emailSending && emailingNowId === handover.id && emailingId !== handover.id ? <Loader2 size={12} className="animate-spin" /> : <Mail size={12} />}
+                      Email to invoicing
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
                         setEmailError(null);
                         setEmailingId(emailingId === handover.id ? null : handover.id);
                       }}
+                      title="Send to another address"
                       className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 transition hover:bg-gray-50"
                     >
-                      <Mail size={12} />
-                      Email
+                      Other...
                     </button>
                     <a
                       href={handover.downloadUrl}
@@ -320,7 +339,7 @@ export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: st
                       inputMode="email"
                       value={emailTo}
                       onChange={(event) => setEmailTo(event.target.value)}
-                      placeholder="invoice@company.com (up to 5, comma-separated)"
+                      placeholder={`${SAP_INVOICING_EMAIL}, other@... (up to 5, comma-separated)`}
                       aria-label="Recipient email addresses"
                       className="min-w-[220px] flex-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs"
                     />

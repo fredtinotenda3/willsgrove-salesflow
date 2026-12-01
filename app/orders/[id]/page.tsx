@@ -59,7 +59,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import DispatchAssignmentHistory from "../../components/dispatch-assignment-history";
 import HandoverPanel from "./handover-panel";
 import AddItemsPanel from "./add-items-panel";
-import { AMENDABLE_ORDER_STATUSES } from "@/lib/order-amendments";
+import { getOrderEditPolicy, lineModeFor } from "@/lib/order-editing";
+import { EditOrderDetailsButton, OrderLineActions } from "./order-editing";
 import SapIntegrationPanel from "./sap-integration-panel";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 
@@ -101,6 +102,8 @@ export default async function OrderDetailPage({ params }: RouteParams) {
   }
 
   const customerName = order.customer?.name ?? "Unknown customer";
+  // What can be corrected at this stage (same rules the edit APIs enforce).
+  const editPolicy = await getOrderEditPolicy(order.id);
   // Final completion phase, section 7: the header badge shows the
   // DERIVED Departed/Delivered label (never a second stored status) once
   // dispatch has actually progressed past READY_TO_INVOICE, rather than
@@ -180,6 +183,21 @@ export default async function OrderDetailPage({ params }: RouteParams) {
             </div>
 
             <div className="flex items-start gap-3">
+              {editPolicy?.canEditHeader && order.customer && (
+                <EditOrderDetailsButton
+                  orderId={order.id}
+                  canChangeCustomer={editPolicy.canChangeCustomer}
+                  header={{
+                    customerId: order.customer.id,
+                    customerName: order.customer.name,
+                    customerPoReference: order.customerPoReference,
+                    orderDate: order.orderDate ? order.orderDate.slice(0, 10) : null,
+                    requestedDeliveryDate: order.requestedDeliveryDate ? order.requestedDeliveryDate.slice(0, 10) : null,
+                    deliveryAddress: order.deliveryAddress,
+                    internalNotes: order.internalNotes,
+                  }}
+                />
+              )}
               {/* Milestone 3 completion (Warehouse Assembly Form). Opens
                   in a new tab -- a printable document, not a navigation
                   away from the order. Visible once the order has lines
@@ -304,7 +322,11 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                   <h2 className="text-[15px] font-bold text-[#17251E]">Order Lines</h2>
                   <p className="mt-1 text-xs text-gray-400">
                     {order.lines.length} line item{order.lines.length === 1 ? "" : "s"}
+                    {editPolicy?.editable && " -- use the pencil to correct a line, then reprint the assembly form if needed"}
                   </p>
+                  {editPolicy?.lockedReason && (
+                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">{editPolicy.lockedReason}</p>
+                  )}
                 </div>
 
                 {order.lines.length === 0 ? (
@@ -326,6 +348,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                         <TableHead className="w-32 px-4 text-right text-[10px] uppercase tracking-wider text-gray-400">Unit Price</TableHead>
                         <TableHead className="w-28 px-4 text-right text-[10px] uppercase tracking-wider text-gray-400">Tax</TableHead>
                         <TableHead className="w-32 px-4 text-right text-[10px] uppercase tracking-wider text-gray-400">Line Total</TableHead>
+                        {editPolicy?.editable && <TableHead className="w-20 px-2 text-right text-[10px] uppercase tracking-wider text-gray-400">Edit</TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -401,6 +424,28 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                                 lineAmount.text
                               )}
                             </TableCell>
+                            {editPolicy?.editable && (
+                              <TableCell className="px-2 text-right align-top">
+                                <OrderLineActions
+                                  orderId={order.id}
+                                  currency={order.currency}
+                                  lockedReason={editPolicy.lockedReason}
+                                  mode={lineModeFor(editPolicy, line.id)}
+                                  line={{
+                                    id: line.id,
+                                    lineNumber: line.lineNumber,
+                                    originalProductDescription: line.originalProductDescription,
+                                    productId: line.productId,
+                                    productName: line.officialProductDescription,
+                                    sapItemCodeSnapshot: line.sapItemCodeSnapshot,
+                                    requestedQuantity: line.requestedQuantity,
+                                    requestedUnitCode: line.requestedUnitCode,
+                                    customerUnitPrice: line.customerUnitPrice,
+                                    salesNotes: line.salesNotes,
+                                  }}
+                                />
+                              </TableCell>
+                            )}
                           </TableRow>
                         );
                       })}
@@ -442,7 +487,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               {/* Items the customer adds after the order exists: appended while
                   the order is before picking, otherwise a follow-up order. */}
               {!NOT_ASSEMBLABLE_STATUSES.has(order.status) && !order.completed && (
-                <AddItemsPanel orderId={order.id} amendable={AMENDABLE_ORDER_STATUSES.has(order.status)} />
+                <AddItemsPanel orderId={order.id} amendable={Boolean(editPolicy?.canAddLines)} />
               )}
 
               {/* Original Message & Documents -- one compact section. The pasted

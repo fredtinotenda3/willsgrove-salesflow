@@ -53,7 +53,7 @@ export default function AddItemsPanel(props: { orderId: string; amendable: boole
       <Card className="gap-2 rounded-xl border-[#E8EBE6] bg-white p-5 shadow-none">
         <h2 className="text-sm font-bold text-[#17251E]">Customer added more items?</h2>
         <p className="text-xs text-gray-500">
-          Picking has started, so this order&apos;s lines are fixed (the pick list, invoice handover and dispatch are built from them). Record the extra
+          Picking is finished on this order, so its lines are fixed (the authorized quantities, invoice handover and dispatch are built from them). Record the extra
           items on a follow-up order for the same customer and PO.
         </p>
         <div>
