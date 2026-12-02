@@ -1,14 +1,14 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import Sidebar from "../components/sidebar";
+import { PaginationButtons } from "../components/pagination";
+import { ORDER_VIEWS, ORDER_VIEW_LABELS, type OrderView } from "@/lib/order-views";
 import {
-  ORDER_STATUSES,
-  ORDER_STATUS_LABELS as STATUS_LABELS,
   getEffectiveOrderStatus,
-  orderSourceLabel,
   type OrderStatusValue,
+  orderSourceLabel,
   formatOrderDate as formatDate,
   formatOrderAmountWithEstimate,
   initialsFor,
@@ -22,10 +22,12 @@ import {
   FileText,
   MessageCircle,
   Mail,
-  CheckCircle2,
   Clock3,
-  PackageCheck,
+  ClipboardList,
+  Truck,
+  ReceiptText,
   ShoppingCart,
+  ArrowUpRight,
   Eye,
   AlertCircle,
   Loader2,
@@ -70,14 +72,13 @@ type OrderListResponse = {
   pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
 };
 
-async function fetchOrderCount(status: OrderStatusValue | null): Promise<number | null> {
-  const params = new URLSearchParams({ pageSize: "1" });
-  if (status) params.set("status", status);
+type StageCounts = { total: number; received: number; picking: number; dispatched: number; readyToInvoice: number };
+
+async function fetchStageCounts(): Promise<StageCounts | null> {
   try {
-    const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
-    const data = (await response.json()) as OrderListResponse;
-    if (!response.ok || !data.success) return null;
-    return data.pagination.totalItems;
+    const response = await fetch("/api/orders/summary", { cache: "no-store" });
+    const data = (await response.json()) as { success: boolean; counts?: StageCounts };
+    return response.ok && data.success && data.counts ? data.counts : null;
   } catch {
     return null;
   }
@@ -112,22 +113,19 @@ function deliveryDueLabel(iso: string | null, closed: boolean): { label: string;
   return null;
 }
 
+const ORDERS_PAGE_SIZE = 10;
+
 export default function OrdersPage() {
   const [orders, setOrders] = useState<ApiOrderSummary[]>([]);
-  const [pagination, setPagination] = useState({ page: 1, pageSize: 50, totalItems: 0, totalPages: 1 });
+  const [pagination, setPagination] = useState({ page: 1, pageSize: ORDERS_PAGE_SIZE, totalItems: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [activeStatus, setActiveStatus] = useState<OrderStatusValue | "ALL">("ALL");
+  const [activeView, setActiveView] = useState<OrderView>("OPEN");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
 
-  const [counts, setCounts] = useState<{
-    total: number | null;
-    received: number | null;
-    readyForApproval: number | null;
-    approved: number | null;
-  }>({ total: null, received: null, readyForApproval: null, approved: null });
+  const [counts, setCounts] = useState<StageCounts | null>(null);
 
   // Debounce the search box so every keystroke doesn't fire a request.
   // Resetting to page 1 happens here (and in the status-tab click
@@ -148,8 +146,7 @@ export default function OrdersPage() {
   useEffect(() => {
     let ignore = false;
 
-    const params = new URLSearchParams({ page: String(page), pageSize: "20", sort: "orderDate" });
-    if (activeStatus !== "ALL") params.set("status", activeStatus);
+    const params = new URLSearchParams({ page: String(page), pageSize: String(ORDERS_PAGE_SIZE), sort: "orderDate", view: activeView });
     if (debouncedSearch) params.set("search", debouncedSearch);
 
     Promise.resolve()
@@ -182,60 +179,40 @@ export default function OrdersPage() {
     return () => {
       ignore = true;
     };
-  }, [activeStatus, debouncedSearch, page]);
+  }, [activeView, debouncedSearch, page]);
 
-  // Summary-card counts: four cheap (pageSize=1) calls to the same /api/orders
-  // endpoint used above, reading only pagination.totalItems -- real numbers
-  // from the database, not estimated or fabricated, and no new API route.
+  // Summary cards: one request, counted with exactly the same conditions
+  // as the pages each card opens (lib/order-stage-where.ts).
   useEffect(() => {
     let ignore = false;
-    Promise.all([
-      fetchOrderCount(null),
-      fetchOrderCount("RECEIVED"),
-      fetchOrderCount("READY_FOR_APPROVAL"),
-      fetchOrderCount("APPROVED"),
-    ]).then(([total, received, readyForApproval, approved]) => {
-      if (ignore) return;
-      setCounts({ total, received, readyForApproval, approved });
+    fetchStageCounts().then((result) => {
+      if (!ignore) setCounts(result);
     });
     return () => {
       ignore = true;
     };
   }, []);
 
-  const summaryCards = useMemo(
-    () => [
-      {
-        title: "Total Orders",
-        value: counts.total,
-        icon: ShoppingCart,
-        color: "bg-blue-50 text-blue-600",
-        note: "All recorded orders",
-      },
-      {
-        title: "Received",
-        value: counts.received,
-        icon: Clock3,
-        color: "bg-amber-50 text-amber-600",
-        note: "New and awaiting action",
-      },
-      {
-        title: "Ready for Approval",
-        value: counts.readyForApproval,
-        icon: CheckCircle2,
-        color: "bg-purple-50 text-purple-600",
-        note: "Awaiting approval decision",
-      },
-      {
-        title: "Approved Orders",
-        value: counts.approved,
-        icon: PackageCheck,
-        color: "bg-green-50 text-green-600",
-        note: "Ready for fulfilment",
-      },
-    ],
-    [counts]
-  );
+  const selectView = (view: OrderView) => {
+    setActiveView(view);
+    setPage(1);
+  };
+
+  const summaryCards: Array<{
+    title: string;
+    value: number | null;
+    icon: typeof ShoppingCart;
+    color: string;
+    note: string;
+    href?: string;
+    view?: OrderView;
+  }> = [
+    { title: "Total Orders", value: counts?.total ?? null, icon: ShoppingCart, color: "bg-blue-50 text-blue-600", note: "Every recorded order", view: "OPEN" },
+    { title: "Received", value: counts?.received ?? null, icon: Clock3, color: "bg-amber-50 text-amber-600", note: "New, awaiting verification", view: "RECEIVED" },
+    { title: "Picking", value: counts?.picking ?? null, icon: ClipboardList, color: "bg-purple-50 text-purple-600", note: "In the warehouse now", href: "/fulfilment" },
+    { title: "Dispatched", value: counts?.dispatched ?? null, icon: Truck, color: "bg-orange-50 text-orange-600", note: "Out for delivery", href: "/deliveries" },
+    { title: "Ready to Invoice", value: counts?.readyToInvoice ?? null, icon: ReceiptText, color: "bg-green-50 text-green-600", note: "Picked, invoice not yet recorded", view: "READY_TO_INVOICE" },
+  ];
 
   return (
     <div className="min-h-screen bg-[#F7F8F6]">
@@ -287,25 +264,35 @@ export default function OrdersPage() {
             </a>
           </section>
 
-          {/* Summary cards */}
-          <section className="grid grid-cols-4 gap-5">
+          {/* Summary cards -- each opens the page/tab its orders live on */}
+          <section className="grid grid-cols-2 gap-5 lg:grid-cols-5">
             {summaryCards.map((card) => {
               const Icon = card.icon;
-              return (
-                <div key={card.title} className="rounded-xl border border-[#E8EBE6] bg-white p-5">
+              const active = card.view !== undefined && card.view === activeView;
+              const body = (
+                <>
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-medium text-gray-500">{card.title}</p>
                     <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${card.color}`}>
                       <Icon size={18} />
                     </div>
                   </div>
-
-                  <h3 className="mt-4 text-3xl font-bold text-[#17251E]">
-                    {card.value === null ? "—" : card.value}
-                  </h3>
-
-                  <p className="mt-2 text-[11px] text-gray-400">{card.note}</p>
-                </div>
+                  <h3 className="mt-4 text-3xl font-bold text-[#17251E]">{card.value === null ? "—" : card.value}</h3>
+                  <p className="mt-2 flex items-center gap-1 text-[11px] text-gray-400">
+                    {card.note}
+                    {card.href && <ArrowUpRight size={12} />}
+                  </p>
+                </>
+              );
+              const className = `block rounded-xl border bg-white p-5 text-left transition hover:border-[#28583F]/40 hover:shadow-sm ${active ? "border-[#28583F]" : "border-[#E8EBE6]"}`;
+              return card.href ? (
+                <Link key={card.title} href={card.href} className={className}>
+                  {body}
+                </Link>
+              ) : (
+                <button key={card.title} type="button" onClick={() => card.view && selectView(card.view)} className={className} aria-pressed={active}>
+                  {body}
+                </button>
               );
             })}
           </section>
@@ -320,38 +307,30 @@ export default function OrdersPage() {
               </p>
             </div>
 
-            {/* Status tabs */}
-            <div className="flex gap-6 overflow-x-auto border-b border-gray-100 px-6">
-              <button
-                onClick={() => {
-                  setActiveStatus("ALL");
-                  setPage(1);
-                }}
-                className={`shrink-0 border-b-2 py-4 text-xs font-medium transition ${
-                  activeStatus === "ALL"
-                    ? "border-[#28583F] text-[#28583F]"
-                    : "border-transparent text-gray-400 hover:text-gray-700"
-                }`}
-              >
-                All Orders
-              </button>
-
-              {ORDER_STATUSES.map((status) => (
+            {/* Stage tabs. Picking and Dispatched orders are not listed here --
+                they live on their own pages (links at the end). */}
+            <div className="flex items-center gap-6 overflow-x-auto border-b border-gray-100 px-6">
+              {ORDER_VIEWS.map((view) => (
                 <button
-                  key={status}
-                  onClick={() => {
-                    setActiveStatus(status);
-                    setPage(1);
-                  }}
+                  key={view}
+                  type="button"
+                  onClick={() => selectView(view)}
                   className={`shrink-0 border-b-2 py-4 text-xs font-medium transition ${
-                    activeStatus === status
+                    activeView === view
                       ? "border-[#28583F] text-[#28583F]"
                       : "border-transparent text-gray-400 hover:text-gray-700"
                   }`}
                 >
-                  {STATUS_LABELS[status]}
+                  {ORDER_VIEW_LABELS[view]}
                 </button>
               ))}
+              <span className="h-5 w-px shrink-0 bg-gray-200" aria-hidden />
+              <Link href="/fulfilment" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-400 hover:text-gray-700">
+                Picking <ArrowUpRight size={12} />
+              </Link>
+              <Link href="/deliveries" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-400 hover:text-gray-700">
+                Dispatched <ArrowUpRight size={12} />
+              </Link>
             </div>
 
             {/* Search bar */}
@@ -539,7 +518,10 @@ export default function OrdersPage() {
                           <Search size={25} className="text-gray-300" />
                           <p className="mt-3 text-sm font-semibold text-gray-600">No orders found</p>
                           <p className="mt-1 text-xs text-gray-400">
-                            Try changing your search or status filter.
+                            Try another tab or search. Orders being picked are on{" "}
+                            <Link href="/fulfilment" className="font-semibold text-[#28583F] hover:underline">Picking</Link>, dispatched ones on{" "}
+                            <Link href="/deliveries" className="font-semibold text-[#28583F] hover:underline">Dispatch</Link> and{" "}
+                            <Link href="/deliveries/history" className="font-semibold text-[#28583F] hover:underline">Delivered</Link>.
                           </p>
                         </div>
                       </td>
@@ -549,34 +531,7 @@ export default function OrdersPage() {
               </table>
             </div>
 
-            {/* Table footer */}
-            <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4">
-              <p className="text-[11px] text-gray-400">
-                Page {pagination.page} of {pagination.totalPages} · {pagination.totalItems} total
-              </p>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={pagination.page <= 1}
-                  className="rounded-lg border border-gray-200 px-3 py-2 text-[11px] text-gray-500 disabled:cursor-not-allowed disabled:text-gray-300"
-                >
-                  Previous
-                </button>
-
-                <span className="rounded-lg bg-[#173D2E] px-3 py-2 text-[11px] font-semibold text-white">
-                  {pagination.page}
-                </span>
-
-                <button
-                  onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-                  disabled={pagination.page >= pagination.totalPages}
-                  className="rounded-lg border border-gray-200 px-3 py-2 text-[11px] text-gray-500 disabled:cursor-not-allowed disabled:text-gray-300"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <PaginationButtons info={pagination} onPage={setPage} noun="orders" disabled={loading} />
           </section>
 
           {/* Footer */}

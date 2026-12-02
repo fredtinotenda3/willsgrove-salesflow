@@ -13,6 +13,12 @@ export type ProductListQuery = {
   status: RecordStatus | null;
   page: number;
   pageSize: number;
+  /**
+   * "lookup" = the as-you-type pickers (order lines, quotations, PO review):
+   * no catalogue stats / category counts and no sourceData JSON, so each
+   * keystroke costs two indexed queries instead of six.
+   */
+  view?: "full" | "lookup";
 };
 
 export type ParsedProductListQuery =
@@ -96,7 +102,7 @@ export function parseProductListQuery(
 
   return {
     ok: true,
-    query: { search, category, status, page, pageSize },
+    query: { search, category, status, page, pageSize, view: params.get("view") === "lookup" ? "lookup" : "full" },
   };
 }
 
@@ -224,30 +230,52 @@ const PRODUCT_LIST_SELECT = {
  * (unchanged). With a search: every match (up to SEARCH_RANK_POOL) is
  * ranked by relevance first, then the page is cut from that ranking.
  */
-async function findPageRows(where: Prisma.ProductWhereInput, query: ProductListQuery) {
+async function findPageRows(where: Prisma.ProductWhereInput, query: ProductListQuery): Promise<{ rows: ProductListRow[]; total: number | null }> {
   if (!query.search) {
-    return prisma.product.findMany({
+    const rows = await prisma.product.findMany({
       where,
       orderBy: [{ itemName: "asc" }, { sapItemCode: "asc" }],
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
       select: PRODUCT_LIST_SELECT,
     });
+    return { rows, total: null };
   }
+  // One narrow scan (4 short columns, trigram-indexed ILIKE) gives both the
+  // ranking pool and -- when the pool isn't full -- the exact match count,
+  // so no second COUNT(*) over the same ILIKE filter is needed.
   const candidates = await prisma.product.findMany({
     where,
     select: { id: true, itemName: true, sapItemCode: true, status: true },
     orderBy: [{ itemName: "asc" }, { sapItemCode: "asc" }],
-    take: SEARCH_RANK_POOL,
+    take: SEARCH_RANK_POOL + 1,
   });
+  const total = candidates.length <= SEARCH_RANK_POOL ? candidates.length : null;
   const ranked = candidates
+    .slice(0, SEARCH_RANK_POOL)
     .map((c) => ({ id: c.id, name: c.itemName, score: productSearchScore(query.search, c) }))
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   const pageIds = ranked.slice((query.page - 1) * query.pageSize, query.page * query.pageSize).map((r) => r.id);
-  if (pageIds.length === 0) return [];
+  if (pageIds.length === 0) return { rows: [], total };
   const rows = await prisma.product.findMany({ where: { id: { in: pageIds } }, select: PRODUCT_LIST_SELECT });
   const position = new Map(pageIds.map((id, i) => [id, i]));
-  return rows.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
+  return { rows: rows.sort((a, b) => position.get(a.id)! - position.get(b.id)!), total };
+}
+
+type ProductListRow = Prisma.ProductGetPayload<{ select: typeof PRODUCT_LIST_SELECT }>;
+
+function toListProduct(product: ProductListRow) {
+  return {
+    id: product.id,
+    sapItemCode: product.sapItemCode,
+    itemName: product.itemName,
+    barcode: product.barcode,
+    category: product.category,
+    status: product.status,
+    unitOfMeasure: product.unitOfMeasure,
+    importedAt: product.importedAt ? product.importedAt.toISOString() : null,
+    unusableSourceBarcode: readUnusableSourceBarcode(product.barcode, product.sourceData),
+  };
 }
 
 export async function listProducts(query: ProductListQuery) {
@@ -264,16 +292,26 @@ export async function listProducts(query: ProductListQuery) {
     where.status = query.status;
   }
 
-  const [
-    filteredTotal,
-    rows,
-    total,
-    active,
-    withBarcode,
-    groups,
-  ] = await Promise.all([
-    prisma.product.count({ where }),
-    findPageRows(where, query),
+  const page = await findPageRows(where, query);
+  const filteredTotalPromise = page.total !== null ? Promise.resolve(page.total) : prisma.product.count({ where });
+
+  if (query.view === "lookup") {
+    const filteredTotal = await filteredTotalPromise;
+    return {
+      products: page.rows.map(toListProduct),
+      pagination: {
+        page: query.page,
+        pageSize: query.pageSize,
+        totalItems: filteredTotal,
+        totalPages: Math.max(1, Math.ceil(filteredTotal / query.pageSize)),
+      },
+      categories: [] as Array<{ name: string; count: number }>,
+      stats: null,
+    };
+  }
+
+  const [filteredTotal, total, active, withBarcode, groups] = await Promise.all([
+    filteredTotalPromise,
     prisma.product.count(),
     prisma.product.count({ where: { status: RecordStatus.ACTIVE } }),
     prisma.product.count({ where: { barcode: { not: null } } }),
@@ -283,6 +321,7 @@ export async function listProducts(query: ProductListQuery) {
       orderBy: { category: "asc" },
     }),
   ]);
+  const rows = page.rows;
 
   const categories = groups
     .filter(
@@ -295,22 +334,7 @@ export async function listProducts(query: ProductListQuery) {
     }));
 
   return {
-    products: rows.map((product) => ({
-      id: product.id,
-      sapItemCode: product.sapItemCode,
-      itemName: product.itemName,
-      barcode: product.barcode,
-      category: product.category,
-      status: product.status,
-      unitOfMeasure: product.unitOfMeasure,
-      importedAt: product.importedAt
-        ? product.importedAt.toISOString()
-        : null,
-      unusableSourceBarcode: readUnusableSourceBarcode(
-        product.barcode,
-        product.sourceData
-      ),
-    })),
+    products: rows.map(toListProduct),
     pagination: {
       page: query.page,
       pageSize: query.pageSize,

@@ -99,7 +99,6 @@ export function DataTable<T>({ id, columns, rows, rowId, rowLabel, total, page, 
       <div className="flex flex-col gap-2 border-t border-[#EEF1ED] px-3 py-2.5 text-xs text-[#6B7B72] sm:flex-row sm:items-center sm:justify-between">
         <span className="tabular-nums">{total === 0 ? "0 records" : `Showing ${first}–${last} of ${total}`}</span>
         <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1">Rows:{[25, 50, 100].map((n) => <Link key={n} href={link({ pageSize: String(n), page: undefined })} className={`rounded px-1.5 py-0.5 font-medium ${n === pageSize ? "bg-[#E6F2EA] text-[#1F7A4D]" : "hover:bg-[#F1F4F0]"}`}>{n}</Link>)}</span>
           <nav aria-label="Pagination" className="flex items-center gap-1">
             {page > 1 ? <Link href={link({ page: String(page - 1) })} aria-label="Previous page" className="rounded border border-[#D5DCD4] p-1 hover:bg-[#F1F4F0]"><ChevronLeft size={14} /></Link> : <span className="rounded border border-[#EEF1ED] p-1 opacity-40" aria-hidden><ChevronLeft size={14} /></span>}
             <span className="px-1 tabular-nums">Page {page} of {pages}</span>

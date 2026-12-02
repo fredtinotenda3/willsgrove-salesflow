@@ -24,7 +24,7 @@ import type { ReportFilters, PaginationParams } from "@/lib/reporting/types";
  * separate.
  */
 
-export const REPORT_DEFAULT_PAGE_SIZE = 50;
+export const REPORT_DEFAULT_PAGE_SIZE = 10;
 export const REPORT_MAX_PAGE_SIZE = 200;
 const MAX_PAGE = 100000;
 

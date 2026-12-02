@@ -24,7 +24,7 @@ import Link from "next/link";
 import { ArrowLeft, Search, DollarSign, CheckCircle2, AlertCircle } from "lucide-react";
 import Sidebar from "../../components/sidebar";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 10;
 
 type PriceListOption = {
   id: string;

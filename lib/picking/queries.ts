@@ -2,6 +2,7 @@ import "server-only";
 import { loadOrderProgress } from "@/lib/order-progress";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { IN_PICKING } from "@/lib/order-stage-where";
 
 /**
  * Milestone 3A/3B (SAP Invoice Handover Specification -- warehouse
@@ -176,8 +177,10 @@ export async function listPickingQueue(options: {
   includeDemo?: boolean;
 }): Promise<PickingQueueResult> {
   const where: Prisma.CustomerOrderWhereInput = {
-    status: { notIn: ["DRAFT", "CANCELLED", "REJECTED"] },
-    handedToSapAt: null,
+    // Picking page = orders in PICKING status only; approved orders are
+    // started from the order itself, finished ones move on to the Orders
+    // page (Ready to Invoice) and then Dispatch.
+    ...IN_PICKING,
   };
   if (!options.includeDemo) {
     where.isDemo = false;

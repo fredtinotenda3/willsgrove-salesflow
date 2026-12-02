@@ -9,7 +9,7 @@ import { StatusBadge } from "../_components/status-badge";
 
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 export default async function PricingWorkspacePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPage();

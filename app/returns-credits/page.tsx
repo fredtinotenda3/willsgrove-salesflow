@@ -20,7 +20,7 @@ import { Undo2, ChevronRight, ChevronLeft, Upload, History } from "lucide-react"
  */
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 const STATUS_FILTERS = ["UNMATCHED", "AUTO_MATCHED", "MANUALLY_MATCHED", "CANNOT_LINK"];
 

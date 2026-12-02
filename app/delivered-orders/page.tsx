@@ -24,7 +24,7 @@ import { PackageCheck, ChevronRight } from "lucide-react";
  */
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 type RouteParams = {
   searchParams: Promise<{

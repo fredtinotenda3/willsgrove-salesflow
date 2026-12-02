@@ -2,9 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listDeliveredOrders } from "@/lib/fulfilment/queries";
+import { PaginationLinks } from "@/app/components/pagination";
 import Sidebar from "../../components/sidebar";
 import { formatOrderDate, formatOrderDateTime, initialsFor, avatarColorFor } from "@/lib/order-display";
-import { Truck, ChevronRight, ChevronLeft, ArrowLeft } from "lucide-react";
+import { Truck, ChevronRight, ArrowLeft } from "lucide-react";
 
 /**
  * Final completion phase, section 7: the "Delivered History" surface the
@@ -21,7 +22,7 @@ import { Truck, ChevronRight, ChevronLeft, ArrowLeft } from "lucide-react";
  */
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 type RouteParams = { searchParams: Promise<{ page?: string }> };
 
@@ -133,33 +134,9 @@ export default async function DeliveredHistoryPage({ searchParams }: RouteParams
             )}
           </section>
 
-          {pagination.totalPages > 1 && (
-            <nav className="flex items-center justify-between">
-              <Link
-                href={`/deliveries/history?page=${Math.max(1, page - 1)}`}
-                aria-disabled={page <= 1}
-                className={`flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 ${
-                  page <= 1 ? "pointer-events-none opacity-40" : ""
-                }`}
-              >
-                <ChevronLeft size={14} />
-                Previous
-              </Link>
-              <p className="text-xs text-gray-400">
-                Page {pagination.page} of {pagination.totalPages}
-              </p>
-              <Link
-                href={`/deliveries/history?page=${Math.min(pagination.totalPages, page + 1)}`}
-                aria-disabled={page >= pagination.totalPages}
-                className={`flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 ${
-                  page >= pagination.totalPages ? "pointer-events-none opacity-40" : ""
-                }`}
-              >
-                Next
-                <ChevronRight size={14} />
-              </Link>
-            </nav>
-          )}
+          <div className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
+            <PaginationLinks info={pagination} hrefFor={(p) => `/deliveries/history?page=${p}`} noun="orders" />
+          </div>
 
           <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
             <p>Willsgrove SalesFlow © 2026</p>

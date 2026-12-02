@@ -24,7 +24,7 @@ import { formatCurrencyAmount } from "@/lib/format/currency";
  */
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 type RouteParams = { searchParams: Promise<{ page?: string; customerId?: string; from?: string; to?: string }> };
 

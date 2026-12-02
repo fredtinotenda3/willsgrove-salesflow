@@ -4,8 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { computeOrderPricing, describePricingGaps, resolveVatRatePercent } from "@/lib/order-pricing";
 import { loadTaxRatesByCode, resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
 import { loadDispatchAssignmentHistory } from "@/lib/fulfilment/assignment-history-queries";
+import { isOrderView, type OrderView } from "@/lib/order-views";
+import { DISPATCHED_NOT_DELIVERED, IN_PICKING, orderViewWhere } from "@/lib/order-stage-where";
 
-export const ORDER_DEFAULT_PAGE_SIZE = 50;
+export const ORDER_DEFAULT_PAGE_SIZE = 10;
 export const ORDER_MAX_PAGE_SIZE = 100;
 
 const MAX_PAGE = 100000;
@@ -24,6 +26,8 @@ export type OrderListQuery = {
   // entry time as tie-break and undated orders last. Default "created" keeps
   // every other caller (dashboard, reports) on entry-time order.
   sort?: "created" | "orderDate";
+  /** Orders-page stage view (lib/order-views.ts). Null = the legacy unfiltered list. */
+  view?: OrderView | null;
 };
 
 export type ParsedOrderListQuery =
@@ -64,7 +68,10 @@ export function parseOrderListQuery(params: URLSearchParams): ParsedOrderListQue
   const includeDemo = params.get("includeDemo") === "true";
 
   const sort = params.get("sort") === "orderDate" ? "orderDate" : "created";
-  return { ok: true, query: { search, status, includeDemo, page, pageSize, sort } };
+  const rawView = (params.get("view") ?? "").trim().toUpperCase();
+  if (rawView !== "" && !isOrderView(rawView)) return { ok: false, message: "Invalid view." };
+  const view = rawView === "" ? null : (rawView as OrderView);
+  return { ok: true, query: { search, status, includeDemo, page, pageSize, sort, view } };
 }
 
 const orderListSelect = {
@@ -193,8 +200,22 @@ const EXCLUDE_DELIVERED_ORDERS: Prisma.CustomerOrderWhereInput = {
   matchedSapInvoices: { none: { deliveryRecord: { isNot: null } } },
 };
 
+/** Counts for the Orders page summary cards -- same conditions as the pages they link to. */
+export async function getOrderStageCounts(includeDemo = false) {
+  const demo: Prisma.CustomerOrderWhereInput = includeDemo ? {} : { isDemo: false };
+  const count = (where: Prisma.CustomerOrderWhereInput) => prisma.customerOrder.count({ where: { AND: [demo, where] } });
+  const [total, received, picking, dispatched, readyToInvoice] = await Promise.all([
+    count({}),
+    count(orderViewWhere("RECEIVED")),
+    count(IN_PICKING),
+    count(DISPATCHED_NOT_DELIVERED),
+    count(orderViewWhere("READY_TO_INVOICE")),
+  ]);
+  return { total, received, picking, dispatched, readyToInvoice };
+}
+
 export async function listOrders(query: OrderListQuery) {
-  const where: Prisma.CustomerOrderWhereInput = { ...EXCLUDE_DELIVERED_ORDERS };
+  const where: Prisma.CustomerOrderWhereInput = query.view ? orderViewWhere(query.view) : { ...EXCLUDE_DELIVERED_ORDERS };
 
   if (!query.includeDemo) {
     where.isDemo = false;

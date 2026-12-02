@@ -16,7 +16,7 @@ import {
 import Link from "next/link";
 import Sidebar from "../components/sidebar";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 10;
 
 type ApiProduct = {
   id: string;

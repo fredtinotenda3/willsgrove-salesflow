@@ -122,6 +122,27 @@ function buildDrillDownHref(basePath: string, baseQuery: Record<string, string>,
   return `${basePath}?${params.toString()}`;
 }
 
+/**
+ * Drill into one product / customer: same filters, that dimension pinned,
+ * both drilldown tables back to page 1, scrolled to the combined drilldown.
+ * Passing an empty value removes the pin (the "clear" chip).
+ */
+function drillHref(basePath: string, baseQuery: Record<string, string>, pin: { productId?: string | null; customerId?: string | null }, anchor = "combined-drilldown"): string {
+  const params = new URLSearchParams(baseQuery);
+  params.delete("consolidatedPage");
+  for (const [key, value] of Object.entries(pin)) {
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
+  const query = params.toString();
+  return `${basePath}${query ? `?${query}` : ""}#${anchor}`;
+}
+
+function shareOf(part: string, whole: string): number {
+  const w = Number(whole);
+  return w > 0 ? Math.max(0, Math.min(100, (Number(part) / w) * 100)) : 0;
+}
+
 export default async function LostSalesAnalyticsPage({ searchParams }: RouteParams) {
   const user = await getCurrentUser();
   if (!user) {
@@ -425,64 +446,58 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#849087]">Top products by combined lost quantity</p>
-                  {consolidated.byProduct.length === 0 ? (
-                    <EmptyState message="No confirmed losses match this filter." />
-                  ) : (
-                    <div className="space-y-3">
-                      {consolidated.byProduct.map((row) => (
-                        <div key={`${row.sapItemCodeSnapshot ?? row.productId ?? row.productDescriptionSnapshot ?? "unresolved"}`} className="rounded-lg border border-[#EEF1ED] p-3">
-                          <p className="text-sm font-medium text-[#17251E]">
-                            {row.productDescriptionSnapshot ?? <span className="italic text-[#9AA59E]">Unspecified (claim-level return)</span>}
-                          </p>
-                          {row.sapItemCodeSnapshot && <p className="text-[10px] text-gray-400">{row.sapItemCodeSnapshot}</p>}
-                          <p className="mt-1 text-[11px] text-[#718078]">
-                            {formatQuantity(row.quantity)} {row.mixedUnitsOfMeasure ? "(mixed units)" : row.unitOfMeasure ?? ""} -- shortage{" "}
-                            {formatQuantity(row.shortageQuantity)} / returned {formatQuantity(row.returnedQuantity)}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#9AA59E]">
-                            {row.valueByCurrency.length === 0
-                              ? "No priced records"
-                              : row.valueByCurrency.map((v) => formatCurrencyAmount(v.currencyCode, v.value)).join(" · ")}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#849087]">Top customers by combined lost quantity</p>
-                  {consolidated.byCustomer.length === 0 ? (
-                    <EmptyState message="No confirmed losses match this filter." />
-                  ) : (
-                    <div className="space-y-3">
-                      {consolidated.byCustomer.map((row) => (
-                        <div key={row.customerId} className="rounded-lg border border-[#EEF1ED] p-3">
-                          <p className="text-sm font-medium text-[#17251E]">{row.customerName}</p>
-                          <p className="mt-1 text-[11px] text-[#718078]">
-                            {formatQuantity(row.quantity)} unit(s) -- shortage {formatQuantity(row.shortageQuantity)} / returned {formatQuantity(row.returnedQuantity)}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#9AA59E]">
-                            {row.valueByCurrency.length === 0
-                              ? "No priced records"
-                              : row.valueByCurrency.map((v) => formatCurrencyAmount(v.currencyCode, v.value)).join(" · ")}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                <TopLostTable
+                  title="Top products by combined lost quantity"
+                  emptyMessage="No confirmed losses match this filter."
+                  rows={consolidated.byProduct.map((row) => ({
+                    key: row.sapItemCodeSnapshot ?? row.productId ?? row.productDescriptionSnapshot ?? "unresolved",
+                    label: row.productDescriptionSnapshot ?? "Unspecified (claim-level return)",
+                    sublabel: row.sapItemCodeSnapshot,
+                    quantity: row.quantity,
+                    unit: row.mixedUnitsOfMeasure ? "mixed units" : row.unitOfMeasure,
+                    shortageQuantity: row.shortageQuantity,
+                    returnedQuantity: row.returnedQuantity,
+                    detail: `${row.recordCount} record(s) · ${row.affectedOrderCount} order(s) · ${row.affectedCustomerCount} customer(s)`,
+                    value: row.valueByCurrency.length === 0 ? null : row.valueByCurrency.map((v) => formatCurrencyAmount(v.currencyCode, v.value)).join(" · "),
+                    drillHref: row.productId ? drillHref(basePath, baseQuery, { productId: row.productId }) : null,
+                    active: Boolean(row.productId) && row.productId === filters.productId,
+                  }))}
+                />
+                <TopLostTable
+                  title="Top customers by combined lost quantity"
+                  emptyMessage="No confirmed losses match this filter."
+                  rows={consolidated.byCustomer.map((row) => ({
+                    key: row.customerId,
+                    label: row.customerName,
+                    sublabel: null,
+                    quantity: row.quantity,
+                    unit: "unit(s)",
+                    shortageQuantity: row.shortageQuantity,
+                    returnedQuantity: row.returnedQuantity,
+                    detail: `${row.recordCount} record(s) · ${row.affectedOrderCount} order(s)`,
+                    value: row.valueByCurrency.length === 0 ? null : row.valueByCurrency.map((v) => formatCurrencyAmount(v.currencyCode, v.value)).join(" · "),
+                    drillHref: drillHref(basePath, baseQuery, { customerId: row.customerId }),
+                    active: row.customerId === filters.customerId,
+                  }))}
+                />
               </div>
             </div>
           </SectionCard>
 
+          <div id="combined-drilldown" className="scroll-mt-24" />
           <SectionCard
             title="Combined lost-sales drilldown"
             description={`${consolidated.drilldown.pagination.totalItems} confirmed lost-sale record(s) match the current filters, across both sources -- product, customer, quantity, unit of measure, unit price and total value, with drill-down to the original order, invoice, claim and return`}
           >
-            <div className="mb-4 flex justify-end">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <DrillChips
+                productLabel={filters.productId ? (consolidated.drilldown.rows.find((r) => r.productId === filters.productId)?.productDescriptionSnapshot ?? "selected product") : null}
+                customerLabel={filters.customerId ? (consolidated.drilldown.rows.find((r) => r.customerId === filters.customerId)?.customerName ?? "selected customer") : null}
+                clearProductHref={drillHref(basePath, baseQuery, { productId: null })}
+                clearCustomerHref={drillHref(basePath, baseQuery, { customerId: null })}
+                hint="Click a customer or product in any row to drill into it."
+              />
               <a
                 href={buildDrillDownHref("/api/lost-sales/analytics/consolidated-export", baseQuery, {})}
                 className="inline-flex items-center gap-2 rounded-xl border border-[#D7E0D5] px-4 py-2 text-xs font-semibold text-[#17251E] transition hover:bg-gray-50"
@@ -517,9 +532,25 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-[#17251E]">{new Date(row.date).toLocaleDateString()}</td>
-                        <td className="px-5 py-3 font-medium text-[#17251E]">{row.customerName}</td>
+                        <td className="px-5 py-3 font-medium text-[#17251E]">
+                          <Link href={drillHref(basePath, baseQuery, { customerId: row.customerId })} className="hover:text-[#173D2E] hover:underline" title="Drill into this customer">
+                            {row.customerName}
+                          </Link>
+                        </td>
                         <td className="px-5 py-3 text-[#17251E]">
-                          <p className="font-medium">{row.productDescriptionSnapshot ?? <span className="italic text-[#9AA59E]">Unspecified</span>}</p>
+                          <p className="font-medium">
+                            {row.productDescriptionSnapshot ? (
+                              row.productId ? (
+                                <Link href={drillHref(basePath, baseQuery, { productId: row.productId })} className="hover:text-[#173D2E] hover:underline" title="Drill into this product">
+                                  {row.productDescriptionSnapshot}
+                                </Link>
+                              ) : (
+                                row.productDescriptionSnapshot
+                              )
+                            ) : (
+                              <span className="italic text-[#9AA59E]">Unspecified</span>
+                            )}
+                          </p>
                           {row.sapItemCodeSnapshot && <p className="text-[10px] text-gray-400">{row.sapItemCodeSnapshot}</p>}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">
@@ -693,7 +724,17 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
 
           <ReasonAnalyticsSection breakdown={unifiedReport.reasons} periodLabel={`${effectiveFrom} to ${effectiveTo}`} truncated={unifiedReport.truncated} />
 
-          <SectionCard title="Order-level drilldown" description={`${analytics.drilldown.pagination.totalItems} unfulfilled-demand record(s) match the current filters`}>
+          <div id="order-drilldown" className="scroll-mt-24" />
+          <SectionCard title="Order-level drilldown" description={`${analytics.drilldown.pagination.totalItems} unfulfilled-demand (shortage) record(s) match the current filters -- one row per order line`}>
+            <div className="mb-4">
+              <DrillChips
+                productLabel={filters.productId ? (analytics.drilldown.demands.find((d) => d.productId === filters.productId)?.productDescriptionSnapshot ?? "selected product") : null}
+                customerLabel={filters.customerId ? (analytics.drilldown.demands.find((d) => d.customerId === filters.customerId)?.customerName ?? "selected customer") : null}
+                clearProductHref={drillHref(basePath, baseQuery, { productId: null }, "order-drilldown")}
+                clearCustomerHref={drillHref(basePath, baseQuery, { customerId: null }, "order-drilldown")}
+                hint="Click the order to open it, or a customer / product to drill into it."
+              />
+            </div>
             {analytics.drilldown.demands.length === 0 ? (
               <EmptyState message="No unfulfilled-demand records match this filter." />
             ) : (
@@ -722,9 +763,21 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
                             {demand.orderReference}
                           </Link>
                         </td>
-                        <td className="px-5 py-3 font-medium text-[#17251E]">{demand.customerName}</td>
+                        <td className="px-5 py-3 font-medium text-[#17251E]">
+                          <Link href={drillHref(basePath, baseQuery, { customerId: demand.customerId }, "order-drilldown")} className="hover:text-[#173D2E] hover:underline" title="Drill into this customer">
+                            {demand.customerName}
+                          </Link>
+                        </td>
                         <td className="px-5 py-3 text-[#17251E]">
-                          <p className="font-medium">{demand.productDescriptionSnapshot}</p>
+                          <p className="font-medium">
+                            {demand.productId ? (
+                              <Link href={drillHref(basePath, baseQuery, { productId: demand.productId }, "order-drilldown")} className="hover:text-[#173D2E] hover:underline" title="Drill into this product">
+                                {demand.productDescriptionSnapshot}
+                              </Link>
+                            ) : (
+                              demand.productDescriptionSnapshot
+                            )}
+                          </p>
                           {demand.sapItemCodeSnapshot && <p className="text-[10px] text-gray-400">{demand.sapItemCodeSnapshot}</p>}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">{demand.requestedQuantity}</td>
@@ -765,6 +818,114 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
           </SectionCard>
         </div>
       </main>
+    </div>
+  );
+}
+
+type TopLostRow = {
+  key: string;
+  label: string;
+  sublabel: string | null;
+  quantity: string;
+  unit: string | null;
+  shortageQuantity: string;
+  returnedQuantity: string;
+  detail: string;
+  value: string | null;
+  drillHref: string | null;
+  active: boolean;
+};
+
+/** Ranked top-10 table: quantity with a shortage/returned split bar, value, and a drill-down per row. */
+function TopLostTable({ title, rows, emptyMessage }: { title: string; rows: TopLostRow[]; emptyMessage: string }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-[#EEF1ED]">
+      <p className="border-b border-[#EEF1ED] bg-[#F7F8F6] px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-[#849087]">{title}</p>
+      {rows.length === 0 ? (
+        <div className="p-4">
+          <EmptyState message={emptyMessage} />
+        </div>
+      ) : (
+        <table className="w-full table-fixed text-left text-sm">
+          <thead className="text-[10px] uppercase tracking-wide text-[#9AA59E]">
+            <tr>
+              <th className="w-8 px-3 py-2 font-semibold">#</th>
+              <th className="px-3 py-2 font-semibold">Name</th>
+              <th className="w-40 px-3 py-2 font-semibold">Lost quantity</th>
+              <th className="w-24 px-3 py-2 text-right font-semibold" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#EEF1ED]">
+            {rows.map((row, index) => {
+              const shortagePct = shareOf(row.shortageQuantity, row.quantity);
+              const returnedPct = shareOf(row.returnedQuantity, row.quantity);
+              return (
+                <tr key={row.key} className={row.active ? "bg-[#EEF3EF]" : "hover:bg-gray-50"}>
+                  <td className="px-3 py-2.5 align-top text-xs tabular-nums text-[#9AA59E]">{index + 1}</td>
+                  <td className="px-3 py-2.5 align-top">
+                    <p className="truncate font-medium text-[#17251E]" title={row.label}>{row.label}</p>
+                    <p className="truncate text-[10px] text-gray-400">{[row.sublabel, row.detail].filter(Boolean).join(" · ")}</p>
+                    <p className="truncate text-[10px] text-[#9AA59E]">{row.value ?? "No priced records"}</p>
+                  </td>
+                  <td className="px-3 py-2.5 align-top">
+                    <p className="text-xs font-semibold tabular-nums text-[#17251E]">
+                      {formatQuantity(row.quantity)} <span className="font-normal text-gray-400">{row.unit ?? ""}</span>
+                    </p>
+                    <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-gray-100" aria-hidden>
+                      <span className="bg-amber-400" style={{ width: `${shortagePct}%` }} />
+                      <span className="bg-rose-400" style={{ width: `${returnedPct}%` }} />
+                    </div>
+                    <p className="mt-1 text-[10px] tabular-nums text-gray-400">
+                      shortage {formatQuantity(row.shortageQuantity)} · returned {formatQuantity(row.returnedQuantity)}
+                    </p>
+                  </td>
+                  <td className="px-3 py-2.5 text-right align-top">
+                    {row.drillHref ? (
+                      <Link href={row.drillHref} className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#173D2E] hover:underline">
+                        {row.active ? "Viewing" : "Drill down"} <ChevronRight size={12} />
+                      </Link>
+                    ) : (
+                      <span className="text-[10px] text-gray-300">--</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/** Shows what the tables are currently drilled into, each with a one-click clear. */
+function DrillChips({
+  productLabel,
+  customerLabel,
+  clearProductHref,
+  clearCustomerHref,
+  hint,
+}: {
+  productLabel: string | null;
+  customerLabel: string | null;
+  clearProductHref: string;
+  clearCustomerHref: string;
+  hint: string;
+}) {
+  if (!productLabel && !customerLabel) return <p className="text-[11px] text-[#9AA59E]">{hint}</p>;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+      <span className="text-[#849087]">Drilled into:</span>
+      {customerLabel && (
+        <Link href={clearCustomerHref} className="inline-flex items-center gap-1 rounded-full bg-[#EEF3EF] px-2.5 py-1 font-semibold text-[#173D2E] hover:bg-[#E1EAE3]" title="Clear customer">
+          Customer: {customerLabel} <span aria-hidden>×</span>
+        </Link>
+      )}
+      {productLabel && (
+        <Link href={clearProductHref} className="inline-flex items-center gap-1 rounded-full bg-[#EEF3EF] px-2.5 py-1 font-semibold text-[#173D2E] hover:bg-[#E1EAE3]" title="Clear product">
+          Product: {productLabel} <span aria-hidden>×</span>
+        </Link>
+      )}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { ImportPanel, PriceEditor } from "./price-editor";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 
 export const instant = false;
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 10;
 
 export default async function CustomerPricingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPage();

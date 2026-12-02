@@ -46,9 +46,9 @@ describe("audit filters, paging and CSV", () => {
     expect(f.q?.length).toBe(100);
   });
   it("clamps paging", () => {
-    expect(readPaging({ page: "-3", pageSize: "100000" })).toEqual({ page: 1, pageSize: 100 });
+    expect(readPaging({ page: "-3", pageSize: "100000" })).toEqual({ page: 1, pageSize: 10 });
     expect(readPaging({ page: "4", pageSize: "10" })).toEqual({ page: 4, pageSize: 10 });
-    expect(readPaging({})).toEqual({ page: 1, pageSize: 25 });
+    expect(readPaging({})).toEqual({ page: 1, pageSize: 10 });
   });
   it("neutralises spreadsheet formulas and escapes quotes", () => {
     expect(csvCell("=HYPERLINK(\"x\")")).toBe(`"'=HYPERLINK(""x"")"`);

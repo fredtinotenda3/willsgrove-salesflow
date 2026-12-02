@@ -20,7 +20,7 @@ import { Receipt, ChevronRight, ChevronLeft, Upload, BarChart3, Ban } from "luci
  */
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 const STATUS_FILTERS = ["UNMATCHED", "PARTIALLY_MATCHED", "RECONCILIATION_REQUIRED", "MATCHED", "CANCELLED_REVERSED"];
 

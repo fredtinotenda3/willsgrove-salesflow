@@ -167,7 +167,7 @@ export default function NewQuotationForm({ defaultValidityDays }: { defaultValid
       updateLine(key, { suggestions: [] });
       return;
     }
-    fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=6`, { cache: "no-store" })
+    fetch(`/api/products?view=lookup&search=${encodeURIComponent(value.trim())}&pageSize=6`, { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {

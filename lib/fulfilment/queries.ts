@@ -2,6 +2,7 @@ import "server-only";
 import { loadOrderProgress } from "@/lib/order-progress";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { DISPATCHED_NOT_DELIVERED, FULLY_DELIVERED } from "@/lib/order-stage-where";
 import { sumDecimalStrings, formatScaledDecimal, clampedDifference } from "@/lib/fulfilment/decimal";
 
 export type OrderLineFulfilmentStatus = {
@@ -359,10 +360,7 @@ export type DispatchQueueResult = {
  * listDeliveredOrders' inclusion, so the two lists can never disagree
  * about where the line sits.
  */
-const FULLY_DELIVERED_CONDITION: Prisma.CustomerOrderWhereInput = {
-  status: "READY_TO_INVOICE",
-  dispatchRecords: { some: { status: "DELIVERED" }, none: { status: { in: ["PLANNED", "DEPARTED"] } } },
-};
+const FULLY_DELIVERED_CONDITION: Prisma.CustomerOrderWhereInput = FULLY_DELIVERED;
 
 /**
  * The /deliveries queue page's query -- builds out what was previously a
@@ -398,10 +396,10 @@ const FULLY_DELIVERED_CONDITION: Prisma.CustomerOrderWhereInput = {
  */
 export async function listDispatchQueue(options: { page: number; pageSize: number; includeDemo?: boolean }): Promise<DispatchQueueResult> {
   const where: Prisma.CustomerOrderWhereInput = {
-    AND: [
-      { OR: [{ status: "READY_TO_INVOICE" }, { dispatchRecords: { some: { status: { in: ["PLANNED", "DEPARTED"] } } } }] },
-      { NOT: FULLY_DELIVERED_CONDITION },
-    ],
+    // Dispatch page = DISPATCHED only (left the warehouse, not yet fully
+    // delivered). Orders still to be dispatched stay on the Orders page under
+    // Ready to Invoice / Invoiced; delivered ones are on Delivered Orders.
+    ...DISPATCHED_NOT_DELIVERED,
   };
   if (!options.includeDemo) {
     where.isDemo = false;

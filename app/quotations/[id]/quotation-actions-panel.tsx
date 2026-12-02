@@ -164,7 +164,7 @@ export default function QuotationActionsPanel({
       setSuggestions([]);
       return;
     }
-    fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=6`, { cache: "no-store" })
+    fetch(`/api/products?view=lookup&search=${encodeURIComponent(value.trim())}&pageSize=6`, { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) setSuggestions((data.products ?? []).map((p: ProductSuggestion) => ({ id: p.id, itemName: p.itemName, sapItemCode: p.sapItemCode })));

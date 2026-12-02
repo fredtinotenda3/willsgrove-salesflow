@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { AnchoredDropdown } from "@/app/components/anchored-dropdown";
 import Sidebar from "../../components/sidebar";
 import { DatePicker } from "../../components/date-picker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -664,7 +665,7 @@ export default function NewOrderPage() {
     productSearchTimers.current[key] = setTimeout(() => {
       // Up to 50 best matches, ranked by relevance on the server (every word
       // must match, plural/singular tolerant); the list scrolls.
-      fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=50`, { cache: "no-store" })
+      fetch(`/api/products?view=lookup&search=${encodeURIComponent(value.trim())}&pageSize=50`, { cache: "no-store" })
         .then((res) => res.json())
         .then((data) => {
           if (productSearchSeq.current[key] !== seq) return;
@@ -1713,10 +1714,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             className={CELL_INPUT}
                           />
                           {line.showSuggestions && (line.suggestions.length > 0 || productSearchMeta[line.key]?.query || (canManageCatalogue && (line.productQuery.trim() || line.originalProductDescription.trim()))) && (
-                            <div
-                              role="listbox"
-                              className="absolute left-0 top-full z-40 max-h-96 w-[26rem] max-w-[90vw] overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl ring-1 ring-black/5"
-                            >
+                            <AnchoredDropdown role="listbox" ariaLabel="Matching products">
                               {productSearchMeta[line.key]?.query && (
                                 <p className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
                                   <span>
@@ -1740,9 +1738,9 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                                   role="option"
                                   onMouseDown={(event) => event.preventDefault()}
                                   onClick={() => selectProduct(line.key, product)}
-                                  className="h-auto w-full flex-col items-start gap-0 rounded-none border-b border-gray-50 bg-white px-3 py-2 text-left text-xs font-normal hover:bg-[#EEF3EF]"
+                                  className="h-auto w-full min-w-0 shrink-0 flex-col items-start gap-0 whitespace-normal rounded-none border-b border-gray-50 bg-white px-3 py-2 text-left text-xs font-normal hover:bg-[#EEF3EF]"
                                 >
-                                  <p className="whitespace-normal font-medium text-gray-900">
+                                  <p className="w-full whitespace-normal break-words font-medium text-gray-900">
                                     <HighlightMatch text={product.itemName} query={productSearchMeta[line.key]?.query ?? ""} />
                                   </p>
                                   <p className="text-[10px] text-gray-500">
@@ -1765,7 +1763,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                                   + Not in the catalogue? Add it from SAP
                                 </Button>
                               )}
-                            </div>
+                            </AnchoredDropdown>
                           )}
                           {line.productId && (
                             <p className="truncate px-2 pb-1 text-[9px] text-green-600">

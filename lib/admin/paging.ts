@@ -1,6 +1,7 @@
 /** Pure paging helpers for admin lists: invalid input falls back to safe defaults instead of throwing. */
-export const ADMIN_PAGE_SIZE = 25;
-export const ADMIN_MAX_PAGE_SIZE = 100;
+/** Product rule: every table shows at most 10 rows per page. */
+export const ADMIN_PAGE_SIZE = 10;
+export const ADMIN_MAX_PAGE_SIZE = 10;
 
 const int = (v: unknown) => (typeof v === "string" && /^\d{1,6}$/.test(v) ? Number(v) : NaN);
 

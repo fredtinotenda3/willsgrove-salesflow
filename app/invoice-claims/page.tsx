@@ -27,7 +27,7 @@ import { FileWarning, ChevronRight, ChevronLeft, Plus, BarChart3, AlertTriangle 
  */
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 const STATUS_FILTERS = [
   "OPEN",

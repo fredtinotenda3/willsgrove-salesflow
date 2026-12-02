@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import Sidebar from "../components/sidebar";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 10;
 
 type Status = "ACTIVE" | "INACTIVE";
 type StatusFilter = "All" | "Active" | "Inactive";

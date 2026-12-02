@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listDispatchQueue } from "@/lib/fulfilment/queries";
+import { PaginationLinks } from "@/app/components/pagination";
 import Sidebar from "../components/sidebar";
 import {
   getEffectiveOrderStatus,
@@ -9,7 +10,7 @@ import {
   initialsFor,
   avatarColorFor,
 } from "@/lib/order-display";
-import { Truck, ChevronRight, ChevronLeft, History } from "lucide-react";
+import { Truck, ChevronRight, History } from "lucide-react";
 
 /**
  * Milestone 10 (Communication Channels & Fulfilment). Builds out the
@@ -26,7 +27,7 @@ import { Truck, ChevronRight, ChevronLeft, History } from "lucide-react";
  */
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 type RouteParams = { searchParams: Promise<{ page?: string }> };
 
@@ -66,8 +67,8 @@ export default async function DeliveriesQueuePage({ searchParams }: RouteParams)
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Dispatch Queue</h1>
               <p className="mt-1 text-sm text-gray-500">
-                Every order ready to invoice, or with a dispatch still planned or on its way -- open an order to
-                create a dispatch, mark it departed, or record how a delivery went.
+                Dispatched orders only -- out of the warehouse and not yet fully delivered. Open an order to
+                record how a delivery went. Orders still to be dispatched are on Orders (Ready to Invoice / Invoiced).
               </p>
             </div>
             <div className="flex items-center gap-2 rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5">
@@ -81,9 +82,9 @@ export default async function DeliveriesQueuePage({ searchParams }: RouteParams)
             {orders.length === 0 ? (
               <div className="px-6 py-14 text-center">
                 <Truck size={28} className="mx-auto text-gray-300" />
-                <p className="mt-3 text-sm font-semibold text-gray-600">Nothing waiting on dispatch or delivery</p>
+                <p className="mt-3 text-sm font-semibold text-gray-600">No orders out for delivery</p>
                 <p className="mt-1 text-xs text-gray-400">
-                  No order is currently ready to invoice or has a dispatch in flight.
+                  No dispatched order is waiting on a delivery outcome.
                 </p>
               </div>
             ) : (
@@ -153,33 +154,9 @@ export default async function DeliveriesQueuePage({ searchParams }: RouteParams)
             )}
           </section>
 
-          {pagination.totalPages > 1 && (
-            <nav className="flex items-center justify-between">
-              <Link
-                href={`/deliveries?page=${Math.max(1, page - 1)}`}
-                aria-disabled={page <= 1}
-                className={`flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 ${
-                  page <= 1 ? "pointer-events-none opacity-40" : ""
-                }`}
-              >
-                <ChevronLeft size={14} />
-                Previous
-              </Link>
-              <p className="text-xs text-gray-400">
-                Page {pagination.page} of {pagination.totalPages}
-              </p>
-              <Link
-                href={`/deliveries?page=${Math.min(pagination.totalPages, page + 1)}`}
-                aria-disabled={page >= pagination.totalPages}
-                className={`flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 ${
-                  page >= pagination.totalPages ? "pointer-events-none opacity-40" : ""
-                }`}
-              >
-                Next
-                <ChevronRight size={14} />
-              </Link>
-            </nav>
-          )}
+          <div className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
+            <PaginationLinks info={pagination} hrefFor={(p) => `/deliveries?page=${p}`} noun="orders" />
+          </div>
 
           <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
             <p>Willsgrove SalesFlow © 2026</p>

@@ -116,7 +116,7 @@ export function OrderLineActions({ orderId, line, mode, lockedReason, currency }
     const mine = ++seq.current;
     if (!value.trim()) return setSuggestions([]);
     timer.current = setTimeout(() => {
-      fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=30`, { cache: "no-store" })
+      fetch(`/api/products?view=lookup&search=${encodeURIComponent(value.trim())}&pageSize=30`, { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => mine === seq.current && d.success && setSuggestions(d.products ?? []))
         .catch(() => {});
@@ -218,7 +218,7 @@ export function OrderLineActions({ orderId, line, mode, lockedReason, currency }
                       className="h-9 text-xs md:text-xs"
                     />
                     {showSuggestions && suggestions.length > 0 && (
-                      <div className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
+                      <div className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
                         {suggestions.map((p) => (
                           <button
                             key={p.id}
@@ -420,7 +420,7 @@ export function EditOrderDetailsButton({ orderId, header, canChangeCustomer }: {
                 <div className="relative">
                   <Input value={customerQuery} onChange={(e) => searchCustomers(e.target.value)} placeholder="Search to change customer (name, code, town)" className="h-9 text-xs md:text-xs" />
                   {customerHits.length > 0 && (
-                    <div className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
+                    <div className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
                       {customerHits.map((c) => (
                         <button
                           key={c.id}

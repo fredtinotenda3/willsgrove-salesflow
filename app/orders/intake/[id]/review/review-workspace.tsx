@@ -251,7 +251,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
     (body) => (body.customers as { id: string; name: string; sapCustomerCode: string | null }[]) ?? []
   );
   const productPicker = usePicker<{ id: string; sapItemCode: string; itemName: string }>(
-    (search) => `/api/products?search=${encodeURIComponent(search)}&pageSize=10`,
+    (search) => `/api/products?view=lookup&search=${encodeURIComponent(search)}&pageSize=10`,
     (body) => (body.products as { id: string; sapItemCode: string; itemName: string }[]) ?? []
   );
   // Milestone 2C: a SEPARATE picker instance from customerPicker above --

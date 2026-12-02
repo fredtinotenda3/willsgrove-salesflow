@@ -37,7 +37,7 @@ import { TrendingDown, ChevronRight, ChevronLeft, PackageX, Ban } from "lucide-r
  */
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 type RouteParams = { searchParams: Promise<{ page?: string; status?: string }> };
 

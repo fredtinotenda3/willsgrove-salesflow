@@ -41,7 +41,7 @@ export default function AddItemsPanel(props: { orderId: string; amendable: boole
     clearTimeout(timers.current[key]);
     if (!value.trim()) return update(key, { suggestions: [] });
     timers.current[key] = setTimeout(() => {
-      fetch(`/api/products?search=${encodeURIComponent(value.trim())}&pageSize=30`, { cache: "no-store" })
+      fetch(`/api/products?view=lookup&search=${encodeURIComponent(value.trim())}&pageSize=30`, { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => d.success && update(key, { suggestions: d.products ?? [] }))
         .catch(() => {});
@@ -142,7 +142,7 @@ export default function AddItemsPanel(props: { orderId: string; amendable: boole
                 className="h-9 text-xs md:text-xs"
               />
               {r.open && r.suggestions.length > 0 && (
-                <div className="absolute left-0 top-full z-40 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
+                <div className="absolute left-0 top-full z-40 mt-1 max-h-64 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
                   {r.suggestions.map((p) => (
                     <button
                       key={p.id}

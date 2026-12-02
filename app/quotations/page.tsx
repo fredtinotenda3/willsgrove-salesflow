@@ -92,7 +92,7 @@ function formatDateOnly(value: string): string {
 
 export default function QuotationsPage() {
   const [quotations, setQuotations] = useState<QuotationSummary[]>([]);
-  const [pagination, setPagination] = useState({ page: 1, pageSize: 25, totalItems: 0, totalPages: 1 });
+  const [pagination, setPagination] = useState({ page: 1, pageSize: 10, totalItems: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -147,7 +147,7 @@ export default function QuotationsPage() {
   useEffect(() => {
     let ignore = false;
 
-    const params = new URLSearchParams({ page: String(page), pageSize: "25" });
+    const params = new URLSearchParams({ page: String(page), pageSize: "10" });
     if (activeStatus !== "ALL") params.set("status", activeStatus);
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (salespersonId) params.set("salespersonId", salespersonId);

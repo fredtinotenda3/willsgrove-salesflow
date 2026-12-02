@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listPickingQueue } from "@/lib/picking/queries";
+import { PaginationLinks } from "@/app/components/pagination";
 import Sidebar from "../components/sidebar";
 import {
   getEffectiveOrderStatus,
@@ -9,7 +10,7 @@ import {
   initialsFor,
   avatarColorFor,
 } from "@/lib/order-display";
-import { ClipboardList, ChevronRight, ChevronLeft } from "lucide-react";
+import { ClipboardList, ChevronRight } from "lucide-react";
 
 /**
  * Milestone 3B (SAP Invoice Handover Specification -- warehouse
@@ -26,7 +27,7 @@ import { ClipboardList, ChevronRight, ChevronLeft } from "lucide-react";
  */
 export const instant = false;
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 type RouteParams = { searchParams: Promise<{ page?: string }> };
 
@@ -93,8 +94,8 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Picking Queue</h1>
               <p className="mt-1 text-sm text-gray-500">
-                Every live order not yet handed to SAP -- warehouse picking, then authorization, happens here
-                before an invoice handover can be generated.
+                Orders in Picking status only. Approved orders start picking from the order itself; once
+                picking is authorised the order moves back to Orders under Ready to Invoice.
               </p>
             </div>
             <div className="flex items-center gap-2 rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5">
@@ -110,7 +111,7 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
                 <ClipboardList size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing waiting on picking</p>
                 <p className="mt-1 text-xs text-gray-400">
-                  Every live order has already been handed to SAP, or there are no orders yet.
+                  No order is in Picking status right now.
                 </p>
               </div>
             ) : (
@@ -207,33 +208,9 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
             )}
           </section>
 
-          {pagination.totalPages > 1 && (
-            <nav className="flex items-center justify-between">
-              <Link
-                href={`/fulfilment?page=${Math.max(1, page - 1)}`}
-                aria-disabled={page <= 1}
-                className={`flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 ${
-                  page <= 1 ? "pointer-events-none opacity-40" : ""
-                }`}
-              >
-                <ChevronLeft size={14} />
-                Previous
-              </Link>
-              <p className="text-xs text-gray-400">
-                Page {pagination.page} of {pagination.totalPages}
-              </p>
-              <Link
-                href={`/fulfilment?page=${Math.min(pagination.totalPages, page + 1)}`}
-                aria-disabled={page >= pagination.totalPages}
-                className={`flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 ${
-                  page >= pagination.totalPages ? "pointer-events-none opacity-40" : ""
-                }`}
-              >
-                Next
-                <ChevronRight size={14} />
-              </Link>
-            </nav>
-          )}
+          <div className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
+            <PaginationLinks info={pagination} hrefFor={(p) => `/fulfilment?page=${p}`} noun="orders" />
+          </div>
 
           <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
             <p>Willsgrove SalesFlow © 2026</p>
