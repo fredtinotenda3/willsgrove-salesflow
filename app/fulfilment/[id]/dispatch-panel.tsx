@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Truck, PackageCheck, XCircle, Send, RotateCcw } from "lucide-react";
+import { Loader2, Truck, PackageCheck, XCircle, Send, RotateCcw, Plus, Trash2, Route } from "lucide-react";
+import { TRIP_EXPENSE_CATEGORIES, TRIP_EXPENSE_LABELS, type TripExpenseCategoryValue } from "@/lib/trips/constants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import ChangeAssignmentDialog from "./change-assignment-dialog";
 import { FormSelect } from "../../components/form-select";
@@ -71,7 +73,12 @@ type DispatchSummary = {
   driver: { id: string; name: string } | null;
   assistant: { id: string; name: string } | null;
   vehicle: { id: string; registrationNumber: string } | null;
+  trip: { id: string; reference: string; status: string } | null;
 };
+
+/** Milestone 17A: an open trip offered on the dispatch form (GET /api/trips/open). */
+type OpenTrip = { id: string; reference: string; vehicleId: string; vehicleRegistration: string; driverId: string; driverName: string; assistantId: string; assistantName: string; plannedDepartureAt: string | null; stops: number; orders: number };
+type AdvanceDraft = { currency: string; amount: string; purpose: TripExpenseCategoryValue; receivedBy: "driver" | "assistant" };
 
 /** Final Operational Enhancements (spec Part 4): the registered-personnel/vehicle directory this panel's Driver/Assistant/Vehicle dropdowns are sourced from -- never free-typed. */
 type PersonnelOption = { id: string; name: string; role: string; status: string };
@@ -163,6 +170,12 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
   const [assistantId, setAssistantId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
 
+  // Milestone 17A: trip + cash advance, captured in the same step as the crew.
+  const [openTrips, setOpenTrips] = useState<OpenTrip[]>([]);
+  const [canRecordCash, setCanRecordCash] = useState(false);
+  const [tripChoice, setTripChoice] = useState<string>("auto");
+  const [advanceDrafts, setAdvanceDrafts] = useState<AdvanceDraft[]>([]);
+
   const [actioningId, setActioningId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -198,16 +211,22 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
 
   async function loadPersonnelAndVehicles() {
     try {
-      const [driversRes, assistantsRes, vehiclesRes] = await Promise.all([
+      const [driversRes, assistantsRes, vehiclesRes, tripsRes] = await Promise.all([
         fetch(`/api/personnel?role=DRIVER&status=ACTIVE`, { cache: "no-store" }),
         fetch(`/api/personnel?role=DRIVER_ASSISTANT&status=ACTIVE`, { cache: "no-store" }),
         fetch(`/api/vehicles?status=ACTIVE`, { cache: "no-store" }),
+        fetch(`/api/trips/open`, { cache: "no-store" }),
       ]);
-      const [driversBody, assistantsBody, vehiclesBody] = await Promise.all([
+      const [driversBody, assistantsBody, vehiclesBody, tripsBody] = await Promise.all([
         readJson(driversRes),
         readJson(assistantsRes),
         readJson(vehiclesRes),
+        readJson(tripsRes),
       ]);
+      if (tripsRes.ok && tripsBody.success) {
+        setOpenTrips((tripsBody.trips as OpenTrip[]) ?? []);
+        setCanRecordCash(tripsBody.canRecordCash === true);
+      }
       if (driversRes.ok && driversBody.success) setDrivers((driversBody.personnel as PersonnelOption[]) ?? []);
       if (assistantsRes.ok && assistantsBody.success) setAssistants((assistantsBody.personnel as PersonnelOption[]) ?? []);
       if (vehiclesRes.ok && vehiclesBody.success) setVehicleOptions((vehiclesBody.vehicles as VehicleOption[]) ?? []);
@@ -263,6 +282,14 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
       setCreateError("A driver, driver's assistant, and vehicle are all required to confirm a dispatch.");
       return;
     }
+    const advances = advanceDrafts
+      .filter((a) => a.amount.trim() !== "")
+      .map((a) => ({ currency: a.currency.trim().toUpperCase(), amount: a.amount.trim(), purpose: a.purpose, receivedById: a.receivedBy === "driver" ? driverId : assistantId }));
+    if (advances.some((a) => !/^[A-Z]{3}$/.test(a.currency) || !(Number(a.amount) > 0))) {
+      setCreateError("Each cash advance line needs a three-letter currency (e.g. USD) and an amount above zero.");
+      return;
+    }
+    const trip = tripChoice === "auto" ? undefined : tripChoice === "new" ? { mode: "new" } : { mode: "existing", tripId: tripChoice };
 
     setCreating(true);
     setCreateError(null);
@@ -270,7 +297,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
       const response = await fetch(`/api/orders/${orderId}/dispatch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lines: requestLines, driverId, assistantId, vehicleId }),
+        body: JSON.stringify({ lines: requestLines, driverId, assistantId, vehicleId, trip, advances: advances.length > 0 ? advances : undefined }),
       });
       const body = await readJson(response);
       if (!response.ok || !body.success) {
@@ -279,11 +306,18 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
         toast.error("Dispatch not created", { description: message });
         return;
       }
-      toast.success("Dispatch created", { description: "Driver, assistant and vehicle have been assigned." });
+      const createdTrip = body.trip as { reference: string; created: boolean } | undefined;
+      const approvals = (body.approvalRequests as { currency: string }[] | undefined) ?? [];
+      toast.success("Dispatch created", {
+        description: `${createdTrip ? `${createdTrip.created ? "New trip" : "Added to trip"} ${createdTrip.reference}. ` : ""}${approvals.length > 0 ? `Cash advance in ${approvals.map((a) => a.currency).join(", ")} is awaiting approval and is not issued yet.` : advances.length > 0 ? "Cash advance recorded." : ""}`.trim(),
+      });
       setQuantities({});
       setDriverId("");
       setAssistantId("");
       setVehicleId("");
+      setTripChoice("auto");
+      setAdvanceDrafts([]);
+      await loadPersonnelAndVehicles();
       await load();
     } catch {
       setCreateError("Could not reach the server.");
@@ -568,6 +602,17 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                   className="h-9 w-56 text-xs"
                 />
               </div>
+              <TripAndAdvanceFields
+                openTrips={openTrips}
+                driverId={driverId}
+                assistantId={assistantId}
+                vehicleId={vehicleId}
+                tripChoice={tripChoice}
+                onTripChoice={setTripChoice}
+                canRecordCash={canRecordCash}
+                advanceDrafts={advanceDrafts}
+                onAdvanceDrafts={setAdvanceDrafts}
+              />
               {(drivers.length === 0 || assistants.length === 0 || vehicleOptions.length === 0) && (
                 <p className="mt-2 text-[11px] text-gray-400">
                   No registered {drivers.length === 0 ? "drivers" : assistants.length === 0 ? "assistants" : "vehicles"} found --
@@ -618,6 +663,15 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                         {dispatch.departedAt ? ` · Departed ${formatDateTime(dispatch.departedAt)}` : ""}
                         {dispatch.cancelledAt ? ` · Cancelled ${formatDateTime(dispatch.cancelledAt)}` : ""}
                       </p>
+                      {dispatch.trip && (
+                        <p className="mt-1 text-[11px] text-gray-500">
+                          On trip{" "}
+                          <Link href={`/trips/${dispatch.trip.id}`} className="font-semibold text-[#173D2E] hover:underline">
+                            {dispatch.trip.reference}
+                          </Link>
+                          {dispatch.status === "PLANNED" ? " -- the trip departs as one, from the trip page." : ""}
+                        </p>
+                      )}
                       {(dispatch.driver || dispatch.assistant || dispatch.vehicle) && (
                         <p className="mt-1 text-[11px] text-gray-400">
                           {dispatch.driver ? `Driver: ${dispatch.driver.name}` : "Driver: —"}
@@ -629,7 +683,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                       )}
                     </div>
                     <div className="flex items-center gap-2">
-                      {(dispatch.status === "PLANNED" || dispatch.status === "DEPARTED") && (
+                      {(dispatch.status === "PLANNED" || dispatch.status === "DEPARTED") && !dispatch.trip && (
                         <ChangeAssignmentDialog
                           orderId={orderId}
                           dispatchId={dispatch.id}
@@ -644,16 +698,23 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                           onChanged={() => void load()}
                         />
                       )}
+                      {dispatch.trip && (dispatch.status === "PLANNED" || dispatch.status === "DEPARTED") && (
+                        <Button asChild variant="outline" size="xs">
+                          <Link href={`/trips/${dispatch.trip.id}`}>
+                            <Route size={12} /> {dispatch.status === "PLANNED" ? "Depart / crew on trip" : "Open trip"}
+                          </Link>
+                        </Button>
+                      )}
                       {dispatch.status === "PLANNED" && (
                         <>
-                          <Button variant="outline" size="xs"
+                          {!dispatch.trip && <Button variant="outline" size="xs"
                             type="button"
                             onClick={() => void departDispatch(dispatch.id)}
                             disabled={actioningId === dispatch.id}
                             
                           >
                             <Send size={12} /> Mark departed
-                          </Button>
+                          </Button>}
                           <Button variant="outline" size="xs"
                             type="button"
                             onClick={() => void cancelDispatch(dispatch.id)}
@@ -852,5 +913,113 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Milestone 17A: trip choice and cash advance on the dispatch form. The trip
+ * list only offers trips with the SAME vehicle, driver and assistant (the
+ * server refuses anything else); "Automatic" joins that open trip when there
+ * is one, otherwise opens a new trip. Cash lines show only to users allowed
+ * to handle trip cash; the server checks again.
+ */
+function TripAndAdvanceFields({
+  openTrips,
+  driverId,
+  assistantId,
+  vehicleId,
+  tripChoice,
+  onTripChoice,
+  canRecordCash,
+  advanceDrafts,
+  onAdvanceDrafts,
+}: {
+  openTrips: OpenTrip[];
+  driverId: string;
+  assistantId: string;
+  vehicleId: string;
+  tripChoice: string;
+  onTripChoice: (value: string) => void;
+  canRecordCash: boolean;
+  advanceDrafts: AdvanceDraft[];
+  onAdvanceDrafts: (drafts: AdvanceDraft[]) => void;
+}) {
+  const matching = openTrips.filter((t) => t.vehicleId === vehicleId && t.driverId === driverId);
+  const crewMatch = matching.find((t) => t.assistantId === assistantId) ?? null;
+  const crewReady = Boolean(driverId && assistantId && vehicleId);
+  const choiceStillValid = tripChoice === "auto" || tripChoice === "new" || matching.some((t) => t.id === tripChoice);
+  const effectiveChoice = choiceStillValid ? tripChoice : "auto";
+  const options = [
+    { value: "auto", label: crewMatch ? `Automatic: add to open trip ${crewMatch.reference}` : "Automatic: start a new trip" },
+    ...matching.map((t) => ({
+      value: t.id,
+      label: `Add to ${t.reference} · ${t.orders} order(s), ${t.stops} drop(s)${t.assistantId !== assistantId ? ` · assistant is ${t.assistantName}` : ""}`,
+    })),
+    { value: "new", label: "New trip" },
+  ];
+  const update = (index: number, patch: Partial<AdvanceDraft>) => onAdvanceDrafts(advanceDrafts.map((d, i) => (i === index ? { ...d, ...patch } : d)));
+
+  return (
+    <div className="mt-4 space-y-3 rounded-lg border border-gray-100 bg-gray-50/60 p-4">
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Trip</p>
+        <FormSelect value={effectiveChoice} onValueChange={onTripChoice} options={options} className="mt-1 h-9 w-full max-w-xl text-xs" />
+        <p className="mt-1 text-[11px] text-gray-400">
+          {!crewReady
+            ? "Choose the driver, assistant and vehicle first; open trips for that truck and driver appear here."
+            : matching.length > 0
+              ? "One open trip per truck and driver: a new trip can start once the open one has departed or been cancelled."
+              : "No open trip for this truck and driver -- a new trip will be started."}
+        </p>
+      </div>
+      {canRecordCash ? (
+        <div>
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Cash advance handed to the crew (optional)</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={!crewReady || advanceDrafts.length >= 10}
+              onClick={() => onAdvanceDrafts([...advanceDrafts, { currency: advanceDrafts.at(-1)?.currency ?? "", amount: "", purpose: "FUEL", receivedBy: "driver" }])}
+            >
+              <Plus size={12} /> Add cash line
+            </Button>
+          </div>
+          {advanceDrafts.length === 0 ? (
+            <p className="mt-1 text-[11px] text-gray-400">No cash recorded. Cash can also be added later on the trip page, before it is settled.</p>
+          ) : (
+            <div className="mt-2 space-y-2">
+              {advanceDrafts.map((draft, index) => (
+                <div key={index} className="flex flex-wrap items-end gap-2">
+                  <label className="text-[11px] text-gray-500">
+                    Currency
+                    <Input value={draft.currency} maxLength={3} placeholder="USD" onChange={(e) => update(index, { currency: e.target.value.toUpperCase() })} className="mt-1 h-8 w-20 text-xs uppercase" />
+                  </label>
+                  <label className="text-[11px] text-gray-500">
+                    Amount
+                    <Input value={draft.amount} inputMode="decimal" placeholder="0.00" onChange={(e) => update(index, { amount: e.target.value })} className="mt-1 h-8 w-28 text-xs" />
+                  </label>
+                  <label className="text-[11px] text-gray-500">
+                    For
+                    <FormSelect value={draft.purpose} onValueChange={(v) => update(index, { purpose: v as TripExpenseCategoryValue })} options={TRIP_EXPENSE_CATEGORIES.map((c) => ({ value: c, label: TRIP_EXPENSE_LABELS[c] }))} className="mt-1 h-8 w-44 text-xs" />
+                  </label>
+                  <label className="text-[11px] text-gray-500">
+                    Handed to
+                    <FormSelect value={draft.receivedBy} onValueChange={(v) => update(index, { receivedBy: v as "driver" | "assistant" })} options={[{ value: "driver", label: "Driver" }, { value: "assistant", label: "Assistant" }]} className="mt-1 h-8 w-32 text-xs" />
+                  </label>
+                  <Button type="button" variant="outline" size="xs" onClick={() => onAdvanceDrafts(advanceDrafts.filter((_, i) => i !== index))} className="text-[#9B3B3B]" aria-label="Remove cash line">
+                    <Trash2 size={12} />
+                  </Button>
+                </div>
+              ))}
+              <p className="text-[11px] text-gray-400">Totals stay per currency. An amount above an approval policy&apos;s limit waits for approval and is not counted as issued until approved.</p>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-[11px] text-gray-400">Cash advances are recorded by a manager or a user allowed to handle trip cash, on the trip page.</p>
+      )}
+    </div>
   );
 }

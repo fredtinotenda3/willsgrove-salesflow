@@ -55,7 +55,7 @@ export async function getUserWorkload(userId: string) {
 export async function getUserDetail(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, name: true, email: true, role: true, status: true, department: true, mustChangePassword: true, createdAt: true, updatedAt: true },
+    select: { id: true, name: true, email: true, role: true, status: true, department: true, mustChangePassword: true, canManageTripCash: true, createdAt: true, updatedAt: true },
   });
   if (!user) return null;
   const [lastSession, activeSessions, workload, audit] = await Promise.all([
@@ -78,11 +78,11 @@ async function otherActiveAdmins(tx: PrismaTransactionClient, excludeId: string)
 
 export async function updateUserProfile(
   targetId: string,
-  input: { name?: string; role?: RoleName; department?: string | null; reason: string },
+  input: { name?: string; role?: RoleName; department?: string | null; canManageTripCash?: boolean; reason: string },
   actorId: string
 ): Promise<{ ok: true; changed: boolean; sessionsRevoked: boolean } | AdminFailure> {
   const result = await prisma.$transaction(async (tx) => {
-    const existing = await tx.user.findUnique({ where: { id: targetId }, select: { id: true, name: true, role: true, status: true, department: true } });
+    const existing = await tx.user.findUnique({ where: { id: targetId }, select: { id: true, name: true, role: true, status: true, department: true, canManageTripCash: true } });
     if (!existing) return fail(404, "User not found.");
     const nextRole = input.role ?? existing.role;
     if (nextRole !== existing.role) {
@@ -95,10 +95,11 @@ export async function updateUserProfile(
     if (input.name !== undefined && input.name !== existing.name) { data.name = input.name; before.name = existing.name; after.name = input.name; }
     if (nextRole !== existing.role) { data.role = nextRole; before.role = existing.role; after.role = nextRole; }
     if (input.department !== undefined && input.department !== existing.department) { data.department = input.department as never; before.department = existing.department; after.department = input.department; }
+    if (input.canManageTripCash !== undefined && input.canManageTripCash !== existing.canManageTripCash) { data.canManageTripCash = input.canManageTripCash; before.canManageTripCash = existing.canManageTripCash; after.canManageTripCash = input.canManageTripCash; }
     if (Object.keys(data).length === 0) return { ok: true as const, changed: false, sessionsRevoked: false };
     await tx.user.update({ where: { id: targetId }, data });
     await tx.auditEvent.create({
-      data: { actorId, action: after.role ? "USER_UPDATE_ROLE" : "USER_UPDATE", entityType: "User", entityId: targetId, beforeData: before as Prisma.InputJsonValue, afterData: { ...after, reason: input.reason } as Prisma.InputJsonValue },
+      data: { actorId, action: after.role ? "USER_UPDATE_ROLE" : after.canManageTripCash !== undefined ? "USER_UPDATE_TRIP_CASH_PERMISSION" : "USER_UPDATE", entityType: "User", entityId: targetId, beforeData: before as Prisma.InputJsonValue, afterData: { ...after, reason: input.reason } as Prisma.InputJsonValue },
     });
     return { ok: true as const, changed: true, sessionsRevoked: after.role !== undefined };
   }, TX);

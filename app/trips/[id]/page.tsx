@@ -1,0 +1,450 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { isValidId } from "@/lib/http";
+import { getTripDetail } from "@/lib/trips/queries";
+import { loadTripCashActor } from "@/lib/trips/service";
+import { hasTripCashPermission } from "@/lib/trips/rules";
+import { getSettingValues } from "@/lib/admin/settings-store";
+import {
+  ADVANCE_STATE_LABELS,
+  COST_ALLOCATION_LABELS,
+  COST_BASIS_LABELS,
+  TRIP_COST_CATEGORY_LABELS,
+  TRIP_EXPENSE_LABELS,
+  TRIP_PAYMENT_METHOD_LABELS,
+  TRIP_STATUS_LABELS,
+  TRIP_STATUS_STYLES,
+} from "@/lib/trips/constants";
+import { DataCompletenessBadge } from "@/components/kpi/data-completeness-badge";
+import Sidebar from "../../components/sidebar";
+import { AddAdvance, AddCostLine, AllocationMethodPicker, ChangeCrew, ReceiptUpload, SettlementCorrection, SettleTrip, TripLifecycleActions, VoidButton } from "./trip-actions";
+
+/**
+ * Milestone 17A -- one trip: stops and orders, cash advance (per currency,
+ * with its approval state), settlement, other costs, and how the trip cost
+ * splits across its orders. Every money figure states its basis.
+ */
+export const instant = false;
+
+type Params = { params: Promise<{ id: string }> };
+
+function fmt(iso: string | null): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
+const th = "px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400";
+const td = "px-4 py-2.5 text-xs";
+
+const ADVANCE_STATE_STYLE: Record<string, string> = {
+  ISSUED: "bg-emerald-50 text-emerald-700",
+  PENDING_APPROVAL: "bg-amber-50 text-amber-700",
+  NOT_ISSUED: "bg-gray-100 text-gray-500",
+  VOIDED: "bg-gray-100 text-gray-400 line-through",
+};
+
+export default async function TripPage({ params }: Params) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const { id } = await params;
+  if (!isValidId(id)) notFound();
+
+  const [trip, actor, settings] = await Promise.all([getTripDetail(id), loadTripCashActor(user.id), getSettingValues()]);
+  if (!trip) notFound();
+  const canCash = actor ? hasTripCashPermission(actor) : false;
+  const requireOdometer = settings["trips.requireOdometer"] === 1;
+  const requireReceipts = settings["trips.requireReceipts"] === 1;
+
+  const allDispatches = trip.stops.flatMap((s) => s.dispatches);
+  const planned = allDispatches.filter((d) => d.status === "PLANNED").length;
+  const openOnRoad = allDispatches.filter((d) => d.status === "DEPARTED").map((d) => d.orderReference);
+  const issuers = new Set(trip.advances.filter((a) => a.state === "ISSUED").map((a) => a.issuedById));
+  const needsOverride = actor !== null && actor.role === "ADMINISTRATOR" && issuers.has(actor.id);
+  const settlerBlocked = actor !== null && actor.role !== "ADMINISTRATOR" && issuers.has(actor.id);
+  const cashCurrencies = [...new Set(trip.advances.filter((a) => a.state === "ISSUED").map((a) => a.currency))].sort();
+  const defaultCurrency = cashCurrencies[0] ?? trip.orderValues[0]?.currency ?? "";
+  const crew = [
+    { id: trip.driver.id, label: `${trip.driver.name} (driver)` },
+    { id: trip.assistant.id, label: `${trip.assistant.name} (assistant)` },
+  ];
+  const settled = trip.status === "SETTLED";
+  const orderValueCount = trip.orderValues.length;
+  const actualValues = trip.orderValues.filter((o) => o.valueBasis === "actual" && o.salesValue !== null).length;
+  const missingValues = trip.orderValues.filter((o) => o.salesValue === null).length;
+
+  return (
+    <div className="min-h-screen bg-[#F7F8F6]">
+      <Sidebar />
+      <main className="min-h-screen md:pl-65">
+        <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
+          <div>
+            <p className="text-xs text-gray-400">
+              Workspace / Operations / <Link href="/trips" className="hover:underline">Trips</Link>
+            </p>
+            <h2 className="mt-1 text-lg font-bold text-[#17251E]">{trip.reference}</h2>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${TRIP_STATUS_STYLES[trip.status]}`}>{TRIP_STATUS_LABELS[trip.status]}</span>
+        </header>
+
+        <div className="space-y-6 p-8">
+          {/* Summary */}
+          <section className={`${card} p-6`}>
+            <dl className="grid grid-cols-2 gap-4 text-xs md:grid-cols-4">
+              <div>
+                <dt className="text-gray-400">Vehicle</dt>
+                <dd className="mt-1 font-semibold text-[#17251E]">{trip.vehicle.registrationNumber}</dd>
+                {trip.vehicle.description && <dd className="text-[11px] text-gray-400">{trip.vehicle.description}</dd>}
+              </div>
+              <div>
+                <dt className="text-gray-400">Crew</dt>
+                <dd className="mt-1 font-semibold text-[#17251E]">{trip.driver.name}</dd>
+                <dd className="text-[11px] text-gray-400">Assistant: {trip.assistant.name}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-400">Departed · returned</dt>
+                <dd className="mt-1">{fmt(trip.departedAt)}{trip.departedBy ? ` by ${trip.departedBy}` : ""}</dd>
+                <dd className="text-[11px] text-gray-400">{fmt(trip.returnedAt)}{trip.returnedBy ? ` by ${trip.returnedBy}` : ""}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-400">Distance</dt>
+                <dd className="mt-1 font-semibold text-[#17251E]">{trip.distanceKm ? `${trip.distanceKm} km` : "missing"}</dd>
+                <dd className="text-[11px] text-gray-400">
+                  Basis: {trip.distanceKm ? "actual (odometer)" : "no odometer pair"} · {trip.odometerStartKm ?? "—"} → {trip.odometerEndKm ?? "—"}
+                </dd>
+              </div>
+            </dl>
+            {trip.vehicleOnAnotherTrip && <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">This vehicle is also on trip {trip.vehicleOnAnotherTrip}, which has no return recorded. Check both trips.</p>}
+            {trip.status === "CANCELLED" && (
+              <p className="mt-4 rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
+                Cancelled {fmt(trip.cancelledAt)} by {trip.cancelledBy ?? "—"}: {trip.cancellationReason}
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap gap-3">
+              {(trip.status === "PLANNED" || trip.status === "DEPARTED") && <ChangeCrew tripId={trip.id} current={{ vehicleId: trip.vehicle.id, driverId: trip.driver.id, assistantId: trip.assistant.id }} />}
+            </div>
+            <div className="mt-4">
+              <TripLifecycleActions tripId={trip.id} status={trip.status} requireOdometer={requireOdometer} plannedDispatches={planned} openDispatches={openOnRoad} />
+            </div>
+          </section>
+
+          {/* Stops */}
+          <section className={card}>
+            <div className="px-6 py-4">
+              <h3 className="text-sm font-bold text-[#17251E]">Drops and orders</h3>
+              <p className="mt-1 text-xs text-gray-400">In the order they were added. Route order and distances per leg come with maps (Stage 17B).</p>
+            </div>
+            <table className="w-full text-left">
+              <thead className="border-y border-gray-100 bg-gray-50/70">
+                <tr>
+                  <th className={th}>#</th>
+                  <th className={th}>Drop</th>
+                  <th className={th}>Orders on this trip</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50">
+                {trip.stops.map((s) => (
+                  <tr key={s.id} className={s.active ? "" : "text-gray-400"}>
+                    <td className={`${td} tabular-nums`}>{s.sequence}</td>
+                    <td className={td}>{s.label}{!s.active && <span className="ml-2 text-[10px]">(all dispatches cancelled)</span>}</td>
+                    <td className={td}>
+                      {s.dispatches.map((d) => (
+                        <span key={d.id} className="mr-3 inline-block">
+                          <Link href={`/fulfilment/${d.orderId}`} className="font-semibold text-[#173D2E] hover:underline">{d.orderReference}</Link>
+                          <span className="ml-1 text-[10px] text-gray-400">{d.status.toLowerCase()}</span>
+                        </span>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          {/* Cash advance */}
+          <section className={card}>
+            <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4">
+              <div>
+                <h3 className="text-sm font-bold text-[#17251E]">Cash advance</h3>
+                <p className="mt-1 text-xs text-gray-400">Basis: {COST_BASIS_LABELS.ADVANCE}. Only issued lines count as cash out.</p>
+              </div>
+            </div>
+            {trip.advances.length === 0 ? (
+              <p className="px-6 pb-5 text-xs text-gray-400">No cash advance recorded for this trip.</p>
+            ) : (
+              <table className="w-full text-left">
+                <thead className="border-y border-gray-100 bg-gray-50/70">
+                  <tr>
+                    <th className={th}>Amount</th>
+                    <th className={th}>For</th>
+                    <th className={th}>Handed to</th>
+                    <th className={th}>Recorded</th>
+                    <th className={th}>State</th>
+                    <th className={th} />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {trip.advances.map((a) => (
+                    <tr key={a.id}>
+                      <td className={`${td} font-semibold tabular-nums`}>{a.currency} {a.amount}</td>
+                      <td className={td}>{TRIP_EXPENSE_LABELS[a.purpose]}</td>
+                      <td className={td}>{a.receivedBy}</td>
+                      <td className={td}>{fmt(a.issuedAt)} · {a.issuedBy}</td>
+                      <td className={td}>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${ADVANCE_STATE_STYLE[a.state]}`}>{ADVANCE_STATE_LABELS[a.state]}</span>
+                        {a.approvalRequestId && (
+                          <Link href={`/approvals/${a.approvalRequestId}`} className="ml-2 text-[10px] font-semibold text-[#173D2E] hover:underline">approval</Link>
+                        )}
+                        {a.voidReason && <p className="mt-1 text-[10px] text-gray-400">Voided by {a.voidedBy}: {a.voidReason}</p>}
+                      </td>
+                      <td className={`${td} text-right`}>
+                        {canCash && !a.voidedAt && ["PLANNED", "DEPARTED", "COMPLETED"].includes(trip.status) && <VoidButton url={`/api/trips/${trip.id}/advances/${a.id}/void`} what="advance line" />}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {canCash && (trip.status === "PLANNED" || trip.status === "DEPARTED") && (
+              <div className="border-t border-gray-100 p-6">
+                <AddAdvance tripId={trip.id} crew={crew} defaultCurrency={defaultCurrency} />
+              </div>
+            )}
+          </section>
+
+          {/* Settlement */}
+          <section className={card}>
+            <div className="px-6 py-4">
+              <h3 className="text-sm font-bold text-[#17251E]">Settlement</h3>
+              <p className="mt-1 text-xs text-gray-400">After the return: actual spend, cash brought back, and what is still unaccounted for. Per currency.</p>
+            </div>
+            {trip.cash.length > 0 && (
+              <table className="w-full text-left">
+                <thead className="border-y border-gray-100 bg-gray-50/70">
+                  <tr>
+                    <th className={th}>Currency</th>
+                    <th className={th}>Advance issued</th>
+                    <th className={th}>Awaiting approval</th>
+                    <th className={th}>Cash spent</th>
+                    <th className={th}>Fuel card</th>
+                    <th className={th}>Cash returned</th>
+                    <th className={th}>Unaccounted</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {trip.cash.map((c) => (
+                    <tr key={c.currency}>
+                      <td className={`${td} font-semibold`}>{c.currency}</td>
+                      <td className={`${td} tabular-nums`}>{c.advanceIssued}</td>
+                      <td className={`${td} tabular-nums text-gray-400`}>{c.advancePending}</td>
+                      <td className={`${td} tabular-nums`}>{settled ? c.cashSpent : <span className="text-gray-400">not settled</span>}</td>
+                      <td className={`${td} tabular-nums`}>{settled ? c.fuelCardSpent : <span className="text-gray-400">—</span>}</td>
+                      <td className={`${td} tabular-nums`}>{settled ? c.cashReturned : <span className="text-gray-400">—</span>}</td>
+                      <td className={`${td} tabular-nums font-semibold`}>
+                        {settled ? (
+                          c.outcome === "BALANCED" ? (
+                            <span className="text-emerald-700">0.00 · balanced</span>
+                          ) : c.outcome === "SHORTFALL" ? (
+                            <span className="text-red-700">{c.unaccounted} · shortfall (owed by crew)</span>
+                          ) : (
+                            <span className="text-amber-700">{c.unaccounted.replace("-", "")} · overage (owed to crew)</span>
+                          )
+                        ) : (
+                          <span className="text-gray-400">after settlement</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {trip.settlement && (
+              <div className="border-t border-gray-100 px-6 py-4">
+                <p className="text-xs text-gray-500">
+                  Settled {fmt(trip.settlement.settledAt)} by {trip.settlement.settledBy}
+                  {trip.settlement.overrideReason ? ` · administrator override: ${trip.settlement.overrideReason}` : ""}
+                  {trip.settlement.notes ? ` · ${trip.settlement.notes}` : ""}
+                </p>
+                <table className="mt-3 w-full text-left">
+                  <thead className="border-y border-gray-100 bg-gray-50/70">
+                    <tr>
+                      <th className={th}>Spend</th>
+                      <th className={th}>Paid by</th>
+                      <th className={th}>Amount</th>
+                      <th className={th}>Fuel</th>
+                      <th className={th}>Receipt</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {trip.settlement.lines.map((l) => (
+                      <tr key={l.id}>
+                        <td className={td}>
+                          {TRIP_EXPENSE_LABELS[l.category]}
+                          {l.correctionReason && <p className="text-[10px] text-amber-700">Correction: {l.correctionReason}</p>}
+                        </td>
+                        <td className={td}>{TRIP_PAYMENT_METHOD_LABELS[l.paymentMethod]}</td>
+                        <td className={`${td} tabular-nums font-semibold`}>{l.currency} {l.amount}</td>
+                        <td className={`${td} tabular-nums`}>{l.litres ? `${l.litres} L × ${l.pricePerLitre ?? "—"}` : "—"}</td>
+                        <td className={td}>
+                          {l.receiptReference && <span className="mr-2">No. {l.receiptReference}</span>}
+                          {l.receipts.map((r) => (
+                            <a key={r.id} href={`/api/trips/attachments/${r.id}`} className="mr-2 font-semibold text-[#173D2E] hover:underline">{r.originalFileName}</a>
+                          ))}
+                          {l.noReceipt && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">No receipt</span>}
+                          {canCash && <span className="ml-2"><ReceiptUpload tripId={trip.id} settlementLineId={l.id} /></span>}
+                        </td>
+                      </tr>
+                    ))}
+                    {trip.settlement.cashReturns.map((r) => (
+                      <tr key={r.id}>
+                        <td className={td}>
+                          Cash returned
+                          {r.correctionReason && <p className="text-[10px] text-amber-700">Correction: {r.correctionReason}</p>}
+                        </td>
+                        <td className={td}>—</td>
+                        <td className={`${td} tabular-nums font-semibold`}>{r.currency} {r.amount}</td>
+                        <td className={td}>—</td>
+                        <td className={td}>—</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {canCash && <div className="mt-3"><SettlementCorrection tripId={trip.id} defaultCurrency={defaultCurrency} /></div>}
+              </div>
+            )}
+            {trip.status === "COMPLETED" && (
+              <div className="border-t border-gray-100 p-6">
+                {!canCash ? (
+                  <p className="text-xs text-gray-500">A manager, an administrator or a user allowed to handle trip cash settles this trip.</p>
+                ) : settlerBlocked ? (
+                  <p className="text-xs text-amber-800">You issued cash on this trip, so another user must settle it.</p>
+                ) : (
+                  <SettleTrip tripId={trip.id} currencies={cashCurrencies} needsOverride={needsOverride} requireReceipts={requireReceipts} />
+                )}
+              </div>
+            )}
+            {(trip.status === "PLANNED" || trip.status === "DEPARTED") && <p className="border-t border-gray-100 px-6 py-4 text-xs text-gray-400">Settlement opens once the return is recorded.</p>}
+          </section>
+
+          {/* Other costs */}
+          <section className={card}>
+            <div className="px-6 py-4">
+              <h3 className="text-sm font-bold text-[#17251E]">Other trip costs</h3>
+              <p className="mt-1 text-xs text-gray-400">Costs not paid from the cash advance -- vehicle running, maintenance allocation, loading labour, refrigeration. Each line is Actual or Standard (quantity × rate).</p>
+            </div>
+            {trip.costLines.length > 0 && (
+              <table className="w-full text-left">
+                <thead className="border-y border-gray-100 bg-gray-50/70">
+                  <tr>
+                    <th className={th}>Cost</th>
+                    <th className={th}>Basis</th>
+                    <th className={th}>Amount</th>
+                    <th className={th}>Entered</th>
+                    <th className={th} />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {trip.costLines.map((l) => (
+                    <tr key={l.id} className={l.voidedAt ? "text-gray-400 line-through" : ""}>
+                      <td className={td}>{TRIP_COST_CATEGORY_LABELS[l.category]}{l.description ? ` · ${l.description}` : ""}</td>
+                      <td className={td}>{l.basis === "STANDARD" ? `Standard: ${l.quantity} ${l.unit} × ${l.rate}` : "Actual"}</td>
+                      <td className={`${td} tabular-nums font-semibold`}>{l.currency} {l.amount}</td>
+                      <td className={td}>{fmt(l.enteredAt)} · {l.enteredBy}{l.voidReason ? ` · voided: ${l.voidReason}` : ""}</td>
+                      <td className={`${td} text-right`}>{canCash && !l.voidedAt && trip.status !== "CANCELLED" && <VoidButton url={`/api/trips/${trip.id}/costs/${l.id}/void`} what="cost line" />}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {canCash && trip.status !== "CANCELLED" && (
+              <div className="border-t border-gray-100 p-6">
+                <AddCostLine tripId={trip.id} defaultCurrency={defaultCurrency} distanceKm={trip.distanceKm} />
+              </div>
+            )}
+          </section>
+
+          {/* Cost and allocation */}
+          <section className={card}>
+            <div className="flex flex-wrap items-start justify-between gap-4 px-6 py-4">
+              <div>
+                <h3 className="text-sm font-bold text-[#17251E]">What this trip cost, and how it splits across the orders</h3>
+                <p className="mt-1 text-xs text-gray-400">
+                  Per currency. Trip cash is Actual once settled, otherwise the Advance (provisional). Sales value = accepted quantity × approved price once delivered, else dispatched quantity × price (provisional). VAT basis unconfirmed.
+                </p>
+              </div>
+              <DataCompletenessBadge
+                subject="orders on this trip"
+                total={orderValueCount}
+                parts={[
+                  { label: "delivered (actual value)", count: actualValues, tone: "good" },
+                  { label: "not yet delivered (provisional)", count: orderValueCount - actualValues - missingValues, tone: "warn" },
+                  { label: "with no approved price", count: missingValues, tone: "missing" },
+                ]}
+              />
+            </div>
+            <div className="px-6 pb-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Allocation method</p>
+              {canCash && trip.status !== "CANCELLED" ? (
+                <div className="mt-1"><AllocationMethodPicker tripId={trip.id} current={trip.allocationMethod} /></div>
+              ) : (
+                <p className="mt-1 text-xs text-[#17251E]">{COST_ALLOCATION_LABELS[trip.allocationMethod]}</p>
+              )}
+            </div>
+            {trip.cost.length === 0 ? (
+              <p className="border-t border-gray-100 px-6 py-5 text-xs text-gray-400">{COST_BASIS_LABELS.MISSING}.</p>
+            ) : (
+              trip.cost.map((c) => {
+                const block = trip.allocation.find((a) => a.currency === c.currency);
+                return (
+                  <div key={c.currency} className="border-t border-gray-100 px-6 py-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-sm font-bold text-[#17251E]">
+                        {c.currency} {c.total}
+                        {c.provisional && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">provisional</span>}
+                      </p>
+                      <p className="text-[11px] text-gray-500">
+                        Trip cash {c.tripCash.amount} ({c.tripCash.basis.toLowerCase()}) · other actual {c.costLinesActual} · standard {c.costLinesStandard}
+                      </p>
+                    </div>
+                    {block && !block.result.ok && <p className="mt-2 text-xs text-amber-800">Not allocated: {block.result.reason}</p>}
+                    {block && block.result.ok && (
+                      <>
+                        <p className="mt-1 text-[11px] text-gray-400">{block.result.explanation}</p>
+                        <table className="mt-2 w-full text-left">
+                          <thead className="border-y border-gray-100 bg-gray-50/70">
+                            <tr>
+                              <th className={th}>Order</th>
+                              <th className={th}>Sales value</th>
+                              <th className={th}>Delivery cost allocated</th>
+                              <th className={th}>Delivery-adjusted sales</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-50">
+                            {block.rows.map((r) => (
+                              <tr key={r.orderId}>
+                                <td className={td}>
+                                  <span className="font-semibold">{r.orderReference}</span>
+                                  <span className="ml-1 text-gray-400">{r.customerName}</span>
+                                </td>
+                                <td className={`${td} tabular-nums`}>{r.salesValue ?? "missing"} <span className="text-[10px] text-gray-400">{r.valueBasis}</span></td>
+                                <td className={`${td} tabular-nums`}>{r.allocated ?? "—"}</td>
+                                <td className={`${td} tabular-nums font-semibold`}>
+                                  {r.deliveryAdjusted !== null ? <span className={r.deliveryAdjusted.startsWith("-") ? "text-red-700" : ""}>{r.deliveryAdjusted}</span> : <span className="text-[11px] font-normal text-gray-400">{r.note ?? "—"}</span>}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

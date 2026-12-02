@@ -183,6 +183,8 @@ export default async function ApprovalsPage({ searchParams }: RouteParams) {
                             </>
                           ) : request.customerOrder ? (
                             request.customerOrder.reference
+                          ) : request.trip ? (
+                            request.trip.reference
                           ) : (
                             "-"
                           )}

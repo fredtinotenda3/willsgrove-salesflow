@@ -30,6 +30,7 @@ export type CreateApprovalRequestInput = {
   actionType: ApprovalActionType;
   quotationId?: string | null;
   customerOrderId?: string | null;
+  tripId?: string | null;
   policyId: string;
   requiredApproverRole: ApproverRole;
   requestedById: string;
@@ -63,6 +64,7 @@ export async function createApprovalRequest(tx: PrismaTransactionClient, input: 
       status: "PENDING",
       quotationId: input.quotationId ?? null,
       customerOrderId: input.customerOrderId ?? null,
+      tripId: input.tripId ?? null,
       policyId: input.policyId,
       requiredApproverRole: input.requiredApproverRole,
       requestedById: input.requestedById,

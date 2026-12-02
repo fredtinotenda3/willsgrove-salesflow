@@ -360,7 +360,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       // delivered").
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "7.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
-      await departDispatchRecord(dispatch.dispatchRecordId, adminId);
+      await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
 
       const afterDispatch = await getFulfilmentIntelligenceReport(baseFilters());
       expect(formatScaledDecimal(sumDecimalStrings([afterDispatch.quantities.outstandingDeliveryQuantity]) - sumDecimalStrings([afterPicking.quantities.outstandingDeliveryQuantity]))).toBe("7");
@@ -447,7 +447,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { orderId, lineId, reference } = await createPartiallyPickedOrder("4.0000", "4.0000");
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "4.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
-      await departDispatchRecord(dispatch.dispatchRecordId, adminId);
+      await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
       const detail = await getDispatchRecordDetail(dispatch.dispatchRecordId);
       const dLine = detail!.lines[0]!;
       const delivered = await recordDelivery(
@@ -489,7 +489,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { orderId, lineId, reference } = await createPartiallyPickedOrder("5.0000", "5.0000");
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "5.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
-      await departDispatchRecord(dispatch.dispatchRecordId, adminId);
+      await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
 
       const result = await listOutstandingOrders(filtersWith({}) as never, { page: 1, pageSize: 500 });
       const row = result.rows.find((r) => r.reference === reference);
@@ -508,7 +508,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { orderId, lineId, reference } = await createPartiallyPickedOrder("4.0000", "4.0000");
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "4.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
-      await departDispatchRecord(dispatch.dispatchRecordId, adminId);
+      await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
       const detail = await getDispatchRecordDetail(dispatch.dispatchRecordId);
       const dLine = detail!.lines[0]!;
       const delivered = await recordDelivery(
@@ -598,7 +598,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { orderId, lineId } = await createPartiallyPickedOrder("2.0000", "2.0000");
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "2.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
-      await departDispatchRecord(dispatch.dispatchRecordId, adminId);
+      await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
       const detail = await getDispatchRecordDetail(dispatch.dispatchRecordId);
       const delivered = await recordDelivery(dispatch.dispatchRecordId, adminId, { lines: [{ dispatchLineId: detail!.lines[0]!.id, acceptedQuantity: "2.0000", rejectedQuantity: "0" }] }, {});
       if (!delivered.ok) throw new Error("recordDelivery failed");
@@ -640,7 +640,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { orderId, lineId } = await createPartiallyPickedOrder("5.0000", "5.0000");
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "5.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
-      await departDispatchRecord(dispatch.dispatchRecordId, adminId);
+      await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
       const detail = await getDispatchRecordDetail(dispatch.dispatchRecordId);
       const delivered = await recordDelivery(
         dispatch.dispatchRecordId,

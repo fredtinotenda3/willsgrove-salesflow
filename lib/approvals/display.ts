@@ -25,11 +25,13 @@ export const APPROVAL_STATUS_STYLES: Record<string, string> = {
 export const APPROVAL_MODULE_LABELS: Record<string, string> = {
   QUOTATIONS: "Quotations",
   ORDERS: "Customer Orders",
+  TRIPS: "Trip cash advances",
 };
 
 export const APPROVAL_ACTION_TYPE_LABELS: Record<string, string> = {
   QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD: "Quotation discount exceeds limit",
   ORDER_VALUE_EXCEEDS_THRESHOLD: "Order value exceeds limit",
+  TRIP_ADVANCE_EXCEEDS_THRESHOLD: "Trip cash advance exceeds limit",
 };
 
 export const APPROVAL_EVENT_LABELS: Record<string, string> = {

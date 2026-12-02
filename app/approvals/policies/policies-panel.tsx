@@ -40,7 +40,7 @@ type Props = {
 };
 
 type FormState = {
-  actionType: "QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD" | "ORDER_VALUE_EXCEEDS_THRESHOLD";
+  actionType: "QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD" | "ORDER_VALUE_EXCEEDS_THRESHOLD" | "TRIP_ADVANCE_EXCEEDS_THRESHOLD";
   name: string;
   description: string;
   thresholdPercent: string;
@@ -127,7 +127,7 @@ export default function PoliciesPanel({ policies, moduleLabels, actionTypeLabels
       setError("A discount-percent threshold is required for this action type.");
       return;
     }
-    if (form.actionType === "ORDER_VALUE_EXCEEDS_THRESHOLD" && (!form.thresholdAmount.trim() || !form.currency.trim())) {
+    if (form.actionType !== "QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD" && (!form.thresholdAmount.trim() || !form.currency.trim())) {
       setError("A threshold amount and currency are required for this action type.");
       return;
     }
@@ -243,6 +243,7 @@ export default function PoliciesPanel({ policies, moduleLabels, actionTypeLabels
           >
             <option value="QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD">{actionTypeLabels.QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD}</option>
             <option value="ORDER_VALUE_EXCEEDS_THRESHOLD">{actionTypeLabels.ORDER_VALUE_EXCEEDS_THRESHOLD}</option>
+            <option value="TRIP_ADVANCE_EXCEEDS_THRESHOLD">{actionTypeLabels.TRIP_ADVANCE_EXCEEDS_THRESHOLD ?? "Trip cash advance exceeds limit"}</option>
           </select>
         </label>
         {form.actionType === "ORDER_VALUE_EXCEEDS_THRESHOLD" && (
@@ -269,7 +270,7 @@ export default function PoliciesPanel({ policies, moduleLabels, actionTypeLabels
         ) : (
           <div className="grid grid-cols-2 gap-2">
             <label className="block text-xs font-medium text-gray-600">
-              Order value threshold *
+              {form.actionType === "TRIP_ADVANCE_EXCEEDS_THRESHOLD" ? "Trip advance threshold (per trip, this currency) *" : "Order value threshold *"}
               <input value={form.thresholdAmount} onChange={(event) => setForm((prev) => ({ ...prev, thresholdAmount: event.target.value }))} placeholder="e.g. 50000.0000" className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs" />
             </label>
             <label className="block text-xs font-medium text-gray-600">

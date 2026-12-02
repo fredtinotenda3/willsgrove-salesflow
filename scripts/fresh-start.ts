@@ -273,7 +273,7 @@ async function runScenario(scenario: OrderScenario, ids: Ids, index: number): Pr
         }),
         "create dispatch"
       );
-      must(await departDispatchRecord(dispatch.dispatchRecordId, ids.adminId), "depart dispatch");
+      must(await departDispatchRecord(dispatch.dispatchRecordId, ids.adminId, undefined, { odometerOptional: true }), "depart dispatch");
 
       const invoiceQuantities = new Map<string, string>(edits.map((e) => [e.orderLineId, e.foundQuantity]));
 

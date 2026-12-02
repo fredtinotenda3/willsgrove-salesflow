@@ -271,7 +271,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 10: dispatch and delivery 
 
     // A departed dispatch can no longer be cancelled -- it must be
     // resolved via a delivery outcome instead.
-    const departed = await departDispatchRecord(first.dispatchRecordId, adminId, "TRUCK-07");
+    const departed = await departDispatchRecord(first.dispatchRecordId, adminId, "TRUCK-07", { odometerOptional: true });
     expect(departed.ok).toBe(true);
     const cancelAfterDeparture = await cancelDispatchRecord(first.dispatchRecordId, adminId, "too late");
     expect(cancelAfterDeparture.ok).toBe(false);
@@ -296,7 +296,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 10: dispatch and delivery 
       vehicleId,
     });
     if (!dispatch.ok) throw new Error(dispatch.message);
-    await departDispatchRecord(dispatch.dispatchRecordId, adminId);
+    await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
 
     const detail = await getDispatchRecordDetail(dispatch.dispatchRecordId);
     expect(detail).not.toBeNull();
@@ -389,7 +389,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 10: dispatch and delivery 
     // after the previous one was authorized" in
     // tests/picking-db.integration.test.ts already covers, so it isn't
     // repeated here -- this test is purely the negative case.
-    const departed = await departDispatchRecord(dispatch.dispatchRecordId, adminId, "TRUCK-07");
+    const departed = await departDispatchRecord(dispatch.dispatchRecordId, adminId, "TRUCK-07", { odometerOptional: true });
     expect(departed.ok).toBe(true);
 
     const afterDeparture = await startPickingSession(orderId, adminId);

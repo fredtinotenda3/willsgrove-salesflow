@@ -10,6 +10,7 @@ export const instant = false;
 const GROUPS: { id: SettingGroup; title: string; description: string }[] = [
   { id: "quotations", title: "Quotations", description: "Defaults used when sales staff create quotations." },
   { id: "operations", title: "Operations", description: "When operational work is treated as idle." },
+  { id: "trips", title: "Trips and trip cash", description: "Odometer and receipt rules for trips, and when an unsettled advance counts as overdue. The cash-advance approval limit is set per currency under Approvals > Policies." },
   { id: "management", title: "Management recommendations", description: "The review lines that turn report data into management findings. A finding is only raised when at least the minimum number of records supports it." },
 ];
 

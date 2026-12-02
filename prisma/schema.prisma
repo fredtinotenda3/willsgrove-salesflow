@@ -212,6 +212,11 @@ model User {
   // once the user sets their own password.
   mustChangePassword Boolean @default(false)
 
+  // Milestone 17A: may issue/void trip cash advances and settle trips even
+  // without the SALES_MANAGER/ADMINISTRATOR role -- the "designated
+  // dispatcher" case. Granted only by an administrator, audited.
+  canManageTripCash Boolean @default(false)
+
   // Administration module. The operational function this person works in
   // (reuses ManagementFunction so a management action can be routed to the
   // right department). Informational and for filtering/assignment screens;
@@ -390,6 +395,19 @@ model User {
   statusChangedVehicles       Vehicle[]                 @relation("VehicleStatusChanger")
   recordedInvoiceDeliveries   InvoiceDeliveryRecord[]  @relation("InvoiceDeliveryRecorder")
 
+  // Milestone 17A -- trips, cash advances, settlement.
+  createdTrips            Trip[]               @relation("TripCreator")
+  departedTrips           Trip[]               @relation("TripDeparter")
+  returnedTrips           Trip[]               @relation("TripReturner")
+  cancelledTrips          Trip[]               @relation("TripCanceller")
+  issuedTripAdvances      TripCashAdvance[]    @relation("TripAdvanceIssuer")
+  voidedTripAdvances      TripCashAdvance[]    @relation("TripAdvanceVoider")
+  settledTrips            TripSettlement[]     @relation("TripSettler")
+  enteredSettlementLines  TripSettlementLine[] @relation("TripSettlementLineEnterer")
+  enteredTripCostLines    TripCostLine[]       @relation("TripCostLineEnterer")
+  voidedTripCostLines     TripCostLine[]       @relation("TripCostLineVoider")
+  uploadedTripAttachments TripAttachment[]     @relation("TripAttachmentUploader")
+
   @@index([isDemo])
 }
 
@@ -553,7 +571,8 @@ model CustomerLocation {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   customer Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  orders   CustomerOrder[]
+  orders    CustomerOrder[]
+  tripStops TripStop[]
 
   @@index([customerId])
   @@index([isDemo])
@@ -3347,6 +3366,7 @@ enum ApprovalRequestStatus {
 enum ApprovalModule {
   QUOTATIONS
   ORDERS
+  TRIPS
 }
 
 // One value per distinct business rule a policy can express. Deliberately
@@ -3356,6 +3376,7 @@ enum ApprovalModule {
 enum ApprovalActionType {
   QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD
   ORDER_VALUE_EXCEEDS_THRESHOLD
+  TRIP_ADVANCE_EXCEEDS_THRESHOLD
 }
 
 // Spec section 7's own named event list, reworded to identifiers (same
@@ -3458,6 +3479,7 @@ model ApprovalRequest {
   // (entityType, entityId) pair.
   quotationId     String?
   customerOrderId String?
+  tripId          String? // Milestone 17A: ApprovalModule.TRIPS -- a cash advance above an active TRIPS policy's per-currency threshold
 
   // Revision/resubmission chain -- same shape and same reasoning as
   // Quotation.previousRevisionId/rootQuotationId: @unique on
@@ -3504,6 +3526,7 @@ model ApprovalRequest {
 
   quotation     Quotation?      @relation("QuotationApprovalRequests", fields: [quotationId], references: [id], onDelete: Restrict)
   customerOrder CustomerOrder?  @relation("OrderApprovalRequests", fields: [customerOrderId], references: [id], onDelete: Restrict)
+  trip          Trip?           @relation("TripApprovalRequests", fields: [tripId], references: [id], onDelete: Restrict)
   policy        ApprovalPolicy? @relation(fields: [policyId], references: [id], onDelete: SetNull)
 
   requestedBy User  @relation("ApprovalRequester", fields: [requestedById], references: [id], onDelete: Restrict)
@@ -3521,6 +3544,7 @@ model ApprovalRequest {
   @@index([status])
   @@index([quotationId])
   @@index([customerOrderId])
+  @@index([tripId])
   @@index([requestedById])
   @@index([decidedById])
   @@index([submittedAt])
@@ -4305,6 +4329,12 @@ model DispatchRecord {
 
   plannedDepartureAt DateTime? @db.Timestamptz(6)
 
+  // Milestone 17A: the trip (one vehicle run, several orders) and stop this
+  // dispatch rides on. Null for every dispatch created before 17A -- those
+  // stay fully valid and are reported as "no trip cost recorded".
+  tripId     String?
+  tripStopId String?
+
   departedById String?
   departedAt   DateTime? @db.Timestamptz(6)
 
@@ -4332,6 +4362,9 @@ model DispatchRecord {
   assistant Personnel? @relation("DispatchAssistant", fields: [assistantId], references: [id], onDelete: Restrict)
   vehicle   Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
 
+  trip     Trip?     @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  tripStop TripStop? @relation(fields: [tripStopId], references: [id], onDelete: Restrict)
+
   lines            DispatchLine[]
   deliveryRecord   DeliveryRecord?
   outboundMessages OutboundMessage[]
@@ -4341,6 +4374,8 @@ model DispatchRecord {
   @@index([driverId])
   @@index([assistantId])
   @@index([vehicleId])
+  @@index([tripId])
+  @@index([tripStopId])
   @@index([isDemo])
 }
 
@@ -4820,8 +4855,11 @@ model Personnel {
   createdBy       User  @relation("PersonnelCreator", fields: [createdById], references: [id], onDelete: Restrict)
   statusChangedBy User? @relation("PersonnelStatusChanger", fields: [statusChangedById], references: [id], onDelete: Restrict)
 
-  dispatchesAsDriver    DispatchRecord[] @relation("DispatchDriver")
-  dispatchesAsAssistant DispatchRecord[] @relation("DispatchAssistant")
+  dispatchesAsDriver    DispatchRecord[]  @relation("DispatchDriver")
+  dispatchesAsAssistant DispatchRecord[]  @relation("DispatchAssistant")
+  tripsAsDriver         Trip[]            @relation("TripDriver")
+  tripsAsAssistant      Trip[]            @relation("TripAssistant")
+  receivedTripAdvances  TripCashAdvance[] @relation("TripAdvanceReceiver")
 
   @@index([role])
   @@index([status])
@@ -4852,6 +4890,7 @@ model Vehicle {
   statusChangedBy User? @relation("VehicleStatusChanger", fields: [statusChangedById], references: [id], onDelete: Restrict)
 
   dispatchRecords DispatchRecord[]
+  trips           Trip[]
 
   @@index([status])
   @@index([isDemo])
@@ -4928,4 +4967,312 @@ model InvoiceDeliveryRecord {
 enum InvoiceDeliveryOutcome {
   NO_CLAIM
   WITH_CLAIM
+}
+
+// ===========================================================================
+// Milestone 17A -- Trips, cash advances and settlement.
+//
+// A Trip is one vehicle run carrying one or more dispatches (orders) to
+// ordered stops. Trip money is kept in bases that are never mixed:
+//   ADVANCE   cash handed to the crew before departure (TripCashAdvance)
+//   ACTUAL    what was really spent: settlement lines, or an entered cost
+//             (TripCostLine basis ACTUAL)
+//   STANDARD  a computed cost (TripCostLine basis STANDARD: quantity x rate)
+// Amounts are per currency and are never summed across currencies.
+// Advances and cost lines are voided with a reason, never edited; a settled
+// trip only takes correction lines. See docs/milestones/m17-metric-definitions.md.
+// ===========================================================================
+
+enum TripStatus {
+  PLANNED // open: dispatches can be added, advances recorded
+  DEPARTED
+  COMPLETED // every dispatch delivered or cancelled, and the return recorded
+  SETTLED
+  CANCELLED
+}
+
+/// What trip cash is for -- used for both the advance and the actual spend.
+enum TripExpenseCategory {
+  FUEL
+  TOLLS
+  DRIVER_ALLOWANCE
+  ASSISTANT_ALLOWANCE
+  OTHER
+}
+
+/// How an actual trip expense was paid. Only CASH draws on the advance.
+enum TripPaymentMethod {
+  CASH
+  FUEL_CARD
+}
+
+/// Trip costs that are not paid from the cash advance.
+enum TripCostCategory {
+  VEHICLE_RUNNING
+  MAINTENANCE_ALLOCATION
+  LOADING_LABOUR
+  REFRIGERATION
+  OTHER
+}
+
+enum TripCostBasis {
+  ACTUAL
+  STANDARD
+}
+
+/// How a trip's cost is split across its orders (lib/trips/allocation.ts).
+enum CostAllocationMethod {
+  PER_DROP_THEN_VALUE
+  SALES_VALUE
+  EQUAL_PER_ORDER
+  QUANTITY_SINGLE_UNIT
+}
+
+model Trip {
+  id        String     @id @default(cuid())
+  reference String     @unique // TRP-YYYYMMDD-8HEX
+  status    TripStatus @default(PLANNED)
+
+  vehicleId   String
+  driverId    String
+  assistantId String
+
+  plannedDepartureAt DateTime? @db.Timestamptz(6)
+
+  departedAt      DateTime? @db.Timestamptz(6)
+  departedById    String?
+  odometerStartKm Decimal?  @db.Decimal(12, 1)
+
+  returnedAt    DateTime? @db.Timestamptz(6)
+  returnedById  String?
+  odometerEndKm Decimal?  @db.Decimal(12, 1)
+
+  cancelledAt        DateTime? @db.Timestamptz(6)
+  cancelledById      String?
+  cancellationReason String?
+
+  allocationMethod CostAllocationMethod @default(PER_DROP_THEN_VALUE)
+
+  notes String?
+
+  createdById String
+  isDemo      Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  vehicle   Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver    Personnel @relation("TripDriver", fields: [driverId], references: [id], onDelete: Restrict)
+  assistant Personnel @relation("TripAssistant", fields: [assistantId], references: [id], onDelete: Restrict)
+
+  createdBy   User  @relation("TripCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  departedBy  User? @relation("TripDeparter", fields: [departedById], references: [id], onDelete: Restrict)
+  returnedBy  User? @relation("TripReturner", fields: [returnedById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("TripCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  stops            TripStop[]
+  dispatchRecords  DispatchRecord[]
+  cashAdvances     TripCashAdvance[]
+  settlement       TripSettlement?
+  costLines        TripCostLine[]
+  attachments      TripAttachment[]
+  approvalRequests ApprovalRequest[] @relation("TripApprovalRequests")
+
+  // "One open (PLANNED) trip per vehicle and driver" is enforced in
+  // lib/trips/service.ts under a Vehicle row lock (SELECT ... FOR UPDATE):
+  // a partial unique index cannot be expressed in this Prisma schema.
+  @@index([status])
+  @@index([vehicleId, driverId, status])
+  @@index([driverId])
+  @@index([assistantId])
+  @@index([plannedDepartureAt])
+  @@index([isDemo])
+}
+
+model TripStop {
+  id       String @id @default(cuid())
+  tripId   String
+  sequence Int
+
+  /// Identity of the drop on this trip: "loc:<customerLocationId>" or
+  /// "addr:<customerId>:<normalised delivery address>" -- orders for the same
+  /// place share one stop.
+  stopKey String
+
+  customerLocationId String?
+  /// Snapshot when the stop was added (customer and address).
+  label String
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  trip             Trip              @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  customerLocation CustomerLocation? @relation(fields: [customerLocationId], references: [id], onDelete: Restrict)
+  dispatchRecords  DispatchRecord[]
+
+  @@unique([tripId, sequence])
+  @@unique([tripId, stopKey])
+  @@index([customerLocationId])
+}
+
+model TripCashAdvance {
+  id     String @id @default(cuid())
+  tripId String
+
+  currency String              @db.VarChar(3)
+  amount   Decimal             @db.Decimal(18, 4)
+  purpose  TripExpenseCategory @default(OTHER)
+
+  issuedById   String // the user who handed out (or recorded handing out) the cash
+  receivedById String // Personnel: the driver or assistant who took it
+  issuedAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  /// Set when the advance needed approval under an active TRIPS approval
+  /// policy. The line counts as issued cash only once that request is APPROVED.
+  approvalRequestId String?
+
+  voidedAt   DateTime? @db.Timestamptz(6)
+  voidedById String?
+  voidReason String?
+
+  notes String?
+
+  isDemo    Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  trip       Trip      @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  issuedBy   User      @relation("TripAdvanceIssuer", fields: [issuedById], references: [id], onDelete: Restrict)
+  receivedBy Personnel @relation("TripAdvanceReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
+  voidedBy   User?     @relation("TripAdvanceVoider", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([tripId])
+  @@index([receivedById])
+  @@index([approvalRequestId])
+  @@index([isDemo])
+}
+
+model TripSettlement {
+  id     String @id @default(cuid())
+  tripId String @unique
+
+  settledById String
+  settledAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  /// Set when an administrator settled a trip whose advance they issued
+  /// themselves (the separation-of-duties override), with the stated reason.
+  sameUserOverrideReason String?
+
+  notes String?
+
+  isDemo    Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  trip        Trip                 @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  settledBy   User                 @relation("TripSettler", fields: [settledById], references: [id], onDelete: Restrict)
+  lines       TripSettlementLine[]
+  cashReturns TripCashReturn[]
+}
+
+model TripSettlementLine {
+  id           String @id @default(cuid())
+  settlementId String
+
+  category      TripExpenseCategory
+  paymentMethod TripPaymentMethod   @default(CASH)
+  currency      String              @db.VarChar(3)
+  /// Negative only on a correction line (correctionReason set).
+  amount        Decimal             @db.Decimal(18, 4)
+
+  litres        Decimal? @db.Decimal(12, 3)
+  pricePerLitre Decimal? @db.Decimal(18, 4)
+
+  /// Paper receipt number, where the receipt is kept on file rather than uploaded.
+  receiptReference String?
+
+  /// Set on lines added after the trip was settled (adjusting entries).
+  correctionReason String?
+
+  description String?
+
+  enteredById String
+  enteredAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  settlement  TripSettlement   @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  enteredBy   User             @relation("TripSettlementLineEnterer", fields: [enteredById], references: [id], onDelete: Restrict)
+  attachments TripAttachment[]
+
+  @@index([settlementId])
+}
+
+model TripCashReturn {
+  id           String @id @default(cuid())
+  settlementId String
+
+  currency String  @db.VarChar(3)
+  /// Negative only on a correction (correctionReason set).
+  amount   Decimal @db.Decimal(18, 4)
+
+  correctionReason String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  settlement TripSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+
+  @@index([settlementId])
+}
+
+model TripCostLine {
+  id     String @id @default(cuid())
+  tripId String
+
+  category TripCostCategory
+  basis    TripCostBasis
+  currency String           @db.VarChar(3)
+  amount   Decimal          @db.Decimal(18, 4)
+
+  /// STANDARD lines: amount = quantity x rate; both kept so the figure explains itself.
+  quantity Decimal? @db.Decimal(18, 4)
+  unit     String?
+  rate     Decimal? @db.Decimal(18, 4)
+
+  description String?
+
+  enteredById String
+  enteredAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  voidedAt   DateTime? @db.Timestamptz(6)
+  voidedById String?
+  voidReason String?
+
+  isDemo Boolean @default(false)
+
+  trip      Trip  @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  enteredBy User  @relation("TripCostLineEnterer", fields: [enteredById], references: [id], onDelete: Restrict)
+  voidedBy  User? @relation("TripCostLineVoider", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([tripId])
+  @@index([isDemo])
+}
+
+model TripAttachment {
+  id               String  @id @default(cuid())
+  tripId           String
+  settlementLineId String?
+
+  originalFileName String
+  storageKey       String  @unique
+  mimeType         String
+  fileSize         BigInt
+  checksum         String?
+
+  uploadedById String
+  uploadedAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  isDemo Boolean @default(false)
+
+  trip           Trip                @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  settlementLine TripSettlementLine? @relation(fields: [settlementLineId], references: [id], onDelete: Restrict)
+  uploadedBy     User                @relation("TripAttachmentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([tripId])
+  @@index([settlementLineId])
+  @@index([isDemo])
 }

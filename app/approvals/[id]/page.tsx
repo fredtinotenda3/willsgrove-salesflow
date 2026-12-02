@@ -64,11 +64,13 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
   const canWithdraw = user.id === request.requestedBy.id && isLiveStatus(request.status as "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "WITHDRAWN");
   const canCancel = user.role === "ADMINISTRATOR" && isLiveStatus(request.status as "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "WITHDRAWN");
 
-  const targetHref = request.quotation ? `/quotations/${request.quotation.id}` : request.customerOrder ? `/orders/${request.customerOrder.id}` : null;
+  const targetHref = request.quotation ? `/quotations/${request.quotation.id}` : request.customerOrder ? `/orders/${request.customerOrder.id}` : request.trip ? `/trips/${request.trip.id}` : null;
   const targetLabel = request.quotation
     ? `${request.quotation.quotationNumber}${request.quotation.revisionNumber > 1 ? ` (rev ${request.quotation.revisionNumber})` : ""}`
     : request.customerOrder
       ? request.customerOrder.reference
+      : request.trip
+      ? request.trip.reference
       : "-";
 
   const valueKeys = Object.keys(request.submittedValues);

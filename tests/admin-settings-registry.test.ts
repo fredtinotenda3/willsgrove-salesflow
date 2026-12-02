@@ -39,7 +39,11 @@ describe("settings registry", () => {
     expect(t.minSample).toBe(9);
   });
   it("exposes no security or financial keys", () => {
-    for (const d of SETTING_DEFINITIONS) expect(d.key).toMatch(/^(management|quotation|admin)\./);
+    // Milestone 17A adds "trips." -- operational capture rules only (odometer
+    // and receipt requirements, overdue hours). No money amount: the cash-
+    // advance approval limit is an M8 approval policy, per currency.
+    for (const d of SETTING_DEFINITIONS) expect(d.key).toMatch(/^(management|quotation|admin|trips)\./);
+    for (const d of SETTING_DEFINITIONS.filter((x) => x.key.startsWith("trips."))) expect(["flag", "hours"]).toContain(d.unit);
     expect(getSettingDefinition("auth.password")).toBeNull();
   });
 });

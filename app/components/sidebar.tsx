@@ -39,6 +39,7 @@ import {
   PanelLeftOpen,
   DollarSign,
   BadgeDollarSign,
+  Route,
 } from "lucide-react";
 import NotificationBell from "./notification-bell";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -224,6 +225,13 @@ const navigation = [
         name: "Dispatch & Delivery",
         href: "/deliveries",
         icon: Truck,
+      },
+      // Milestone 17A: trips (several dispatches on one truck), cash
+      // advances and settlement.
+      {
+        name: "Trips & Trip Cash",
+        href: "/trips",
+        icon: Route,
       },
       // Real-world fix ("the page delivered-orders is not showing
       // delivered orders... nothing is coming from sap, so records are of

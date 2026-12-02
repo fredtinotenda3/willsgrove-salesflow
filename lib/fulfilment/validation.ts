@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { advanceLineSchema, dispatchTripChoiceSchema } from "@/lib/trips/validation";
 import { decimalStringSchema } from "@/lib/picking/validation";
 
 /**
@@ -37,11 +38,25 @@ export const createDispatchSchema = z.object({
   // quantity check itself (lib/fulfilment/queries.ts) already sums across
   // every authorized session for the order, not just one.
   pickingSessionId: z.string().min(1).optional(),
+  // Milestone 17A: which trip this dispatch rides on. Absent = the open trip
+  // for this vehicle and driver, or a new one (lib/trips/service.ts).
+  trip: dispatchTripChoiceSchema.optional(),
+  // Milestone 17A: cash handed to the crew, recorded in the same step as the
+  // crew and vehicle. Needs trip-cash permission (lib/trips/rules.ts).
+  advances: z.array(advanceLineSchema).max(20).optional(),
+  advanceReason: z.string().trim().max(1000).optional(),
 });
 export type CreateDispatchInput = z.infer<typeof createDispatchSchema>;
 
 export const departDispatchSchema = z.object({
   vehicleOrCourierReference: z.string().max(200).optional(),
+  // Milestone 17A: a dispatch on a trip departs the whole trip, which needs
+  // the odometer reading when trips.requireOdometer is on.
+  odometerStartKm: z
+    .string()
+    .trim()
+    .regex(/^\d{1,7}(\.\d)?$/, "Enter the odometer reading in km, e.g. 182345.")
+    .optional(),
 });
 export type DepartDispatchInput = z.infer<typeof departDispatchSchema>;
 

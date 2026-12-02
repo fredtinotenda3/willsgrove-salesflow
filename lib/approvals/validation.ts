@@ -18,10 +18,10 @@ import { decimalStringSchema, parseScaledDecimal } from "@/lib/picking/validatio
 export const APPROVAL_REQUEST_STATUSES = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "CANCELLED", "WITHDRAWN"] as const;
 export type ApprovalRequestStatus = (typeof APPROVAL_REQUEST_STATUSES)[number];
 
-export const APPROVAL_MODULES = ["QUOTATIONS", "ORDERS"] as const;
+export const APPROVAL_MODULES = ["QUOTATIONS", "ORDERS", "TRIPS"] as const;
 export type ApprovalModule = (typeof APPROVAL_MODULES)[number];
 
-export const APPROVAL_ACTION_TYPES = ["QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD", "ORDER_VALUE_EXCEEDS_THRESHOLD"] as const;
+export const APPROVAL_ACTION_TYPES = ["QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD", "ORDER_VALUE_EXCEEDS_THRESHOLD", "TRIP_ADVANCE_EXCEEDS_THRESHOLD"] as const;
 export type ApprovalActionType = (typeof APPROVAL_ACTION_TYPES)[number];
 
 export const APPROVAL_EVENT_TYPES = ["SUBMITTED", "APPROVED", "REJECTED", "WITHDRAWN", "CANCELLED", "RESUBMITTED", "INVALIDATED"] as const;
@@ -41,6 +41,8 @@ export function actionTypeModule(actionType: ApprovalActionType): ApprovalModule
       return "QUOTATIONS";
     case "ORDER_VALUE_EXCEEDS_THRESHOLD":
       return "ORDERS";
+    case "TRIP_ADVANCE_EXCEEDS_THRESHOLD":
+      return "TRIPS";
     default: {
       const exhaustive: never = actionType;
       throw new Error(`Unhandled approval action type: ${exhaustive}`);
@@ -104,11 +106,12 @@ export function isLiveStatus(status: ApprovalRequestStatus): boolean {
  */
 export function validateApprovalTargetRef(
   module: ApprovalModule,
-  refs: { quotationId?: string | null; customerOrderId?: string | null }
+  refs: { quotationId?: string | null; customerOrderId?: string | null; tripId?: string | null }
 ): ApprovalTransitionResult {
   const quotationId = refs.quotationId ?? null;
   const customerOrderId = refs.customerOrderId ?? null;
-  const setCount = (quotationId !== null ? 1 : 0) + (customerOrderId !== null ? 1 : 0);
+  const tripId = refs.tripId ?? null;
+  const setCount = (quotationId !== null ? 1 : 0) + (customerOrderId !== null ? 1 : 0) + (tripId !== null ? 1 : 0);
 
   if (setCount !== 1) {
     return { ok: false, message: "An approval request must reference exactly one business record." };
@@ -118,6 +121,9 @@ export function validateApprovalTargetRef(
   }
   if (module === "ORDERS" && customerOrderId === null) {
     return { ok: false, message: "An ORDERS approval request must reference a customerOrderId." };
+  }
+  if (module === "TRIPS" && tripId === null) {
+    return { ok: false, message: "A TRIPS approval request must reference a tripId." };
   }
   return { ok: true };
 }
@@ -282,7 +288,20 @@ const orderValuePolicySchema = basePolicySchema.extend({
   currency: z.string().min(1).max(10),
 });
 
-export const createApprovalPolicySchema = z.discriminatedUnion("actionType", [quotationDiscountPolicySchema, orderValuePolicySchema]);
+// Milestone 17A: a cash advance on one trip whose running total in this
+// currency would exceed thresholdAmount needs approval before the cash counts
+// as issued (lib/trips/service.ts). Per currency, never converted.
+const tripAdvancePolicySchema = basePolicySchema.extend({
+  actionType: z.literal("TRIP_ADVANCE_EXCEEDS_THRESHOLD"),
+  thresholdAmount: decimalStringSchema,
+  currency: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .pipe(z.string().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, e.g. USD or ZWG.")),
+});
+
+export const createApprovalPolicySchema = z.discriminatedUnion("actionType", [quotationDiscountPolicySchema, orderValuePolicySchema, tripAdvancePolicySchema]);
 export type CreateApprovalPolicyInput = z.infer<typeof createApprovalPolicySchema>;
 
 export const updateApprovalPolicySchema = z.object({

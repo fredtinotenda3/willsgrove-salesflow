@@ -170,6 +170,8 @@ export type DispatchRecordSummary = {
   driver: { id: string; name: string } | null;
   assistant: { id: string; name: string } | null;
   vehicle: { id: string; registrationNumber: string } | null;
+  /** Milestone 17A: the trip this dispatch rides on (null for dispatches created before trips existed). */
+  trip: { id: string; reference: string; status: string } | null;
 };
 
 /**
@@ -193,6 +195,7 @@ export async function listDispatchRecordsForOrder(orderId: string): Promise<Disp
       driver: { select: { id: true, name: true } },
       assistant: { select: { id: true, name: true } },
       vehicle: { select: { id: true, registrationNumber: true } },
+      trip: { select: { id: true, reference: true, status: true } },
     },
   });
 
@@ -209,6 +212,7 @@ export async function listDispatchRecordsForOrder(orderId: string): Promise<Disp
     driver: record.driver,
     assistant: record.assistant,
     vehicle: record.vehicle,
+    trip: record.trip ? { id: record.trip.id, reference: record.trip.reference, status: record.trip.status } : null,
   }));
 }
 

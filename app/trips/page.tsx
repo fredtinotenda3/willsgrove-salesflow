@@ -1,0 +1,200 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getTripCostCompleteness, listTrips, listUnsettledAdvances, type TripListFilter } from "@/lib/trips/queries";
+import { TRIP_STATUS_LABELS, TRIP_STATUS_STYLES } from "@/lib/trips/constants";
+import { PaginationLinks } from "@/app/components/pagination";
+import { DataCompletenessBadge } from "@/components/kpi/data-completeness-badge";
+import Sidebar from "../components/sidebar";
+import { AlertTriangle, ChevronRight, Route } from "lucide-react";
+
+/**
+ * Milestone 17A -- Trips & Trip Cash. A trip is one truck run carrying one or
+ * more dispatches; this page lists trips (10 per page) and, above them, every
+ * advance handed out and not yet settled -- money out with no accounting yet.
+ * Every amount is per currency; nothing is added across currencies.
+ */
+export const instant = false;
+
+const FILTERS: { value: string; label: string }[] = [
+  { value: "", label: "All" },
+  { value: "OPEN", label: "Open" },
+  { value: "UNSETTLED", label: "Cash unsettled" },
+  { value: "PLANNED", label: "Planned" },
+  { value: "DEPARTED", label: "On the road" },
+  { value: "COMPLETED", label: "To settle" },
+  { value: "SETTLED", label: "Settled" },
+  { value: "CANCELLED", label: "Cancelled" },
+];
+
+type RouteParams = { searchParams: Promise<{ page?: string; status?: string }> };
+
+function fmt(iso: string | null): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+function hours(h: number | null): string {
+  if (h === null) return "—";
+  if (h < 48) return `${h} h`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+export default async function TripsPage({ searchParams }: RouteParams) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const sp = await searchParams;
+  const requested = Number(sp.page);
+  const page = Number.isInteger(requested) && requested > 0 ? requested : 1;
+  const status = FILTERS.some((f) => f.value === sp.status) && sp.status ? (sp.status as TripListFilter) : undefined;
+
+  const [{ rows, pagination }, unsettled, completeness] = await Promise.all([listTrips(status, page), listUnsettledAdvances(), getTripCostCompleteness()]);
+  const qs = (p: number) => `/trips?${new URLSearchParams({ ...(status ? { status } : {}), page: String(p) }).toString()}`;
+
+  return (
+    <div className="min-h-screen bg-[#F7F8F6]">
+      <Sidebar />
+      <main className="min-h-screen md:pl-65">
+        <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
+          <div>
+            <p className="text-xs text-gray-400">Workspace / Operations / Trips</p>
+            <h2 className="mt-1 text-lg font-bold text-[#17251E]">Trips &amp; Trip Cash</h2>
+          </div>
+        </header>
+
+        <div className="space-y-6 p-8">
+          <section className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Trips</h1>
+              <p className="mt-1 max-w-2xl text-sm text-gray-500">
+                One trip is one truck run with every order it carries. Trips are started from the dispatch step; cash handed to the
+                crew is recorded there or on the trip, and settled after the truck returns.
+              </p>
+            </div>
+            <DataCompletenessBadge
+              subject="trips"
+              total={completeness.total}
+              parts={[
+                { label: "settled (actual cost)", count: completeness.settled, tone: "good" },
+                { label: "provisional (advance only)", count: completeness.provisional, tone: "warn" },
+                { label: "with no cost recorded", count: completeness.missing, tone: "missing" },
+              ]}
+            />
+          </section>
+
+          <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-6 py-4">
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={16} className={unsettled.rows.length > 0 ? "text-amber-600" : "text-gray-300"} />
+                <h3 className="text-sm font-bold text-[#17251E]">Cash out, not yet settled</h3>
+              </div>
+              <p className="text-xs text-gray-500">
+                {unsettled.totals.length === 0 ? "None" : unsettled.totals.map((t) => `${t.currency} ${t.amount}`).join(" · ")}
+                <span className="ml-2 text-gray-400">(issued advance, per currency · overdue {unsettled.dueHours} h after return)</span>
+              </p>
+            </div>
+            {unsettled.rows.length === 0 ? (
+              <p className="px-6 py-5 text-xs text-gray-400">Every advance handed out has been settled.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+                    <tr>
+                      <th className="px-6 py-2.5 font-semibold">Trip</th>
+                      <th className="px-6 py-2.5 font-semibold">Driver · vehicle</th>
+                      <th className="px-6 py-2.5 font-semibold">Stage</th>
+                      <th className="px-6 py-2.5 font-semibold">Advance issued</th>
+                      <th className="px-6 py-2.5 font-semibold">Unsettled for</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {unsettled.rows.slice(0, 10).map((r) => (
+                      <tr key={r.tripId} className={r.overdue ? "bg-amber-50/40" : ""}>
+                        <td className="px-6 py-2.5">
+                          <Link href={`/trips/${r.tripId}`} className="font-semibold text-[#173D2E] hover:underline">{r.reference}</Link>
+                        </td>
+                        <td className="px-6 py-2.5 text-gray-600">{r.driverName} · {r.vehicleRegistration}</td>
+                        <td className="px-6 py-2.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TRIP_STATUS_STYLES[r.status]}`}>{TRIP_STATUS_LABELS[r.status]}</span></td>
+                        <td className="px-6 py-2.5 font-semibold tabular-nums text-[#17251E]">{r.issued.map((i) => `${i.currency} ${i.amount}`).join(" · ")}</td>
+                        <td className="px-6 py-2.5 tabular-nums">{hours(r.ageHours)}{r.overdue ? <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Overdue</span> : null}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {unsettled.rows.length > 10 && (
+                  <p className="border-t border-gray-100 px-6 py-3 text-xs text-gray-500">
+                    {unsettled.rows.length - 10} more -- <Link href="/trips?status=UNSETTLED" className="font-semibold text-[#173D2E] hover:underline">see all unsettled trips</Link>
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
+            <nav className="flex gap-5 overflow-x-auto border-b border-gray-100 px-6" aria-label="Trip filter">
+              {FILTERS.map((f) => {
+                const active = (status ?? "") === f.value;
+                return (
+                  <Link key={f.value} href={f.value ? `/trips?status=${f.value}` : "/trips"} className={`shrink-0 border-b-2 py-3.5 text-xs font-medium ${active ? "border-[#28583F] text-[#28583F]" : "border-transparent text-gray-400 hover:text-gray-700"}`}>
+                    {f.label}
+                  </Link>
+                );
+              })}
+            </nav>
+            {rows.length === 0 ? (
+              <div className="px-6 py-14 text-center">
+                <Route size={28} className="mx-auto text-gray-300" />
+                <p className="mt-3 text-sm font-semibold text-gray-600">No trips here</p>
+                <p className="mt-1 text-xs text-gray-400">Trips start when an order is dispatched with a driver, assistant and vehicle.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+                    <tr>
+                      <th className="px-6 py-3 font-semibold">Trip</th>
+                      <th className="px-6 py-3 font-semibold">Stage</th>
+                      <th className="px-6 py-3 font-semibold">Vehicle · crew</th>
+                      <th className="px-6 py-3 font-semibold">Orders · drops</th>
+                      <th className="px-6 py-3 font-semibold">Departed · returned</th>
+                      <th className="px-6 py-3 font-semibold">Km (odometer)</th>
+                      <th className="px-6 py-3 font-semibold">Advance issued</th>
+                      <th className="px-6 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {rows.map((t) => (
+                      <tr key={t.id} className="hover:bg-gray-50/60">
+                        <td className="px-6 py-3">
+                          <Link href={`/trips/${t.id}`} className="font-semibold text-[#173D2E] hover:underline">{t.reference}</Link>
+                          {t.plannedDepartureAt && <p className="text-[10px] text-gray-400">Planned {fmt(t.plannedDepartureAt)}</p>}
+                        </td>
+                        <td className="px-6 py-3">
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TRIP_STATUS_STYLES[t.status]}`}>{TRIP_STATUS_LABELS[t.status]}</span>
+                          {t.pendingApproval && <p className="mt-1 text-[10px] font-semibold text-amber-700">Cash awaiting approval</p>}
+                          {t.settlementOverdue && <p className="mt-1 text-[10px] font-semibold text-amber-700">Settlement overdue</p>}
+                          {t.vehicleOnAnotherTrip && <p className="mt-1 text-[10px] font-semibold text-red-700">Vehicle also on {t.vehicleOnAnotherTrip}</p>}
+                        </td>
+                        <td className="px-6 py-3 text-gray-600">
+                          <p className="font-medium text-[#17251E]">{t.vehicleRegistration}</p>
+                          <p className="text-[10px] text-gray-400">{t.driverName} · {t.assistantName}</p>
+                        </td>
+                        <td className="px-6 py-3 tabular-nums">{t.orders} · {t.drops}</td>
+                        <td className="px-6 py-3 text-gray-600">{fmt(t.departedAt)}<br /><span className="text-gray-400">{fmt(t.returnedAt)}</span></td>
+                        <td className="px-6 py-3 tabular-nums">{t.distanceKm ?? <span className="text-gray-400">missing</span>}</td>
+                        <td className="px-6 py-3 tabular-nums">{t.advanceIssued.length === 0 ? <span className="text-gray-400">none</span> : t.advanceIssued.map((a) => `${a.currency} ${a.amount}`).join(" · ")}</td>
+                        <td className="px-6 py-3 text-right"><Link href={`/trips/${t.id}`} aria-label={`Open ${t.reference}`}><ChevronRight size={16} className="text-gray-300" /></Link></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <PaginationLinks info={pagination} hrefFor={qs} noun="trips" />
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

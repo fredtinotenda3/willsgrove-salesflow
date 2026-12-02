@@ -18,6 +18,7 @@ export type ApprovalRequestRow = {
   decisionReason: string | null;
   quotation: { id: string; quotationNumber: string; revisionNumber: number; customerName: string } | null;
   customerOrder: { id: string; reference: string } | null;
+  trip: { id: string; reference: string } | null;
   isOverdue: boolean;
 };
 
@@ -27,6 +28,7 @@ const listInclude = {
   policy: { select: { overdueAfterHours: true } },
   quotation: { select: { id: true, quotationNumber: true, revisionNumber: true, customer: { select: { name: true } } } },
   customerOrder: { select: { id: true, reference: true } },
+  trip: { select: { id: true, reference: true } },
 } as const;
 
 /**
@@ -65,6 +67,7 @@ function mapRow(row: {
   policy: { overdueAfterHours: number | null } | null;
   quotation: { id: string; quotationNumber: string; revisionNumber: number; customer: { name: string } } | null;
   customerOrder: { id: string; reference: string } | null;
+  trip: { id: string; reference: string } | null;
 }): ApprovalRequestRow {
   return {
     id: row.id,
@@ -83,6 +86,7 @@ function mapRow(row: {
       ? { id: row.quotation.id, quotationNumber: row.quotation.quotationNumber, revisionNumber: row.quotation.revisionNumber, customerName: row.quotation.customer.name }
       : null,
     customerOrder: row.customerOrder,
+    trip: row.trip,
     isOverdue: computeOverdue(row.status, row.submittedAt, row.policy?.overdueAfterHours ?? null),
   };
 }
@@ -230,7 +234,7 @@ export type ApprovalDashboard = {
 };
 
 const ALL_STATUSES = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "CANCELLED", "WITHDRAWN"] as const;
-const ALL_MODULES = ["QUOTATIONS", "ORDERS"] as const;
+const ALL_MODULES = ["QUOTATIONS", "ORDERS", "TRIPS"] as const;
 
 export async function getApprovalDashboard(viewerId: string, viewerRole: string, options?: { includeDemo?: boolean }): Promise<ApprovalDashboard> {
   const includeDemo = options?.includeDemo ?? false;

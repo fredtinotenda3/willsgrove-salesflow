@@ -71,6 +71,14 @@ export async function deleteOperationalData(tx: PrismaTransactionClient): Promis
   const messageAttachments = await tx.messageAttachment.deleteMany({});
   const outboundMessages = await tx.outboundMessage.deleteMany({});
   const messageIntakes = await tx.messageIntake.deleteMany({});
+  // Found while verifying Milestone 17A: a claim raised from a delivery
+  // rejection holds Restrict FKs onto DeliveryLine/DeliveryRecord
+  // (InvoiceClaimLine.deliveryLineId, InvoiceClaim.deliveryRecordId), but the
+  // claims are only deleted further down -- so a reset failed whenever such a
+  // claim existed. Unlink first (both columns are nullable; the claims
+  // themselves are deleted below anyway).
+  await tx.invoiceClaimLine.updateMany({ where: { deliveryLineId: { not: null } }, data: { deliveryLineId: null } });
+  await tx.invoiceClaim.updateMany({ where: { deliveryRecordId: { not: null } }, data: { deliveryRecordId: null } });
   const deliveryLines = await tx.deliveryLine.deleteMany({});
   const deliveryRecords = await tx.deliveryRecord.deleteMany({});
   const dispatchLines = await tx.dispatchLine.deleteMany({});
@@ -86,6 +94,20 @@ export async function deleteOperationalData(tx: PrismaTransactionClient): Promis
   const approvalEvents = await tx.approvalEvent.deleteMany({});
   const approvalRequests = await tx.approvalRequest.deleteMany({});
   const notifications = await tx.notification.deleteMany({});
+
+  // Milestone 17A -- trips. After DispatchRecord (it held the Restrict FK to
+  // Trip/TripStop) and ApprovalRequest (Restrict FK to Trip); before the
+  // Personnel/Vehicle registers and CustomerLocation (Trip/TripStop hold
+  // Restrict FKs onto those). Children first: attachments reference
+  // settlement lines; lines and returns reference the settlement.
+  const tripAttachments = await tx.tripAttachment.deleteMany({});
+  const tripSettlementLines = await tx.tripSettlementLine.deleteMany({});
+  const tripCashReturns = await tx.tripCashReturn.deleteMany({});
+  const tripSettlements = await tx.tripSettlement.deleteMany({});
+  const tripCostLines = await tx.tripCostLine.deleteMany({});
+  const tripCashAdvances = await tx.tripCashAdvance.deleteMany({});
+  const tripStops = await tx.tripStop.deleteMany({});
+  const trips = await tx.trip.deleteMany({});
 
   // Quotations. QuotationEvent/QuotationLine both hold Restrict FKs
   // back to Quotation; Quotation itself holds a Restrict FK onto
@@ -215,6 +237,14 @@ export async function deleteOperationalData(tx: PrismaTransactionClient): Promis
     approvalEvents: approvalEvents.count,
     approvalRequests: approvalRequests.count,
     notifications: notifications.count,
+    tripAttachments: tripAttachments.count,
+    tripSettlementLines: tripSettlementLines.count,
+    tripCashReturns: tripCashReturns.count,
+    tripSettlements: tripSettlements.count,
+    tripCostLines: tripCostLines.count,
+    tripCashAdvances: tripCashAdvances.count,
+    tripStops: tripStops.count,
+    trips: trips.count,
     quotationEvents: quotationEvents.count,
     quotationLines: quotationLines.count,
     quotations: quotations.count,
@@ -324,8 +354,9 @@ export async function deleteMasterDataExceptUserAndProduct(tx: PrismaTransaction
   // Tax codes. No incoming FKs -- independent.
   const taxCodes = await tx.taxCode.deleteMany({});
 
-  // Personnel & vehicle registers. Their only dependents (DispatchRecord)
-  // were deleted by deleteOperationalData() above.
+  // Personnel & vehicle registers. Their dependents (DispatchRecord, and
+  // since Milestone 17A Trip/TripCashAdvance) were deleted by
+  // deleteOperationalData() above.
   const personnel = await tx.personnel.deleteMany({});
   const vehicles = await tx.vehicle.deleteMany({});
 

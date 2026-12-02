@@ -13,14 +13,15 @@ import { INTELLIGENCE_THRESHOLDS, type IntelligenceThresholds } from "@/lib/mana
  * historical-record protection.
  */
 
-export type SettingGroup = "management" | "quotations" | "operations";
+export type SettingGroup = "management" | "quotations" | "operations" | "trips";
 
 export type SettingDefinition = {
   key: string;
   group: SettingGroup;
   label: string;
   description: string;
-  unit: "count" | "days" | "percent";
+  /** "flag" settings take 0 (off) or 1 (on). */
+  unit: "count" | "days" | "percent" | "hours" | "flag";
   min: number;
   max: number;
   defaultValue: number;
@@ -84,6 +85,43 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     max: 365,
     defaultValue: 7,
     effect: "Administration Centre and Assignment Management.",
+  },
+  // Milestone 17A -- trips, cash advances and settlement. The approval
+  // threshold for a cash advance is NOT here: it is an approval policy
+  // (Approvals > Policies, "Trip cash advance exceeds limit"), set per
+  // currency, so it carries an approver role and self-approval rules.
+  {
+    key: "trips.requireOdometer",
+    group: "trips",
+    label: "Odometer reading required at departure and return",
+    description: "1 = a trip cannot depart or be marked returned without an odometer reading. 0 = the reading is optional and distance shows as missing when it is not given.",
+    unit: "flag",
+    min: 0,
+    max: 1,
+    defaultValue: 1,
+    effect: "Depart and Return on the trip page.",
+  },
+  {
+    key: "trips.requireReceipts",
+    group: "trips",
+    label: "Receipt reference required on every settlement line",
+    description: "1 = settlement is refused while a spend line has no receipt reference. 0 = a line without a receipt is allowed and flagged \"no receipt\".",
+    unit: "flag",
+    min: 0,
+    max: 1,
+    defaultValue: 0,
+    effect: "Trip settlement.",
+  },
+  {
+    key: "trips.settlementDueHours",
+    group: "trips",
+    label: "Settlement due within (hours after return)",
+    description: "A returned trip not settled within this many hours is shown as overdue on the Trips page. 0 = overdue as soon as it is returned.",
+    unit: "hours",
+    min: 0,
+    max: 720,
+    defaultValue: 0,
+    effect: "Unsettled-advance alert on the Trips page.",
   },
 ];
 

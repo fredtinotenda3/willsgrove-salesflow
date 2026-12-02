@@ -123,7 +123,20 @@ async function main() {
       select: { id: true },
     })
   );
-  const approvalRequestIds = ids(await prisma.approvalRequest.findMany({ where: { customerOrderId: { in: orderIds } }, select: { id: true } }));
+  // Milestone 17A: trips that carry ONLY these orders are test trips too and
+  // go with them (stops, cash advances, settlement, costs, receipts). A trip
+  // that also carries a real order is kept; only these dispatches leave it.
+  const touchedTrips = await prisma.trip.findMany({
+    where: { dispatchRecords: { some: { id: { in: dispatchIds } } } },
+    select: { id: true, reference: true, dispatchRecords: { select: { id: true } } },
+  });
+  const dispatchIdSet = new Set(dispatchIds);
+  const tripIds = touchedTrips.filter((t) => t.dispatchRecords.every((d) => dispatchIdSet.has(d.id))).map((t) => t.id);
+  const keptTrips = touchedTrips.filter((t) => !tripIds.includes(t.id)).map((t) => t.reference);
+  if (keptTrips.length > 0) console.log(`  Trips kept (they also carry other orders): ${keptTrips.join(", ")}`);
+  if (tripIds.length > 0) console.log(`  Trips deleted with these orders: ${touchedTrips.filter((t) => tripIds.includes(t.id)).map((t) => t.reference).join(", ")}`);
+  const tripSettlementIds = ids(await prisma.tripSettlement.findMany({ where: { tripId: { in: tripIds } }, select: { id: true } }));
+  const approvalRequestIds = ids(await prisma.approvalRequest.findMany({ where: { OR: [{ customerOrderId: { in: orderIds } }, { tripId: { in: tripIds } }] }, select: { id: true } }));
   const recommendationIds = ids(await prisma.decisionRecommendation.findMany({ where: { customerOrderId: { in: orderIds } }, select: { id: true } }));
   const documentIds = ids(await prisma.orderDocument.findMany({ where: { orderId: { in: orderIds } }, select: { id: true } }));
   const runIds = ids(await prisma.extractionRun.findMany({ where: { documentId: { in: documentIds } }, select: { id: true } }));
@@ -190,6 +203,15 @@ async function main() {
       await tx.dispatchLine.deleteMany({ where: { dispatchRecordId: { in: dispatchIds } } });
       await tx.dispatchRecord.deleteMany({ where: { id: { in: dispatchIds } } });
 
+      // 4b. Test trips (Milestone 17A) -- approval requests for them go in step 7.
+      await tx.tripAttachment.deleteMany({ where: { tripId: { in: tripIds } } });
+      await tx.tripSettlementLine.deleteMany({ where: { settlementId: { in: tripSettlementIds } } });
+      await tx.tripCashReturn.deleteMany({ where: { settlementId: { in: tripSettlementIds } } });
+      await tx.tripSettlement.deleteMany({ where: { id: { in: tripSettlementIds } } });
+      await tx.tripCostLine.deleteMany({ where: { tripId: { in: tripIds } } });
+      await tx.tripCashAdvance.deleteMany({ where: { tripId: { in: tripIds } } });
+      await tx.tripStop.deleteMany({ where: { tripId: { in: tripIds } } });
+
       // 5. Picking and handovers.
       await tx.orderHandover.deleteMany({ where: { orderId: inOrders } });
       await tx.pickingLine.deleteMany({ where: { orderLineId: inLines } });
@@ -203,6 +225,7 @@ async function main() {
       await tx.approvalRequest.updateMany({ where: { previousRequestId: { in: approvalRequestIds } }, data: { previousRequestId: null } });
       await tx.approvalEvent.deleteMany({ where: { approvalRequestId: { in: approvalRequestIds } } });
       await tx.approvalRequest.deleteMany({ where: { id: { in: approvalRequestIds } } });
+      await tx.trip.deleteMany({ where: { id: { in: tripIds } } });
       await tx.decisionRecommendationEvent.deleteMany({ where: { decisionRecommendationId: { in: recommendationIds } } });
       await tx.decisionRecommendation.deleteMany({ where: { id: { in: recommendationIds } } });
       await tx.integrationOperation.deleteMany({ where: { customerOrderId: inOrders } });

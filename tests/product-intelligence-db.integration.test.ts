@@ -746,7 +746,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 14: product intelligence",
       if (!dispatch.ok) throw new Error(dispatch.message);
       createdDispatchRecordIds.push(dispatch.dispatchRecordId);
 
-      const departed = await departDispatchRecord(dispatch.dispatchRecordId, adminId, "TRUCK-M14");
+      const departed = await departDispatchRecord(dispatch.dispatchRecordId, adminId, "TRUCK-M14", { odometerOptional: true });
       expect(departed.ok).toBe(true);
 
       const detail = await getDispatchRecordDetail(dispatch.dispatchRecordId);

@@ -30,7 +30,7 @@ export function SettingRow({ settingKey, label, description, unit, min, max, val
       <div>
         <p className="text-sm font-semibold text-[#17251E]">{label}</p>
         <p className="text-xs text-[#5F6F66]">{description}</p>
-        <p className="mt-1 text-[11px] text-[#9AA59E]">Applies to: {effect} · Allowed {min}–{max} {unit === "percent" ? "%" : unit} · Default {defaultValue}{changedBy ? ` · Last changed by ${changedBy}` : ""}</p>
+        <p className="mt-1 text-[11px] text-[#9AA59E]">Applies to: {effect} · Allowed {min}–{max} {unit === "percent" ? "%" : unit === "flag" ? "(0 = off, 1 = on)" : unit} · Default {defaultValue}{changedBy ? ` · Last changed by ${changedBy}` : ""}</p>
         {error ? <p role="alert" className="mt-1 text-xs text-red-700">{error}</p> : null}
         {saved ? <p role="status" className="mt-1 text-xs text-green-800">Saved.</p> : null}
       </div>

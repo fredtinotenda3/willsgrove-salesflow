@@ -5,6 +5,7 @@ import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { parseScaledDecimal } from "@/lib/picking/validation";
 import { getOrderFulfilmentStatus } from "@/lib/fulfilment/queries";
 import type { ChangeDispatchAssignmentInput, CreateDispatchInput } from "@/lib/fulfilment/validation";
+import { assertCanRecordAdvances, attachDispatchToTripTx, departTrip, recordAdvancesTx, TripRuleError } from "@/lib/trips/service";
 
 /**
  * Milestone 10 (Communication Channels & Fulfilment). Dispatch (spec
@@ -18,12 +19,27 @@ import type { ChangeDispatchAssignmentInput, CreateDispatchInput } from "@/lib/f
  * route layer, same split as every other lib/-vs-route boundary here.
  */
 
-export type CreateDispatchResult = { ok: true; dispatchRecordId: string } | { ok: false; status: number; message: string };
+export type CreateDispatchResult =
+  | { ok: true; dispatchRecordId: string; trip: { id: string; reference: string; created: boolean }; approvalRequests: { currency: string; requestId: string }[] }
+  | { ok: false; status: number; message: string };
 
 const ORDER_STATUS_ELIGIBLE_FOR_DISPATCH = "READY_TO_INVOICE";
 
 export async function createDispatchRecord(orderId: string, actorId: string, input: CreateDispatchInput): Promise<CreateDispatchResult> {
-  const order = await prisma.customerOrder.findUnique({ where: { id: orderId }, select: { id: true, status: true } });
+  const order = await prisma.customerOrder.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      status: true,
+      reference: true,
+      customerId: true,
+      customerLocationId: true,
+      deliveryAddress: true,
+      isDemo: true,
+      customer: { select: { name: true } },
+      customerLocation: { select: { label: true, addressLine1: true, city: true } },
+    },
+  });
   if (!order) {
     return { ok: false, status: 404, message: "Order not found." };
   }
@@ -65,6 +81,13 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
   }
   if (!vehicle || vehicle.status !== "ACTIVE") {
     return { ok: false, status: 400, message: "The selected vehicle is not a registered, active vehicle." };
+  }
+
+  // Milestone 17A: recording cash needs trip-cash permission -- checked before
+  // anything is written, so a refused advance never leaves a half-made dispatch.
+  if (input.advances && input.advances.length > 0) {
+    const allowed = await assertCanRecordAdvances(actorId);
+    if (!allowed.ok) return allowed;
   }
 
   const driverName = driver.name;
@@ -112,7 +135,7 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
     }
   }
 
-  let created: { id: string };
+  let created: { id: string; trip: { id: string; reference: string; created: boolean }; approvalRequests: { currency: string; requestId: string }[] };
   try {
   created = await prisma.$transaction(async (tx) => {
     // Re-check "invoiced and not yet dispatched" under the same order lock invoice recording/reset take, so a
@@ -173,16 +196,48 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
       },
     });
 
-    return record;
+    // Milestone 17A: put the dispatch on a trip (new or open) and record any
+    // cash advance -- same transaction, so either all of it lands or none.
+    const location = order.customerLocation;
+    const trip = await attachDispatchToTripTx(tx, {
+      dispatchRecordId: record.id,
+      order: {
+        id: order.id,
+        reference: order.reference,
+        customerId: order.customerId,
+        customerName: order.customer.name,
+        customerLocationId: order.customerLocationId,
+        locationLabel: location ? [location.label, location.addressLine1, location.city].filter(Boolean).join(", ") : null,
+        deliveryAddress: order.deliveryAddress,
+        isDemo: order.isDemo,
+      },
+      vehicleId: input.vehicleId,
+      driverId: input.driverId,
+      assistantId: input.assistantId,
+      plannedDepartureAt: input.plannedDepartureAt ? new Date(input.plannedDepartureAt) : null,
+      choice: input.trip,
+      actorId,
+    });
+    let approvalRequests: { currency: string; requestId: string }[] = [];
+    if (input.advances && input.advances.length > 0) {
+      await tx.$queryRaw`SELECT "id" FROM "Trip" WHERE "id" = ${trip.tripId} FOR UPDATE`;
+      const lockedTrip = await tx.trip.findUniqueOrThrow({ where: { id: trip.tripId }, select: { id: true, reference: true, driverId: true, assistantId: true, isDemo: true } });
+      const advance = await recordAdvancesTx(tx, lockedTrip, { lines: input.advances, reason: input.advanceReason }, actorId);
+      approvalRequests = advance.approvalRequests;
+    }
+    return { id: record.id, trip: { id: trip.tripId, reference: trip.reference, created: trip.created }, approvalRequests };
   }, TRANSACTION_OPTIONS);
   } catch (error) {
+    if (error instanceof TripRuleError) {
+      return { ok: false, status: error.status, message: error.message };
+    }
     if (error instanceof DispatchNotInvoicedError) {
       return { ok: false, status: 409, message: "Goods must be invoiced before they are dispatched. Mark the order (or the lines) as Invoiced first -- the invoiced quantity changed while this dispatch was being created." };
     }
     throw error;
   }
 
-  return { ok: true, dispatchRecordId: created.id };
+  return { ok: true, dispatchRecordId: created.id, trip: created.trip, approvalRequests: created.approvalRequests };
 }
 
 class DispatchNotInvoicedError extends Error {
@@ -193,13 +248,32 @@ class DispatchNotInvoicedError extends Error {
 
 export type DepartDispatchResult = { ok: true } | { ok: false; status: number; message: string };
 
-export async function departDispatchRecord(dispatchRecordId: string, actorId: string, vehicleOrCourierReference?: string): Promise<DepartDispatchResult> {
-  const record = await prisma.dispatchRecord.findUnique({ where: { id: dispatchRecordId }, select: { id: true, status: true } });
+/**
+ * Milestone 17A: a dispatch that rides on a trip departs WITH its trip (every
+ * planned dispatch on that truck leaves together), through lib/trips/service
+ * departTrip -- so the odometer setting and the cash-approval check apply.
+ * Dispatches created before 17A (no trip) depart on their own, as before.
+ */
+export async function departDispatchRecord(
+  dispatchRecordId: string,
+  actorId: string,
+  vehicleOrCourierReference?: string,
+  tripOptions: { odometerStartKm?: string; odometerOptional?: boolean } = {}
+): Promise<DepartDispatchResult> {
+  const record = await prisma.dispatchRecord.findUnique({ where: { id: dispatchRecordId }, select: { id: true, status: true, tripId: true } });
   if (!record) {
     return { ok: false, status: 404, message: "Dispatch record not found." };
   }
   if (record.status !== "PLANNED") {
     return { ok: false, status: 409, message: `Only a PLANNED dispatch can depart (current status: ${record.status}).` };
+  }
+  if (record.tripId) {
+    const departed = await departTrip(record.tripId, tripOptions.odometerStartKm, actorId, { odometerOptional: tripOptions.odometerOptional });
+    if (!departed.ok) return departed;
+    if (vehicleOrCourierReference) {
+      await prisma.dispatchRecord.update({ where: { id: dispatchRecordId }, data: { vehicleOrCourierReference } });
+    }
+    return { ok: true };
   }
 
   await prisma.$transaction(async (tx) => {
@@ -284,10 +358,16 @@ export async function changeDispatchAssignment(
       driver: { select: { name: true } },
       assistant: { select: { name: true } },
       vehicle: { select: { registrationNumber: true } },
+      trip: { select: { id: true, reference: true } },
     },
   });
   if (!record || record.orderId !== orderId) {
     return { ok: false, status: 404, message: "Dispatch record not found." };
+  }
+  // Milestone 17A: the crew and vehicle belong to the trip; changing one
+  // dispatch alone would split it from the truck it is actually on.
+  if (record.trip) {
+    return { ok: false, status: 409, message: `This dispatch is on trip ${record.trip.reference}. Change the crew or vehicle on the trip, which updates every dispatch on it.` };
   }
   if (record.status !== "PLANNED" && record.status !== "DEPARTED") {
     return {

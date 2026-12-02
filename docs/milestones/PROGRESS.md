@@ -6908,3 +6908,123 @@ A full `docs/production/` suite, each written to stand alone and cross-reference
 **Implemented: yes** — both genuine starting-repository defects, the CRITICAL migration-ordering bug, and all documented production-hardening additions were implemented, not merely written up, per the spec's own explicit "do not stop after producing an audit document" instruction.
 **Tested: yes, with the same honest, layered caveat as every prior milestone** — every change that could be exercised in this sandbox (the type/function fixes, the migration-ordering script, the new headers and health endpoints) was verified directly; backup/restore, UAT execution, and real-database migration deployment could not be, and nothing in this document or `MILESTONE-16-DELIVERY-REPORT.md` claims otherwise.
 **Final verdict: READY AFTER LISTED CONDITIONS** — see `docs/milestones/MILESTONE-16-DELIVERY-REPORT.md` §16 for the full acceptance matrix and the reasoning behind this exact verdict, not READY FOR CONTROLLED GO-LIVE or NOT READY FOR PRODUCTION.
+
+---
+
+# Milestone 17A — Trips, cash advance and settlement
+
+Status: **built; awaiting your approval before 17B**. Scope as approved in the
+Milestone 17 step-one report, with your changes: one open trip per vehicle and
+driver; donut option for the cost-structure chart (recorded for 17D); the
+data-completeness badge on every Director view and chart (component shipped
+now and already used on the trips pages).
+
+Your decision items 1, 3 and 6 came back as unfilled template text. What was
+built, pending your answer:
+- **VAT:** kept as "VAT basis unconfirmed" everywhere (your stated fallback).
+- **Currency:** no FX in 17A; mixed-currency figures show "mixed currency, not
+  computed" (your stated rule). Nothing assumes which currency orders or cash use.
+- **Fuel cards:** `FUEL_CARD` exists as a settlement payment method, outside the
+  cash advance. If you do not use fuel cards, nobody has to pick it; nothing else
+  changes. Say so and it can be hidden.
+
+## What was built
+
+- **Schema** (additive migration `20261202120000_m17a_trips_cash_settlement`):
+  `Trip`, `TripStop`, `TripCashAdvance`, `TripSettlement`, `TripSettlementLine`,
+  `TripCashReturn`, `TripCostLine`, `TripAttachment`; enums `TripStatus`,
+  `TripExpenseCategory`, `TripPaymentMethod`, `TripCostCategory`, `TripCostBasis`,
+  `CostAllocationMethod`; nullable `DispatchRecord.tripId`/`tripStopId`,
+  nullable `ApprovalRequest.tripId`, `User.canManageTripCash` (default false);
+  `ApprovalModule.TRIPS`, `ApprovalActionType.TRIP_ADVANCE_EXCEEDS_THRESHOLD`.
+  Every existing dispatch stays valid with no trip.
+- **Dispatch integration** (`lib/fulfilment/dispatch.ts`, unchanged rules): the
+  same transaction now attaches the dispatch to the open trip for that vehicle +
+  driver (or a new trip, or a chosen open trip) and records any cash advance.
+  Departing a dispatch on a trip departs the whole trip; changing the crew of a
+  trip dispatch is done on the trip (each dispatch still gets its
+  `DISPATCH_ASSIGNMENT_CHANGED` event, so Fulfilment History is unchanged).
+- **Lib:** `lib/trips/` — `constants`, `cash` (state, cash position, fuel check,
+  approval-policy selection), `allocation`, `cost-summary`, `rules` (lifecycle,
+  permission, separation of duties, odometer, drop identity, overdue),
+  `validation`, `service` (all mutations, row-locked, audited), `queries`,
+  `attachments` (receipts through `lib/storage`), `route` (shared route guard).
+- **API:** `/api/trips/open`, `/api/trips/[id]/{advances, advances/[advanceId]/void,
+  depart, return, cancel, crew, settle, settlement-corrections, costs,
+  costs/[costId]/void, allocation, attachments}`, `/api/trips/attachments/[id]`.
+- **UI:** `/trips` (unsettled-cash panel with per-currency totals and overdue
+  flags, filters, 10 rows a page, completeness badge), `/trips/[id]` (summary,
+  depart/return/cancel, crew change, drops, cash advance with approval state,
+  settlement with cash position, receipts, corrections, other costs, cost and
+  allocation per currency with delivery-adjusted sales per order), trip choice
+  and cash lines on the dispatch form, sidebar "Trips & Trip Cash".
+- **M8 approvals:** TRIPS module and policy type in validation, policies screen,
+  lists and detail page (links to the trip).
+- **Settings:** `trips.requireOdometer` (1), `trips.requireReceipts` (0),
+  `trips.settlementDueHours` (0) under Administration › Configuration.
+- **Admin:** "Trip cash" permission on a user's page (audited).
+- **Housekeeping:** `lib/db-reset-operations.ts` and
+  `scripts/delete-test-orders.ts` handle trip data (the latter deletes a trip only
+  when every order on it is being deleted, and says which trips it keeps).
+
+## Changes from the report
+
+1. The advance approval limit is an **M8 approval policy per currency**, not a
+   SystemSetting: M8 policies already carry currency, approver role, effective
+   dates and the self-approval rule. No limit ships pre-set.
+2. "A vehicle can only be on one trip on the road" is **flagged, not enforced**:
+   enforcing it would let a forgotten return block the next day's dispatch.
+3. Correction to the report's audit: the M11–M15 thresholds are already
+   overridable through `lib/admin/settings-registry.ts`; they are not
+   hard-coded only.
+
+## Pre-existing bug found and fixed
+
+`deleteOperationalData()` (Administration › Data reset) failed with a foreign-key
+error whenever an invoice claim had been raised from a delivery rejection
+(`InvoiceClaimLine.deliveryLineId` / `InvoiceClaim.deliveryRecordId` were deleted
+in the wrong order). It now unlinks them first. Found while verifying 17A.
+
+## Verification
+
+- `tsc --noEmit`: clean. ESLint on every changed file: clean.
+- `vitest`: 1513 passed; the same 3 known failures as before this milestone
+  (acceptance-item-0228 ×2, admin-nav) plus `standalone-core` failing to load as
+  before. New unconditional tests: `trip-cash`, `trip-allocation`, `trip-rules`,
+  `trip-validation`, `trip-routes-access` (51 tests: arithmetic, allocation exact
+  sums and refusals, lifecycle matrix, permission and separation of duties,
+  route access control 401/403/CSRF). One existing assertion widened
+  (`admin-settings-registry`: allows the `trips.` prefix, and asserts those keys
+  are flags/hours, never money).
+- **Local PostgreSQL 16:** the migration applied cleanly in one transaction; an
+  end-to-end script then exercised the real code: salesperson refused cash at
+  dispatch with nothing written; manager dispatch opened a trip and raised an M8
+  approval for 150 USD over a 100 USD policy; a second "New trip" for the same
+  pair was refused; "Automatic" joined the open trip; per-dispatch crew change
+  refused; departure blocked while cash awaited approval and without an
+  odometer; the requester could not approve; departing one dispatch departed
+  both; a top-up raised a new approval which voiding cancelled; return blocked
+  until deliveries were recorded and with a lower odometer; the issuer could not
+  settle; fuel litres × price mismatch refused; settlement by a second manager
+  balanced USD exactly (150 − 145 − 5) and showed ZWG as a 20 overage; STANDARD
+  cost 250.5 km × 0.40 = 100.20; allocation and "mixed currency, not computed"
+  for the ZWG cost; cancel refused with a live dispatch and with unvoided cash,
+  then succeeded; the reset ran (rolled back) and the delete-test-orders script
+  kept a shared trip and deleted a trip whose orders were all deleted.
+
+## Not verified in this sandbox
+
+- `prisma migrate deploy` / `prisma generate` through the Prisma CLI (its engine
+  download is blocked here). The migration SQL was hand-written and applied with
+  `psql`; the client was generated through a local workaround. Run both commands
+  on your machine (commands with the delivery).
+- `next build` and the pages in a browser (layout, the dispatch-form trip panel,
+  receipt upload on R2).
+- Cloudflare R2 receipt storage (tested only through the existing storage layer
+  code paths, not against R2).
+- The gated DB integration tests (`RUN_DB_INTEGRATION_TESTS=1`) were updated for
+  the trip-aware departure, and `fulfilment-db.integration.test.ts` was run against
+  local PostgreSQL: 4 of its 6 cases fail **before reaching any trip code**, on
+  the existing invoice-before-dispatch rule ("only 0 is invoiced and not yet
+  dispatched") -- that test file's order fixture predates that rule and never
+  records an invoice. Pre-existing; not changed in this stage.

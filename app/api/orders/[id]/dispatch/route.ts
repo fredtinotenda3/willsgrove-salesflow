@@ -49,7 +49,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!result.ok) {
       return NextResponse.json({ success: false, message: result.message }, { status: result.status });
     }
-    return NextResponse.json({ success: true, dispatchRecordId: result.dispatchRecordId }, { status: 201 });
+    return NextResponse.json({ success: true, dispatchRecordId: result.dispatchRecordId, trip: result.trip, approvalRequests: result.approvalRequests }, { status: 201 });
   } catch (error) {
     console.error("Creating a dispatch record failed:", error);
     return NextResponse.json({ success: false, message: "Unable to create this dispatch." }, { status: 500 });

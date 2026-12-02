@@ -41,7 +41,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const result = await departDispatchRecord(dispatchId, user.id, parsed.data.vehicleOrCourierReference);
+    const result = await departDispatchRecord(dispatchId, user.id, parsed.data.vehicleOrCourierReference, { odometerStartKm: parsed.data.odometerStartKm });
     if (!result.ok) {
       return NextResponse.json({ success: false, message: result.message }, { status: result.status });
     }
