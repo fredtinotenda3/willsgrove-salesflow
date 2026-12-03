@@ -49,7 +49,7 @@ export type CashPositionRow = {
   /** Advance still awaiting approval -- shown, never counted as cash out. */
   advancePending: string;
   cashSpent: string;
-  /** Paid by fuel card: real spend, but never drawn from the advance. */
+  /** Fuel drawn on the company fuel account (payment method FUEL_CARD): a real ACTUAL cost, never drawn from the advance. Field name kept for compatibility. */
   fuelCardSpent: string;
   cashReturned: string;
   /**

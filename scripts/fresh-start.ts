@@ -81,8 +81,11 @@ async function wipeEverythingExceptUsers(): Promise<number> {
       // Product is the last master table: everything that references it
       // (order lines, aliases, price list entries, stock lines, demands,
       // quotation lines, recommendations) was removed above.
+      // Milestone 17B: cost history and its import batches reference products (Restrict).
+      const productCosts = await tx.productCost.deleteMany({});
+      const productCostImports = await tx.productCostImportBatch.deleteMany({});
       const products = await tx.product.deleteMany({});
-      const merged: DeleteCounts = { ...operational, ...master, products: products.count };
+      const merged: DeleteCounts = { ...operational, ...master, productCosts: productCosts.count, productCostImports: productCostImports.count, products: products.count };
       return merged;
     },
     { timeout: TRANSACTION_TIMEOUT_MS, maxWait: TRANSACTION_MAX_WAIT_MS }

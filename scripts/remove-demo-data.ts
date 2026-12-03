@@ -402,6 +402,9 @@ async function main() {
         where: { isDemo: true },
       });
 
+      // Milestone 17B: cost history on demo products (Restrict) goes first.
+      await tx.productCost.deleteMany({ where: { OR: [{ isDemo: true }, { product: { isDemo: true } }] } });
+
       const products = await tx.product.deleteMany({
         where: { isDemo: true },
       });

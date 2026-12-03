@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { DEFAULT_TILE_URL, tileHostFromTemplate } from "./lib/maps/provider-select";
 
 /**
  * Milestone 16 (Production Readiness), spec section 4.4. Global
@@ -43,6 +44,13 @@ import type { NextConfig } from "next";
  */
 async function headers() {
   const isProduction = process.env.NODE_ENV === "production";
+  // Milestone 17B: the ONE CSP change for maps. Map tiles are images from
+  // the tile host in NEXT_PUBLIC_MAP_TILE_URL (default OpenStreetMap), so
+  // img-src gains exactly that https host. Routing and geocoding calls are
+  // made server-side (lib/maps/provider.ts), so connect-src stays 'self'
+  // and no provider key ever reaches the browser. Leaflet is bundled and
+  // uses CircleMarkers only (no marker images, no external script/style).
+  const tileHost = tileHostFromTemplate(process.env.NEXT_PUBLIC_MAP_TILE_URL || DEFAULT_TILE_URL);
 
   const securityHeaders = [
     { key: "X-Content-Type-Options", value: "nosniff" },
@@ -58,7 +66,7 @@ async function headers() {
         "default-src 'self'",
         `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data:",
+        `img-src 'self' data:${tileHost ? ` https://${tileHost}` : ""}`,
         "font-src 'self' data:",
         "connect-src 'self'",
         "object-src 'none'",

@@ -306,7 +306,7 @@ export function SettleTrip({ tripId, currencies, needsOverride, requireReceipts 
   return (
     <div className={box}>
       <p className="text-xs font-semibold text-[#17251E]">Settle the trip</p>
-      <p className="mt-1 text-[11px] text-gray-500">Enter what was actually spent and the cash brought back. Fuel paid by fuel card is a cost but does not draw on the cash advance.</p>
+      <p className="mt-1 text-[11px] text-gray-500">Enter what was actually spent and the cash brought back. Fuel drawn on the company fuel account: choose &quot;Company fuel account&quot; -- it counts in full as a trip cost, but it did not come out of the cash advance, so it is not part of the cash the crew must account for.</p>
       <div className="mt-3 space-y-2">
         {lines.map((l, i) => (
           <div key={i} className="flex flex-wrap items-end gap-2 rounded-md bg-white p-2">

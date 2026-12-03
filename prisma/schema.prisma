@@ -408,6 +408,13 @@ model User {
   voidedTripCostLines     TripCostLine[]       @relation("TripCostLineVoider")
   uploadedTripAttachments TripAttachment[]     @relation("TripAttachmentUploader")
 
+  // Milestone 17B -- product cost, pins, fleet rates.
+  enteredProductCosts     ProductCost[]            @relation("ProductCostEnterer")
+  productCostImports      ProductCostImportBatch[] @relation("ProductCostImporter")
+  pinnedCustomerLocations CustomerLocation[]       @relation("CustomerLocationPinner")
+  enteredVehicleCostRates VehicleCostRate[]        @relation("VehicleCostRateEnterer")
+  enteredFuelPrices       FuelPrice[]              @relation("FuelPriceEnterer")
+
   @@index([isDemo])
 }
 
@@ -565,12 +572,24 @@ model CustomerLocation {
   isDefault    Boolean @default(false)
   isActive     Boolean @default(true)
 
+  // Milestone 17B: where the drop really is. ACTUAL_PIN = a person set or
+  // confirmed the pin on the map; GEOCODED = a provider's guess, shown as
+  // unverified and never used for route optimisation until confirmed.
+  latitude      Decimal?  @db.Decimal(9, 6)
+  longitude     Decimal?  @db.Decimal(9, 6)
+  geoBasis      GeoBasis?
+  geoConfidence Decimal?  @db.Decimal(4, 3)
+  geoProvider   String?
+  pinnedById    String?
+  pinnedAt      DateTime? @db.Timestamptz(6)
+
   isDemo Boolean @default(false)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  customer Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customer  Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  pinnedBy  User?           @relation("CustomerLocationPinner", fields: [pinnedById], references: [id], onDelete: Restrict)
   orders    CustomerOrder[]
   tripStops TripStop[]
 
@@ -621,6 +640,7 @@ model Product {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
+  costs            ProductCost[]
   orderLines       OrderLine[]
   stockLines       StockSnapshotLine[]
   priceListEntries PriceListEntry[]
@@ -4891,6 +4911,7 @@ model Vehicle {
 
   dispatchRecords DispatchRecord[]
   trips           Trip[]
+  costRates       VehicleCostRate[]
 
   @@index([status])
   @@index([isDemo])
@@ -5053,6 +5074,17 @@ model Trip {
 
   allocationMethod CostAllocationMethod @default(PER_DROP_THEN_VALUE)
 
+  // Milestone 17B: the corridor this run served, its depot, and the routed
+  // distance of the CURRENT stop order (ROUTED from the routing engine, or
+  // ESTIMATED straight-line). The odometer distance stays the ACTUAL figure.
+  corridorId        String?
+  depotId           String?
+  routedDistanceKm  Decimal?       @db.Decimal(10, 2)
+  routedDurationMin Decimal?       @db.Decimal(10, 1)
+  routedBasis       DistanceBasis?
+  routedProvider    String?
+  routedAt          DateTime?      @db.Timestamptz(6)
+
   notes String?
 
   createdById String
@@ -5061,6 +5093,8 @@ model Trip {
   updatedAt   DateTime @updatedAt @db.Timestamptz(6)
 
   vehicle   Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  corridor  Corridor? @relation(fields: [corridorId], references: [id], onDelete: Restrict)
+  depot     Depot?    @relation(fields: [depotId], references: [id], onDelete: Restrict)
   driver    Personnel @relation("TripDriver", fields: [driverId], references: [id], onDelete: Restrict)
   assistant Personnel @relation("TripAssistant", fields: [assistantId], references: [id], onDelete: Restrict)
 
@@ -5085,6 +5119,7 @@ model Trip {
   @@index([driverId])
   @@index([assistantId])
   @@index([plannedDepartureAt])
+  @@index([corridorId])
   @@index([isDemo])
 }
 
@@ -5101,6 +5136,12 @@ model TripStop {
   customerLocationId String?
   /// Snapshot when the stop was added (customer and address).
   label String
+
+  /// Milestone 17B: the leg that ENDS at this stop (from the depot or the
+  /// previous stop) in the current stop order, with its basis.
+  legDistanceKm  Decimal?       @db.Decimal(10, 2)
+  legDurationMin Decimal?       @db.Decimal(10, 1)
+  legBasis       DistanceBasis?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
@@ -5275,4 +5316,159 @@ model TripAttachment {
   @@index([tripId])
   @@index([settlementLineId])
   @@index([isDemo])
+}
+
+// ===========================================================================
+// Milestone 17B -- product cost, locations, routes and fleet rates.
+// ===========================================================================
+
+enum GeoBasis {
+  ACTUAL_PIN // set or confirmed by a person on the map
+  GEOCODED   // a provider's guess; unverified
+}
+
+enum DistanceBasis {
+  ACTUAL    // odometer
+  ROUTED    // routing engine
+  ESTIMATED // straight line x the configured road factor
+}
+
+enum ProductCostSource {
+  MANUAL
+  IMPORT
+}
+
+/// Dated unit cost of a product, per currency, in the product's selling unit.
+/// Append-only: a correction is a newer row; for the same product, currency
+/// and effective date the most recently entered row wins.
+model ProductCost {
+  id        String @id @default(cuid())
+  productId String
+
+  currency      String   @db.VarChar(3)
+  unitCost      Decimal  @db.Decimal(18, 4)
+  /// Must equal the product's selling unit of measure at entry time.
+  unitOfMeasure String
+  effectiveFrom DateTime @db.Date
+
+  source        ProductCostSource
+  importBatchId String?
+  note          String?
+
+  enteredById String
+  enteredAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  isDemo Boolean @default(false)
+
+  product     Product                 @relation(fields: [productId], references: [id], onDelete: Restrict)
+  importBatch ProductCostImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
+  enteredBy   User                    @relation("ProductCostEnterer", fields: [enteredById], references: [id], onDelete: Restrict)
+
+  @@index([productId, currency, effectiveFrom(sort: Desc)])
+  @@index([importBatchId])
+  @@index([isDemo])
+}
+
+model ProductCostImportBatch {
+  id               String   @id @default(cuid())
+  originalFileName String
+  rowCount         Int
+  importedCount    Int
+  skippedCount     Int
+  /// Column mapping the operator confirmed (header -> field).
+  columnMapping    Json
+  /// Per-row problems found at import (row number + message), for the record.
+  rowErrors        Json
+  importedById     String
+  importedAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  importedBy User          @relation("ProductCostImporter", fields: [importedById], references: [id], onDelete: Restrict)
+  costs      ProductCost[]
+}
+
+/// The yard trips start from and return to. One is the default.
+model Depot {
+  id        String  @id @default(cuid())
+  name      String  @unique
+  latitude  Decimal @db.Decimal(9, 6)
+  longitude Decimal @db.Decimal(9, 6)
+  isDefault Boolean @default(false)
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  trips Trip[]
+}
+
+/// A named delivery corridor (e.g. "Harare – Kariba via Chinhoyi, Karoi"),
+/// set on a trip by the dispatcher; routes are reported per corridor.
+model Corridor {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  description String?
+  isActive    Boolean @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  trips Trip[]
+}
+
+/// Dated standard running figures for one vehicle (used for STANDARD cost
+/// lines and fuel variance). Append-only like ProductCost.
+model VehicleCostRate {
+  id        String @id @default(cuid())
+  vehicleId String
+
+  currency           String   @db.VarChar(3)
+  /// Standard fuel consumption, litres per 100 km.
+  fuelLitresPer100Km Decimal? @db.Decimal(8, 2)
+  /// Running cost per km excluding fuel (tyres, service, depreciation as the business defines it).
+  runningCostPerKm   Decimal? @db.Decimal(12, 4)
+  effectiveFrom      DateTime @db.Date
+  note               String?
+
+  enteredById String
+  enteredAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  enteredBy User    @relation("VehicleCostRateEnterer", fields: [enteredById], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, effectiveFrom(sort: Desc)])
+}
+
+/// Dated pump price per litre, per currency (standard fuel cost).
+model FuelPrice {
+  id            String   @id @default(cuid())
+  currency      String   @db.VarChar(3)
+  pricePerLitre Decimal  @db.Decimal(12, 4)
+  effectiveFrom DateTime @db.Date
+  note          String?
+
+  enteredById String
+  enteredAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  enteredBy User @relation("FuelPriceEnterer", fields: [enteredById], references: [id], onDelete: Restrict)
+
+  @@index([currency, effectiveFrom(sort: Desc)])
+}
+
+/// Cached routing-engine answers: the same coordinate sequence is never paid
+/// for twice inside routing.cacheDays.
+model RouteCache {
+  id              String   @id @default(cuid())
+  provider        String
+  coordinatesHash String
+  distanceMeters  Int
+  durationSeconds Int
+  /// Per-leg [{ distanceMeters, durationSeconds }] in sequence order.
+  legs            Json
+  /// Optional polyline as [[lat, lng], ...] for drawing the route.
+  geometry        Json?
+  fetchedAt       DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt       DateTime @db.Timestamptz(6)
+
+  @@unique([provider, coordinatesHash])
+  @@index([expiresAt])
 }

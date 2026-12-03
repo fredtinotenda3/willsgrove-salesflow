@@ -42,8 +42,13 @@ describe("settings registry", () => {
     // Milestone 17A adds "trips." -- operational capture rules only (odometer
     // and receipt requirements, overdue hours). No money amount: the cash-
     // advance approval limit is an M8 approval policy, per currency.
-    for (const d of SETTING_DEFINITIONS) expect(d.key).toMatch(/^(management|quotation|admin|trips)\./);
+    // Milestone 17B/C add "routing." (a switch, a distance factor, a cache
+    // age -- provider API keys stay in environment variables only) and
+    // "director." (weekly targets; 0 = no target set).
+    for (const d of SETTING_DEFINITIONS) expect(d.key).toMatch(/^(management|quotation|admin|trips|routing|director)\./);
     for (const d of SETTING_DEFINITIONS.filter((x) => x.key.startsWith("trips."))) expect(["flag", "hours"]).toContain(d.unit);
+    for (const d of SETTING_DEFINITIONS) expect(d.key.toLowerCase()).not.toMatch(/key$|secret|token|password/);
+    for (const d of SETTING_DEFINITIONS.filter((x) => x.key.startsWith("director."))) expect(d.defaultValue).toBe(0);
     expect(getSettingDefinition("auth.password")).toBeNull();
   });
 });

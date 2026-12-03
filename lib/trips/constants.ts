@@ -38,7 +38,11 @@ export type TripPaymentMethodValue = (typeof TRIP_PAYMENT_METHODS)[number];
 
 export const TRIP_PAYMENT_METHOD_LABELS: Record<TripPaymentMethodValue, string> = {
   CASH: "Cash (from the advance)",
-  FUEL_CARD: "Fuel card",
+  // The enum value stays FUEL_CARD (stored data, additive migrations only);
+  // the business does not use fuel cards. It draws fuel on the COMPANY FUEL
+  // ACCOUNT, which is what this payment method records: a real ACTUAL trip
+  // cost that did not come out of the driver's cash advance.
+  FUEL_CARD: "Company fuel account",
 };
 
 export const TRIP_COST_CATEGORIES = ["VEHICLE_RUNNING", "MAINTENANCE_ALLOCATION", "LOADING_LABOUR", "REFRIGERATION", "OTHER"] as const;

@@ -71,7 +71,7 @@ export function checkOrderDeletable(f: OrderDeleteFacts): DeleteVerdict {
 export const CUSTOMER_DEPENDENCY_LABELS: Record<string, string> = { orders: "order(s)", quotations: "quotation(s)", invoices: "SAP invoice(s)", claims: "claim(s)", demands: "demand record(s)", intakes: "inbound message(s)", outbound: "outbound message(s)", recommendations: "recommendation(s)", returnLostSales: "return lost-sale record(s)" };
 export const checkCustomerDeletable = (counts: Record<string, number>): DeleteVerdict => verdict(blockersFrom(counts, CUSTOMER_DEPENDENCY_LABELS), "This customer is referenced by");
 
-export const PRODUCT_DEPENDENCY_LABELS: Record<string, string> = { orderLines: "order line(s)", quotationLines: "quotation line(s)", priceEntries: "price-list entry(ies)", stockLines: "stock snapshot line(s)", demands: "demand record(s)", extractedLines: "extracted order line(s)", recommendations: "recommendation(s)", substituteEvents: "substitute decision(s)" };
+export const PRODUCT_DEPENDENCY_LABELS: Record<string, string> = { orderLines: "order line(s)", quotationLines: "quotation line(s)", priceEntries: "price-list entry(ies)", stockLines: "stock snapshot line(s)", demands: "demand record(s)", extractedLines: "extracted order line(s)", recommendations: "recommendation(s)", substituteEvents: "substitute decision(s)", costs: "cost history row(s)" };
 export const checkProductDeletable = (counts: Record<string, number>): DeleteVerdict => verdict(blockersFrom(counts, PRODUCT_DEPENDENCY_LABELS), "This product is referenced by");
 
 export const PRICE_LIST_DEPENDENCY_LABELS: Record<string, string> = { entries: "price entry(ies)", customers: "customer(s) assigned" };

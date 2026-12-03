@@ -40,6 +40,9 @@ import {
   DollarSign,
   BadgeDollarSign,
   Route,
+  Gauge,
+  PieChart,
+  MapPinned,
 } from "lucide-react";
 import NotificationBell from "./notification-bell";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -297,6 +300,27 @@ const navigation = [
         name: "Reports",
         href: "/reports",
         icon: BarChart3,
+      },
+      // Milestone 17C/D/B: the Director's daily and weekly views, trip and
+      // order profitability, and the cost/route reference data behind them.
+      // Management-only pages (each redirects other roles server-side).
+      {
+        name: "Director's Command Centre",
+        href: "/reports/director",
+        icon: Gauge,
+        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
+      },
+      {
+        name: "Profitability",
+        href: "/reports/profitability",
+        icon: PieChart,
+        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
+      },
+      {
+        name: "Routes & Costs",
+        href: "/routes-costs",
+        icon: MapPinned,
+        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
       },
       {
         name: "Catalogue Health",

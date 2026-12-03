@@ -18,6 +18,11 @@ import {
 } from "@/lib/trips/constants";
 import { DataCompletenessBadge } from "@/components/kpi/data-completeness-badge";
 import Sidebar from "../../components/sidebar";
+import { loadTripRoute } from "@/lib/maps/trip-route";
+import { listCorridors, listDepots } from "@/lib/costs/queries";
+import { prisma } from "@/lib/prisma";
+import { coordinatesHash } from "@/lib/maps/geo";
+import { TripRoutePanel, type RoutePanelData } from "./trip-route-panel";
 import { AddAdvance, AddCostLine, AllocationMethodPicker, ChangeCrew, ReceiptUpload, SettlementCorrection, SettleTrip, TripLifecycleActions, VoidButton } from "./trip-actions";
 
 /**
@@ -53,6 +58,8 @@ export default async function TripPage({ params }: Params) {
 
   const [trip, actor, settings] = await Promise.all([getTripDetail(id), loadTripCashActor(user.id), getSettingValues()]);
   if (!trip) notFound();
+  const isManager = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
+  const routePanel = isManager ? await buildRoutePanel(trip.id, trip.cost, trip.costLines) : null;
   const canCash = actor ? hasTripCashPermission(actor) : false;
   const requireOdometer = settings["trips.requireOdometer"] === 1;
   const requireReceipts = settings["trips.requireReceipts"] === 1;
@@ -227,7 +234,7 @@ export default async function TripPage({ params }: Params) {
                     <th className={th}>Advance issued</th>
                     <th className={th}>Awaiting approval</th>
                     <th className={th}>Cash spent</th>
-                    <th className={th}>Fuel card</th>
+                    <th className={th}>Company fuel account</th>
                     <th className={th}>Cash returned</th>
                     <th className={th}>Unaccounted</th>
                   </tr>
@@ -364,13 +371,23 @@ export default async function TripPage({ params }: Params) {
             )}
           </section>
 
+          {routePanel ? (
+            <section className={card}>
+              <div className="px-6 pt-4">
+                <h3 className="text-sm font-bold text-[#17251E]">Route, map and suggestions</h3>
+                <p className="mt-1 text-xs text-gray-400">Management only. Distances say whether they are actual (odometer), routed (road engine) or estimated (straight line). Suggestions change nothing until applied.</p>
+              </div>
+              <TripRoutePanel data={routePanel.data} corridors={routePanel.corridors} depots={routePanel.depots} />
+            </section>
+          ) : null}
+
           {/* Cost and allocation */}
           <section className={card}>
             <div className="flex flex-wrap items-start justify-between gap-4 px-6 py-4">
               <div>
                 <h3 className="text-sm font-bold text-[#17251E]">What this trip cost, and how it splits across the orders</h3>
                 <p className="mt-1 text-xs text-gray-400">
-                  Per currency. Trip cash is Actual once settled, otherwise the Advance (provisional). Sales value = accepted quantity × approved price once delivered, else dispatched quantity × price (provisional). VAT basis unconfirmed.
+                  Per currency. Trip cash is Actual once settled, otherwise the Advance (provisional). Trip cash includes fuel drawn on the company fuel account (a cost, not drawn from the advance). Sales value = accepted quantity × approved price (prices as entered, USD) once delivered, else dispatched quantity × price (provisional).
                 </p>
               </div>
               <DataCompletenessBadge
@@ -447,4 +464,30 @@ export default async function TripPage({ params }: Params) {
       </main>
     </div>
   );
+}
+
+async function buildRoutePanel(tripId: string, cost: { currency: string; total: string; bases: string[]; provisional: boolean }[], costLines: { category: string; basis: string; voidedAt: string | null }[]) {
+  const [route, corridors, depots] = await Promise.all([loadTripRoute(tripId), listCorridors(), listDepots()]);
+  if (!route) return null;
+  let geometry: [number, number][] | null = null;
+  if (route.routed?.basis === "ROUTED" && route.routed.provider && route.depot && route.stops.every((s) => s.point)) {
+    const path = [route.depot.point, ...route.stops.map((s) => s.point!), route.depot.point];
+    const cached = await prisma.routeCache.findUnique({ where: { provider_coordinatesHash: { provider: route.routed.provider, coordinatesHash: coordinatesHash(path) } }, select: { geometry: true } });
+    geometry = Array.isArray(cached?.geometry) ? (cached.geometry as [number, number][]) : null;
+  }
+  const usd = cost.find((c) => c.currency === "USD" && Number(c.total) > 0) ?? null;
+  const data: RoutePanelData = {
+    tripId,
+    status: route.status,
+    corridorId: (await prisma.trip.findUnique({ where: { id: tripId }, select: { corridorId: true } }))?.corridorId ?? null,
+    depot: route.depot,
+    stops: route.stops,
+    unpinned: route.unpinned,
+    routed: route.routed,
+    actualKm: route.actualKm,
+    geometry,
+    usdCost: usd ? { total: usd.total, bases: usd.bases, provisional: usd.provisional } : null,
+    hasStandardRunningLine: costLines.some((l) => l.category === "VEHICLE_RUNNING" && l.basis === "STANDARD" && l.voidedAt === null),
+  };
+  return { data, corridors: corridors.filter((c) => c.isActive).map((c) => ({ id: c.id, name: c.name })), depots: depots.filter((d) => d.isActive).map((d) => ({ id: d.id, name: d.name })) };
 }

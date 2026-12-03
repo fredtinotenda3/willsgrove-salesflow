@@ -11,6 +11,8 @@ const GROUPS: { id: SettingGroup; title: string; description: string }[] = [
   { id: "quotations", title: "Quotations", description: "Defaults used when sales staff create quotations." },
   { id: "operations", title: "Operations", description: "When operational work is treated as idle." },
   { id: "trips", title: "Trips and trip cash", description: "Odometer and receipt rules for trips, and when an unsettled advance counts as overdue. The cash-advance approval limit is set per currency under Approvals > Policies." },
+  { id: "routing", title: "Routes and distances", description: "Whether road distances come from the live routing provider or are straight-line estimates. Provider keys are server environment variables, never settings." },
+  { id: "director", title: "Director targets", description: "Weekly targets for the Director's views. Leave at 0 when no target has been agreed: the views then say \"no target set\" instead of computing a pace." },
   { id: "management", title: "Management recommendations", description: "The review lines that turn report data into management findings. A finding is only raised when at least the minimum number of records supports it." },
 ];
 

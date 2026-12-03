@@ -6,7 +6,7 @@ import type { CostBasisLabel, TripCostBasisValue, TripCostCategoryValue } from "
  * Milestone 17A -- what a trip cost, per currency, with its basis (pure).
  *
  * Components, never merged into one unlabelled number:
- *   tripCash   ACTUAL when the trip is settled (cash spent + fuel-card spend),
+ *   tripCash   ACTUAL when the trip is settled (cash spent + company-fuel-account spend),
  *              otherwise ADVANCE (the issued advance, provisional);
  *              MISSING when there is neither
  *   ACTUAL cost lines     entered costs not paid from the advance

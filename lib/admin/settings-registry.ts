@@ -13,7 +13,7 @@ import { INTELLIGENCE_THRESHOLDS, type IntelligenceThresholds } from "@/lib/mana
  * historical-record protection.
  */
 
-export type SettingGroup = "management" | "quotations" | "operations" | "trips";
+export type SettingGroup = "management" | "quotations" | "operations" | "trips" | "routing" | "director";
 
 export type SettingDefinition = {
   key: string;
@@ -122,6 +122,67 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     max: 720,
     defaultValue: 0,
     effect: "Unsettled-advance alert on the Trips page.",
+  },
+  // Milestone 17B -- routing. API keys are NEVER settings: they live only in
+  // environment variables (ORS_API_KEY / GOOGLE_MAPS_SERVER_KEY). This flag
+  // is the business switch; live routing runs only when BOTH the key is set
+  // and this flag is on.
+  {
+    key: "routing.liveRoutingEnabled",
+    group: "routing",
+    label: "Use the live routing engine",
+    description: "1 = road distances come from the routing provider configured on the server (MAPS_PROVIDER plus its key). 0 = distances are straight-line estimates and are labelled ESTIMATED.",
+    unit: "flag",
+    min: 0,
+    max: 1,
+    defaultValue: 0,
+    effect: "Route distance on the trip page, stop-order suggestions and consolidation suggestions.",
+  },
+  {
+    key: "routing.estimatedRoadFactorPercent",
+    group: "routing",
+    label: "Straight-line to road distance factor",
+    description: "Estimated road distance = straight-line distance x this percentage. 100 = straight line, no allowance for roads. Set it from your own odometer history; the figure is always labelled ESTIMATED.",
+    unit: "percent",
+    min: 100,
+    max: 300,
+    defaultValue: 100,
+    effect: "Every ESTIMATED distance.",
+  },
+  {
+    key: "routing.cacheDays",
+    group: "routing",
+    label: "Keep routing answers for (days)",
+    description: "A route already fetched for the same stops is reused for this many days instead of calling the provider again.",
+    unit: "days",
+    min: 1,
+    max: 365,
+    defaultValue: 30,
+    effect: "Routing provider usage.",
+  },
+  // Milestone 17C -- the Director's targets. 0 = no target set, and the
+  // views say so instead of inventing one.
+  {
+    key: "director.weeklySalesTargetUsd",
+    group: "director",
+    label: "Weekly delivered sales target (USD)",
+    description: "Delivered sales value (prices as entered) the business aims for in a calendar week, in USD. 0 = no target set.",
+    unit: "count",
+    min: 0,
+    max: 100000000,
+    defaultValue: 0,
+    effect: "Pace to target on the Monday, Wednesday and Friday Director views.",
+  },
+  {
+    key: "director.weeklyDeliveriesTarget",
+    group: "director",
+    label: "Weekly deliveries target",
+    description: "Number of deliveries (drops recorded) the business aims for in a calendar week. 0 = no target set.",
+    unit: "count",
+    min: 0,
+    max: 100000,
+    defaultValue: 0,
+    effect: "Pace to target on the Monday, Wednesday and Friday Director views.",
   },
 ];
 

@@ -124,13 +124,15 @@ export async function deleteCustomer(id: string, reason: string, actorId: string
 /* -------------------------------- product ------------------------------ */
 
 async function productCounts(db: Db, id: string, sapItemCode: string) {
-  const [orderLines, quotationLines, priceEntries, stockLines, demands, extractedLines, recommendations, substituteEvents] = await Promise.all([
+  const [orderLines, quotationLines, priceEntries, stockLines, demands, extractedLines, recommendations, substituteEvents, costs] = await Promise.all([
     db.orderLine.count({ where: { productId: id } }), db.quotationLine.count({ where: { productId: id } }),
     db.priceListEntry.count({ where: { OR: [{ productId: id }, { sapItemCodeSnapshot: sapItemCode }] } }),
     db.stockSnapshotLine.count({ where: { productId: id } }), db.unfulfilledDemand.count({ where: { productId: id } }),
     db.extractedOrderLine.count({ where: { matchedProductId: id } }), db.decisionRecommendation.count({ where: { productId: id } }), db.customerDecisionEvent.count({ where: { substituteProductId: id } }),
+    // Milestone 17B: dated cost history is a financial record; a product that has one is archived, not deleted.
+    db.productCost.count({ where: { productId: id } }),
   ]);
-  return { orderLines, quotationLines, priceEntries, stockLines, demands, extractedLines, recommendations, substituteEvents };
+  return { orderLines, quotationLines, priceEntries, stockLines, demands, extractedLines, recommendations, substituteEvents, costs };
 }
 
 export async function getProductDeletionImpact(id: string): Promise<{ verdict: DeleteVerdict } | null> {

@@ -358,7 +358,16 @@ export async function deleteMasterDataExceptUserAndProduct(tx: PrismaTransaction
   // since Milestone 17A Trip/TripCashAdvance) were deleted by
   // deleteOperationalData() above.
   const personnel = await tx.personnel.deleteMany({});
+  // Milestone 17B: vehicle standards reference the vehicle (Restrict), so they go first.
+  const vehicleCostRates = await tx.vehicleCostRate.deleteMany({});
   const vehicles = await tx.vehicle.deleteMany({});
+  // Milestone 17B routing/fleet reference data. Trips that referenced
+  // depots/corridors were deleted by deleteOperationalData(). Product cost
+  // history stays with the products this function keeps.
+  const depots = await tx.depot.deleteMany({});
+  const corridors = await tx.corridor.deleteMany({});
+  const fuelPrices = await tx.fuelPrice.deleteMany({});
+  const routeCache = await tx.routeCache.deleteMany({});
 
   // Configuration singletons. Their only dependent (ApprovalRequest /
   // nothing, respectively) was already handled above.
@@ -383,7 +392,12 @@ export async function deleteMasterDataExceptUserAndProduct(tx: PrismaTransaction
     priceLists: priceLists.count,
     taxCodes: taxCodes.count,
     personnel: personnel.count,
+    vehicleCostRates: vehicleCostRates.count,
     vehicles: vehicles.count,
+    depots: depots.count,
+    corridors: corridors.count,
+    fuelPrices: fuelPrices.count,
+    routeCache: routeCache.count,
     approvalPolicies: approvalPolicies.count,
     integrationConnections: integrationConnections.count,
     sessions: sessions.count,

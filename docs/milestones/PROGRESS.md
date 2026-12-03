@@ -7028,3 +7028,71 @@ in the wrong order). It now unlinks them first. Found while verifying 17A.
   the existing invoice-before-dispatch rule ("only 0 is invoiced and not yet
   dispatched") -- that test file's order fixture predates that rule and never
   records an invoice. Pre-existing; not changed in this stage.
+
+# Milestone 17B–D — Product cost, routes, Director views and profitability
+
+Built in one round after 17A, with your decisions: prices as entered (no
+VAT adjustment), USD as the pricing currency, and fuel drawn on a company
+fuel account (not fuel cards). Definitions: `m17-metric-definitions.md`
+sections 11–16.
+
+## Scope delivered
+
+- **17B** — additive migration `20261202150000_m17b_costs_locations_routes`.
+  `/routes-costs` (management only, 10 rows per list): product costs (dated,
+  append-only, "cost not loaded" never zero), cost import with an
+  operator-confirmed column mapping (check every row first, then import valid
+  rows; rejected rows listed with reasons), fuel prices, vehicle standards,
+  customer pins on a Leaflet map (confirmed vs geocoded guess), depots and
+  corridors. Trip page (management): corridor/depot, map, route of the
+  current stop order with per-leg basis and USD cost share, stop-order
+  suggestion (nearest neighbour + 2-opt, both orders shown on one basis,
+  applied only by a person before departure), consolidation candidates (extra
+  estimated km), "Add standard running cost". Routing: estimated by default;
+  OpenRouteService or Google only when the server key and the setting agree;
+  keys never reach the browser; route cache.
+- **17C** — `/reports/director` opens the view for the day; Daily / Monday /
+  Wednesday / Friday with Harare-time like-for-like windows, the deterministic
+  "what needs a decision / what changed" box (M15 CRITICAL/HIGH + structural
+  rules only), targets from settings (0 = "no target set"), completeness badge
+  on every view and chart, A4 print (all rows print) and Excel export
+  (audited).
+- **17D** — `/reports/profitability`: overview (period comparison with 8-week
+  sparklines, waterfall, orders-vs-cost scatter, leakage side by side), trips,
+  routes & map (delivery density coloured by delivery-adjusted margin),
+  products (+ product × corridor heatmap), customers (+ minimum-order
+  insight), vehicles & drivers (cost/km, fuel vs standard, unsettled advances
+  per driver), cost structure (pie first, stacked toggle, weekly trend).
+- Labels: "VAT basis unconfirmed" removed; FUEL_CARD shown as "Company fuel
+  account" (full ACTUAL cost, not drawn on the advance).
+- Sidebar: Director's Command Centre, Profitability, Routes & Costs
+  (management roles only; each page also redirects other roles server-side).
+
+## Verification — what was and was not checked
+
+- `tsc --noEmit`: clean. ESLint on every changed file: clean (the 3 remaining
+  project-wide errors are pre-existing in untouched shadcn files).
+- Vitest: 1578 passed, 3 failed, 270 skipped. The 3 failures and the
+  standalone-core load failure are the same pre-existing ones as before
+  (acceptance-item-0228 ×2, admin-nav). New suites: `m17b-geo`,
+  `m17b-product-cost`, `m17c-director`, `m17d-economics`,
+  `m17bcd-routes-access` (65 tests), plus the settings-registry test updated.
+- Migration applied to a local PostgreSQL 16 copy with `psql -1` (atomic).
+- End-to-end on that database (37/37): cost refused without a product unit;
+  manual cost + audit; import preview writes nothing; import writes the batch;
+  latest-effective cost; one default depot; duplicate names refused; unpinned
+  stops named and routing refused; a geocoded guess does not count as pinned;
+  estimated route stored per leg; suggestion shorter on the same basis and
+  applied; stale route cleared; foreign stop refused; consolidation runs;
+  standard running cost = km × rate and refused twice / without odometer;
+  re-order refused after departure; settled-trip economics (delivery-adjusted
+  = sales − allocated; true margin when costed); cost breakdown sums to trip
+  cost; demo excluded; all four Director views build and export; profitability
+  report builds. Fixtures were removed afterwards.
+- **Not verified here:** `next build` and the pages in a real browser (the
+  sandbox cannot fetch Google Fonts, as before) — so the Leaflet map, the
+  Recharts charts and the A4 print layout have not been seen rendered; live
+  OpenRouteService / Google calls (no network or keys here: only the
+  estimated path ran; the provider adapters follow the providers' documented
+  request/response shapes but are unexercised); the CSP change in a browser
+  (map tiles loading).

@@ -1,9 +1,9 @@
 # Milestone 17 — Director's Command Centre + Trip Cost & Profitability: metric definitions
 
-Stage covered so far: **17A (Trips, cash advance and settlement)**. Stages
-17B (product cost, maps and routes), 17C (Director views) and 17D
-(profitability page) extend this file when they are built; nothing below
-is changed by them without a note here.
+Stages covered: **17A** (trips, cash advance and settlement), **17B**
+(product cost, maps and routes), **17C** (Director views) and **17D**
+(profitability page). Sections 1–10 are 17A; 11–16 were added by 17B–D.
+Changes 17B–D made to 17A wording are listed in section 16.
 
 This document is the single place that says what every Milestone 17
 figure means, how it is computed, where its data comes from and which
@@ -11,6 +11,10 @@ limitation applies -- the same purpose as `m11`–`m15-metric-definitions.md`.
 
 ## 1. Rules that hold for every figure
 
+- **USD is the pricing currency** (business decision, 17B). Profitability,
+  Director money figures and product cost are reported in USD. A figure in
+  another currency is left out and counted ("n orders in other currencies
+  excluded"), never converted.
 - **Per currency, always.** No figure adds two currencies. A trip with USD
   and ZWG cash shows two rows. There is no FX table; a cost in one currency
   is never set against sales in another ("mixed currency, not computed").
@@ -24,13 +28,14 @@ limitation applies -- the same purpose as `m11`–`m15-metric-definitions.md`.
   | MISSING | Nothing recorded. Never shown as zero cost. | — |
 
 - **Never blended:** advance vs actual; dispatched vs delivered; an advance
-  awaiting approval vs issued cash; fuel-card spend vs cash spend.
+  awaiting approval vs issued cash; company-fuel-account spend vs cash spend;
+  confirmed lost sales vs awaiting the customer's decision; delivery-adjusted
+  sales vs true margin.
 - **Demo data** is excluded from every list unless asked for.
-- **VAT basis unconfirmed.** Sales value is the approved unit price as
-  stored on the order line. SalesFlow does not yet know whether those
-  prices include VAT (`SapInvoice.taxTotal` is null on SalesFlow-recorded
-  invoices). Until the business confirms it, sales value is labelled
-  "VAT basis unconfirmed" and is never called revenue.
+- **Prices as entered, no VAT adjustment** (business decision, 17B).
+  Sales value = quantity × the approved unit price exactly as stored on the
+  order line (the price the user entered or the price list supplied). No
+  VAT is added or removed. It is labelled "sales value (prices as entered)".
 - **Data-completeness badge.** Every M17 view and chart carries
   `components/kpi/data-completeness-badge.tsx`, stating how much of what is
   on screen is final (e.g. settled trips) vs provisional vs missing, so a
@@ -106,7 +111,9 @@ Per currency:
 ```
 advanceIssued   = Σ ISSUED advance lines
 cashSpent       = Σ settlement lines paid by CASH
-fuelCardSpent   = Σ settlement lines paid by FUEL_CARD   (cost, but not drawn on the advance)
+fuelCardSpent   = Σ settlement lines paid on the COMPANY FUEL ACCOUNT (stored as payment
+                  method FUEL_CARD, shown as "Company fuel account"): a real ACTUAL
+                  trip cost, but not drawn on the cash advance
 cashReturned    = Σ cash returns
 unaccounted     = advanceIssued − cashSpent − cashReturned
   > 0  SHORTFALL  cash not accounted for (owed by the crew)
@@ -218,3 +225,173 @@ the order's fulfilment history keeps working), `TRIP_SETTLED`,
   mandatory.
 - **Currency:** no FX conversion in 17A. A rate table, if wanted, is a 17B
   decision.
+
+## 11. Product cost (17B)
+
+- `ProductCost`: product, currency (USD), unit cost (4 dp), unit of measure,
+  effective-from date, source MANUAL / IMPORT, who entered it and when.
+  **Append-only**: a correction is a newer row.
+- **Which cost applies:** the row with the latest effective-from on or before
+  the sale date (trip departure date); for two rows on the same date the most
+  recently entered wins.
+- **Cost not loaded** when no row applies, or when the cost's unit differs from
+  the unit the line was sold in ("cost is per KG, sold per PNT"). Never zero.
+- A manual cost needs the product to have a unit of measure (the cost is tied
+  to it). A cost of zero or less is refused.
+- **Import** (CSV or the first sheet of an .xlsx): the operator confirms which
+  column is item code, cost, and optionally currency, unit, date and note
+  (the header-based suggestion is only a starting point). Every row is
+  validated first ("Check every row" writes nothing); only fully valid rows
+  are imported; every rejected row is listed with its reason and stored on
+  `ProductCostImportBatch.rowErrors`. Numeric item codes are zero-padded to
+  4 digits as SAP holds them. Duplicate (item, currency, date) rows in one
+  file are both rejected. Dates: YYYY-MM-DD or DD/MM/YYYY.
+
+## 12. Maps, routes and fleet rates (17B)
+
+| Distance basis | Meaning |
+| --- | --- |
+| ACTUAL | Odometer return − departure reading. |
+| ROUTED | Road distance from the routing engine (OpenRouteService or Google). |
+| ESTIMATED | Straight-line (haversine) × `routing.estimatedRoadFactorPercent` / 100. Duration unknown (never guessed). |
+
+- **Provider:** live routing only when `MAPS_PROVIDER` names a provider, that
+  provider's server key is set (`ORS_API_KEY` / `GOOGLE_MAPS_SERVER_KEY`)
+  **and** `routing.liveRoutingEnabled` = 1. Otherwise ESTIMATED. A provider
+  failure falls back to ESTIMATED and says so. Keys live only in environment
+  variables and are used server-side only.
+- **RouteCache:** a route for the same coordinate sequence is reused for
+  `routing.cacheDays` days.
+- **Pins:** `ACTUAL_PIN` = placed or confirmed by a person on the map;
+  `GEOCODED` = an address-search hit saved unconfirmed (shown amber, with the
+  provider's confidence). Only ACTUAL_PIN stops are routed or optimised; a
+  trip with an unpinned stop names the stop and computes nothing.
+- **Trip route:** round trip depot → stops in their current order → depot.
+  Each stop stores the leg that ends at it, with its basis; the return leg =
+  route total − stop legs. Changing the stop order clears the stored route.
+- **Cost per leg (trip page):** the trip's USD cost × leg km / route km — a
+  distance share, labelled as such.
+- **Stop-order suggestion:** nearest neighbour from the depot, then 2-opt,
+  deterministic (ties → lower stop number). Both the current and suggested
+  order are measured on the ESTIMATED basis and both are shown; the
+  difference is that computed difference, not a promised saving. Applied only
+  by a person, only before departure.
+- **Consolidation suggestion:** orders invoiced and not yet on any dispatch,
+  with a confirmed pin, ranked by the extra ESTIMATED km of inserting each
+  into the trip at its cheapest point. No "worth it" threshold.
+- **Fleet rates:** `VehicleCostRate` (litres per 100 km, running cost per km
+  excluding fuel, dated) and `FuelPrice` (USD per litre, dated), append-only.
+  "Add standard running cost" = km (actual / routed / estimated, chosen) ×
+  running cost per km effective on the departure date → one STANDARD
+  `TripCostLine`; refused when the distance or the rate is missing, or a
+  standard line already exists.
+- **Corridors and depots:** named by management; a trip carries one corridor
+  and one depot (default depot otherwise).
+
+## 13. Profit levels (17D)
+
+```
+sales value          = Σ (accepted qty if delivered, else dispatched qty) × approved price   [USD]
+allocated cost       = the trip's USD cost shared by the trip's allocation method (section 6)
+delivery-adjusted    = sales value − allocated cost
+product cost         = Σ qty × effective unit cost        (only when EVERY line is costed in its unit)
+true margin          = delivery-adjusted − product cost   (null + reason otherwise)
+```
+
+- An order with a line without a price has no sales value (not zero) and is
+  counted as "missing price". A trip with no USD cost has no
+  delivery-adjusted figure (unknown, not free).
+- **Lines:** an order's allocated cost is split across its lines by line value.
+- **Per trip:** profit per km and cost per km use actual km where recorded,
+  else routed/estimated, and say which. Cost per drop = trip cost / drops.
+  Advance vs actual = actual trip cash − advance issued (settled trips only).
+  Fuel L/100 km = receipt litres / actual km (settled trips whose every fuel
+  line has litres) against the vehicle's standard.
+- **Waterfall:** sales → − delivery cost → delivery-adjusted → − delivery-
+  adjusted of orders without full cost → − product cost → true margin. True
+  margin therefore only ever covers fully-costed orders.
+- **Minimum-order insight:** average delivery cost per drop = Σ trip cost /
+  Σ drops over trips with a cost; orders worth less than that are counted.
+  An observation, not a recommended minimum.
+- **Leakage, side by side, never summed:** confirmed lost sales, awaiting the
+  customer's decision (not lost yet), rejected at delivery (rejected qty ×
+  price), credit notes (USD; a credit note with no currency recorded is not
+  assumed to be USD), delivery cost.
+- **Period:** trips that DEPARTED in the chosen dates (business-local);
+  compared with the equal-length period before. Sparklines: last 8 Monday
+  weeks. Up to 2,000 trips per period (stated when exceeded).
+- **Map:** delivered orders by pinned location; circle size = orders, colour
+  = sign of delivery-adjusted margin (red loss / green covered / grey no cost).
+
+## 14. Director views (17C)
+
+Times are business-local (Africa/Harare, UTC+2, no DST); weeks Mon–Sun.
+
+| View | Period | Compared with |
+| --- | --- | --- |
+| Daily | today so far (a past day: the whole day) | yesterday to the same time |
+| Monday | last complete week | the week before |
+| Wednesday | this week to now | last week to the same point |
+| Friday | this week to now (whole week once over) | last week to the same point |
+
+Period facts: orders received (created, drafts excluded), picked (picking
+authorised), invoices (SAP invoices dated in the period, not cancelled; USD
+value), dispatched (orders whose dispatch departed), deliveries (outcomes
+recorded; delivered sales USD; partly/fully rejected = delivery exceptions),
+lines short at picking, confirmed lost vs awaiting decision, claims opened,
+credit notes, advances issued (approved or not needing approval).
+
+Positions ("now"): invoicing backlog (READY_TO_INVOICE with no live SAP
+invoice; age from becoming ready), open order book by age (not delivered),
+pending approvals, unsettled trip cash and overdue settlements, open claims,
+awaiting customer decisions, open CRITICAL/HIGH M15 recommendations, planned
+trips (stops not pinned), invoiced orders not on a trip.
+
+**What needs a decision** (deterministic, structural): every open
+CRITICAL/HIGH recommendation; overdue settlements; pending approvals;
+awaiting customer decisions; invoicing backlog; orders older than
+`management.outstandingOrderAgeDays` (weekly views); delivery exceptions;
+orders that lost money on delivery; behind a straight-line pace to a weekly
+target; planned trips with unpinned stops. **What changed:** each headline
+count that moved against the comparison period, flagged when it moved the
+wrong way.
+
+**Targets:** `director.weeklySalesTargetUsd` and
+`director.weeklyDeliveriesTarget` (0 = no target set; the view says so).
+Straight-line pace = target × days elapsed / 7 — a straight line, not a forecast.
+
+Best/worst (Friday): top 3 and bottom 3 by delivery-adjusted sales, by
+customer, product, corridor, driver and vehicle. Availability risk (Monday):
+products short on at least `management.repeatShortageLines` lines last week.
+
+Print: A4 via the browser (all table rows print; pagers hidden). Excel: one
+Summary sheet plus one sheet per section, figures as the page shows them.
+
+## 15. Permissions, settings and audit (17B–D)
+
+- Routes & costs, every cost/route/pin mutation, the trip route panel,
+  Director views and their export, and the profitability page:
+  SALES_MANAGER / ADMINISTRATOR, checked server-side on every route
+  (`requireManagementReportAccess`), CSRF-checked on every mutation.
+- Settings added: `routing.liveRoutingEnabled` (0), `routing.estimatedRoadFactorPercent`
+  (100), `routing.cacheDays` (30), `director.weeklySalesTargetUsd` (0),
+  `director.weeklyDeliveriesTarget` (0).
+- Audit events added: `PRODUCT_COST_ADDED`, `PRODUCT_COST_IMPORTED`,
+  `FUEL_PRICE_ADDED`, `VEHICLE_COST_RATE_ADDED`, `DEPOT_CREATED/UPDATED`,
+  `CORRIDOR_CREATED/UPDATED`, `CUSTOMER_LOCATION_PINNED`,
+  `CUSTOMER_LOCATION_PIN_CLEARED`, `TRIP_ROUTE_COMPUTED`,
+  `TRIP_STOPS_REORDERED`, `TRIP_CORRIDOR_SET`,
+  `TRIP_STANDARD_RUNNING_COST_ADDED`, and report exports `director-<view>`.
+
+## 16. Changes to 17A wording made in 17B–D
+
+- "VAT basis unconfirmed" removed: prices are used as entered, no VAT
+  adjustment (section 1).
+- Payment method FUEL_CARD is shown as **"Company fuel account"**: the
+  business draws fuel on a company account, not fuel cards. It is counted in
+  full as an ACTUAL trip cost; it is not drawn on the cash advance, so it is
+  not part of the cash the crew must account for (counting it against the
+  advance would show a false overage). The enum value is unchanged (stored
+  data, additive migrations only).
+- Cost-structure chart: pie (donut) is shown first, stacked bar on a toggle.
+
