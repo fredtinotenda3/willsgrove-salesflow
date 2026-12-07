@@ -22,6 +22,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // Milestone 18: stop at once, with one clear message, if the Prisma
+    // Client was never generated (see tests/setup/prisma-client.ts).
+    setupFiles: ["tests/setup/prisma-client.ts"],
     // Most of these tests set process.env vars (APP_BASE_URL, etc.);
     // running test files in their own isolated process pools prevents one
     // file's env mutation from leaking into another.

@@ -1,4 +1,5 @@
 
+import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAppInfo } from "@/lib/app-info";
 
@@ -30,6 +31,12 @@ import { getAppInfo } from "@/lib/app-info";
 // for how an operator is expected to use each one.
 
 export async function GET() {
+  // Milestone 18 fix: the build log showed `next build` probing this handler
+  // while prerendering and running the database query at BUILD time (with no
+  // DATABASE_URL there, so it logged "Database health check failed").
+  // connection() marks the handler request-time explicitly, so a readiness
+  // check is only ever answered from a live request, never from build output.
+  await connection();
   const info = getAppInfo();
 
   try {
