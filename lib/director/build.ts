@@ -1,355 +1,406 @@
 import "server-only";
+import { prisma } from "@/lib/prisma";
 import { getSettingValues } from "@/lib/admin/settings-store";
-import { getClaimComposition } from "@/lib/invoice-claims/composition-queries";
-import { formatCurrencyAmount } from "@/lib/format/currency";
-import { loadEconomics, type Economics } from "@/lib/profitability/queries";
-import { groupLinesByProduct, groupOrders, rankBy, waterfallTotals, type GroupRow } from "@/lib/profitability/economics";
-import { directorPeriods, paceToTarget, percentChange, BUSINESS_TIME_ZONE_LABEL, type DirectorView, type Window } from "@/lib/director/period";
-import { lostSaleReasons, periodFacts, positions, repeatedShortages, type PeriodFacts, type Positions } from "@/lib/director/queries";
-import { buildChanges, buildDecisions, formatHours, type Comparable } from "@/lib/director/summary";
-import type { DCompleteness, DirectorReport, DKpi, DSection } from "@/lib/director/types";
+import { suggestTripStopOrder } from "@/lib/maps/trip-route";
+import { DAY_KEYS, DAY_NAMES, addDays, directorWindow, localDate, startOfLocalDay, paceToTarget, percentChange, BUSINESS_TIME_ZONE_LABEL, type DayKey, type DirectorView, type Window } from "@/lib/director/period";
+import { livePositions, windowFacts, type WindowFacts } from "@/lib/director/day-facts";
+import { positions } from "@/lib/director/queries";
+import { buildAttention, buildChanges, type Comparable } from "@/lib/director/summary";
+import type { DChart, DCompleteness, DirectorReport, DKpi, DSection } from "@/lib/director/types";
 
 /**
- * Milestone 17C -- assembles one Director view. Callers MUST have passed
- * requireManagementReportAccess (money, margins and cash are manager-only).
+ * Milestone 18 -- the Director's Command Centre: one tab per business day
+ * (Monday to Saturday, Sunday when there was activity) and a weekly summary.
+ * A day tab shows ONLY what happened that day; the weekly summary adds the
+ * days up. Callers MUST have passed requireManagementReportAccess.
  */
 
-const usd = (v: string | number | null) => (v === null ? "not available" : formatCurrencyAmount("USD", v));
+const money = (v: string | number | null | undefined) => (v === null || v === undefined ? "—" : `USD ${Number(v).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
 const n = (v: number) => v.toLocaleString("en-GB");
-const date = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+const num = (v: string) => Number(v);
 
-const TITLES: Record<DirectorView, string> = {
-  daily: "Daily view",
-  "week-start": "Monday view (week start)",
-  "mid-week": "Wednesday view (mid-week)",
-  "week-end": "Friday view (week end)",
-};
+// Fixed colour tokens, one meaning each, used in every chart and legend.
+export const COLORS = {
+  orders: "var(--chart-1)",
+  rate: "#17251E",
+  requested: "#4C78A8",
+  unavailable: "#E45756",
+  moneyIn: "#2E8B57",
+  delivered: "#72B7B2",
+  confirmedLost: "#B22222",
+  awaiting: "#F2A541",
+  rejected: "#E45756",
+  tripCost: "#8E6C8A",
+  claims: "#D4A017",
+  after: "#3A7D44",
+} as const;
 
-const REASON_LABELS: Record<string, string> = {
-  PRODUCT_UNAVAILABLE: "Product unavailable",
-  INSUFFICIENT_QUANTITY: "Insufficient quantity",
-  CUSTOMER_CANCELLED: "Customer cancelled",
-  CUSTOMER_SOURCED_ELSEWHERE: "Customer sourced elsewhere",
-  DELIVERY_OR_TIMING_ISSUE: "Delivery or timing issue",
-  QUALITY_RELATED_ISSUE: "Quality issue",
-  SUBSTITUTE_REJECTED: "Substitute rejected",
-  OTHER: "Other",
-};
-
-function kpi(label: string, cur: number, prev: number | null, polarity: DKpi["polarity"], basis: string, fmt: (x: number) => string = n): DKpi {
-  return { label, value: fmt(cur), previous: prev === null ? null : fmt(prev), change: prev === null ? null : percentChange(cur, prev), polarity, basis };
+function kpi(label: string, value: string, previous: string | null, change: number | null, polarity: DKpi["polarity"], basis: string, tone?: DKpi["tone"]): DKpi {
+  return { label, value, previous, change, polarity, basis, tone };
 }
 
-function tripCompleteness(e: Economics, subject: string): DCompleteness {
-  const settled = e.trips.filter((t) => t.costBases.includes("ACTUAL") && !t.provisional).length;
-  const missing = e.trips.filter((t) => t.cost === null).length;
-  return { subject, total: e.trips.length, parts: [{ label: "settled (actual cost)", count: settled, tone: "good" }, { label: "provisional (advance or standard only)", count: e.trips.length - settled - missing, tone: "warn" }, { label: "no USD cost recorded", count: missing, tone: "missing" }] };
+function headline(f: WindowFacts, p: WindowFacts | null, scope: string): DKpi[] {
+  const ch = (a: number | null, b: number | null) => (a === null || b === null ? null : percentChange(a, b));
+  return [
+    kpi("Orders received", n(f.orders.received), p ? n(p.orders.received) : null, p ? percentChange(f.orders.received, p.orders.received) : null, "up-good", `Orders received ${scope}`),
+    kpi("Order approval rate", pct(f.orders.approvalRate), p ? pct(p.orders.approvalRate) : null, ch(f.orders.approvalRate, p?.orders.approvalRate ?? null), "up-good", `Of the ${f.orders.received} order(s) received ${scope}, the share now approved or further along`),
+    kpi("Picking availability rate", pct(f.picking.availabilityRate), p ? pct(p.picking.availabilityRate) : null, ch(f.picking.availabilityRate, p?.picking.availabilityRate ?? null), "up-good", `Found / requested quantity, ${f.picking.lines} picking line(s) started ${scope}`),
+    kpi("Orders awaiting fulfilment", n(f.orders.awaitingFulfilment), p ? n(p.orders.awaitingFulfilment) : null, null, "down-good", `Orders received ${scope} that are approved but not yet dispatched`),
+    kpi("Delivery acceptance rate", pct(f.deliveries.acceptanceRate), p ? pct(p.deliveries.acceptanceRate) : null, ch(f.deliveries.acceptanceRate, p?.deliveries.acceptanceRate ?? null), "up-good", `Accepted / dispatched quantity, ${f.deliveries.count} delivery(ies) recorded ${scope}`),
+    kpi("Money invoiced", money(f.invoiced.usdTotal), p ? money(p.invoiced.usdTotal) : null, p ? percentChange(num(f.invoiced.usdTotal), num(p.invoiced.usdTotal)) : null, "up-good", `${f.invoiced.usdCount} USD invoice(s) dated ${scope}${f.invoiced.otherCurrency ? `; ${f.invoiced.otherCurrency} in other currencies not added` : ""}`, "money-in"),
+    kpi("Lost through unavailability", money(f.picking.unavailableValue), p ? money(p.picking.unavailableValue) : null, p ? percentChange(num(f.picking.unavailableValue), num(p.picking.unavailableValue)) : null, "down-good", `Requested but not found at picking ${scope}, at order prices; of lines raised, ${money(f.lost.confirmed.value)} confirmed lost and ${money(f.lost.awaiting.value)} awaiting the customer`, "money-out"),
+    kpi("Invoice claims reported", n(f.claims.opened), p ? n(p.claims.opened) : null, null, "down-good", `${f.claims.stillOpen} of them still open`),
+    kpi("Claims financial exposure", money(f.claims.exposureUsd), p ? money(p.claims.exposureUsd) : null, null, "down-good", `Potential credit on the claims reported ${scope}${f.claims.exposureOther.length ? `; also ${f.claims.exposureOther.map((e) => `${e.currency} ${e.amount}`).join(", ")}` : ""}`, "money-out"),
+    kpi("Trip cost", money(f.trips.costUsd), p ? money(p.trips.costUsd) : null, p ? percentChange(num(f.trips.costUsd), num(p.trips.costUsd)) : null, "down-good", `${f.trips.departed} trip(s) that left ${scope} (actual once settled, advance before)`, "money-out"),
+  ];
 }
 
-function econTotals(e: Economics) {
-  const w = waterfallTotals(e.orders);
-  const tripCost = e.trips.reduce((s, t) => s + (t.cost ? Number(t.cost) : 0), 0);
-  return { ...w, tripCost, lossMaking: e.orders.filter((o) => o.lossOnDelivery).length };
-}
-
-function flowSection(cur: PeriodFacts, prev: PeriodFacts, c: Window, p: Window): DSection {
+function pipelineChart(f: WindowFacts, scope: string): DChart {
   return {
-    id: "flow",
-    title: "Order flow",
-    howToRead: `Counts in ${c.label}, with ${p.label} in brackets. Received = orders created (drafts excluded); picked = picking authorised; invoiced = SAP invoices dated in the period; dispatched = orders that left; delivered = deliveries recorded.`,
-    kpis: [
-      kpi("Orders received", cur.ordersReceived, prev.ordersReceived, "up-good", "Orders created, drafts excluded"),
-      kpi("Orders picked", cur.ordersPicked, prev.ordersPicked, "up-good", "Picking authorised"),
-      kpi("Invoices", cur.invoices.count, prev.invoices.count, "up-good", "SAP invoices dated in the period, not cancelled"),
-      { label: "Invoiced value (USD)", value: usd(cur.invoices.usdTotal), previous: usd(prev.invoices.usdTotal), change: percentChange(Number(cur.invoices.usdTotal), Number(prev.invoices.usdTotal)), polarity: "up-good", basis: `SAP invoice totals in USD${cur.invoices.otherCurrency ? `; ${cur.invoices.otherCurrency} invoice(s) in other currencies not included` : ""}${cur.invoices.usdMissingTotal ? `; ${cur.invoices.usdMissingTotal} without a total` : ""}` },
-      kpi("Orders dispatched", cur.ordersDispatched, prev.ordersDispatched, "up-good", "Orders with a dispatch that departed"),
-      kpi("Deliveries recorded", cur.deliveries.count, prev.deliveries.count, "up-good", "Delivery outcomes recorded"),
-      { label: "Delivered sales (USD)", value: usd(cur.deliveries.salesUsd), previous: usd(prev.deliveries.salesUsd), change: percentChange(Number(cur.deliveries.salesUsd), Number(prev.deliveries.salesUsd)), polarity: "up-good", basis: `Accepted quantity x approved price (prices as entered)${cur.deliveries.unpricedLines ? `; ${cur.deliveries.unpricedLines} unpriced line(s) not valued` : ""}` },
+    kind: "hbars",
+    title: `Where the orders received ${scope} are now`,
+    howToRead: "Each bar counts orders received in this period by the stage they have reached now. Hover for the exact count.",
+    format: "count",
+    series: [{ key: "orders", label: "Orders", color: COLORS.orders }],
+    rows: f.orders.pipeline.filter((s) => s.count > 0 || ["AWAITING_APPROVAL", "APPROVED", "READY_TO_INVOICE", "DELIVERED"].includes(s.key)).map((s) => ({ label: s.label, values: { orders: s.count } })),
+    emptyText: `No order was received ${scope}.`,
+  };
+}
+
+function moneyChart(f: WindowFacts, scope: string): DChart {
+  const row = (label: string, inV: number | null, outV: number | null) => ({ label, values: { in: inV, out: outV } });
+  return {
+    kind: "hbars",
+    title: `Money in against money lost or spent ${scope}`,
+    howToRead: "Green bars are money coming in, red bars money lost or spent. They are different things and are never added together. Hover for exact USD.",
+    format: "usd",
+    series: [
+      { key: "in", label: "Money in", color: COLORS.moneyIn, stack: "m" },
+      { key: "out", label: "Money lost or spent", color: COLORS.unavailable, stack: "m" },
     ],
-    completeness: { subject: "deliveries recorded", total: cur.deliveries.count, parts: [{ label: "valued in USD", count: cur.deliveries.count - cur.deliveries.otherCurrency, tone: cur.deliveries.unpricedLines ? "warn" : "good" }, { label: "in another currency (not valued)", count: cur.deliveries.otherCurrency, tone: "missing" }] },
-    notes: cur.deliveries.unpricedLines ? [`${cur.deliveries.unpricedLines} delivered line(s) have no approved price and are not in the delivered sales value.`] : undefined,
-    chart: {
-      title: "Where orders are in the flow",
-      howToRead: "Each pair of bars is one stage: this period against the comparison period. A stage far below the one before it is where work is waiting.",
-      currentLabel: c.label,
-      previousLabel: p.label,
-      bars: [
-        { label: "Received", current: cur.ordersReceived, previous: prev.ordersReceived },
-        { label: "Picked", current: cur.ordersPicked, previous: prev.ordersPicked },
-        { label: "Invoiced", current: cur.invoices.count, previous: prev.invoices.count },
-        { label: "Dispatched", current: cur.ordersDispatched, previous: prev.ordersDispatched },
-        { label: "Delivered", current: cur.deliveries.count, previous: prev.deliveries.count },
-      ],
+    rows: [
+      row("Invoiced", num(f.invoiced.usdTotal), null),
+      row("Delivered (accepted)", num(f.deliveries.salesUsd), null),
+      row("Unavailable at picking", null, num(f.picking.unavailableValue)),
+      row("Confirmed lost", null, num(f.lost.confirmed.value)),
+      row("Awaiting customer decision", null, num(f.lost.awaiting.value)),
+      row("Rejected at delivery", null, num(f.deliveries.rejectedUsd)),
+      row("Claims exposure", null, num(f.claims.exposureUsd)),
+      row("Trip cost", null, num(f.trips.costUsd)),
+    ],
+    emptyText: `No money moved ${scope}.`,
+  };
+}
+
+function requestedChart(f: WindowFacts, scope: string): DChart {
+  return {
+    kind: "hbars",
+    title: `Requested against unavailable, by product (${scope})`,
+    howToRead: "For the 10 products with the most value short: the value requested at picking (blue) and the part that was not available (red), at order prices.",
+    format: "usd",
+    series: [
+      { key: "requested", label: "Requested", color: COLORS.requested },
+      { key: "unavailable", label: "Unavailable", color: COLORS.unavailable },
+    ],
+    rows: f.picking.byProduct.slice(0, 10).map((p) => ({ label: p.name, values: { requested: p.requestedValue, unavailable: p.unavailableValue } })),
+    emptyText: `No picking started ${scope}.`,
+  };
+}
+
+function invoiceTripChart(f: WindowFacts, scope: string): DChart {
+  const rows = f.invoiced.rows.filter((r) => r.invoiceTotal !== null && r.currency.toUpperCase() === "USD").slice(0, 15);
+  return {
+    kind: "bars",
+    title: `Each invoice against the trip cost of delivering it (${scope})`,
+    howToRead: "Per invoice: the invoice value and its share of the trip cost (the trip's cost split by the trip's allocation method). No bar for trip cost = not on a trip yet, or the trip has no cost recorded.",
+    format: "usd",
+    series: [
+      { key: "invoice", label: "Invoice value", color: COLORS.moneyIn },
+      { key: "trip", label: "Trip cost share", color: COLORS.tripCost },
+    ],
+    rows: rows.map((r) => ({ label: r.invoiceNumber, values: { invoice: num(r.invoiceTotal!), trip: r.tripCostShare === null ? null : num(r.tripCostShare) } })),
+    emptyText: `No USD invoice is dated ${scope}.`,
+  };
+}
+
+function invoiceSection(f: WindowFacts, scope: string): DSection {
+  const c = f.invoiced.combined;
+  return {
+    id: "invoices-trips",
+    title: "Invoices and what it cost to deliver them",
+    howToRead: `Every invoice dated ${scope}, with the trip that carried the order and the order's share of that trip's cost. "After delivery cost" = invoice value minus that share.`,
+    kpis: [
+      kpi("Invoices with a trip cost", `${c.invoices} of ${f.invoiced.count}`, null, null, "neutral", "The rest are not on a trip yet, or the trip has no USD cost"),
+      kpi("Invoiced (those invoices)", money(c.invoiced), null, null, "up-good", "USD", "money-in"),
+      kpi("Trip cost of delivering them", money(c.tripCost), null, null, "down-good", "Allocated trip cost, USD", "money-out"),
+      kpi("After delivery cost", money(c.afterDeliveryCost), null, null, "up-good", "Invoiced minus trip cost, combined", "money-in"),
+    ],
+    charts: [invoiceTripChart(f, scope)],
+    table: {
+      columns: ["Invoice", "Order", "Customer", "Invoice value", "Trip", "Trip cost share", "Cost basis", "After delivery cost"],
+      rows: f.invoiced.rows.map((r) => [r.invoiceNumber, r.orderReference ?? "not matched", r.customer, r.invoiceTotal === null ? "no total" : `${r.currency} ${Number(r.invoiceTotal).toFixed(2)}`, r.tripReference ?? "—", r.tripCostShare === null ? "—" : money(r.tripCostShare), r.costBasis, r.afterDeliveryCost === null ? "—" : money(r.afterDeliveryCost)]),
+      emptyText: `No invoice is dated ${scope}.`,
     },
+    completeness: { subject: "invoices", total: f.invoiced.count, parts: [{ label: "with trip cost", count: c.invoices, tone: "good" }, { label: "no trip cost yet", count: f.invoiced.count - c.invoices, tone: "warn" }] },
   };
 }
 
-function lostSection(cur: PeriodFacts, prev: PeriodFacts, label: string): DSection {
-  const l = cur.leakage.lost;
-  const lp = prev.leakage.lost;
+function tripCompleteness(f: WindowFacts, subject: string): DCompleteness {
+  return { subject, total: f.trips.departed, parts: [{ label: "settled (actual cost)", count: f.trips.settled, tone: "good" }, { label: "provisional (advance/standard)", count: f.trips.departed - f.trips.settled - f.trips.noCost, tone: "warn" }, { label: "no USD cost", count: f.trips.noCost, tone: "missing" }] };
+}
+
+async function plannedTripsIn(w: Window, includeDemo: boolean) {
+  const trips = await prisma.trip.findMany({ where: { status: "PLANNED", plannedDepartureAt: { gte: w.from, lt: w.to }, ...(includeDemo ? {} : { isDemo: false }) }, orderBy: { plannedDepartureAt: "asc" }, take: 30, select: { id: true, reference: true, vehicle: { select: { registrationNumber: true } }, driver: { select: { name: true } }, stops: { select: { customerLocation: { select: { geoBasis: true } }, dispatchRecords: { select: { status: true } } } } } });
+  return Promise.all(
+    trips.map(async (t) => {
+      const live = t.stops.filter((s) => s.dispatchRecords.some((d) => d.status !== "CANCELLED"));
+      const unpinned = live.filter((s) => s.customerLocation?.geoBasis !== "ACTUAL_PIN").length;
+      const s = unpinned === 0 && live.length > 1 ? await suggestTripStopOrder(t.id) : null;
+      return { id: t.id, reference: t.reference, vehicle: t.vehicle.registrationNumber, driver: t.driver.name, stops: live.length, unpinned, currentKm: s?.ok ? s.currentKm : null, suggestedKm: s?.ok ? s.suggestedKm : null, savingKm: s?.ok && !s.sameOrder ? s.differenceKm : s?.ok ? 0 : null };
+    })
+  );
+}
+
+function routeSection(f: WindowFacts, planned: Awaited<ReturnType<typeof plannedTripsIn>>, scope: string): DSection {
   return {
-    id: "lost",
-    title: "Availability failures and lost sales",
-    howToRead: `Lines that could not be supplied in ${label}. Confirmed lost and awaiting the customer's decision are separate: a pending decision can still become a substitute or a back order, so the two are never added.`,
+    id: "trips-routes",
+    title: "Trips and routes",
+    howToRead: `Trips that left ${scope} with what they carried and cost, and trips planned to leave ${scope} with a shorter stop order where one was found (estimated distances). The route planner groups every order waiting to be dispatched into suggested runs.`,
     kpis: [
-      kpi("Lines short at picking", l.failures, lp.failures, "down-good", "Unfulfilled demand lines created"),
-      { label: "Confirmed lost (USD)", value: usd(l.confirmed.value), previous: usd(lp.confirmed.value), change: null, polarity: "down-good", basis: `${l.confirmed.count} line(s) at order prices${l.confirmed.unpriced ? `; ${l.confirmed.unpriced} unpriced, not valued` : ""}` },
-      { label: "Awaiting customer decision (USD)", value: usd(l.awaiting.value), previous: usd(lp.awaiting.value), change: null, polarity: "neutral", basis: `${l.awaiting.count} line(s), not yet lost${l.awaiting.unpriced ? `; ${l.awaiting.unpriced} unpriced` : ""}` },
+      kpi("Trips that left", n(f.trips.departed), null, null, "neutral", "Departed in the period"),
+      kpi("Sales they carried", money(f.trips.salesUsd), null, null, "up-good", "Trips with a USD cost and priced orders", "money-in"),
+      kpi("Their cost", money(f.trips.costUsd), null, null, "down-good", "Actual once settled", "money-out"),
+      kpi("After delivery cost", money(f.trips.deliveryAdjustedUsd), null, null, "up-good", "Sales minus trip cost (delivery-adjusted)", "money-in"),
     ],
+    table: {
+      columns: ["Trip", "Corridor", "Vehicle", "Driver", "Drops", "Sales", "Cost (basis)", "After delivery cost", "Km (basis)"],
+      rows: f.trips.rows.map((t) => [t.reference, t.corridorName ?? "—", t.vehicleLabel, t.driverName, String(t.drops), money(t.sales), t.cost === null ? "no USD cost" : `${money(t.cost)} (${t.costBases.join("+").toLowerCase()})`, t.deliveryAdjusted === null ? "—" : money(t.deliveryAdjusted), t.km === null ? "—" : `${t.km} (${(t.kmBasis ?? "").toLowerCase()})`]),
+      emptyText: `No trip left ${scope}.`,
+    },
+    notes: planned.length
+      ? planned.map((p) => `Planned ${p.reference} (${p.vehicle}, ${p.driver}, ${p.stops} stop(s)): ${p.unpinned ? `${p.unpinned} stop(s) not pinned -- cannot be routed` : p.currentKm === null ? "single stop" : p.savingKm ? `current order ${p.currentKm} km, suggested ${p.suggestedKm} km -- ${p.savingKm} km shorter` : `current order ${p.currentKm} km is already the shortest found`}.`)
+      : [`No trip is planned to leave ${scope}.`],
+    completeness: tripCompleteness(f, "trips that left"),
+    links: [{ label: "Open the route planner", href: "/trips/planner" }, { label: "Trips", href: "/trips" }],
   };
 }
 
-function exceptionsSection(cur: PeriodFacts, prev: PeriodFacts, label: string): DSection {
+function scopeOf(view: DirectorView, partial: boolean): string {
+  if (view === "week") return partial ? "this week" : "that week";
+  return partial ? "today" : `on ${DAY_NAMES[view]}`;
+}
+
+export async function buildDayReport(view: DayKey, weekStart: string, now: Date, includeDemo: boolean): Promise<DirectorReport> {
+  const w = directorWindow(view, weekStart, now);
+  const scope = scopeOf(view, w.partial);
+  const base = { view, title: `${DAY_NAMES[view]} report`, weekStart, date: w.date, generatedAt: now.toISOString(), currentLabel: w.current.label, priorLabel: w.comparison.label, partial: w.partial, future: w.future };
+  if (w.future) {
+    return { ...base, completeness: { subject: "events", total: 0, parts: [] }, headline: [], attention: [], changes: [], sections: [], notes: [`${DAY_NAMES[view]} ${w.date} has not started yet. Nothing has happened to report.`] };
+  }
+  const [f, p, planned] = await Promise.all([windowFacts(w.current, includeDemo), windowFacts(w.comparison, includeDemo), plannedTripsIn(w.current, includeDemo)]);
+  const live = w.partial ? await Promise.all([livePositions(includeDemo), positions(now, includeDemo, (await getSettingValues())["management.outstandingOrderAgeDays"] ?? 14)]) : null;
+
+  const comparables: Comparable[] = [
+    { label: "Orders received", current: f.orders.received, previous: p.orders.received, polarity: "up-good" },
+    { label: "Money invoiced", current: num(f.invoiced.usdTotal), previous: num(p.invoiced.usdTotal), polarity: "up-good", format: (x) => money(x) },
+    { label: "Delivered (accepted) value", current: num(f.deliveries.salesUsd), previous: num(p.deliveries.salesUsd), polarity: "up-good", format: (x) => money(x) },
+    { label: "Lost through unavailability", current: num(f.picking.unavailableValue), previous: num(p.picking.unavailableValue), polarity: "down-good", format: (x) => money(x) },
+    { label: "Deliveries rejected", current: f.deliveries.exceptions, previous: p.deliveries.exceptions, polarity: "down-good" },
+    { label: "Invoice claims reported", current: f.claims.opened, previous: p.claims.opened, polarity: "down-good" },
+  ];
+  const awaitingApproval = f.orders.pipeline.filter((s) => s.key === "AWAITING_REVIEW" || s.key === "AWAITING_APPROVAL").reduce((a, s) => a + s.count, 0);
+  const attention = buildAttention({
+    scope,
+    awaitingApproval,
+    awaitingFulfilment: f.orders.awaitingFulfilment,
+    awaitingCustomerDecision: { count: f.lost.awaiting.count, valueUsd: f.lost.awaiting.value },
+    confirmedLost: { count: f.lost.confirmed.count, valueUsd: f.lost.confirmed.value },
+    deliveryExceptions: f.deliveries.exceptions,
+    claimsOpened: { count: f.claims.opened, exposureUsd: f.claims.exposureUsd },
+    invoicesWithoutTripCost: f.invoiced.count - f.invoiced.combined.invoices,
+    lossMakingOrders: 0,
+    plannedTrips: planned.map((t) => ({ reference: t.reference, unpinned: t.unpinned, savingKm: t.savingKm })),
+    live: live ? { recommendations: live[1].recommendations, overdueSettlements: live[1].unsettled.overdueCount } : undefined,
+  });
+
+  const sections: DSection[] = [
+    {
+      id: "orders",
+      title: "Orders and the order pipeline",
+      howToRead: `What happened to orders ${scope}: received, approved, picked, invoiced, dispatched and delivered are each counted when that step happened ${scope}. The chart follows the orders RECEIVED ${scope} to where they are now.`,
+      kpis: [
+        kpi("Received", n(f.orders.received), n(p.orders.received), percentChange(f.orders.received, p.orders.received), "up-good", "Orders received"),
+        kpi("Approved", n(f.orders.approvedInWindow), n(p.orders.approvedInWindow), null, "up-good", "Approvals recorded (any receipt date)"),
+        kpi("Picked", n(f.orders.pickedInWindow), n(p.orders.pickedInWindow), null, "up-good", "Picking authorised"),
+        kpi("Invoiced", n(f.invoiced.count), n(p.invoiced.count), null, "up-good", "SAP invoices dated"),
+        kpi("Dispatched", n(f.orders.dispatchedInWindow), n(p.orders.dispatchedInWindow), null, "up-good", "Orders whose truck left"),
+        kpi("Delivered", n(f.deliveries.count), n(p.deliveries.count), null, "up-good", "Delivery outcomes recorded"),
+      ],
+      charts: [pipelineChart(f, scope)],
+    },
+    {
+      id: "availability",
+      title: "Picking availability: requested against unavailable",
+      howToRead: `Picking started ${scope}. Availability = found / requested quantity. Values are at order prices in USD${f.picking.unpricedLines ? `; ${f.picking.unpricedLines} line(s) without a USD price are not valued` : ""}.`,
+      kpis: [
+        kpi("Picking availability rate", pct(f.picking.availabilityRate), pct(p.picking.availabilityRate), null, "up-good", `${f.picking.lines} line(s)`),
+        kpi("Value requested", money(f.picking.requestedValue), money(p.picking.requestedValue), null, "neutral", "At order prices"),
+        kpi("Value unavailable", money(f.picking.unavailableValue), money(p.picking.unavailableValue), null, "down-good", "At order prices", "money-out"),
+      ],
+      charts: [requestedChart(f, scope)],
+      table: { columns: ["Product", "Units", "Requested (USD)", "Unavailable (USD)", "Available"], rows: f.picking.byProduct.map((r) => [r.name, r.units, r.requestedValue.toFixed(2), r.unavailableValue.toFixed(2), r.requestedValue ? `${Math.round(((r.requestedValue - r.unavailableValue) / r.requestedValue) * 1000) / 10}%` : "—"]), emptyText: `No picking started ${scope}.` },
+    },
+    {
+      id: "money",
+      title: "Money in against money lost",
+      howToRead: `Money that came in ${scope} (invoiced; delivered and accepted) beside every kind of loss or cost ${scope}. Confirmed lost and awaiting the customer are separate: a pending decision may still become a substitute or a back order.`,
+      charts: [moneyChart(f, scope)],
+    },
+    invoiceSection(f, scope),
+    {
+      id: "claims",
+      title: "Invoice claims",
+      howToRead: `Claims reported ${scope} and the credit they could cost${live ? ". The last two figures are positions now, for every open claim" : ""}.`,
+      kpis: [
+        kpi("Claims reported", n(f.claims.opened), n(p.claims.opened), null, "down-good", "Claim date in the period"),
+        kpi("Of those, still open", n(f.claims.stillOpen), null, null, "down-good", "Open, under investigation or awaiting"),
+        kpi("Exposure raised", money(f.claims.exposureUsd), money(p.claims.exposureUsd), null, "down-good", "Potential credit, USD", "money-out"),
+        ...(live ? [kpi("Open claims (now)", n(live[0].openClaims), null, null, "down-good", "Every open claim, any date"), kpi("Claims exposure (now)", money(live[0].exposureUsd), null, null, "down-good", "Every open claim, USD", "money-out")] : []),
+      ],
+      links: [{ label: "Invoice claims", href: "/invoice-claims" }],
+    },
+    routeSection(f, planned, scope),
+  ];
+  if (live) sections.push({ id: "now", title: "Right now (live positions)", howToRead: "Positions at this moment, whenever they started -- shown only on today's tab.", kpis: [kpi("Orders awaiting fulfilment (all)", n(live[0].awaitingFulfilment), null, null, "down-good", "Approved or picking, not dispatched, any receipt date"), kpi("Waiting to be invoiced (all)", n(live[1].invoicingBacklog.count), null, null, "down-good", live[1].invoicingBacklog.oldestDays === null ? "None" : `Oldest ${live[1].invoicingBacklog.oldestDays} day(s)`), kpi("Pending approvals", n(live[1].approvals.count), null, null, "down-good", "All areas"), kpi("Trips with unsettled cash", n(live[1].unsettled.count), null, null, "down-good", `${live[1].unsettled.overdueCount} overdue`)] });
+
   return {
-    id: "exceptions",
-    title: "Claims, credit notes and delivery exceptions",
-    howToRead: `Raised in ${label}. A claim is a customer dispute; a credit note is money given back in SAP. Rejected value is the rejected quantity at the approved price.`,
-    kpis: [
-      kpi("Claims opened", cur.leakage.claimsOpened, prev.leakage.claimsOpened, "down-good", "Invoice claims created"),
-      { label: "Credit notes (USD)", value: usd(cur.leakage.creditNotes.usd), previous: usd(prev.leakage.creditNotes.usd), change: null, polarity: "down-good", basis: `${cur.leakage.creditNotes.count} credit note(s) dated in the period${cur.leakage.creditNotes.otherCurrencyCount ? `; ${cur.leakage.creditNotes.otherCurrencyCount} in another or unrecorded currency not included` : ""}` },
-      kpi("Deliveries partly or fully rejected", cur.deliveries.exceptions, prev.deliveries.exceptions, "down-good", `${cur.deliveries.outcomes.PARTIALLY_REJECTED ?? 0} partly, ${cur.deliveries.outcomes.FULLY_REJECTED ?? 0} fully`),
-      { label: "Rejected at delivery (USD)", value: usd(cur.deliveries.rejectedUsd), previous: usd(prev.deliveries.rejectedUsd), change: null, polarity: "down-good", basis: "Rejected quantity x approved price" },
-    ],
+    ...base,
+    completeness: tripCompleteness(f, "trips that left"),
+    headline: headline(f, p, scope),
+    attention,
+    changes: buildChanges(comparables, w.comparison.label),
+    sections,
+    notes: notes(w.partial),
   };
 }
 
-function backlogSection(pos: Positions): DSection {
-  return {
-    id: "backlog",
-    title: "Invoicing backlog (now)",
-    howToRead: "Orders picked and authorised but with no SAP invoice yet. Goods cannot be dispatched until invoiced. Age counts from when the order became ready to invoice.",
-    kpis: [
-      { label: "Orders waiting to be invoiced", value: n(pos.invoicingBacklog.count), previous: null, change: null, polarity: "down-good", basis: "Position now" },
-      { label: "Oldest waiting", value: pos.invoicingBacklog.oldestDays === null ? "none" : `${pos.invoicingBacklog.oldestDays} day(s)`, previous: null, change: null, polarity: "down-good", basis: "Position now" },
-    ],
-    table: { columns: ["Order", "Customer", "Waiting (days)"], rows: pos.invoicingBacklog.rows.map((r) => [r.reference, r.customer, String(r.ageDays)]), emptyText: "Nothing is waiting to be invoiced." },
-  };
-}
-
-function approvalsSection(pos: Positions): DSection {
-  return {
-    id: "approvals",
-    title: "Approvals waiting (now)",
-    howToRead: "Approval requests still pending, by area.",
-    kpis: [{ label: "Pending approvals", value: n(pos.approvals.count), previous: null, change: null, polarity: "down-good", basis: pos.approvals.oldestHours === null ? "Position now" : `Oldest ${formatHours(pos.approvals.oldestHours)}` }],
-    table: { columns: ["Area", "Pending"], rows: pos.approvals.byModule.map(([m, c]) => [m, String(c)]), emptyText: "No approval is waiting." },
-  };
-}
-
-function cashSection(cur: PeriodFacts, prev: PeriodFacts, pos: Positions, label: string): DSection {
-  return {
-    id: "cash",
-    title: "Trip cash advances",
-    howToRead: `Advances handed out in ${label}, and every advance not yet settled now. Overdue = not settled within the configured hours after the truck returned (${pos.unsettled.dueHours} h).`,
-    kpis: [
-      { label: "Advances issued (USD)", value: usd(cur.advances.usd), previous: usd(prev.advances.usd), change: null, polarity: "neutral", basis: `${cur.advances.count} advance line(s) issued${cur.advances.otherCurrency ? `; ${cur.advances.otherCurrency} in other currencies` : ""}` },
-      { label: "Trips with unsettled cash", value: n(pos.unsettled.count), previous: null, change: null, polarity: "down-good", basis: pos.unsettled.totals.length ? pos.unsettled.totals.map((t) => formatCurrencyAmount(t.currency, t.amount)).join(" · ") : "None" },
-      { label: "Overdue settlements", value: n(pos.unsettled.overdueCount), previous: null, change: null, polarity: "down-good", basis: pos.unsettled.overdueUsd ? `USD ${pos.unsettled.overdueUsd} issued on overdue trips` : "None overdue" },
-    ],
-    table: { columns: ["Trip", "Driver · vehicle", "Issued", "Unsettled for", "Overdue"], rows: pos.unsettled.rows.map((r) => [r.reference, `${r.driverName} · ${r.vehicleRegistration}`, r.issued.map((i) => formatCurrencyAmount(i.currency, i.amount)).join(" · "), r.ageHours === null ? "—" : formatHours(r.ageHours), r.overdue ? "Yes" : "No"]), emptyText: "Every advance has been settled." },
-  };
-}
-
-function deliveryResultSection(e: Economics, ePrev: Economics | null, label: string, priorLabel: string): DSection {
-  const t = econTotals(e);
-  const tp = ePrev ? econTotals(ePrev) : null;
-  return {
-    id: "delivery-result",
-    title: "Delivery cost and delivery-adjusted result",
-    howToRead: `Trips that departed in ${label}. Delivery cost is the trip's cost (actual once settled, otherwise the advance -- provisional). Delivery-adjusted sales = sales value of those orders minus their share of trip cost. True margin also subtracts product cost, only for orders whose every line has a cost loaded.`,
-    kpis: [
-      kpi("Trips", e.trips.length, ePrev ? ePrev.trips.length : null, "neutral", "Departed in the period"),
-      { label: "Trip cost (USD)", value: usd(t.tripCost.toFixed(2)), previous: tp ? usd(tp.tripCost.toFixed(2)) : null, change: tp ? percentChange(t.tripCost, tp.tripCost) : null, polarity: "down-good", basis: "Actual where settled, advance or standard otherwise" },
-      { label: "Sales on these trips (USD)", value: usd(t.sales), previous: tp ? usd(tp.sales) : null, change: tp ? percentChange(Number(t.sales), Number(tp.sales)) : null, polarity: "up-good", basis: `${t.includedOrders} order(s) with a price and an allocated cost` },
-      { label: "Delivery-adjusted sales (USD)", value: usd(t.deliveryAdjusted), previous: tp ? usd(tp.deliveryAdjusted) : null, change: tp ? percentChange(Number(t.deliveryAdjusted), Number(tp.deliveryAdjusted)) : null, polarity: "up-good", basis: "Sales minus allocated trip cost" },
-      { label: "True margin (USD)", value: t.costedOrders ? usd(t.trueMargin) : "cost not loaded", previous: tp && tp.costedOrders ? usd(tp.trueMargin) : null, change: null, polarity: "up-good", basis: `${t.costedOrders} of ${t.includedOrders} order(s) fully costed; the rest are not in this figure` },
-      kpi("Orders that lost money on delivery", t.lossMaking, tp ? tp.lossMaking : null, "down-good", "Delivery-adjusted sales below zero"),
-    ],
-    completeness: tripCompleteness(e, "trips in the period"),
-    notes: ePrev ? [`Comparison: ${priorLabel}.`] : undefined,
-  };
-}
-
-function groupTable(rows: GroupRow[], noun: string): DSection["table"] {
-  const best = rankBy(rows, (r) => r.deliveryAdjusted, "desc", 3);
-  const worst = rankBy(rows, (r) => r.deliveryAdjusted, "asc", 3).filter((r) => !best.includes(r));
-  return {
-    columns: ["", noun, "Sales (USD)", "Delivery cost (USD)", "Delivery-adjusted (USD)", "True margin (USD)"],
-    rows: [...best.map((r) => ["Best", r.label, r.sales, r.cost, r.deliveryAdjusted, r.trueMargin ?? "cost not loaded"]), ...worst.map((r) => ["Worst", r.label, r.sales, r.cost, r.deliveryAdjusted, r.trueMargin ?? "cost not loaded"])],
-    emptyText: `No ${noun.toLowerCase()} with priced and costed deliveries in the period.`,
-  };
-}
-
-export async function buildDirectorReport(view: DirectorView, now: Date, anchor: string | null, includeDemo: boolean): Promise<DirectorReport> {
-  const periods = directorPeriods(view, now, anchor);
+export async function buildWeekReport(weekStart: string, now: Date, includeDemo: boolean): Promise<DirectorReport> {
+  const w = directorWindow("week", weekStart, now);
+  const scope = scopeOf("week", w.partial);
+  const days = DAY_KEYS.map((k) => directorWindow(k, weekStart, now)).filter((d) => !d.future);
   const settings = await getSettingValues();
-  const reviewAge = settings["management.outstandingOrderAgeDays"] ?? 14;
-  const [cur, prev, pos, econ, econPrev] = await Promise.all([
-    periodFacts(periods.current, includeDemo),
-    periodFacts(periods.prior, includeDemo),
-    positions(now, includeDemo, reviewAge),
-    loadEconomics({ from: periods.current.from, to: periods.current.to, includeDemo }),
-    loadEconomics({ from: periods.prior.from, to: periods.prior.to, includeDemo }),
-  ]);
-  const c = periods.current;
-  const p = periods.prior;
-  const totals = econTotals(econ);
+  const [f, p, ...perDay] = await Promise.all([windowFacts(w.current, includeDemo), windowFacts(w.comparison, includeDemo), ...days.map((d) => windowFacts(d.current, includeDemo))]);
+  const showSun = days.length === 7 && (perDay[6].orders.received > 0 || perDay[6].deliveries.count > 0 || perDay[6].invoiced.count > 0);
+  const cols = days.map((d, i) => ({ key: d.view as DayKey, facts: perDay[i] })).filter((c) => c.key !== "sun" || showSun);
+  const label = (k: DayKey) => DAY_NAMES[k].slice(0, 3);
+  const today = localDate(now);
+  const highlight = (k: DayKey) => addDays(weekStart, DAY_KEYS.indexOf(k)) === today;
+
+  const metricRows: [string, (x: WindowFacts) => string][] = [
+    ["Orders received", (x) => n(x.orders.received)],
+    ["Order approval rate", (x) => pct(x.orders.approvalRate)],
+    ["Orders awaiting fulfilment (of those received)", (x) => n(x.orders.awaitingFulfilment)],
+    ["Picking availability rate", (x) => pct(x.picking.availabilityRate)],
+    ["Value requested at picking", (x) => money(x.picking.requestedValue)],
+    ["Value unavailable at picking", (x) => money(x.picking.unavailableValue)],
+    ["Delivery acceptance rate", (x) => pct(x.deliveries.acceptanceRate)],
+    ["Deliveries recorded", (x) => n(x.deliveries.count)],
+    ["Deliveries rejected (partly/fully)", (x) => n(x.deliveries.exceptions)],
+    ["Money invoiced", (x) => money(x.invoiced.usdTotal)],
+    ["Delivered (accepted) value", (x) => money(x.deliveries.salesUsd)],
+    ["Confirmed lost", (x) => money(x.lost.confirmed.value)],
+    ["Awaiting customer decision", (x) => money(x.lost.awaiting.value)],
+    ["Invoice claims reported", (x) => n(x.claims.opened)],
+    ["Claims exposure raised", (x) => money(x.claims.exposureUsd)],
+    ["Trips that left", (x) => n(x.trips.departed)],
+    ["Trip cost", (x) => money(x.trips.costUsd)],
+    ["Invoiced minus trip cost (invoices with a trip cost)", (x) => money(x.invoiced.combined.afterDeliveryCost)],
+  ];
 
   const salesTarget = settings["director.weeklySalesTargetUsd"] ?? 0;
   const dropsTarget = settings["director.weeklyDeliveriesTarget"] ?? 0;
-  const weekly = view !== "daily";
-  const salesPace = paceToTarget(Number(cur.deliveries.salesUsd), salesTarget, periods.daysElapsed);
-  const dropsPace = paceToTarget(cur.deliveries.count, dropsTarget, periods.daysElapsed);
-  const pace = weekly
-    ? [salesPace.status === "ok" ? { label: "Delivered sales", percentOfTarget: salesPace.percentOfTarget, aheadBy: salesPace.aheadBy, unit: "USD" } : null, dropsPace.status === "ok" ? { label: "Deliveries", percentOfTarget: dropsPace.percentOfTarget, aheadBy: dropsPace.aheadBy, unit: "deliveries" } : null].filter((x): x is NonNullable<typeof x> => x !== null)
-    : [];
+  const elapsed = Math.min(7, (w.current.to.getTime() - w.current.from.getTime()) / 86400000);
+  const sp = paceToTarget(num(f.deliveries.salesUsd), salesTarget, elapsed);
+  const dp = paceToTarget(f.deliveries.count, dropsTarget, elapsed);
+
+  const charts: DChart[] = [
+    { kind: "bars", title: "Orders received and approval rate, day by day", howToRead: "Bars: orders received each day. Line (right axis): the share of that day's orders now approved or further along.", format: "count", rightFormat: "percent", series: [{ key: "orders", label: "Orders received", color: COLORS.orders }, { key: "rate", label: "Approval rate", color: COLORS.rate, kind: "line", axis: "right" }], rows: cols.map((c) => ({ label: label(c.key), values: { orders: c.facts.orders.received, rate: c.facts.orders.approvalRate }, highlight: highlight(c.key) })), emptyText: "No orders this week." },
+    { kind: "bars", title: "Requested against unavailable (trend)", howToRead: "Value requested at picking each day (blue) and the part that was unavailable (red), at order prices. Line (right axis): picking availability rate.", format: "usd", rightFormat: "percent", series: [{ key: "requested", label: "Requested", color: COLORS.requested }, { key: "unavailable", label: "Unavailable", color: COLORS.unavailable }, { key: "rate", label: "Availability rate", color: COLORS.rate, kind: "line", axis: "right" }], rows: cols.map((c) => ({ label: label(c.key), values: { requested: num(c.facts.picking.requestedValue), unavailable: num(c.facts.picking.unavailableValue), rate: c.facts.picking.availabilityRate }, highlight: highlight(c.key) })), emptyText: "No picking this week." },
+    { kind: "bars", title: "Money invoiced against money lost through unavailability", howToRead: "Each day: invoiced (green) beside value unavailable at picking (red) and confirmed lost (dark red). Never added together.", format: "usd", series: [{ key: "invoiced", label: "Invoiced", color: COLORS.moneyIn }, { key: "unavailable", label: "Unavailable at picking", color: COLORS.unavailable }, { key: "lost", label: "Confirmed lost", color: COLORS.confirmedLost }], rows: cols.map((c) => ({ label: label(c.key), values: { invoiced: num(c.facts.invoiced.usdTotal), unavailable: num(c.facts.picking.unavailableValue), lost: num(c.facts.lost.confirmed.value) }, highlight: highlight(c.key) })), emptyText: "No money moved this week." },
+    { kind: "bars", title: "Money we get against lost sales", howToRead: "Each day: value delivered and accepted (green) against lost sales -- confirmed lost (dark red) and awaiting the customer's decision (amber, not lost yet).", format: "usd", series: [{ key: "delivered", label: "Delivered (accepted)", color: COLORS.moneyIn }, { key: "lost", label: "Confirmed lost", color: COLORS.confirmedLost }, { key: "awaiting", label: "Awaiting decision", color: COLORS.awaiting }], rows: cols.map((c) => ({ label: label(c.key), values: { delivered: num(c.facts.deliveries.salesUsd), lost: num(c.facts.lost.confirmed.value), awaiting: num(c.facts.lost.awaiting.value) }, highlight: highlight(c.key) })), emptyText: "No deliveries or lost sales this week." },
+    { kind: "bars", title: "Invoiced against trip cost", howToRead: "Each day: money invoiced (green) and the cost of the trips that left that day (purple).", format: "usd", series: [{ key: "invoiced", label: "Invoiced", color: COLORS.moneyIn }, { key: "trip", label: "Trip cost", color: COLORS.tripCost }], rows: cols.map((c) => ({ label: label(c.key), values: { invoiced: num(c.facts.invoiced.usdTotal), trip: num(c.facts.trips.costUsd) }, highlight: highlight(c.key) })), emptyText: "No invoices or trips this week." },
+    { kind: "bars", title: "Invoice claims and exposure", howToRead: "Bars: claims reported each day. Line (right axis): the potential credit those claims raise, USD.", format: "count", rightFormat: "usd", series: [{ key: "claims", label: "Claims reported", color: COLORS.claims }, { key: "exposure", label: "Exposure (USD)", color: COLORS.confirmedLost, kind: "line", axis: "right" }], rows: cols.map((c) => ({ label: label(c.key), values: { claims: c.facts.claims.opened, exposure: num(c.facts.claims.exposureUsd) }, highlight: highlight(c.key) })), emptyText: "No claims this week." },
+  ];
+
+  const sections: DSection[] = [
+    { id: "by-day", title: "Day by day", howToRead: "Each column is one business day and counts only what happened that day; the Week column is the whole week (rates are recomputed over the week, not averaged).", table: { columns: ["Measure", ...cols.map((c) => `${label(c.key)} ${addDays(weekStart, DAY_KEYS.indexOf(c.key)).slice(8)}`), "Week"], rows: metricRows.map(([name, fn]) => [name, ...cols.map((c) => fn(c.facts)), fn(f)]), emptyText: "", numbered: true } },
+    { id: "trends", title: "The week in charts", howToRead: "Today's bar is outlined. Hover any bar for exact figures.", charts },
+    { id: "orders", title: "Order pipeline for the week", howToRead: "Orders received this week, by the stage they have reached now.", charts: [pipelineChart(f, scope)] },
+    {
+      id: "targets",
+      title: "Targets",
+      howToRead: `Weekly targets from Administration > Configuration. Straight-line pace = target x days elapsed / 7 (${elapsed.toFixed(1)} of 7 days); a straight line, not a forecast.`,
+      kpis: [
+        sp.status === "ok" ? kpi("Delivered value vs target", `${sp.percentOfTarget}% of ${money(salesTarget)}`, null, null, "up-good", `${money(f.deliveries.salesUsd)} so far; straight-line pace ${money(sp.straightLineByNow)}`) : kpi("Delivered value vs target", "no target set", null, null, "neutral", "Set director.weeklySalesTargetUsd"),
+        dp.status === "ok" ? kpi("Deliveries vs target", `${dp.percentOfTarget}% of ${n(dropsTarget)}`, null, null, "up-good", `${f.deliveries.count} so far; straight-line pace ${dp.straightLineByNow}`) : kpi("Deliveries vs target", "no target set", null, null, "neutral", "Set director.weeklyDeliveriesTarget"),
+      ],
+    },
+    invoiceSection(f, scope),
+    routeSection(f, await plannedTripsIn({ from: startOfLocalDay(weekStart), to: startOfLocalDay(addDays(weekStart, 7)), label: "this week" }, includeDemo), "this week"),
+  ];
 
   const comparables: Comparable[] = [
-    { label: "Orders received", current: cur.ordersReceived, previous: prev.ordersReceived, polarity: "up-good" },
-    { label: "Deliveries", current: cur.deliveries.count, previous: prev.deliveries.count, polarity: "up-good" },
-    { label: "Delivered sales", current: Number(cur.deliveries.salesUsd), previous: Number(prev.deliveries.salesUsd), polarity: "up-good", format: (x) => usd(x.toFixed(2)) },
-    { label: "Delivery exceptions", current: cur.deliveries.exceptions, previous: prev.deliveries.exceptions, polarity: "down-good" },
-    { label: "Lines short at picking", current: cur.leakage.lost.failures, previous: prev.leakage.lost.failures, polarity: "down-good" },
-    { label: "Claims opened", current: cur.leakage.claimsOpened, previous: prev.leakage.claimsOpened, polarity: "down-good" },
+    { label: "Orders received", current: f.orders.received, previous: p.orders.received, polarity: "up-good" },
+    { label: "Money invoiced", current: num(f.invoiced.usdTotal), previous: num(p.invoiced.usdTotal), polarity: "up-good", format: (x) => money(x) },
+    { label: "Lost through unavailability", current: num(f.picking.unavailableValue), previous: num(p.picking.unavailableValue), polarity: "down-good", format: (x) => money(x) },
+    { label: "Invoice claims reported", current: f.claims.opened, previous: p.claims.opened, polarity: "down-good" },
+    { label: "Trip cost", current: num(f.trips.costUsd), previous: num(p.trips.costUsd), polarity: "down-good", format: (x) => money(x) },
   ];
-  const changes = buildChanges(comparables, p.label);
-  const decisions = buildDecisions({
-    recommendations: pos.recommendations,
-    pendingApprovals: { count: pos.approvals.count, oldestHours: pos.approvals.oldestHours },
-    overdueAdvances: { count: pos.unsettled.overdueCount, totalUsd: pos.unsettled.overdueUsd },
-    awaitingCustomerDecision: { count: cur.leakage.lost.awaiting.count, valueUsd: cur.leakage.lost.awaiting.value, unpriced: cur.leakage.lost.awaiting.unpriced },
-    invoicingBacklog: { count: pos.invoicingBacklog.count, oldestDays: pos.invoicingBacklog.oldestDays },
-    deliveryExceptions: cur.deliveries.exceptions,
-    lossMakingOrders: totals.lossMaking,
-    pace,
-    plannedTripsWithUnpinnedStops: pos.plannedTrips.filter((t) => t.unpinned > 0).length,
-    slippingOrders: weekly ? { count: pos.openOrders.slipping.count, ageDays: reviewAge } : { count: 0, ageDays: reviewAge },
+  const attention = buildAttention({
+    scope,
+    awaitingApproval: f.orders.pipeline.filter((s) => s.key === "AWAITING_REVIEW" || s.key === "AWAITING_APPROVAL").reduce((a, s) => a + s.count, 0),
+    awaitingFulfilment: f.orders.awaitingFulfilment,
+    awaitingCustomerDecision: { count: f.lost.awaiting.count, valueUsd: f.lost.awaiting.value },
+    confirmedLost: { count: f.lost.confirmed.count, valueUsd: f.lost.confirmed.value },
+    deliveryExceptions: f.deliveries.exceptions,
+    claimsOpened: { count: f.claims.opened, exposureUsd: f.claims.exposureUsd },
+    invoicesWithoutTripCost: f.invoiced.count - f.invoiced.combined.invoices,
+    lossMakingOrders: 0,
+    plannedTrips: [],
   });
-
-  const sections: DSection[] = [];
-  const targetSection = (): DSection => ({
-    id: "targets",
-    title: "Targets",
-    howToRead: `Weekly targets from Administration > Configuration. Straight-line pace = target x days elapsed / 7 (${periods.daysElapsed.toFixed(1)} of 7 days); it is a straight line, not a forecast.`,
-    kpis: [
-      salesPace.status === "ok" ? { label: "Delivered sales vs target", value: `${salesPace.percentOfTarget}% of ${usd(salesTarget)}`, previous: null, change: null, polarity: "up-good", basis: `${usd(cur.deliveries.salesUsd)} so far; straight-line pace ${usd(salesPace.straightLineByNow)}` } : { label: "Delivered sales vs target", value: "no target set", previous: null, change: null, polarity: "neutral", basis: "Set director.weeklySalesTargetUsd" },
-      dropsPace.status === "ok" ? { label: "Deliveries vs target", value: `${dropsPace.percentOfTarget}% of ${n(dropsTarget)}`, previous: null, change: null, polarity: "up-good", basis: `${cur.deliveries.count} so far; straight-line pace ${dropsPace.straightLineByNow}` } : { label: "Deliveries vs target", value: "no target set", previous: null, change: null, polarity: "neutral", basis: "Set director.weeklyDeliveriesTarget" },
-    ],
-  });
-
-  if (view === "daily") {
-    sections.push(flowSection(cur, prev, c, p), lostSection(cur, prev, c.label), backlogSection(pos), exceptionsSection(cur, prev, c.label), approvalsSection(pos), cashSection(cur, prev, pos, c.label), deliveryResultSection(econ, econPrev, c.label, p.label));
-  } else if (view === "week-start") {
-    const [shortages] = await Promise.all([repeatedShortages(c, includeDemo, settings["management.repeatShortageLines"] ?? 3)]);
-    sections.push(
-      flowSection(cur, prev, c, p),
-      deliveryResultSection(econ, econPrev, c.label, p.label),
-      targetSection(),
-      {
-        id: "carry-over",
-        title: "Carried into this week (now)",
-        howToRead: "Open positions as at now, whenever they started.",
-        kpis: [
-          { label: "Open orders not delivered", value: n(pos.openOrders.count), previous: null, change: null, polarity: "down-good", basis: "Position now" },
-          { label: "Waiting to be invoiced", value: n(pos.invoicingBacklog.count), previous: null, change: null, polarity: "down-good", basis: pos.invoicingBacklog.oldestDays === null ? "Position now" : `Oldest ${pos.invoicingBacklog.oldestDays} day(s)` },
-          { label: "Awaiting customer decision", value: n(pos.awaitingDecisions.count), previous: null, change: null, polarity: "down-good", basis: pos.awaitingDecisions.oldestDays === null ? "Position now" : `Oldest ${pos.awaitingDecisions.oldestDays} day(s)` },
-          { label: "Open claims", value: n(pos.openClaims.count), previous: null, change: null, polarity: "down-good", basis: pos.openClaims.oldestDays === null ? "Position now" : `Oldest ${pos.openClaims.oldestDays} day(s)` },
-          { label: "Pending approvals", value: n(pos.approvals.count), previous: null, change: null, polarity: "down-good", basis: pos.approvals.oldestHours === null ? "Position now" : `Oldest ${formatHours(pos.approvals.oldestHours)}` },
-          { label: "Trips with unsettled cash", value: n(pos.unsettled.count), previous: null, change: null, polarity: "down-good", basis: `${pos.unsettled.overdueCount} overdue` },
-        ],
-      },
-      { id: "order-book", title: "Open order book by age (now)", howToRead: "Orders not yet delivered, by days since they were received.", table: { columns: ["Age", "Orders"], rows: pos.openOrders.buckets.map((b) => [b.label, String(b.count)]), emptyText: "No open orders." } },
-      {
-        id: "planned-trips",
-        title: "Planned trips and consolidation",
-        howToRead: `Trips planned and not yet departed. ${pos.readyToDispatch} invoiced order(s) are not on any trip yet: open a planned trip and use "Orders that could join" to see which add the fewest extra km.`,
-        table: { columns: ["Trip", "Planned departure", "Vehicle", "Driver", "Corridor", "Stops", "Stops not pinned"], rows: pos.plannedTrips.map((t) => [t.reference, date(t.plannedDepartureAt), t.vehicle, t.driver, t.corridor ?? "—", String(t.stops), String(t.unpinned)]), emptyText: "No trips are planned." },
-      },
-      { id: "availability-risk", title: "Availability risks (last week)", howToRead: `Products short on at least ${settings["management.repeatShortageLines"] ?? 3} order lines last week (the configured repeated-shortage line).`, table: { columns: ["Product", "Lines short", "Quantity unavailable"], rows: shortages.map((s) => [s.product, String(s.lines), s.unavailable]), emptyText: "No product ran short repeatedly last week." } },
-      approvalsSection(pos),
-      cashSection(cur, prev, pos, c.label)
-    );
-  } else if (view === "mid-week") {
-    sections.push(
-      flowSection(cur, prev, c, p),
-      targetSection(),
-      { id: "slipping", title: "Slipping orders (now)", howToRead: `Open orders older than ${reviewAge} days (management review age, Administration > Configuration) and not delivered.`, table: { columns: ["Order", "Customer", "Stage", "Age (days)"], rows: pos.openOrders.slipping.rows.map((r) => [r.reference, r.customer, r.status, String(r.ageDays)]), emptyText: "No open order is older than the review age." } },
-      lostSection(cur, prev, c.label),
-      exceptionsSection(cur, prev, c.label),
-      deliveryResultSection(econ, econPrev, c.label, p.label),
-      { id: "actions", title: "Corrective actions open", howToRead: "Open CRITICAL and HIGH recommendations from Decision Intelligence (M15), oldest first.", table: { columns: ["Priority", "Recommendation"], rows: pos.recommendations.map((r) => [r.priority, r.title]), emptyText: "No critical or high recommendation is open." } },
-      cashSection(cur, prev, pos, c.label)
-    );
-  } else {
-    const [reasons, claims] = await Promise.all([lostSaleReasons(c, includeDemo), getClaimComposition({ unresolvedOnly: true, includeDemo, topProducts: 5 })]);
-    const usdExposure = claims.summary.valueByCurrency.find((v) => v.currency === "USD");
-    const byCustomer = groupOrders(econ.orders, (o) => ({ key: o.customerId, label: o.customerName }));
-    const tripById = new Map(econ.trips.map((t) => [t.tripId, t]));
-    const byCorridor = groupOrders(econ.orders, (o) => { const t = tripById.get(o.tripId)!; return { key: t.corridorId ?? "none", label: t.corridorName ?? "No corridor set" }; });
-    const byDriver = groupOrders(econ.orders, (o) => { const t = tripById.get(o.tripId)!; return { key: t.driverId, label: t.driverName }; });
-    const byVehicle = groupOrders(econ.orders, (o) => { const t = tripById.get(o.tripId)!; return { key: t.vehicleId, label: t.vehicleLabel }; });
-    const products = groupLinesByProduct(econ.lines).map((r) => ({ key: r.key, label: r.label, sales: r.sales, cost: r.allocatedCost, deliveryAdjusted: r.deliveryAdjusted, trueMargin: r.trueMargin, costedShare: r.lines ? r.costedLines / r.lines : 0, count: r.lines, costPercentOfSales: null }));
-    const w = waterfallTotals(econ.orders);
-    sections.push(
-      flowSection(cur, prev, c, p),
-      targetSection(),
-      { id: "best-worst-customers", title: "Best and worst customers", howToRead: "Ranked by delivery-adjusted sales on trips that departed this week (top 3, then bottom 3).", table: groupTable(byCustomer, "Customer"), completeness: tripCompleteness(econ, "trips this week") },
-      { id: "best-worst-products", title: "Best and worst products", howToRead: "Ranked by delivery-adjusted sales; each order's trip-cost share is split across its lines by line value.", table: groupTable(products, "Product") },
-      { id: "best-worst-routes", title: "Best and worst routes", howToRead: "By corridor set on the trip.", table: groupTable(byCorridor, "Corridor") },
-      { id: "best-worst-drivers", title: "Best and worst drivers", howToRead: "By the trip's driver. Reflects the routes and customers each driver was given, not only the driver.", table: groupTable(byDriver, "Driver") },
-      { id: "best-worst-vehicles", title: "Best and worst vehicles", howToRead: "By the trip's vehicle.", table: groupTable(byVehicle, "Vehicle") },
-      { id: "lost-causes", title: "Lost sales and their causes", howToRead: "Lost-sale confirmations recorded this week, by reason. Value at the stored estimate where priced.", table: { columns: ["Reason", "Confirmations", "Value (USD)", "Unpriced"], rows: reasons.map((r) => [REASON_LABELS[r.reason] ?? r.reason, String(r.count), r.value, String(r.unpriced)]), emptyText: "No lost sale was confirmed this week." } },
-      { id: "claims-exposure", title: "Claims exposure", howToRead: "Disputed value of unresolved claims as at now (not limited to the week), at invoice prices. A claim is a dispute, not a credit.", kpis: [{ label: "Unresolved claim lines", value: n(claims.summary.claimLineCount), previous: null, change: null, polarity: "down-good", basis: "Position now" }, { label: "Disputed value (USD)", value: usdExposure ? usd(usdExposure.value) : "none", previous: null, change: null, polarity: "down-good", basis: `${claims.summary.valueIncompleteLines} line(s) without a price not valued` }, kpi("Claims opened this week", cur.leakage.claimsOpened, prev.leakage.claimsOpened, "down-good", "Invoice claims created")] },
-      {
-        id: "margin",
-        title: "Delivery-adjusted sales and true margin",
-        howToRead: "From sales to true margin for trips that departed this week. True margin covers only fully-costed orders; the uncosted part is shown, not hidden.",
-        kpis: [
-          { label: "Sales (USD)", value: usd(w.sales), previous: null, change: null, polarity: "up-good", basis: `${w.includedOrders} order(s)` },
-          { label: "Delivery cost (USD)", value: usd(w.deliveryCost), previous: null, change: null, polarity: "down-good", basis: "Allocated trip cost" },
-          { label: "Delivery-adjusted sales (USD)", value: usd(w.deliveryAdjusted), previous: null, change: null, polarity: "up-good", basis: "Sales minus delivery cost" },
-          { label: "Product cost (USD)", value: w.costedOrders ? usd(w.productCost) : "cost not loaded", previous: null, change: null, polarity: "down-good", basis: `${w.costedOrders} fully-costed order(s)` },
-          { label: "True margin (USD)", value: w.costedOrders ? usd(w.trueMargin) : "cost not loaded", previous: null, change: null, polarity: "up-good", basis: `Fully-costed orders only; ${usd(w.uncostedAdjusted)} of delivery-adjusted sales is on orders without full cost` },
-        ],
-        completeness: { subject: "orders this week", total: w.includedOrders, parts: [{ label: "fully costed", count: w.costedOrders, tone: "good" }, { label: "cost not loaded", count: w.includedOrders - w.costedOrders, tone: "missing" }] },
-      },
-      {
-        id: "next-week",
-        title: "Risks into next week (now)",
-        howToRead: "Open positions that will carry into next week.",
-        kpis: [
-          { label: "Planned trips", value: n(pos.plannedTrips.length), previous: null, change: null, polarity: "neutral", basis: `${pos.plannedTrips.filter((t) => t.unpinned > 0).length} with stops not pinned` },
-          { label: "Invoiced, not on a trip", value: n(pos.readyToDispatch), previous: null, change: null, polarity: "down-good", basis: "Position now" },
-          { label: "Waiting to be invoiced", value: n(pos.invoicingBacklog.count), previous: null, change: null, polarity: "down-good", basis: "Position now" },
-          { label: "Awaiting customer decision", value: n(pos.awaitingDecisions.count), previous: null, change: null, polarity: "down-good", basis: "Position now" },
-          { label: "Unsettled trip cash", value: n(pos.unsettled.count), previous: null, change: null, polarity: "down-good", basis: `${pos.unsettled.overdueCount} overdue` },
-        ],
-      },
-      cashSection(cur, prev, pos, c.label)
-    );
-  }
-
-  const notes = [
-    `Times are ${BUSINESS_TIME_ZONE_LABEL}. ${periods.partial ? "The period is still running: figures are to the time shown." : ""}`.trim(),
-    "Money is in USD, the pricing currency, at prices as entered (no VAT adjustment). Figures in other currencies are counted and named, never converted or added.",
-    "Period figures cover the window shown; figures marked \"now\" are positions at the moment the view was generated.",
-    "Trip cost is actual once a trip is settled (cash spent plus fuel drawn on the company fuel account); before that it is the advance issued, which is provisional.",
-    "Demo data is excluded.",
-  ];
-  if (econ.truncated) notes.push("More than 2,000 trips fell in the period; only the first 2,000 are included in trip figures.");
+  if (sp.status === "ok" && sp.aheadBy < 0) attention.push({ severity: "attention", text: `Delivered value is ${sp.percentOfTarget}% of the weekly target, ${money(Math.abs(sp.aheadBy))} behind a straight-line pace.` });
+  if (dp.status === "ok" && dp.aheadBy < 0) attention.push({ severity: "attention", text: `Deliveries are ${dp.percentOfTarget}% of the weekly target, ${Math.abs(dp.aheadBy)} behind a straight-line pace.` });
 
   return {
-    view,
-    title: TITLES[view],
+    view: "week",
+    title: "Weekly summary",
+    weekStart,
+    date: weekStart,
     generatedAt: now.toISOString(),
-    currentLabel: c.label,
-    priorLabel: p.label,
-    partial: periods.partial,
-    anchorDate: periods.anchorDate,
-    completeness: tripCompleteness(econ, "trips in the period"),
-    changes,
-    decisions,
+    currentLabel: w.current.label,
+    priorLabel: w.comparison.label,
+    partial: w.partial,
+    future: w.future,
+    completeness: tripCompleteness(f, "trips that left this week"),
+    headline: headline(f, p, scope),
+    attention,
+    changes: buildChanges(comparables, w.comparison.label),
     sections,
-    notes,
+    notes: notes(w.partial),
   };
+}
+
+function notes(partial: boolean): string[] {
+  return [
+    `Days are ${BUSINESS_TIME_ZONE_LABEL}, Monday to Sunday. A day tab counts only what happened that day; the comparison is the same weekday of the previous week.${partial ? " The period is still running: figures are to the time shown." : ""}`,
+    "Money is USD at prices as entered (no VAT adjustment). Figures in other currencies are counted and named, never converted or added.",
+    "Rates use their own cohort: approval rate = of the orders received in the period, the share approved now; awaiting fulfilment = of those orders, the ones approved but not dispatched.",
+    "Trip cost is actual once a trip is settled (cash plus fuel on the company fuel account); before that it is the advance issued, which is provisional.",
+    "Demo data is excluded.",
+  ];
+}
+
+export async function buildDirectorReport(view: DirectorView, weekStart: string, now: Date, includeDemo: boolean): Promise<DirectorReport> {
+  return view === "week" ? buildWeekReport(weekStart, now, includeDemo) : buildDayReport(view, weekStart, now, includeDemo);
 }

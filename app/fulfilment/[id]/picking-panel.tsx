@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, PlayCircle, CheckCircle2, ShieldCheck, Lock } from "lucide-react";
 import { classifyAvailability, type AvailabilityStatus } from "@/lib/picking/validation";
+import { CollapsibleCard, PagedRowsTable, XL } from "@/app/components/excel-table";
+
+// A cell-filling input, like typing into a spreadsheet cell.
+const XL_INPUT = "h-8 w-full border-0 bg-transparent px-2 text-center text-xs tabular-nums outline-none focus:bg-[#FFFBE6] focus:ring-2 focus:ring-inset focus:ring-[#28583F] disabled:bg-gray-50 disabled:text-gray-400";
 
 /**
  * Milestone 3B (SAP Invoice Handover Specification -- warehouse
@@ -554,103 +558,115 @@ export default function PickingPanel({
         )}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
-        <div className="p-6">
-          <h2 className="text-[15px] font-bold text-[#17251E]">Order Lines</h2>
-          <p className="mt-1 text-xs text-gray-400">
-            Enter what was actually found in the warehouse -- unavailable fills in automatically (and vice versa) so
-            the two always add up to the requested quantity. Override either one at any time if needed.
-          </p>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-y border-gray-100 bg-gray-50/70">
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">#</th>
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Product</th>
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Requested</th>
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Found</th>
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Unavailable</th>
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Notes</th>
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                  Availability
-                </th>
-                <th className="px-6 py-3" />
+      {/* Milestone 18: spreadsheet-style grid -- gridlines, centred cells, row
+          numbers, inputs that fill their cell, 10 lines per page (every line
+          prints), collapsible. Off-page rows are hidden, never unmounted, so
+          unsaved entries on another page are kept. */}
+      <CollapsibleCard
+        id="picking-lines"
+        title="Order Lines"
+        count={session.lines.length}
+        subtitle="Enter what was actually found in the warehouse -- unavailable fills in automatically (and vice versa) so the two always add up to the requested quantity. Override either one at any time if needed."
+      >
+        <div className="px-5 pb-4">
+          <PagedRowsTable
+            noun="lines"
+            minWidth={900}
+            colgroup={
+              <colgroup>
+                <col style={{ width: 40 }} />
+                <col />
+                <col style={{ width: 90 }} />
+                <col style={{ width: 64 }} />
+                <col style={{ width: 96 }} />
+                <col style={{ width: 96 }} />
+                <col style={{ width: 180 }} />
+                <col style={{ width: 120 }} />
+                <col style={{ width: 84 }} />
+              </colgroup>
+            }
+            head={
+              <tr>
+                <th scope="col" className={XL.th}>#</th>
+                <th scope="col" className={XL.th}>Product</th>
+                <th scope="col" className={XL.th}>Requested</th>
+                <th scope="col" className={XL.th}>Unit</th>
+                <th scope="col" className={XL.th}>Found</th>
+                <th scope="col" className={XL.th}>Unavailable</th>
+                <th scope="col" className={XL.th}>Notes</th>
+                <th scope="col" className={XL.th}>Availability</th>
+                <th scope="col" className={XL.th}><span className="sr-only">Save</span></th>
               </tr>
-            </thead>
-            <tbody>
-              {session.lines.map((line) => {
-                const input = inputs[line.orderLineId] ?? emptyInput();
-                const error = lineErrors[line.orderLineId];
-                const availability = classifyAvailability(
-                  line.foundQuantity,
-                  line.unavailableQuantity,
-                  line.requestedQuantity
-                );
-                const badge = AVAILABILITY_BADGE[availability];
-                return (
-                  <tr key={line.id} className="border-b border-gray-50">
-                    <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-400">{line.lineNumber}</td>
-                    <td className="px-6 py-4 text-xs font-medium text-gray-700">{line.originalProductDescription}</td>
-                    <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{line.requestedQuantity}</td>
-                    <td className="px-6 py-4">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        disabled={locked}
-                        value={input.found}
-                        onChange={(e) => updateInput(line.orderLineId, "found", e.target.value, line.requestedQuantity)}
-                        className="w-24 rounded-lg border border-gray-200 px-2 py-1.5 text-xs disabled:bg-gray-50 disabled:text-gray-400"
-                        placeholder="0"
-                      />
-                    </td>
-                    <td className="px-6 py-4">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        disabled={locked}
-                        value={input.unavailable}
-                        onChange={(e) => updateInput(line.orderLineId, "unavailable", e.target.value, line.requestedQuantity)}
-                        className="w-24 rounded-lg border border-gray-200 px-2 py-1.5 text-xs disabled:bg-gray-50 disabled:text-gray-400"
-                        placeholder="0"
-                      />
-                    </td>
-                    <td className="px-6 py-4">
-                      <input
-                        type="text"
-                        disabled={locked}
-                        value={input.notes}
-                        onChange={(e) => updateInput(line.orderLineId, "notes", e.target.value)}
-                        className="w-40 rounded-lg border border-gray-200 px-2 py-1.5 text-xs disabled:bg-gray-50 disabled:text-gray-400"
-                        placeholder="Optional"
-                      />
-                    </td>
-                    <td className="whitespace-nowrap px-6 py-4">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${badge.style}`}>
-                        {badge.label}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-6 py-4">
-                      {!locked && (
-                        <button
-                          type="button"
-                          onClick={() => void saveLine(line.orderLineId)}
-                          disabled={savingLineId === line.orderLineId}
-                          className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
-                        >
-                          {savingLineId === line.orderLineId ? <Loader2 size={12} className="animate-spin" /> : "Save"}
-                        </button>
-                      )}
-                      {error && <p className="mt-1 max-w-[180px] text-[10px] text-[#9B3B3B]">{error}</p>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+            }
+            rows={session.lines.map((line, index) => {
+              const input = inputs[line.orderLineId] ?? emptyInput();
+              const error = lineErrors[line.orderLineId];
+              const availability = classifyAvailability(line.foundQuantity, line.unavailableQuantity, line.requestedQuantity);
+              const badge = AVAILABILITY_BADGE[availability];
+              const unit = lines.find((l) => l.id === line.orderLineId)?.requestedUnitCode ?? "";
+              return (
+                <tr key={line.id} className={XL.row}>
+                  <td className={XL.num} title={`Order line ${line.lineNumber}`}>{index + 1}</td>
+                  <td className={`${XL.td} whitespace-normal font-medium`}>{line.originalProductDescription}</td>
+                  <td className={XL.td}>{line.requestedQuantity}</td>
+                  <td className={XL.td}>{unit}</td>
+                  <td className={`${XL.td} p-0`}>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={`Found quantity, line ${index + 1}`}
+                      disabled={locked}
+                      value={input.found}
+                      onChange={(e) => updateInput(line.orderLineId, "found", e.target.value, line.requestedQuantity)}
+                      className={XL_INPUT}
+                      placeholder="0"
+                    />
+                  </td>
+                  <td className={`${XL.td} p-0`}>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={`Unavailable quantity, line ${index + 1}`}
+                      disabled={locked}
+                      value={input.unavailable}
+                      onChange={(e) => updateInput(line.orderLineId, "unavailable", e.target.value, line.requestedQuantity)}
+                      className={XL_INPUT}
+                      placeholder="0"
+                    />
+                  </td>
+                  <td className={`${XL.td} p-0`}>
+                    <input
+                      type="text"
+                      aria-label={`Notes, line ${index + 1}`}
+                      disabled={locked}
+                      value={input.notes}
+                      onChange={(e) => updateInput(line.orderLineId, "notes", e.target.value)}
+                      className={XL_INPUT}
+                      placeholder="Optional"
+                    />
+                  </td>
+                  <td className={XL.td}>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${badge.style}`}>{badge.label}</span>
+                  </td>
+                  <td className={XL.td}>
+                    {!locked && (
+                      <button
+                        type="button"
+                        onClick={() => void saveLine(line.orderLineId)}
+                        disabled={savingLineId === line.orderLineId}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        {savingLineId === line.orderLineId ? <Loader2 size={12} className="animate-spin" /> : "Save"}
+                      </button>
+                    )}
+                    {error && <p className="mt-1 text-[10px] text-[#9B3B3B]">{error}</p>}
+                  </td>
+                </tr>
+              );
+            })}
+          />
         </div>
-      </div>
+      </CollapsibleCard>
 
       {session.status === "IN_PROGRESS" && (
         <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">

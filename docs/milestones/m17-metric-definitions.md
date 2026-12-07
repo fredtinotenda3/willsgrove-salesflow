@@ -323,49 +323,50 @@ true margin          = delivery-adjusted − product cost   (null + reason other
 - **Map:** delivered orders by pinned location; circle size = orders, colour
   = sign of delivery-adjusted margin (red loss / green covered / grey no cost).
 
-## 14. Director views (17C)
+## 14. Director views (17C, rebuilt in Milestone 18)
 
-Times are business-local (Africa/Harare, UTC+2, no DST); weeks Mon–Sun.
+One tab per business day -- Monday to Saturday, Sunday once reached -- and a
+**Weekly summary**, for any week (`/reports/director/{mon..sun|week}?week=`).
+Days are business-local (Africa/Harare, UTC+2), 00:00 to 24:00 (today: to
+now). **A day tab counts only what happened that day**; nothing carries over
+from another day. Comparison: the same weekday of the previous week (to the
+same time when the day is still running); the week against the previous
+week to the same point.
 
-| View | Period | Compared with |
-| --- | --- | --- |
-| Daily | today so far (a past day: the whole day) | yesterday to the same time |
-| Monday | last complete week | the week before |
-| Wednesday | this week to now | last week to the same point |
-| Friday | this week to now (whole week once over) | last week to the same point |
+| Figure | Definition (window = the tab's day or week) |
+| --- | --- |
+| Orders received | `CustomerOrder.receivedAt` in the window |
+| Order approval rate | of those orders, the share now APPROVED or further along (incl. dispatched/delivered) |
+| Orders awaiting fulfilment | of those orders, the ones APPROVED/PICKING with no dispatch that has left |
+| Order pipeline | those orders by the stage they have reached now |
+| Picking availability rate | found / requested quantity, picking sessions started in the window |
+| Requested vs unavailable | requested and unavailable quantity at picking x order price (USD), by product and, on the weekly summary, by day |
+| Delivery acceptance rate | accepted / dispatched quantity, deliveries recorded in the window |
+| Money invoiced | SAP invoices dated in the window, USD |
+| Delivered (accepted) value | accepted quantity x approved price, deliveries recorded in the window |
+| Lost through unavailability | unavailable at picking (value); of unavailable lines raised in the window, confirmed lost and awaiting the customer -- shown separately, never added |
+| Invoice claims / exposure | claims dated in the window and the potential credit they raise (USD); today's tab also shows every open claim now |
+| Invoice vs trip cost | each invoice dated in the window, the trip that carried its order, the order's share of that trip's cost (trip allocation method) and invoice minus that share; combined totals for invoices that have a trip cost |
+| Trip cost | trips that departed in the window (actual once settled, advance before) |
 
-Period facts: orders received (created, drafts excluded), picked (picking
-authorised), invoices (SAP invoices dated in the period, not cancelled; USD
-value), dispatched (orders whose dispatch departed), deliveries (outcomes
-recorded; delivered sales USD; partly/fully rejected = delivery exceptions),
-lines short at picking, confirmed lost vs awaiting decision, claims opened,
-credit notes, advances issued (approved or not needing approval).
+Rates on the weekly summary are recomputed over the whole week, not averaged
+across days. "Needs attention" lists only items from the tab's own window;
+today's tab adds live items (open CRITICAL/HIGH recommendations, overdue
+settlements) marked "(now)". Charts use one fixed colour per meaning (green
+money in, red lost/unavailable, dark red confirmed lost, amber awaiting the
+customer, purple trip cost, blue requested), each with a legend and exact
+tooltips; today's bar is outlined.
 
-Positions ("now"): invoicing backlog (READY_TO_INVOICE with no live SAP
-invoice; age from becoming ready), open order book by age (not delivered),
-pending approvals, unsettled trip cash and overdue settlements, open claims,
-awaiting customer decisions, open CRITICAL/HIGH M15 recommendations, planned
-trips (stops not pinned), invoiced orders not on a trip.
+**Route planning** (`/trips/planner`): orders invoiced and not yet on any
+dispatch, with a confirmed pin, are grouped into runs by direction from the
+default depot (sweep), runs balanced by number of drops (vehicle capacity
+and product weight are not recorded), each run ordered by nearest neighbour
++ 2-opt; distances ESTIMATED. Suggested number of runs = active vehicles not
+already on a planned or departed trip. Planned trips are listed with their
+current vs shortest stop order. Nothing is created or moved from the page.
 
-**What needs a decision** (deterministic, structural): every open
-CRITICAL/HIGH recommendation; overdue settlements; pending approvals;
-awaiting customer decisions; invoicing backlog; orders older than
-`management.outstandingOrderAgeDays` (weekly views); delivery exceptions;
-orders that lost money on delivery; behind a straight-line pace to a weekly
-target; planned trips with unpinned stops. **What changed:** each headline
-count that moved against the comparison period, flagged when it moved the
-wrong way.
-
-**Targets:** `director.weeklySalesTargetUsd` and
-`director.weeklyDeliveriesTarget` (0 = no target set; the view says so).
-Straight-line pace = target × days elapsed / 7 — a straight line, not a forecast.
-
-Best/worst (Friday): top 3 and bottom 3 by delivery-adjusted sales, by
-customer, product, corridor, driver and vehicle. Availability risk (Monday):
-products short on at least `management.repeatShortageLines` lines last week.
-
-Print: A4 via the browser (all table rows print; pagers hidden). Excel: one
-Summary sheet plus one sheet per section, figures as the page shows them.
+Print: A4 (every row prints, collapsed sections open). Excel: Summary sheet
+(headline, needs attention, what changed, notes) plus one sheet per section.
 
 ## 15. Permissions, settings and audit (17B–D)
 

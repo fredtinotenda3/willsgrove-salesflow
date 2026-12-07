@@ -54,7 +54,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CollapsibleCard, PagedRowsTable, XL } from "@/app/components/excel-table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import DispatchAssignmentHistory from "../../components/dispatch-assignment-history";
 import HandoverPanel from "./handover-panel";
@@ -316,18 +316,23 @@ export default async function OrderDetailPage({ params }: RouteParams) {
           <div className="grid grid-cols-3 gap-6">
             {/* Left column */}
             <div className="col-span-2 space-y-6">
-              {/* Line items */}
-              <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
-                <div className="p-6">
-                  <h2 className="text-[15px] font-bold text-[#17251E]">Order Lines</h2>
-                  <p className="mt-1 text-xs text-gray-400">
+              {/* Line items -- Milestone 18: spreadsheet-style grid (gridlines,
+                  compact rows, centred cells, row numbers), collapsible, 10
+                  lines per page on screen (every line prints). */}
+              <CollapsibleCard
+                id="order-lines"
+                title="Order Lines"
+                count={order.lines.length}
+                subtitle={
+                  <>
                     {order.lines.length} line item{order.lines.length === 1 ? "" : "s"}
                     {editPolicy?.editable && " -- use the pencil to correct a line, then reprint the assembly form if needed"}
-                  </p>
-                  {editPolicy?.lockedReason && (
-                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">{editPolicy.lockedReason}</p>
-                  )}
-                </div>
+                  </>
+                }
+              >
+                {editPolicy?.lockedReason && (
+                  <p className="mx-5 mb-3 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">{editPolicy.lockedReason}</p>
+                )}
 
                 {order.lines.length === 0 ? (
                   <div className="px-6 py-10 text-center">
@@ -339,38 +344,53 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                     </p>
                   </div>
                 ) : (
-                  <Table className="table-fixed">
-                    <TableHeader>
-                      <TableRow className="bg-gray-50/70 hover:bg-gray-50/70">
-                        <TableHead className="w-10 px-4 text-[10px] uppercase tracking-wider text-gray-400">#</TableHead>
-                        <TableHead className="px-4 text-[10px] uppercase tracking-wider text-gray-400">Product</TableHead>
-                        <TableHead className="w-24 px-4 text-right text-[10px] uppercase tracking-wider text-gray-400">Qty</TableHead>
-                        <TableHead className="w-32 px-4 text-right text-[10px] uppercase tracking-wider text-gray-400">Unit Price</TableHead>
-                        <TableHead className="w-28 px-4 text-right text-[10px] uppercase tracking-wider text-gray-400">Tax</TableHead>
-                        <TableHead className="w-32 px-4 text-right text-[10px] uppercase tracking-wider text-gray-400">Line Total</TableHead>
-                        {editPolicy?.editable && <TableHead className="w-20 px-2 text-right text-[10px] uppercase tracking-wider text-gray-400">Edit</TableHead>}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {order.lines.map((line) => {
+                  <div className="px-5 pb-2">
+                    <PagedRowsTable
+                      noun="lines"
+                      minWidth={editPolicy?.editable ? 860 : 790}
+                      colgroup={
+                        <colgroup>
+                          <col style={{ width: 40 }} />
+                          <col />
+                          <col style={{ width: 84 }} />
+                          <col style={{ width: 72 }} />
+                          <col style={{ width: 64 }} />
+                          <col style={{ width: 128 }} />
+                          <col style={{ width: 96 }} />
+                          <col style={{ width: 112 }} />
+                          {editPolicy?.editable && <col style={{ width: 64 }} />}
+                        </colgroup>
+                      }
+                      head={
+                        <tr>
+                          <th scope="col" className={XL.th}>#</th>
+                          <th scope="col" className={XL.th}>Product</th>
+                          <th scope="col" className={XL.th}>SAP item</th>
+                          <th scope="col" className={XL.th}>Qty</th>
+                          <th scope="col" className={XL.th}>Unit</th>
+                          <th scope="col" className={XL.th}>Unit Price</th>
+                          <th scope="col" className={XL.th}>Tax</th>
+                          <th scope="col" className={XL.th}>Line Total</th>
+                          {editPolicy?.editable && <th scope="col" className={XL.th}>Edit</th>}
+                        </tr>
+                      }
+                      rows={
+                      order.lines.map((line, index) => {
                         // SAP-reconciled lineTotal wins once it exists; before that
                         // the derived (subtotal + configured tax) total is shown.
                         const lineAmount = formatLineAmountWithEstimate(line.lineTotal, line.estimatedLineTotal, order.currency);
 
                         return (
-                          <TableRow key={line.id}>
-                            <TableCell className="px-4 align-top text-xs text-gray-400">{line.lineNumber}</TableCell>
-                            <TableCell className="px-4 align-top whitespace-normal">
-                              <p className="text-xs font-medium text-gray-700">{line.originalProductDescription}</p>
-                              {line.sapItemCodeSnapshot && (
-                                <p className="mt-0.5 text-[10px] text-gray-400">SAP item: {line.sapItemCodeSnapshot}</p>
-                              )}
-                              {line.salesNotes && <p className="mt-0.5 text-[10px] italic text-gray-400">{line.salesNotes}</p>}
-                            </TableCell>
-                            <TableCell className="px-4 text-right align-top text-xs text-gray-600">
-                              {line.requestedQuantity} {line.requestedUnitCode}
-                            </TableCell>
-                            <TableCell className="px-4 text-right align-top text-xs text-gray-600">
+                          <tr key={line.id} className={XL.row}>
+                            <td className={XL.num} title={`Line ${line.lineNumber}`}>{index + 1}</td>
+                            <td className={`${XL.td} whitespace-normal`}>
+                              <span className="font-medium">{line.originalProductDescription}</span>
+                              {line.salesNotes && <span className="block text-[10px] italic text-gray-400">{line.salesNotes}</span>}
+                            </td>
+                            <td className={XL.td}>{line.sapItemCodeSnapshot ?? "—"}</td>
+                            <td className={XL.td}>{line.requestedQuantity}</td>
+                            <td className={XL.td}>{line.requestedUnitCode}</td>
+                            <td className={XL.td}>
                               {line.unitPrice !== null ? (
                                 <>
                                   <span>
@@ -397,8 +417,8 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                               ) : (
                                 <span className="text-gray-400">No price</span>
                               )}
-                            </TableCell>
-                            <TableCell className="px-4 text-right align-top text-xs text-gray-600">
+                            </td>
+                            <td className={XL.td}>
                               {line.lineTax !== null ? (
                                 formatCurrencyAmount(order.currency, line.lineTax)
                               ) : line.lineSubtotal !== null ? (
@@ -411,8 +431,8 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                               ) : (
                                 <span className="text-gray-300">--</span>
                               )}
-                            </TableCell>
-                            <TableCell className="px-4 text-right align-top text-xs font-semibold text-gray-700">
+                            </td>
+                            <td className={`${XL.td} font-semibold`}>
                               {lineAmount.isEstimate ? (
                                 <Tooltip>
                                   <TooltipTrigger asChild>
@@ -423,9 +443,9 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                               ) : (
                                 lineAmount.text
                               )}
-                            </TableCell>
+                            </td>
                             {editPolicy?.editable && (
-                              <TableCell className="px-2 text-right align-top">
+                              <td className={XL.td}>
                                 <OrderLineActions
                                   orderId={order.id}
                                   currency={order.currency}
@@ -444,13 +464,14 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                                     salesNotes: line.salesNotes,
                                   }}
                                 />
-                              </TableCell>
+                              </td>
                             )}
-                          </TableRow>
+                          </tr>
                         );
-                      })}
-                    </TableBody>
-                  </Table>
+                      })
+                      }
+                    />
+                  </div>
                 )}
 
                 {/* Totals: derived from the line snapshots (lib/order-pricing.ts); the
@@ -482,7 +503,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                     )}
                   </div>
                 </div>
-              </section>
+              </CollapsibleCard>
 
               {/* Items the customer adds after the order exists: appended while
                   the order is before picking, otherwise a follow-up order. */}

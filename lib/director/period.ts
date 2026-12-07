@@ -1,28 +1,45 @@
 /**
- * Milestone 17C -- the Director's time windows (pure).
+ * Milestone 17C / 18 -- the Director's time windows (pure).
  *
- * Days and weeks are business-local: Zimbabwe (Africa/Harare, UTC+2, no
- * daylight saving), so "today" starts at 00:00 in Harare, not UTC. Weeks run
- * Monday to Sunday. Every comparison is like for like:
- *   daily       today so far           vs yesterday to the same time
- *   week-start  last complete week     vs the week before it
- *   mid-week    this week to now       vs last week to the same point
- *   week-end    this week to now (the whole week once it is over)
- *                                      vs last week to the same point
+ * Days are business-local: Zimbabwe (Africa/Harare, UTC+2, no daylight
+ * saving), so a day starts at 00:00 in Harare, not UTC. Weeks run Monday to
+ * Sunday. Each tab is ONE window and shows only what happened inside it:
+ *
+ *   mon .. sun   that business day (today: to now)
+ *   week         the whole week (this week: to now)
+ *
+ * The comparison is like for like: a day against the SAME weekday of the
+ * previous week (Monday is not compared with Saturday -- produce ordering
+ * has a strong weekday pattern), a week against the previous week to the
+ * same point.
  */
 
 export const BUSINESS_UTC_OFFSET_MINUTES = 120;
 export const BUSINESS_TIME_ZONE_LABEL = "Harare time (UTC+2)";
 
-export type DirectorView = "daily" | "week-start" | "mid-week" | "week-end";
-export const DIRECTOR_VIEWS: readonly DirectorView[] = ["daily", "week-start", "mid-week", "week-end"];
+export const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type DayKey = (typeof DAY_KEYS)[number];
+export type DirectorView = DayKey | "week";
+export const DIRECTOR_VIEWS: readonly DirectorView[] = [...DAY_KEYS, "week"];
+export const DAY_NAMES: Record<DayKey, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 
 export type Window = { from: Date; to: Date; label: string };
-export type DirectorPeriods = { view: DirectorView; current: Window; prior: Window; partial: boolean; weekStart: string; nextWeek: Window; anchorDate: string; daysElapsed: number };
+export type DirectorWindow = {
+  view: DirectorView;
+  weekStart: string;
+  /** Business-local date of the day (day views) or the Monday (week view). */
+  date: string;
+  current: Window;
+  comparison: Window;
+  /** The window has not started yet (a later day of the current week). */
+  future: boolean;
+  /** The window is still running (today / this week). */
+  partial: boolean;
+};
 
 const DAY = 86400000;
 const OFFSET = BUSINESS_UTC_OFFSET_MINUTES * 60000;
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function isDirectorView(v: string | undefined | null): v is DirectorView {
@@ -43,90 +60,80 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 }
 
-/** Monday of the business-local week containing `date`. */
+/** Monday of the week containing `date`. */
 export function mondayOf(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
   return addDays(date, -((d.getUTCDay() + 6) % 7));
 }
 
-export function dayLabel(date: string): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  return `${DAYS[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+export function dayKeyOf(date: string): DayKey {
+  return DAY_KEYS[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7];
 }
 
-function weekLabel(monday: string): string {
-  return `week of ${dayLabel(monday)}`;
+export function dayLabel(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  return `${SHORT[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+export function isValidDate(value: string | null | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 function timeLabel(instant: Date): string {
   return new Date(instant.getTime() + OFFSET).toISOString().slice(11, 16);
 }
 
-function isValidDate(value: string | null | undefined): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+/** The Monday a request refers to: any valid date in the week, clamped to the current week. */
+export function resolveWeekStart(raw: string | null | undefined, now: Date): string {
+  const thisWeek = mondayOf(localDate(now));
+  if (!isValidDate(raw)) return thisWeek;
+  const m = mondayOf(raw);
+  return m > thisWeek ? thisWeek : m;
 }
 
-/**
- * Windows for a view. `anchor` (YYYY-MM-DD, business-local) lets the
- * Director look back at an earlier day or week; a future anchor is clamped
- * to today.
- */
-export function directorPeriods(view: DirectorView, now: Date, anchor?: string | null): DirectorPeriods {
-  const today = localDate(now);
-  const day = isValidDate(anchor) && anchor <= today ? anchor : today;
-  const monday = mondayOf(day);
+/** The tab to open by default: today's day (Sunday opens the week summary). */
+export function defaultView(now: Date): DirectorView {
+  const key = dayKeyOf(localDate(now));
+  return key === "sun" ? "week" : key;
+}
 
-  if (view === "daily") {
-    const from = startOfLocalDay(day);
-    const end = new Date(from.getTime() + DAY);
-    const to = end.getTime() < now.getTime() ? end : now;
-    const partial = to.getTime() < end.getTime();
-    const elapsed = to.getTime() - from.getTime();
-    const priorFrom = new Date(from.getTime() - DAY);
+export function directorWindow(view: DirectorView, weekStart: string, now: Date): DirectorWindow {
+  if (view === "week") {
+    const from = startOfLocalDay(weekStart);
+    const end = startOfLocalDay(addDays(weekStart, 7));
+    const future = from.getTime() > now.getTime();
+    const partial = !future && end.getTime() > now.getTime();
+    const to = partial ? now : end;
+    const span = to.getTime() - from.getTime();
+    const prevFrom = new Date(from.getTime() - 7 * DAY);
     return {
       view,
-      current: { from, to, label: partial ? `${dayLabel(day)}, to ${timeLabel(to)}` : dayLabel(day) },
-      prior: { from: priorFrom, to: new Date(priorFrom.getTime() + elapsed), label: partial ? `${dayLabel(addDays(day, -1))}, to ${timeLabel(to)}` : dayLabel(addDays(day, -1)) },
+      weekStart,
+      date: weekStart,
+      current: { from, to, label: `Week of ${dayLabel(weekStart)}${partial ? `, to ${dayLabel(localDate(now))} ${timeLabel(now)}` : ""}` },
+      comparison: { from: prevFrom, to: new Date(prevFrom.getTime() + Math.max(0, span)), label: `week of ${dayLabel(addDays(weekStart, -7))}${partial ? ", to the same point" : ""}` },
+      future,
       partial,
-      weekStart: monday,
-      nextWeek: { from: startOfLocalDay(monday), to: startOfLocalDay(addDays(monday, 7)), label: weekLabel(monday) },
-      anchorDate: day,
-      daysElapsed: 1,
     };
   }
-
-  if (view === "week-start") {
-    const lastMonday = addDays(monday, -7);
-    return {
-      view,
-      current: { from: startOfLocalDay(lastMonday), to: startOfLocalDay(monday), label: weekLabel(lastMonday) },
-      prior: { from: startOfLocalDay(addDays(lastMonday, -7)), to: startOfLocalDay(lastMonday), label: weekLabel(addDays(lastMonday, -7)) },
-      partial: false,
-      weekStart: lastMonday,
-      nextWeek: { from: startOfLocalDay(monday), to: startOfLocalDay(addDays(monday, 7)), label: weekLabel(monday) },
-      anchorDate: day,
-      daysElapsed: 7,
-    };
-  }
-
-  // mid-week / week-end: this week to now vs last week to the same point.
-  const from = startOfLocalDay(monday);
-  const end = startOfLocalDay(addDays(monday, 7));
-  const to = end.getTime() < now.getTime() ? end : now;
-  const partial = to.getTime() < end.getTime();
-  const elapsed = to.getTime() - from.getTime();
-  const priorFrom = new Date(from.getTime() - 7 * DAY);
+  const date = addDays(weekStart, DAY_KEYS.indexOf(view));
+  const from = startOfLocalDay(date);
+  const end = startOfLocalDay(addDays(date, 1));
+  const future = from.getTime() > now.getTime();
+  const partial = !future && end.getTime() > now.getTime();
+  const to = partial ? now : end;
+  const span = to.getTime() - from.getTime();
+  const prevFrom = new Date(from.getTime() - 7 * DAY);
   return {
     view,
-    current: { from, to, label: partial ? `${weekLabel(monday)}, to ${dayLabel(localDate(to))} ${timeLabel(to)}` : weekLabel(monday) },
-    prior: { from: priorFrom, to: new Date(priorFrom.getTime() + elapsed), label: partial ? `${weekLabel(addDays(monday, -7))}, to the same point` : weekLabel(addDays(monday, -7)) },
+    weekStart,
+    date,
+    current: { from, to, label: `${DAY_NAMES[view]} ${dayLabel(date).slice(4)}${partial ? `, to ${timeLabel(now)}` : ""}` },
+    comparison: { from: prevFrom, to: new Date(prevFrom.getTime() + Math.max(0, span)), label: `${DAY_NAMES[view]} ${dayLabel(addDays(date, -7)).slice(4)}${partial ? `, to ${timeLabel(now)}` : ""}` },
+    future,
     partial,
-    weekStart: monday,
-    nextWeek: { from: end, to: startOfLocalDay(addDays(monday, 14)), label: weekLabel(addDays(monday, 7)) },
-    anchorDate: day,
-    daysElapsed: Math.min(7, Math.max(0, elapsed / DAY)),
   };
 }
 

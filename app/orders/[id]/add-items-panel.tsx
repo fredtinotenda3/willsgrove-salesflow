@@ -14,9 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { unitFromProductName } from "@/lib/po-parse/units";
+import { unitForProduct } from "@/lib/po-parse/units";
 
-type Suggestion = { id: string; itemName: string; sapItemCode: string; unitOfMeasure: string | null };
+type Suggestion = { id: string; itemName: string; sapItemCode: string; unitOfMeasure: string | null; category?: string | null };
 type Row = { key: string; query: string; productId: string | null; sapItemCode: string | null; description: string; quantity: string; unit: string; price: string; suggestions: Suggestion[]; open: boolean };
 
 function blankRow(): Row {
@@ -154,7 +154,7 @@ export default function AddItemsPanel(props: { orderId: string; amendable: boole
                           description: r.description || p.itemName,
                           productId: p.id,
                           sapItemCode: p.sapItemCode,
-                          unit: r.unit || p.unitOfMeasure || unitFromProductName(p.itemName) || "",
+                          unit: r.unit || unitForProduct(p) || "",
                           open: false,
                         })
                       }

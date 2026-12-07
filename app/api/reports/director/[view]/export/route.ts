@@ -3,10 +3,10 @@ import { requireManagementReportAccess } from "@/lib/reporting/access";
 import { recordReportExport } from "@/lib/reporting/export-csv";
 import { buildDirectorReport } from "@/lib/director/build";
 import { buildDirectorWorkbook } from "@/lib/director/xlsx";
-import { isDirectorView } from "@/lib/director/period";
+import { isDirectorView, resolveWeekStart } from "@/lib/director/period";
 
 /**
- * GET /api/reports/director/{daily|week-start|mid-week|week-end}/export?date=YYYY-MM-DD
+ * GET /api/reports/director/{mon..sun|week}/export?week=YYYY-MM-DD
  * Milestone 17C -- Excel export of a Director view. SALES_MANAGER/ADMINISTRATOR,
  * enforced here; audited like every report export. Read-only GET (no CSRF).
  */
@@ -15,15 +15,16 @@ export async function GET(request: NextRequest, context: { params: Promise<{ vie
   if (!auth.ok) return auth.response;
   const { view } = await context.params;
   if (!isDirectorView(view)) return NextResponse.json({ success: false, message: "Unknown view." }, { status: 404 });
-  const anchor = request.nextUrl.searchParams.get("date");
+  const now = new Date();
+  const weekStart = resolveWeekStart(request.nextUrl.searchParams.get("week"), now);
   try {
-    const report = await buildDirectorReport(view, new Date(), anchor, false);
+    const report = await buildDirectorReport(view, weekStart, now, false);
     const buffer = await buildDirectorWorkbook(report);
-    await recordReportExport({ actorId: auth.user.id, reportId: `director-${view}`, filters: { view, anchor: report.anchorDate, format: "xlsx" }, rowCount: report.sections.length });
+    await recordReportExport({ actorId: auth.user.id, reportId: `director-${view}`, filters: { view, weekStart, date: report.date, format: "xlsx" }, rowCount: report.sections.length });
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="director-${view}-${report.anchorDate}.xlsx"`,
+        "Content-Disposition": `attachment; filename="director-${view}-${report.date}.xlsx"`,
         "Cache-Control": "no-store",
       },
     });

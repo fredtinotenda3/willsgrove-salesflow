@@ -1,27 +1,33 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { buildDirectorReport } from "@/lib/director/build";
-import { isDirectorView } from "@/lib/director/period";
+import { isDirectorView, resolveWeekStart } from "@/lib/director/period";
 import { DirectorShell } from "../_components/director-shell";
 import { DirectorReportView } from "../_components/report-view";
 
 /**
- * Milestone 17C -- one Director view (daily / Monday / Wednesday / Friday).
- * Management-only: the page redirects other roles (UX), and the export and
- * every data route re-check the role server-side.
+ * Milestone 18 -- one Director tab: a business day (mon..sun) or the weekly
+ * summary, for the week given by ?week= (any date in it; default this week).
+ * Management-only: the page redirects other roles (UX); the export and every
+ * data route re-check the role server-side.
  */
 export const instant = false;
 
-export default async function DirectorViewPage({ params, searchParams }: { params: Promise<{ view: string }>; searchParams: Promise<{ date?: string }> }) {
+export default async function DirectorViewPage({ params, searchParams }: { params: Promise<{ view: string }>; searchParams: Promise<{ week?: string; date?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.role !== "SALES_MANAGER" && user.role !== "ADMINISTRATOR") redirect("/reports");
   const { view } = await params;
+  // Old M17C links (daily / week-start / mid-week / week-end) open the new tabs.
+  if (view === "daily") redirect("/reports/director");
+  if (view === "week-start" || view === "mid-week" || view === "week-end") redirect("/reports/director/week");
   if (!isDirectorView(view)) notFound();
   const sp = await searchParams;
-  const report = await buildDirectorReport(view, new Date(), sp.date ?? null, false);
+  const now = new Date();
+  const weekStart = resolveWeekStart(sp.week ?? sp.date ?? null, now);
+  const report = await buildDirectorReport(view, weekStart, now, false);
   return (
-    <DirectorShell view={view} anchor={report.anchorDate}>
+    <DirectorShell view={view} weekStart={weekStart} showSunday={false}>
       <DirectorReportView report={report} />
     </DirectorShell>
   );

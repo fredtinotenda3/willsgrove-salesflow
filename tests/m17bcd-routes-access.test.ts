@@ -78,13 +78,13 @@ describe("M17B/C/D routes -- access control", () => {
   it("401 when not signed in", async () => {
     state.user = null;
     for (const [name, call] of MUTATIONS) expect((await call()).status, name).toBe(401);
-    expect((await directorExport(new Request("http://localhost/x") as never, { params: Promise.resolve({ view: "daily" }) })).status).toBe(401);
+    expect((await directorExport(new Request("http://localhost/x") as never, { params: Promise.resolve({ view: "mon" }) })).status).toBe(401);
     expect(dbTouched).not.toHaveBeenCalled();
   });
 
   it("403 for a salesperson (cost, margin and route data are management-only)", async () => {
     for (const [name, call] of MUTATIONS) expect((await call()).status, name).toBe(403);
-    expect((await directorExport(new Request("http://localhost/x") as never, { params: Promise.resolve({ view: "daily" }) })).status).toBe(403);
+    expect((await directorExport(new Request("http://localhost/x") as never, { params: Promise.resolve({ view: "mon" }) })).status).toBe(403);
     expect(dbTouched).not.toHaveBeenCalled();
   });
 

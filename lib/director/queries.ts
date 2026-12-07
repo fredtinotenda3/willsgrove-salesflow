@@ -2,8 +2,6 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { listUnsettledAdvances } from "@/lib/trips/queries";
-import { loadLeakage } from "@/lib/profitability/leakage";
-import { localDate, startOfLocalDay, type Window } from "@/lib/director/period";
 
 /**
  * Milestone 17C -- the facts behind the Director views. Two kinds, never
@@ -15,76 +13,6 @@ import { localDate, startOfLocalDay, type Window } from "@/lib/director/period";
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const OPEN_ORDER_STATUSES = ["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING", "READY_TO_INVOICE"] as const;
 const OPEN_CLAIM_STATUSES = ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION", "APPROVED", "PARTIALLY_RESOLVED"] as const;
-
-export async function periodFacts(w: Window, includeDemo: boolean) {
-  const demo = includeDemo ? {} : { isDemo: false };
-  const range = { gte: w.from, lt: w.to };
-  // SapInvoice.invoiceDate is a DATE: compare on business-local dates.
-  const [received, picked, invoices, dispatched, deliveries, leakage, advances] = await Promise.all([
-    prisma.customerOrder.count({ where: { createdAt: range, status: { not: "DRAFT" }, ...demo } }),
-    prisma.pickingSession.findMany({ where: { authorizedAt: range, ...demo }, select: { orderId: true }, distinct: ["orderId"] }),
-    prisma.sapInvoice.findMany({ where: { invoiceDate: { gte: dateOnly(w.from), lt: dateOnly(w.to, true) }, isCancelledOrReversed: false, ...demo }, select: { currencyCode: true, total: true } }),
-    prisma.dispatchRecord.findMany({ where: { departedAt: range, status: { not: "CANCELLED" }, ...demo }, select: { orderId: true }, distinct: ["orderId"] }),
-    prisma.deliveryRecord.findMany({
-      where: { recordedAt: range, ...demo },
-      select: {
-        outcome: true,
-        dispatchRecord: { select: { order: { select: { currency: true } } } },
-        lines: { select: { acceptedQuantity: true, rejectedQuantity: true, dispatchLine: { select: { orderLine: { select: { approvedUnitPrice: true } } } } } },
-      },
-    }),
-    loadLeakage({ from: w.from, to: w.to, includeDemo }),
-    prisma.tripCashAdvance.findMany({ where: { issuedAt: range, voidedAt: null, trip: demo }, select: { currency: true, amount: true, approvalRequestId: true } }),
-  ]);
-
-  const usdInvoices = invoices.filter((i) => (i.currencyCode ?? "").toUpperCase() === "USD");
-  let deliveredSales = D(0);
-  let rejectedValue = D(0);
-  let unpricedLines = 0;
-  let otherCurrencyDeliveries = 0;
-  const outcomes = { ACCEPTED_IN_FULL: 0, PARTIALLY_REJECTED: 0, FULLY_REJECTED: 0 } as Record<string, number>;
-  for (const d of deliveries) {
-    outcomes[d.outcome] = (outcomes[d.outcome] ?? 0) + 1;
-    if (d.dispatchRecord.order.currency !== "USD") {
-      otherCurrencyDeliveries += 1;
-      continue;
-    }
-    for (const l of d.lines) {
-      const price = l.dispatchLine.orderLine.approvedUnitPrice;
-      if (price === null) {
-        unpricedLines += 1;
-        continue;
-      }
-      deliveredSales = deliveredSales.plus(l.acceptedQuantity.times(price));
-      rejectedValue = rejectedValue.plus(l.rejectedQuantity.times(price));
-    }
-  }
-  // Advances that still await approval were not handed out: only unapproved-free or approved ones count.
-  const approvalIds = advances.map((a) => a.approvalRequestId).filter((v): v is string => v !== null);
-  const approved = approvalIds.length ? new Set((await prisma.approvalRequest.findMany({ where: { id: { in: approvalIds }, status: "APPROVED" }, select: { id: true } })).map((r) => r.id)) : new Set<string>();
-  const issued = advances.filter((a) => a.approvalRequestId === null || approved.has(a.approvalRequestId));
-  const issuedUsd = issued.filter((a) => a.currency === "USD");
-
-  return {
-    ordersReceived: received,
-    ordersPicked: picked.length,
-    invoices: { count: invoices.length, usdCount: usdInvoices.length, usdTotal: usdInvoices.reduce((s, i) => s.plus(i.total ?? 0), D(0)).toFixed(2), usdMissingTotal: usdInvoices.filter((i) => i.total === null).length, otherCurrency: invoices.length - usdInvoices.length },
-    ordersDispatched: dispatched.length,
-    deliveries: { count: deliveries.length, outcomes, exceptions: (outcomes.PARTIALLY_REJECTED ?? 0) + (outcomes.FULLY_REJECTED ?? 0), salesUsd: deliveredSales.toFixed(2), rejectedUsd: rejectedValue.toFixed(2), unpricedLines, otherCurrency: otherCurrencyDeliveries },
-    leakage,
-    advances: { count: issued.length, usd: issuedUsd.reduce((s, a) => s.plus(a.amount), D(0)).toFixed(2), otherCurrency: issued.length - issuedUsd.length },
-  };
-}
-
-export type PeriodFacts = Awaited<ReturnType<typeof periodFacts>>;
-
-/** Business-local date of an instant as a UTC-midnight Date (for @db.Date columns). */
-function dateOnly(instant: Date, endExclusive = false): Date {
-  const day = new Date(`${localDate(instant)}T00:00:00Z`);
-  // An end bound that is not exactly local midnight covers the whole of its (partial) day.
-  if (endExclusive && startOfLocalDay(localDate(instant)).getTime() !== instant.getTime()) day.setUTCDate(day.getUTCDate() + 1);
-  return day;
-}
 
 export async function positions(now: Date, includeDemo: boolean, slippingAgeDays: number) {
   const demo = includeDemo ? {} : { isDemo: false };
@@ -147,23 +75,3 @@ export async function positions(now: Date, includeDemo: boolean, slippingAgeDays
 }
 
 export type Positions = Awaited<ReturnType<typeof positions>>;
-
-/** Lost-sale reasons confirmed in a window (LostSaleRecord), with USD value where priced. */
-export async function lostSaleReasons(w: Window, includeDemo: boolean) {
-  const rows = await prisma.lostSaleRecord.findMany({ where: { confirmedAt: { gte: w.from, lt: w.to }, unfulfilledDemand: includeDemo ? {} : { isDemo: false } }, select: { reason: true, estimatedValue: true } });
-  const map = new Map<string, { count: number; value: Prisma.Decimal; unpriced: number }>();
-  for (const r of rows) {
-    const e = map.get(r.reason) ?? { count: 0, value: D(0), unpriced: 0 };
-    e.count += 1;
-    if (r.estimatedValue === null) e.unpriced += 1;
-    else e.value = e.value.plus(r.estimatedValue);
-    map.set(r.reason, e);
-  }
-  return [...map.entries()].map(([reason, e]) => ({ reason, count: e.count, value: e.value.toFixed(2), unpriced: e.unpriced })).sort((a, b) => b.count - a.count);
-}
-
-/** Products short on two or more orders in the window (availability risk), by number of short lines. */
-export async function repeatedShortages(w: Window, includeDemo: boolean, minLines: number) {
-  const rows = await prisma.unfulfilledDemand.groupBy({ by: ["productDescriptionSnapshot"], where: { createdAt: { gte: w.from, lt: w.to }, status: { not: "SUPERSEDED" }, ...(includeDemo ? {} : { isDemo: false }) }, _count: { _all: true }, _sum: { unavailableQuantity: true } });
-  return rows.filter((r) => r._count._all >= minLines).map((r) => ({ product: r.productDescriptionSnapshot, lines: r._count._all, unavailable: (r._sum.unavailableQuantity ?? D(0)).toFixed(2) })).sort((a, b) => b.lines - a.lines);
-}

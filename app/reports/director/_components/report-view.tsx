@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { AlertOctagon, AlertTriangle, ArrowDownRight, ArrowUpRight, Info } from "lucide-react";
 import { DataCompletenessBadge } from "@/components/kpi/data-completeness-badge";
+import { CollapsibleCard, PagedTable } from "@/app/components/excel-table";
 import type { DirectorReport, DItem, DKpi, DSection } from "@/lib/director/types";
-import { FlowChart } from "./flow-chart";
-import { PagedTable } from "./paged-table";
+import { DirectorChart } from "./director-chart";
 
 const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
 
@@ -28,17 +28,19 @@ function Item({ item }: { item: DItem }) {
   );
 }
 
-function Kpi({ k }: { k: DKpi }) {
+const TONE: Record<NonNullable<DKpi["tone"]>, string> = { "money-in": "border-l-4 border-l-[#2E8B57]", "money-out": "border-l-4 border-l-[#E45756]", neutral: "" };
+
+function Kpi({ k, priorLabel }: { k: DKpi; priorLabel: string }) {
   const good = k.change === null || k.polarity === "neutral" ? null : (k.polarity === "up-good") === k.change > 0;
   const Arrow = k.change !== null && k.change < 0 ? ArrowDownRight : ArrowUpRight;
   return (
-    <div className="rounded-lg border border-gray-100 p-3">
+    <div className={`rounded-lg border border-gray-100 bg-white p-3 ${k.tone ? TONE[k.tone] : ""}`}>
       <p className="text-[11px] text-gray-500">{k.label}</p>
       <p className="mt-1 text-lg font-bold tabular-nums text-[#17251E]">{k.value}</p>
       {k.previous !== null ? (
-        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-gray-500">
+        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-gray-500" title={`Comparison: ${priorLabel}`}>
           {k.change !== null && k.change !== 0 ? <Arrow size={12} className={good === null ? "text-gray-400" : good ? "text-emerald-600" : "text-red-600"} aria-hidden /> : null}
-          <span>was {k.previous}{k.change !== null ? ` (${k.change > 0 ? "+" : ""}${k.change}%)` : ""}</span>
+          <span>{priorLabel.split(",")[0]}: {k.previous}{k.change !== null ? ` (${k.change > 0 ? "+" : ""}${k.change}%)` : ""}</span>
         </p>
       ) : null}
       <p className="mt-1 text-[10px] leading-snug text-gray-400">{k.basis}</p>
@@ -46,31 +48,39 @@ function Kpi({ k }: { k: DKpi }) {
   );
 }
 
-function Section({ s }: { s: DSection }) {
+function Section({ s, priorLabel }: { s: DSection; priorLabel: string }) {
   return (
-    <section className={card}>
-      <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-        <div className="max-w-3xl">
-          <h3 className="text-sm font-bold text-[#17251E]">{s.title}</h3>
-          <p className="mt-0.5 text-[11px] text-gray-500">{s.howToRead}</p>
-        </div>
-        {s.completeness ? <DataCompletenessBadge subject={s.completeness.subject} total={s.completeness.total} parts={s.completeness.parts} /> : null}
-      </div>
-      {s.kpis?.length ? <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-4">{s.kpis.map((k) => <Kpi key={k.label} k={k} />)}</div> : null}
-      {s.chart ? (
-        <div className="px-4 pb-4">
-          <p className="text-xs font-semibold text-[#17251E]">{s.chart.title}</p>
-          <p className="text-[11px] text-gray-500">{s.chart.howToRead}</p>
-          <FlowChart chart={s.chart} />
+    <CollapsibleCard
+      id={s.id}
+      title={s.title}
+      subtitle={s.howToRead}
+      actions={s.completeness ? <DataCompletenessBadge subject={s.completeness.subject} total={s.completeness.total} parts={s.completeness.parts} /> : undefined}
+    >
+      {s.kpis?.length ? <div className="grid gap-3 px-5 pb-4 sm:grid-cols-2 lg:grid-cols-4">{s.kpis.map((k) => <Kpi key={k.label} k={k} priorLabel={priorLabel} />)}</div> : null}
+      {s.charts?.length ? (
+        <div className={`grid gap-5 px-5 pb-4 ${s.charts.length > 1 ? "xl:grid-cols-2" : ""}`}>
+          {s.charts.map((c) => (
+            <figure key={c.title} className="rounded-lg border border-gray-100 p-3">
+              <figcaption>
+                <p className="text-xs font-semibold text-[#17251E]">{c.title}</p>
+                <p className="mb-2 text-[11px] text-gray-500">How to read this: {c.howToRead}</p>
+              </figcaption>
+              <DirectorChart chart={c} />
+            </figure>
+          ))}
         </div>
       ) : null}
-      {s.table ? <PagedTable columns={s.table.columns} rows={s.table.rows} emptyText={s.table.emptyText} note={s.table.note} /> : null}
-      {s.notes?.length ? <ul className="px-4 pb-3 text-[11px] text-gray-500">{s.notes.map((n) => <li key={n}>{n}</li>)}</ul> : null}
-    </section>
+      {s.table ? <div className="px-5 pb-4"><PagedTable columns={s.table.columns} rows={s.table.rows} emptyText={s.table.emptyText} note={s.table.note} numbered={s.table.numbered ?? true} leftAlignFirst={s.id === "by-day"} /></div> : null}
+      {s.notes?.length ? <ul className="list-disc space-y-0.5 px-9 pb-3 text-[11px] text-gray-600">{s.notes.map((n) => <li key={n}>{n}</li>)}</ul> : null}
+      {s.links?.length ? <div className="flex gap-3 px-5 pb-4 text-xs" data-print-hide>{s.links.map((l) => <Link key={l.href} href={l.href} className="font-semibold text-[#1F7A4D] hover:underline">{l.label} →</Link>)}</div> : null}
+    </CollapsibleCard>
   );
 }
 
 export function DirectorReportView({ report }: { report: DirectorReport }) {
+  if (report.future) {
+    return <section className={`${card} p-6 text-sm text-gray-600`}>{report.notes[0]}</section>;
+  }
   return (
     <div className="space-y-5">
       <section className={`${card} p-4`}>
@@ -82,10 +92,11 @@ export function DirectorReportView({ report }: { report: DirectorReport }) {
           </div>
           <DataCompletenessBadge subject={report.completeness.subject} total={report.completeness.total} parts={report.completeness.parts} />
         </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{report.headline.map((k) => <Kpi key={k.label} k={k} priorLabel={report.priorLabel} />)}</div>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#17251E]">What needs a decision</h3>
-            {report.decisions.length === 0 ? <p className="mt-2 text-xs text-gray-500">Nothing needs a decision right now.</p> : <ul className="mt-2 space-y-1.5">{report.decisions.map((d, i) => <Item key={i} item={d} />)}</ul>}
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#17251E]">Needs attention</h3>
+            {report.attention.length === 0 ? <p className="mt-2 text-xs text-gray-500">Nothing from this period needs attention.</p> : <ul className="mt-2 space-y-1.5">{report.attention.map((d, i) => <Item key={i} item={d} />)}</ul>}
           </div>
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#17251E]">What changed</h3>
@@ -93,7 +104,7 @@ export function DirectorReportView({ report }: { report: DirectorReport }) {
           </div>
         </div>
       </section>
-      {report.sections.map((s) => <Section key={s.id} s={s} />)}
+      {report.sections.map((s) => <Section key={s.id} s={s} priorLabel={report.priorLabel} />)}
       <section className={`${card} p-4`}>
         <h3 className="text-xs font-bold uppercase tracking-wider text-[#17251E]">How to read these figures</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-[11px] text-gray-500">{report.notes.map((n) => <li key={n}>{n}</li>)}</ul>

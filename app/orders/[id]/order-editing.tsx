@@ -26,7 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { unitFromProductName } from "@/lib/po-parse/units";
+import { unitForProduct } from "@/lib/po-parse/units";
 
 const DECIMAL = /^\d{1,14}(\.\d{1,4})?$/;
 
@@ -44,7 +44,7 @@ export type EditableLine = {
 };
 
 type Mode = "full" | "priceAndNotes" | "none";
-type Suggestion = { id: string; itemName: string; sapItemCode: string; unitOfMeasure: string | null };
+type Suggestion = { id: string; itemName: string; sapItemCode: string; unitOfMeasure: string | null; category?: string | null };
 
 function useReprintToast(orderId: string) {
   return (title: string) =>
@@ -228,7 +228,7 @@ export function OrderLineActions({ orderId, line, mode, lockedReason, currency }
                               setProductId(p.id);
                               setSapCode(p.sapItemCode);
                               setProductQuery(p.itemName);
-                              const derived = p.unitOfMeasure?.trim() || unitFromProductName(p.itemName);
+                              const derived = unitForProduct(p);
                               if (derived) setUnit(derived);
                               setShowSuggestions(false);
                             }}

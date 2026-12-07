@@ -1,36 +1,54 @@
 /**
- * Milestone 17C -- the Director report shape shared by the page, the print
- * layout and the Excel export, so all three show identical figures. Pure
+ * Milestone 17C / 18 -- the Director report shape shared by the page, the
+ * A4 print and the Excel export, so all three show identical figures. Pure
  * types. Every figure states its basis; a figure that cannot be known is
- * null / "not available", never a guess.
+ * shown as "—" / "not available", never a guess.
  */
 import type { DirectorView } from "@/lib/director/period";
 
 export type Polarity = "up-good" | "down-good" | "neutral";
 
-export type DKpi = { label: string; value: string; previous: string | null; change: number | null; polarity: Polarity; basis: string };
+export type DKpi = { label: string; value: string; previous: string | null; change: number | null; polarity: Polarity; basis: string; tone?: "money-in" | "money-out" | "neutral" };
 
-export type DTable = { columns: string[]; rows: string[][]; emptyText: string; note?: string };
+export type DTable = { columns: string[]; rows: string[][]; emptyText: string; note?: string; numbered?: boolean };
 
-export type DBarChart = { title: string; howToRead: string; currentLabel: string; previousLabel: string; bars: { label: string; current: number; previous: number | null }[] };
+export type ChartFormat = "count" | "usd" | "percent";
+
+/** One series of a chart: a fixed colour token and a legend label. */
+export type DSeries = { key: string; label: string; color: string; kind?: "bar" | "line"; stack?: string; axis?: "left" | "right" };
+
+export type DChart = {
+  kind: "bars" | "hbars" | "pie";
+  title: string;
+  howToRead: string;
+  format: ChartFormat;
+  /** Format of series on the right axis (e.g. a percentage line over money bars). */
+  rightFormat?: ChartFormat;
+  series: DSeries[];
+  rows: { label: string; values: Record<string, number | null>; highlight?: boolean }[];
+  emptyText: string;
+};
 
 export type DCompleteness = { subject: string; total: number; parts: { label: string; count: number; tone: "good" | "warn" | "missing" }[] };
 
-export type DSection = { id: string; title: string; howToRead: string; kpis?: DKpi[]; table?: DTable; chart?: DBarChart; notes?: string[]; completeness?: DCompleteness };
+export type DSection = { id: string; title: string; howToRead: string; kpis?: DKpi[]; charts?: DChart[]; table?: DTable; notes?: string[]; completeness?: DCompleteness; links?: { label: string; href: string }[] };
 
 export type DItem = { severity: "critical" | "high" | "attention" | "info"; text: string; href?: string };
 
 export type DirectorReport = {
   view: DirectorView;
   title: string;
+  weekStart: string;
+  date: string;
   generatedAt: string;
   currentLabel: string;
   priorLabel: string;
   partial: boolean;
-  anchorDate: string;
+  future: boolean;
   completeness: DCompleteness;
+  headline: DKpi[];
+  attention: DItem[];
   changes: DItem[];
-  decisions: DItem[];
   sections: DSection[];
   notes: string[];
 };

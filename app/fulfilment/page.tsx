@@ -11,6 +11,8 @@ import {
   avatarColorFor,
 } from "@/lib/order-display";
 import { ClipboardList, ChevronRight } from "lucide-react";
+import { CollapsibleCard, XL } from "@/app/components/excel-table";
+import { receivedShort, rowNumber } from "@/lib/order-grouping";
 
 /**
  * Milestone 3B (SAP Invoice Handover Specification -- warehouse
@@ -105,43 +107,43 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
+          {/* Milestone 18: spreadsheet-style grid, newest first, numbered, centred, collapsible. */}
+          <CollapsibleCard id="picking-queue" title="Orders in picking" count={pagination.totalItems} subtitle="Newest first. Open an order to record what was found.">
             {orders.length === 0 ? (
               <div className="px-6 py-14 text-center">
                 <ClipboardList size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing waiting on picking</p>
-                <p className="mt-1 text-xs text-gray-400">
-                  No order is in Picking status right now.
-                </p>
+                <p className="mt-1 text-xs text-gray-400">No order is in Picking status right now.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
+              <div className={`${XL.wrap} px-5`}>
+                <table className={`${XL.table} table-fixed`} style={{ minWidth: 900 }}>
+                  <colgroup>
+                    <col style={{ width: 44 }} />
+                    <col style={{ width: 200 }} />
+                    <col />
+                    <col style={{ width: 130 }} />
+                    <col style={{ width: 150 }} />
+                    <col style={{ width: 150 }} />
+                    <col style={{ width: 120 }} />
+                    <col style={{ width: 64 }} />
+                    <col style={{ width: 70 }} />
+                  </colgroup>
                   <thead>
-                    <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                        Order
-                      </th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                        Customer
-                      </th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                        Order Status
-                      </th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                        Picking
-                      </th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                        Requested Delivery
-                      </th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                        Lines
-                      </th>
-                      <th className="px-6 py-3" />
+                    <tr>
+                      <th scope="col" className={XL.th}>#</th>
+                      <th scope="col" className={XL.th}>Order</th>
+                      <th scope="col" className={XL.th}>Customer</th>
+                      <th scope="col" className={XL.th}>Received</th>
+                      <th scope="col" className={XL.th}>Order Status</th>
+                      <th scope="col" className={XL.th}>Picking</th>
+                      <th scope="col" className={XL.th}>Requested Delivery</th>
+                      <th scope="col" className={XL.th}>Lines</th>
+                      <th scope="col" className={XL.th}><span className="sr-only">Open</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {orders.map((order) => {
+                    {orders.map((order, index) => {
                       const customerName = order.customer?.name ?? "Unknown customer";
                       const { label: statusLabel, style: statusStyle } = getEffectiveOrderStatus({
                         status: order.status,
@@ -150,53 +152,28 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
                         completed: order.completed,
                       });
                       const progress = pickingProgressLabel(order.status, order.dispatchStatuses, order.invoiceState, order.completed);
-
                       return (
-                        <tr key={order.id} className="border-b border-gray-50">
-                          <td className="whitespace-nowrap px-6 py-4">
-                            <Link
-                              href={`/fulfilment/${order.id}`}
-                              className="text-xs font-semibold text-[#173D2E] hover:underline"
-                            >
-                              {order.reference}
-                            </Link>
-                            {order.isDemo && (
-                              <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[9px] font-semibold text-gray-500">
-                                Demo
-                              </span>
-                            )}
+                        <tr key={order.id} className={XL.row}>
+                          <td className={XL.num}>{rowNumber(pagination.page, pagination.pageSize, index)}</td>
+                          <td className={XL.td}>
+                            <Link href={`/fulfilment/${order.id}`} className="font-semibold text-[#173D2E] hover:underline">{order.reference}</Link>
+                            {order.isDemo && <span className="ml-1 rounded-full bg-gray-100 px-1.5 text-[9px] font-semibold text-gray-500">Demo</span>}
                           </td>
-                          <td className="px-6 py-4">
-                            <div className="flex items-center gap-2">
-                              <div
-                                className={`flex h-7 w-7 items-center justify-center rounded-lg text-[10px] font-bold ${avatarColorFor(customerName)}`}
-                              >
-                                {initialsFor(customerName)}
-                              </div>
-                              <span className="text-xs font-medium text-gray-700">{customerName}</span>
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap px-6 py-4">
-                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyle}`}>
-                              {statusLabel}
+                          <td className={XL.td}>
+                            <span className="inline-flex items-center gap-2">
+                              <span className={`flex h-6 w-6 items-center justify-center rounded-md text-[9px] font-bold ${avatarColorFor(customerName)}`}>{initialsFor(customerName)}</span>
+                              <span className="truncate font-medium">{customerName}</span>
                             </span>
                           </td>
-                          <td className="whitespace-nowrap px-6 py-4">
-                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${progress.style}`}>
-                              {progress.label}
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">
-                            {formatOrderDate(order.requestedDeliveryDate)}
-                          </td>
-                          <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{order.lineCount}</td>
-                          <td className="whitespace-nowrap px-6 py-4 text-right">
-                            <Link
-                              href={`/fulfilment/${order.id}`}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 hover:text-[#173D2E]"
-                            >
+                          <td className={XL.td}>{receivedShort(order.createdAt)}</td>
+                          <td className={XL.td}><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusStyle}`}>{statusLabel}</span></td>
+                          <td className={XL.td}><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${progress.style}`}>{progress.label}</span></td>
+                          <td className={XL.td}>{formatOrderDate(order.requestedDeliveryDate)}</td>
+                          <td className={XL.td}>{order.lineCount}</td>
+                          <td className={XL.td}>
+                            <Link href={`/fulfilment/${order.id}`} aria-label={`Open ${order.reference}`} className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-gray-500 hover:text-[#173D2E]">
                               Open
-                              <ChevronRight size={13} />
+                              <ChevronRight size={13} aria-hidden />
                             </Link>
                           </td>
                         </tr>
@@ -206,11 +183,8 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
                 </table>
               </div>
             )}
-          </section>
-
-          <div className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
             <PaginationLinks info={pagination} hrefFor={(p) => `/fulfilment?page=${p}`} noun="orders" />
-          </div>
+          </CollapsibleCard>
 
           <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
             <p>Willsgrove SalesFlow © 2026</p>

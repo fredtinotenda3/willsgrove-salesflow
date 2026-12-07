@@ -16,7 +16,7 @@ import { scoreProductMatch, scoreTokens } from "@/lib/matching/product-scorer";
 import { normalizeMatchText } from "@/lib/matching/normalize";
 import { customerTokens, scoreCustomerName } from "@/lib/po-parse/customer-score";
 import type { ParsedHeader, ParsedLine } from "@/lib/po-parse/types";
-import { parsePackSize, packSizesEqual, sellingUnitFromName, toDecimalString, unitFromProductName } from "@/lib/po-parse/units";
+import { parsePackSize, packSizesEqual, sellingUnitFromName, toDecimalString, unitForProduct } from "@/lib/po-parse/units";
 
 const PRODUCT_CONFIDENT = 0.7;
 const PRODUCT_GAP = 0.06;
@@ -137,6 +137,8 @@ export type ProductSuggestionOut = {
   itemName: string;
   unitOfMeasure: string | null;
   packSize: string | null;
+  /** Milestone 18: catalogue category, so the fresh-produce unit rules apply (lib/po-parse/units.ts unitForProduct). */
+  category?: string | null;
   score: number;
 };
 
@@ -165,7 +167,7 @@ function dbFilterTerms(description: string): string[] {
   return [...terms].slice(0, 8);
 }
 
-type Pool = Array<{ id: string; sapItemCode: string; itemName: string; unitOfMeasure: string | null; packSize: string | null }>;
+type Pool = Array<{ id: string; sapItemCode: string; itemName: string; unitOfMeasure: string | null; packSize: string | null; category: string | null }>;
 
 // Retrieval before scoring. Every significant word must appear (AND) so a
 // common word like "apple" cannot fill the pool with 80 alphabetically-first
@@ -174,7 +176,7 @@ type Pool = Array<{ id: string; sapItemCode: string; itemName: string; unitOfMea
 async function candidatePool(description: string): Promise<Pool> {
   const terms = dbFilterTerms(description);
   if (terms.length === 0) return [];
-  const select = { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true, packSize: true } as const;
+  const select = { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true, packSize: true, category: true } as const;
   const strict = terms.filter((t) => t.length >= 3 && !/^(per|kg|pnt|ptn|pnp|pack|fresh|loose)$/.test(t)).slice(0, 4);
   const pool = strict.length
     ? await prisma.product.findMany({
@@ -204,7 +206,7 @@ async function resolveOne(line: ParsedLine, customerId: string | null): Promise<
     alias = null;
   }
   if (alias) {
-    const p = await prisma.product.findUnique({ where: { id: alias.productId }, select: { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true, packSize: true } });
+    const p = await prisma.product.findUnique({ where: { id: alias.productId }, select: { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true, packSize: true, category: true } });
     if (p) {
       const out = { ...p, score: 1 };
       return finalise({ ...base, matched: out, matchSource: "ALIAS", matchScore: 1, suggestions: [out] });
@@ -243,7 +245,7 @@ function finalise(r: Omit<ResolvedLine, "finalQuantity" | "finalUnit">): Resolve
   const warnings = [...r.warnings];
 
   if (r.matched) {
-    const productUnit = r.matched.unitOfMeasure ?? unitFromProductName(r.matched.itemName);
+    const productUnit = unitForProduct(r.matched);
     if (r.measureOnly) {
       // "Mangoes 2.5kg": was that 2.5 kg of loose mangoes, or one 2.5 kg pack?
       const wrote = parsePackSize(r.description);

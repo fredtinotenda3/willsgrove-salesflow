@@ -7096,3 +7096,56 @@ sections 11–16.
   estimated path ran; the provider adapters follow the providers' documented
   request/response shapes but are unexercised); the CSP change in a browser
   (map tiles loading).
+
+
+# Milestone 18 — Director day tabs, route planner, orders and picking tables
+
+## Scope delivered
+
+- **Director's Command Centre** (`/reports/director`): tabs Mon–Sat (Sunday once
+  reached) + Weekly summary, any week. A day tab counts only that day's events
+  (Harare 00:00–24:00), compared with the same weekday last week. Headline:
+  orders received, order approval rate, picking availability rate, orders
+  awaiting fulfilment, delivery acceptance rate, money invoiced, lost through
+  unavailability, invoice claims and their exposure, trip cost. Sections: order
+  pipeline (chart), requested vs unavailable by product (chart + table), money
+  in vs money lost (chart), every invoice against the trip cost of delivering
+  it (chart + table + combined totals), claims, trips and route suggestions;
+  today's tab adds live positions. Weekly summary: a day-by-day table of every
+  measure plus six trend charts (orders and approval rate; requested vs
+  unavailable with availability rate; invoiced vs lost through unavailability;
+  money we get vs lost sales; invoiced vs trip cost; claims and exposure).
+  Excel export and A4 print per tab. Old M17C links redirect.
+- **Route planner** (`/trips/planner`, sidebar "Route Planner"): suggested
+  runs for orders waiting to be dispatched (sweep by direction + nearest
+  neighbour + 2-opt, estimated km), map with one colour per run and a legend,
+  re-plan with a chosen number of runs; planned trips with current vs shortest
+  stop order.
+- **Orders list**: last in first (newest entered on top), row numbers across
+  pages, grouped by the Harare day received with a count, received time
+  column, centred cells.
+- **Order line Unit** auto-fills on new orders, added items and line edits:
+  SAP unit of measure; else the unit the name states (now also NET and POC);
+  else, for fresh produce categories, loose -> KG, 6's/2's -> PNT, up to 1 kg
+  -> PNT, 1.5 kg -> PKT, 2–3 kg -> NET, 3 kg+ -> POC, box/crate/tray in the
+  name -> that unit; multi-packs ("8 X 1.5Kg") are left to the operator. Still
+  editable. PO parsing uses the same rules.
+- **Order detail lines** and **picking lines**: spreadsheet-style grid
+  (gridlines, fixed column widths, centred cells, row numbers, cell-filling
+  inputs on picking), collapsible, 10 lines per page on screen, every line in
+  print. **Picking queue**: newest first, numbered, received column.
+
+## Verification
+
+- `tsc` clean; ESLint clean on every changed file. Vitest: 1612 passed; the
+  same 3 pre-existing failures + standalone-core load failure as before.
+  New/rewritten suites: `m17c-director` (day windows never overlap, a Tuesday
+  tab never includes Monday, comparisons, attention scoping, Excel) and
+  `m18-planner-units-grouping` (planner clusters/determinism/leg sums, every
+  packing example given, Harare day grouping, row numbers).
+- Local PostgreSQL (17/17): the per-day order counts add up exactly to the
+  week and match the database; pipeline stages account for every order; rates
+  in range; unavailable value never exceeds requested; all 8 tabs build and
+  export; today's tab carries live positions; the planner loads.
+- Not verified: `next build` and the pages in a browser (charts, maps, print,
+  collapsing), as before.

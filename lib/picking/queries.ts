@@ -190,7 +190,8 @@ export async function listPickingQueue(options: {
     prisma.customerOrder.count({ where }),
     prisma.customerOrder.findMany({
       where,
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      // Milestone 18: newest first (last in, first shown).
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (options.page - 1) * options.pageSize,
       take: options.pageSize,
       select: {

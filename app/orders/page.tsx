@@ -5,6 +5,7 @@ import Link from "next/link";
 import Sidebar from "../components/sidebar";
 import { PaginationButtons } from "../components/pagination";
 import { ORDER_VIEWS, ORDER_VIEW_LABELS, type OrderView } from "@/lib/order-views";
+import { receivedDayKey, receivedGroupLabel, receivedTime, rowNumber } from "@/lib/order-grouping";
 import {
   getEffectiveOrderStatus,
   type OrderStatusValue,
@@ -84,24 +85,15 @@ async function fetchStageCounts(): Promise<StageCounts | null> {
   }
 }
 
-// Orders are listed newest customer order date first; these headers split
-// the list into Today / Yesterday / This week / older months so the current
-// day's work is obvious at a glance. Dates are compared as calendar days.
+// Milestone 18: orders are listed last in, first shown, and grouped by the
+// day they were received (lib/order-grouping.ts). dayDiff stays for the
+// delivery-due badge. Dates are compared as calendar days.
 function dayDiff(iso: string): number {
   const d = new Date(iso);
   const day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   const now = new Date();
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((today - day) / 86_400_000);
-}
-
-function orderDateBucket(iso: string | null): string {
-  if (!iso) return "No order date";
-  const diff = dayDiff(iso);
-  if (diff <= 0) return diff < 0 ? "Upcoming" : "Today";
-  if (diff === 1) return "Yesterday";
-  if (diff < 7) return "Earlier this week";
-  return new Date(iso).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 function deliveryDueLabel(iso: string | null, closed: boolean): { label: string; className: string } | null {
@@ -146,7 +138,7 @@ export default function OrdersPage() {
   useEffect(() => {
     let ignore = false;
 
-    const params = new URLSearchParams({ page: String(page), pageSize: String(ORDERS_PAGE_SIZE), sort: "orderDate", view: activeView });
+    const params = new URLSearchParams({ page: String(page), pageSize: String(ORDERS_PAGE_SIZE), sort: "created", view: activeView });
     if (debouncedSearch) params.set("search", debouncedSearch);
 
     Promise.resolve()
@@ -360,14 +352,20 @@ export default function OrdersPage() {
 
             {/* Table */}
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
+              <table className="w-full text-center">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/70">
+                    <th scope="col" className="w-12 px-3 py-4 text-center text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                      #
+                    </th>
                     <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                       Order Reference
                     </th>
                     <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                       Customer
+                    </th>
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                      Received
                     </th>
                     <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                       Source
@@ -393,7 +391,7 @@ export default function OrdersPage() {
                 <tbody>
                   {loading && (
                     <tr>
-                      <td colSpan={8} className="px-6 py-16 text-center">
+                      <td colSpan={10} className="px-6 py-16 text-center">
                         <div className="flex flex-col items-center gap-2 text-gray-400">
                           <Loader2 size={22} className="animate-spin" />
                           <p className="text-xs">Loading orders...</p>
@@ -405,19 +403,25 @@ export default function OrdersPage() {
                   {!loading &&
                     orders.map((order, index) => {
                       const customerName = order.customer?.name ?? "Unknown customer";
-                      const bucket = orderDateBucket(order.orderDate ?? order.createdAt);
-                      const previousBucket = index > 0 ? orderDateBucket(orders[index - 1]!.orderDate ?? orders[index - 1]!.createdAt) : null;
+                      // Milestone 18: last in, first shown -- grouped by the (Harare) day the order was received.
+                      const bucket = receivedDayKey(order.createdAt);
+                      const previousBucket = index > 0 ? receivedDayKey(orders[index - 1]!.createdAt) : null;
+                      const groupCount = orders.filter((o) => receivedDayKey(o.createdAt) === bucket).length;
                       const delivery = deliveryDueLabel(order.requestedDeliveryDate, order.completed || order.status === "CANCELLED" || order.status === "REJECTED" || order.dispatchStatuses.includes("DELIVERED"));
                       return (
                         <Fragment key={order.id}>
                         {bucket !== previousBucket && (
                           <tr className="bg-[#F7F8F6]">
-                            <td colSpan={8} className="px-6 py-2 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-                              {bucket}
+                            <td colSpan={10} className="px-6 py-2 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                              {receivedGroupLabel(order.createdAt)}
+                              <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[9px] font-semibold normal-case text-gray-500">{groupCount} on this page</span>
                             </td>
                           </tr>
                         )}
                         <tr className="border-b border-gray-50 transition hover:bg-gray-50/70">
+                          <td className="w-12 px-3 py-4 text-center text-xs font-semibold tabular-nums text-gray-400">
+                            {rowNumber(pagination.page, pagination.pageSize, index)}
+                          </td>
                           <td className="whitespace-nowrap px-6 py-4">
                             <Link
                               href={`/orders/${order.id}`}
@@ -432,7 +436,7 @@ export default function OrdersPage() {
                           </td>
 
                           <td className="whitespace-nowrap px-6 py-4">
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center justify-center gap-3">
                               <div
                                 className={`flex h-8 w-8 items-center justify-center rounded-lg text-[10px] font-bold ${avatarColorFor(customerName)}`}
                               >
@@ -442,8 +446,12 @@ export default function OrdersPage() {
                             </div>
                           </td>
 
+                          <td className="whitespace-nowrap px-6 py-4 text-xs tabular-nums text-gray-500">
+                            {receivedTime(order.createdAt)}
+                          </td>
+
                           <td className="whitespace-nowrap px-6 py-4">
-                            <div className="flex items-center gap-2 text-xs text-gray-500">
+                            <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
                               <SourceIcon source={order.source} />
                               {orderSourceLabel(order.source)}
                             </div>
@@ -513,7 +521,7 @@ export default function OrdersPage() {
 
                   {!loading && !loadError && orders.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="px-6 py-16 text-center">
+                      <td colSpan={10} className="px-6 py-16 text-center">
                         <div className="flex flex-col items-center">
                           <Search size={25} className="text-gray-300" />
                           <p className="mt-3 text-sm font-semibold text-gray-600">No orders found</p>

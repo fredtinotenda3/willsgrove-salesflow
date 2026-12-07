@@ -1,0 +1,269 @@
+import "server-only";
+import { OrderStatus, Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { computeExposureByCurrency } from "@/lib/invoice-claims/financial";
+import { splitLostSales } from "@/lib/profitability/leakage-core";
+import { loadEconomicsForTrips, loadEconomics } from "@/lib/profitability/queries";
+import { localDate, type Window } from "@/lib/director/period";
+
+/**
+ * Milestone 18 -- everything that HAPPENED inside one window (a business
+ * day, or a whole week for the weekly summary). Nothing here is a running
+ * position: a Tuesday window never shows a Monday event. Definitions mirror
+ * the home dashboard's KPIs (lib/reporting/sales-pipeline.ts,
+ * fulfilment-intelligence.ts) but anchored on the window's own events:
+ *
+ *   Orders received        CustomerOrder.receivedAt in the window
+ *   Order approval rate    of THOSE orders, the share now APPROVED or further
+ *   Awaiting fulfilment    of THOSE orders, the number still APPROVED/PICKING
+ *   Picking availability   found / requested, picking sessions started in the window
+ *   Delivery acceptance    accepted / dispatched quantity, deliveries recorded in the window
+ *   Invoiced               SAP invoices dated in the window (USD)
+ *   Lost to unavailability unavailable lines raised in the window, valued at order prices
+ *   Claims                 invoice claims reported in the window and the exposure they raise
+ *
+ * Money is USD (the pricing currency); anything else is counted, not added.
+ */
+
+const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
+const ZERO = new Prisma.Decimal(0);
+const PROGRESSED: OrderStatus[] = [OrderStatus.APPROVED, OrderStatus.PICKING, OrderStatus.READY_TO_INVOICE];
+const AWAITING_FULFILMENT: OrderStatus[] = [OrderStatus.APPROVED, OrderStatus.PICKING];
+
+export const PIPELINE_STAGES = [
+  { key: "AWAITING_REVIEW", label: "Awaiting review", statuses: ["RECEIVED", "PENDING_VERIFICATION"] },
+  { key: "AWAITING_APPROVAL", label: "Awaiting approval", statuses: ["READY_FOR_APPROVAL"] },
+  { key: "APPROVED", label: "Approved, not picked", statuses: ["APPROVED"] },
+  { key: "PICKING", label: "Picking", statuses: ["PICKING"] },
+  { key: "READY_TO_INVOICE", label: "Picked, awaiting invoice / dispatch", statuses: ["READY_TO_INVOICE"] },
+  { key: "DISPATCHED", label: "Dispatched", statuses: [] },
+  { key: "DELIVERED", label: "Delivered", statuses: [] },
+  { key: "REJECTED", label: "Rejected", statuses: ["REJECTED"] },
+  { key: "CANCELLED", label: "Cancelled", statuses: ["CANCELLED"] },
+  { key: "DRAFT", label: "Draft", statuses: ["DRAFT"] },
+] as const;
+
+export function ratio(num: Prisma.Decimal.Value, den: Prisma.Decimal.Value): number | null {
+  const d = D(den);
+  return d.isZero() ? null : Number(D(num).dividedBy(d).times(100).toFixed(1));
+}
+
+export type InvoiceTripRow = {
+  invoiceId: string;
+  invoiceNumber: string;
+  orderReference: string | null;
+  customer: string;
+  currency: string;
+  invoiceTotal: string | null;
+  tripReference: string | null;
+  tripStatus: string | null;
+  tripCostShare: string | null;
+  costBasis: string;
+  afterDeliveryCost: string | null;
+};
+
+export async function windowFacts(w: Window, includeDemo: boolean) {
+  const demo = includeDemo ? {} : { isDemo: false };
+  const range = { gte: w.from, lt: w.to };
+  const fromDate = new Date(`${localDate(w.from)}T00:00:00Z`);
+  const toDate = new Date(`${localDate(new Date(w.to.getTime() - 1))}T00:00:00Z`);
+
+  const [cohort, approvedCount, pickedSessions, pickingLines, invoices, dispatched, deliveries, demands, claims, econ] = await Promise.all([
+    prisma.customerOrder.findMany({
+      where: { receivedAt: range, ...demo },
+      select: { id: true, status: true, dispatchRecords: { select: { status: true } } },
+    }),
+    prisma.customerOrder.count({ where: { approvedAt: range, ...demo } }),
+    prisma.pickingSession.findMany({ where: { authorizedAt: range, ...demo }, select: { orderId: true }, distinct: ["orderId"] }),
+    prisma.pickingLine.findMany({
+      where: { pickingSession: { startedAt: range, ...demo } },
+      select: { requestedQuantity: true, foundQuantity: true, unavailableQuantity: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true } }, order: { select: { currency: true } } } } },
+    }),
+    prisma.sapInvoice.findMany({
+      where: { invoiceDate: { gte: fromDate, lte: toDate }, isCancelledOrReversed: false, ...demo },
+      orderBy: [{ invoiceDate: "asc" }, { sapDocNum: "asc" }],
+      select: { id: true, sapDocNum: true, currencyCode: true, total: true, customerName: true, matchedCustomer: { select: { name: true } }, matchedOrder: { select: { id: true, reference: true, dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { tripId: true } } } } },
+    }),
+    prisma.dispatchRecord.findMany({ where: { departedAt: range, status: { not: "CANCELLED" }, ...demo }, select: { orderId: true }, distinct: ["orderId"] }),
+    prisma.deliveryRecord.findMany({
+      where: { recordedAt: range, ...demo },
+      select: { outcome: true, dispatchRecord: { select: { order: { select: { currency: true } } } }, lines: { select: { acceptedQuantity: true, rejectedQuantity: true, dispatchLine: { select: { dispatchedQuantity: true, orderLine: { select: { approvedUnitPrice: true } } } } } } },
+    }),
+    prisma.unfulfilledDemand.findMany({ where: { createdAt: range, ...demo }, select: { status: true, confirmedLostQuantity: true, outstandingQuantity: true, estimatedUnitPrice: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true } } } }),
+    prisma.invoiceClaim.findMany({ where: { claimDate: { gte: fromDate, lte: toDate }, ...demo }, select: { id: true, status: true } }),
+    loadEconomics({ from: w.from, to: w.to, includeDemo }),
+  ]);
+
+  // --- orders cohort and pipeline
+  const stageOf = (o: (typeof cohort)[number]): string => {
+    if (o.dispatchRecords.some((d) => d.status === "DELIVERED")) return "DELIVERED";
+    if (o.dispatchRecords.some((d) => d.status === "DEPARTED")) return "DISPATCHED";
+    return PIPELINE_STAGES.find((s) => (s.statuses as readonly string[]).includes(o.status))?.key ?? "AWAITING_REVIEW";
+  };
+  const pipeline = PIPELINE_STAGES.map((s) => ({ key: s.key, label: s.label, count: cohort.filter((o) => stageOf(o) === s.key).length }));
+  const progressed = cohort.filter((o) => PROGRESSED.includes(o.status) || o.dispatchRecords.some((d) => d.status === "DEPARTED" || d.status === "DELIVERED")).length;
+  const awaitingFulfilment = cohort.filter((o) => AWAITING_FULFILMENT.includes(o.status) && !o.dispatchRecords.some((d) => d.status === "DEPARTED" || d.status === "DELIVERED")).length;
+
+  // --- picking: quantities (availability rate) and values (requested vs unavailable money)
+  let requested = ZERO;
+  let found = ZERO;
+  let unavailable = ZERO;
+  let requestedValue = ZERO;
+  let unavailableValue = ZERO;
+  let unpricedLines = 0;
+  const byProduct = new Map<string, { name: string; requestedValue: Prisma.Decimal; unavailableValue: Prisma.Decimal; unit: Set<string> }>();
+  for (const l of pickingLines) {
+    requested = requested.plus(l.requestedQuantity);
+    if (l.foundQuantity) found = found.plus(l.foundQuantity);
+    if (l.unavailableQuantity) unavailable = unavailable.plus(l.unavailableQuantity);
+    const price = l.orderLine.approvedUnitPrice ?? l.orderLine.customerUnitPrice;
+    if (price === null || l.orderLine.order.currency !== "USD") {
+      unpricedLines += 1;
+      continue;
+    }
+    const rv = l.requestedQuantity.times(price);
+    const uv = (l.unavailableQuantity ?? ZERO).times(price);
+    requestedValue = requestedValue.plus(rv);
+    unavailableValue = unavailableValue.plus(uv);
+    const key = l.orderLine.productId ?? l.orderLine.originalProductDescription;
+    const p = byProduct.get(key) ?? { name: l.orderLine.product?.itemName ?? l.orderLine.originalProductDescription, requestedValue: ZERO, unavailableValue: ZERO, unit: new Set<string>() };
+    p.requestedValue = p.requestedValue.plus(rv);
+    p.unavailableValue = p.unavailableValue.plus(uv);
+    p.unit.add(l.orderLine.requestedUnitCode);
+    byProduct.set(key, p);
+  }
+
+  // --- deliveries
+  let dispatchedQty = ZERO;
+  let acceptedQty = ZERO;
+  let deliveredSales = ZERO;
+  let rejectedValue = ZERO;
+  let deliveryUnpriced = 0;
+  const outcomes: Record<string, number> = { ACCEPTED_IN_FULL: 0, PARTIALLY_REJECTED: 0, FULLY_REJECTED: 0 };
+  for (const d of deliveries) {
+    outcomes[d.outcome] = (outcomes[d.outcome] ?? 0) + 1;
+    for (const l of d.lines) {
+      dispatchedQty = dispatchedQty.plus(l.dispatchLine.dispatchedQuantity);
+      acceptedQty = acceptedQty.plus(l.acceptedQuantity);
+      const price = l.dispatchLine.orderLine.approvedUnitPrice;
+      if (price === null || d.dispatchRecord.order.currency !== "USD") {
+        deliveryUnpriced += 1;
+        continue;
+      }
+      deliveredSales = deliveredSales.plus(l.acceptedQuantity.times(price));
+      rejectedValue = rejectedValue.plus(l.rejectedQuantity.times(price));
+    }
+  }
+
+  // --- invoices and the trips that carried them
+  const usdInvoices = invoices.filter((i) => (i.currencyCode ?? "").toUpperCase() === "USD");
+  const tripIds = [...new Set(invoices.flatMap((i) => i.matchedOrder?.dispatchRecords.map((d) => d.tripId).filter((t): t is string => t !== null) ?? []))];
+  const invoiceEcon = await loadEconomicsForTrips(tripIds);
+  const orderEcon = new Map(invoiceEcon.orders.map((o) => [o.orderId, o]));
+  const tripOf = new Map(invoiceEcon.trips.map((t) => [t.tripId, t]));
+  const invoiceRows: InvoiceTripRow[] = invoices.map((inv) => {
+    const order = inv.matchedOrder;
+    const oe = order ? orderEcon.get(order.id) : undefined;
+    const trip = oe ? tripOf.get(oe.tripId) : undefined;
+    const usd = (inv.currencyCode ?? "").toUpperCase() === "USD";
+    const share = oe?.allocatedCost ?? null;
+    return {
+      invoiceId: inv.id,
+      invoiceNumber: inv.sapDocNum,
+      orderReference: order?.reference ?? null,
+      customer: inv.matchedCustomer?.name ?? inv.customerName ?? "—",
+      currency: inv.currencyCode ?? "not recorded",
+      invoiceTotal: inv.total?.toFixed(2) ?? null,
+      tripReference: trip?.reference ?? null,
+      tripStatus: trip?.status ?? null,
+      tripCostShare: share,
+      costBasis: trip ? `${trip.costBases.join("+").toLowerCase()}${trip.provisional ? ", provisional" : ""}` : order?.dispatchRecords.length ? "trip cost not recorded" : "not on a trip yet",
+      afterDeliveryCost: usd && inv.total !== null && share !== null ? inv.total.minus(share).toFixed(2) : null,
+    };
+  });
+  const withShare = invoiceRows.filter((r) => r.afterDeliveryCost !== null);
+
+  const lost = splitLostSales(demands.map((d) => ({ status: d.status, confirmedLostQuantity: d.confirmedLostQuantity, outstandingQuantity: d.outstandingQuantity, estimatedUnitPrice: d.estimatedUnitPrice, lineApprovedUnitPrice: d.orderLine.approvedUnitPrice, lineCustomerUnitPrice: d.orderLine.customerUnitPrice })));
+  const exposure = claims.length ? await computeExposureByCurrency(claims.map((c) => c.id)) : [];
+  const usdExposure = exposure.find((e) => e.currencyCode === "USD");
+
+  const tripCost = econ.trips.reduce((s, t) => s.plus(t.cost ?? 0), ZERO);
+  const tripSales = econ.trips.reduce((s, t) => (t.cost !== null && t.deliveryAdjusted !== null ? s.plus(t.sales) : s), ZERO);
+  const tripCostCovered = econ.trips.reduce((s, t) => (t.cost !== null && t.deliveryAdjusted !== null ? s.plus(t.cost) : s), ZERO);
+
+  return {
+    orders: {
+      received: cohort.length,
+      approvalRate: ratio(progressed, cohort.length),
+      progressed,
+      awaitingFulfilment,
+      approvedInWindow: approvedCount,
+      pickedInWindow: pickedSessions.length,
+      dispatchedInWindow: dispatched.length,
+      pipeline,
+    },
+    picking: {
+      lines: pickingLines.length,
+      requested: requested.toFixed(2),
+      found: found.toFixed(2),
+      unavailable: unavailable.toFixed(2),
+      availabilityRate: ratio(found, requested),
+      requestedValue: requestedValue.toFixed(2),
+      unavailableValue: unavailableValue.toFixed(2),
+      unpricedLines,
+      byProduct: [...byProduct.values()].map((p) => ({ name: p.name, requestedValue: Number(p.requestedValue.toFixed(2)), unavailableValue: Number(p.unavailableValue.toFixed(2)), units: [...p.unit].join(", ") })).sort((a, b) => b.unavailableValue - a.unavailableValue || b.requestedValue - a.requestedValue),
+    },
+    deliveries: {
+      count: deliveries.length,
+      outcomes,
+      exceptions: (outcomes.PARTIALLY_REJECTED ?? 0) + (outcomes.FULLY_REJECTED ?? 0),
+      acceptanceRate: ratio(acceptedQty, dispatchedQty),
+      salesUsd: deliveredSales.toFixed(2),
+      rejectedUsd: rejectedValue.toFixed(2),
+      unpricedLines: deliveryUnpriced,
+    },
+    invoiced: {
+      count: invoices.length,
+      usdCount: usdInvoices.length,
+      usdTotal: usdInvoices.reduce((s, i) => s.plus(i.total ?? 0), ZERO).toFixed(2),
+      withoutTotal: usdInvoices.filter((i) => i.total === null).length,
+      otherCurrency: invoices.length - usdInvoices.length,
+      rows: invoiceRows,
+      combined: {
+        invoices: withShare.length,
+        invoiced: withShare.reduce((s, r) => s.plus(r.invoiceTotal!), ZERO).toFixed(2),
+        tripCost: withShare.reduce((s, r) => s.plus(r.tripCostShare!), ZERO).toFixed(2),
+        afterDeliveryCost: withShare.reduce((s, r) => s.plus(r.afterDeliveryCost!), ZERO).toFixed(2),
+      },
+    },
+    lost,
+    claims: {
+      opened: claims.length,
+      stillOpen: claims.filter((c) => ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION"].includes(c.status)).length,
+      exposureUsd: usdExposure?.potentialCreditExposure ?? "0.00",
+      exposureOther: exposure.filter((e) => e.currencyCode !== "USD" && Number(e.potentialCreditExposure) > 0).map((e) => ({ currency: e.currencyCode, amount: e.potentialCreditExposure })),
+    },
+    trips: {
+      departed: econ.trips.length,
+      costUsd: tripCost.toFixed(2),
+      salesUsd: tripSales.toFixed(2),
+      deliveryAdjustedUsd: tripSales.minus(tripCostCovered).toFixed(2),
+      settled: econ.trips.filter((t) => t.costBases.includes("ACTUAL") && !t.provisional).length,
+      noCost: econ.trips.filter((t) => t.cost === null).length,
+      rows: econ.trips,
+    },
+  };
+}
+
+export type WindowFacts = Awaited<ReturnType<typeof windowFacts>>;
+
+/** Live positions, shown only on today's tab and clearly labelled "now". */
+export async function livePositions(includeDemo: boolean) {
+  const demo = includeDemo ? {} : { isDemo: false };
+  const [awaiting, openClaims] = await Promise.all([
+    prisma.customerOrder.count({ where: { status: { in: AWAITING_FULFILMENT }, dispatchRecords: { none: { status: { in: ["DEPARTED", "DELIVERED"] } } }, ...demo } }),
+    prisma.invoiceClaim.findMany({ where: { status: { in: ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION"] }, ...demo }, select: { id: true } }),
+  ]);
+  const exposure = openClaims.length ? await computeExposureByCurrency(openClaims.map((c) => c.id)) : [];
+  return { awaitingFulfilment: awaiting, openClaims: openClaims.length, exposureUsd: exposure.find((e) => e.currencyCode === "USD")?.potentialCreditExposure ?? "0.00" };
+}

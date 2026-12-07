@@ -43,6 +43,7 @@ import {
   Gauge,
   PieChart,
   MapPinned,
+  Navigation,
 } from "lucide-react";
 import NotificationBell from "./notification-bell";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -320,6 +321,12 @@ const navigation = [
         name: "Routes & Costs",
         href: "/routes-costs",
         icon: MapPinned,
+        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
+      },
+      {
+        name: "Route Planner",
+        href: "/trips/planner",
+        icon: Navigation,
         roles: ["SALES_MANAGER", "ADMINISTRATOR"],
       },
       {

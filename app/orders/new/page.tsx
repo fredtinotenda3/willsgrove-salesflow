@@ -8,7 +8,7 @@ import Sidebar from "../../components/sidebar";
 import { DatePicker } from "../../components/date-picker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { unitFromProductName } from "@/lib/po-parse/units";
+import { unitForProduct } from "@/lib/po-parse/units";
 import { QuickCreateCustomerDialog, QuickCreateProductDialog, splitAddress, type QuickCustomerDraft } from "./quick-create-dialogs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -69,6 +69,8 @@ type ProductSuggestion = {
   // from /api/products (lib/product-queries.ts) so selectProduct below
   // can prefill requestedUnitCode -- still fully editable.
   unitOfMeasure: string | null;
+  /** Milestone 18: catalogue category -- fresh produce gets the packing rules (PKT / NET / POC / PNT / KG). */
+  category?: string | null;
 };
 
 type ParsePoCandidate = { id: string; name: string; sapCustomerCode: string | null; storeCode: string | null; score: number };
@@ -677,6 +679,7 @@ export default function NewOrderPage() {
                 itemName: p.itemName,
                 sapItemCode: p.sapItemCode,
                 unitOfMeasure: p.unitOfMeasure,
+                category: p.category ?? null,
               })),
             });
           }
@@ -687,10 +690,13 @@ export default function NewOrderPage() {
     }, 250);
   }
 
-  // Unit for a product: its SAP unit of measure if set, otherwise the
-  // measurement at the end of its name (P/KG, PNT, 1.5Kg, 500G, EACH...).
-  function productUnit(product: { itemName: string; unitOfMeasure: string | null }): string | null {
-    return product.unitOfMeasure?.trim() || unitFromProductName(product.itemName);
+  // Unit for a product (Milestone 18, lib/po-parse/units.ts unitForProduct):
+  // its SAP unit of measure if set; else the unit the name states (P/KG, PNT,
+  // PKT, NET, POC, EACH, BOX); else, for fresh produce, the packing rules
+  // (loose -> KG, 6's -> PNT, 500g -> PNT, 1.5kg -> PKT, 2kg -> NET, 4kg -> POC);
+  // else the trailing pack size's unit.
+  function productUnit(product: { itemName: string; unitOfMeasure: string | null; category?: string | null }): string | null {
+    return unitForProduct(product);
   }
 
   function selectProduct(key: string, product: ProductSuggestion) {

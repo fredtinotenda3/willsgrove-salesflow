@@ -42,9 +42,12 @@ export async function buildDirectorWorkbook(report: DirectorReport): Promise<Buf
   summary.addRow([`Generated: ${report.generatedAt}`]);
   summary.addRow([`Data completeness: ${report.completeness.total} ${report.completeness.subject} -- ${report.completeness.parts.map((p) => `${p.count} ${p.label}`).join(", ")}`]);
   summary.addRow([]);
-  header(summary, ["What needs a decision"]);
-  if (report.decisions.length === 0) summary.addRow(["Nothing needs a decision."]);
-  for (const d of report.decisions) summary.addRow([`[${d.severity.toUpperCase()}] ${d.text}`]);
+  header(summary, ["Headline", report.currentLabel, report.priorLabel, "Change", "Basis"]);
+  for (const k of report.headline) summary.addRow([k.label, k.value, k.previous ?? "", k.change === null ? "" : `${k.change >= 0 ? "+" : ""}${k.change}%`, k.basis]);
+  summary.addRow([]);
+  header(summary, ["Needs attention"]);
+  if (report.attention.length === 0) summary.addRow(["Nothing from this period needs attention."]);
+  for (const d of report.attention) summary.addRow([`[${d.severity.toUpperCase()}] ${d.text}`]);
   summary.addRow([]);
   header(summary, ["What changed"]);
   if (report.changes.length === 0) summary.addRow(["No change against the comparison period."]);
@@ -52,8 +55,10 @@ export async function buildDirectorWorkbook(report: DirectorReport): Promise<Buf
   summary.addRow([]);
   header(summary, ["Notes"]);
   for (const note of report.notes) summary.addRow([note]);
-  summary.getColumn(1).width = 130;
+  summary.getColumn(1).width = 60;
+  for (let i = 2; i <= 5; i += 1) summary.getColumn(i).width = 28;
   summary.getColumn(1).alignment = { wrapText: true, vertical: "top" };
+  summary.getColumn(5).alignment = { wrapText: true, vertical: "top" };
 
   for (const section of report.sections) {
     const sheet = wb.addWorksheet(sheetName(section.title, used));
@@ -66,9 +71,9 @@ export async function buildDirectorWorkbook(report: DirectorReport): Promise<Buf
       for (const k of section.kpis) sheet.addRow([k.label, k.value, k.previous ?? "", k.change === null ? "" : `${k.change >= 0 ? "+" : ""}${k.change}%`, k.basis]);
       sheet.addRow([]);
     }
-    if (section.chart) {
-      header(sheet, [section.chart.title, section.chart.currentLabel, section.chart.previousLabel]);
-      for (const b of section.chart.bars) sheet.addRow([b.label, b.current, b.previous ?? ""]);
+    for (const chart of section.charts ?? []) {
+      header(sheet, [chart.title, ...chart.series.map((s) => s.label)]);
+      for (const r of chart.rows) sheet.addRow([r.label, ...chart.series.map((s) => r.values[s.key] ?? "")]);
       sheet.addRow([]);
     }
     if (section.table) {

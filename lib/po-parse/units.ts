@@ -5,10 +5,10 @@
  * Canonical unit codes returned (these are what the order form's Unit box
  * holds; the catalogue's own unitOfMeasure still wins when a product is
  * matched -- see lib/po-parse/resolve.ts):
- *   KG G ML L EA PNT PKT BOX BAG BUNCH HEAD DOZ TRAY CRATE CTN TUB BTL
+ *   KG G ML L EA PNT PKT NET POC BOX BAG BUNCH HEAD DOZ TRAY CRATE CTN TUB BTL
  */
 
-export type UnitCode = "KG" | "G" | "ML" | "L" | "EA" | "PNT" | "PKT" | "BOX" | "BAG" | "BUNCH" | "HEAD" | "DOZ" | "TRAY" | "CRATE" | "CTN" | "TUB" | "BTL";
+export type UnitCode = "KG" | "G" | "ML" | "L" | "EA" | "PNT" | "PKT" | "NET" | "POC" | "BOX" | "BAG" | "BUNCH" | "HEAD" | "DOZ" | "TRAY" | "CRATE" | "CTN" | "TUB" | "BTL";
 
 const UNIT_ALIASES: Record<string, UnitCode> = {
   kg: "KG", kgs: "KG", kgm: "KG", kilo: "KG", kilos: "KG", kilogram: "KG", kilograms: "KG", "kg's": "KG",
@@ -18,6 +18,9 @@ const UNIT_ALIASES: Record<string, UnitCode> = {
   ea: "EA", each: "EA", pc: "EA", pcs: "EA", piece: "EA", pieces: "EA", unit: "EA", units: "EA", single: "EA", singles: "EA", ones: "EA",
   pnt: "PNT", pnts: "PNT", pnp: "PNT", pnnet: "PNT", punnet: "PNT", punnets: "PNT", punet: "PNT", punnett: "PNT", pun: "PNT",
   pkt: "PKT", pkts: "PKT", pk: "PKT", pac: "PKT", pacs: "PKT", pks: "PKT", pack: "PKT", packs: "PKT", packet: "PKT", packets: "PKT", pkg: "PKT", sachet: "PKT", sachets: "PKT", satchet: "PKT", satchets: "PKT",
+  // Milestone 18: produce packaging -- a mesh NET (e.g. onions/oranges 2kg) and a POCKET (POC, e.g. 4kg+ oranges, onions, potatoes).
+  net: "NET", nets: "NET",
+  poc: "POC", pocs: "POC", pocket: "POC", pockets: "POC",
   box: "BOX", boxes: "BOX", bx: "BOX", bxs: "BOX",
   bag: "BAG", bags: "BAG", sack: "BAG", sacks: "BAG",
   bunch: "BUNCH", bunches: "BUNCH", bundle: "BUNCH", bundles: "BUNCH", bndl: "BUNCH", bunc: "BUNCH",
@@ -272,3 +275,67 @@ export function unitFromProductName(name: string | null | undefined): UnitCode |
   const tail = /(\d+(?:[.,]\d+)?)\s*(KGS?|G|GM|GMS|GRAMS?|ML|LTRS?|LITRES?|LITERS?|LT|L)\s*$/i.exec(name.trim());
   return tail ? canonicalUnit(tail[2]) : null;
 }
+
+// ---------------------------------------------------------------------------
+// Milestone 18 -- selling unit for fresh produce
+// ---------------------------------------------------------------------------
+
+/** Catalogue categories that hold fresh produce (SAP item groups as imported). */
+export const FRESH_PRODUCE_CATEGORIES = ["Fruits", "Veg", "Apples", "Banana", "Citrus", "Stone Fruits", "Brassica", "Fresh Produce", "Grapes", "Pepper", "Tomatoes", "Onions"] as const;
+
+export function isFreshProduce(category: string | null | undefined): boolean {
+  if (!category) return false;
+  const c = category.trim().toLowerCase();
+  return FRESH_PRODUCE_CATEGORIES.some((x) => x.toLowerCase() === c);
+}
+
+/**
+ * Willsgrove's packing rules for fresh produce, from the pack written in the
+ * item name (used only when the name does not already say the unit):
+ *   loose / per kg                 -> KG   ("Apple Top Red Loose")
+ *   a count pack: 6's, 2's, 6s     -> PNT  ("Apples 6's", "Orange 6's")
+ *   up to 1 kg (500g, 1kg)         -> PNT  ("Onion 500g")
+ *   1.5 kg                         -> PKT  ("Apples Fuji 1.5Kg")
+ *   2 kg up to 3 kg                -> NET  ("Orange 2kg", "Onion 2kg")
+ *   3 kg and more                  -> POC  ("Orange 4kg", "Potatoes 10Kg")
+ *   a box / crate / tray in the name wins over the weight ("Lemon Box 15Kg" -> BOX)
+ * A multi-pack ("8 X 1.5Kg Econo") is left for the operator: whether it is
+ * sold per case or per pack is not knowable from the name.
+ */
+export function produceUnitFromName(name: string | null | undefined): UnitCode | null {
+  if (!name) return null;
+  const n = name.toUpperCase().replace(/\s+/g, " ").trim();
+  if (/\b(LOOSE|LSE)\b|PER\s*KG|P\s*\/\s*KG/.test(n)) return "KG";
+  if (/\d+\s*X\s*\d/.test(n)) return null;
+  const container = /(?:^|[\s\-\/(])(BOX|BOXES|CRATE|CRATES|TRAY|TRAYS|CTN|CARTON)(?=[\s\-\/)]|$)/.exec(n);
+  if (container) return canonicalUnit(container[1]);
+  if (/\b\d{1,2}\s*['\u2019`]?\s*S\b/.test(n)) return "PNT";
+  const weights = [...n.matchAll(/(\d+(?:[.,]\d+)?)\s*(KGS?|KILOS?|G|GM|GMS|GR|GRAMS?)\b/g)];
+  const last = weights.at(-1);
+  if (!last) return null;
+  const value = Number(last[1].replace(",", "."));
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const kg = /^K/.test(last[2]) ? value : value / 1000;
+  if (kg <= 1) return "PNT";
+  if (kg < 2) return "PKT";
+  if (kg < 3) return "NET";
+  return "POC";
+}
+
+/**
+ * The Unit to pre-fill on an order line for a catalogue product:
+ *   1. the product's SAP unit of measure, when set;
+ *   2. the selling unit the name states (P/KG, PNT, PKT, NET, POC, EACH, BOX ...);
+ *   3. fresh produce: the packing rules above;
+ *   4. anything else: the unit of the trailing pack size (500G -> G, 2L -> L).
+ * Always editable on the form; null when nothing can be told.
+ */
+export function unitForProduct(product: { itemName: string; unitOfMeasure?: string | null; category?: string | null }): string | null {
+  const sap = product.unitOfMeasure?.trim();
+  if (sap) return sap.toUpperCase();
+  const stated = sellingUnitFromName(product.itemName);
+  if (stated) return stated;
+  if (isFreshProduce(product.category)) return produceUnitFromName(product.itemName);
+  return unitFromProductName(product.itemName);
+}
+

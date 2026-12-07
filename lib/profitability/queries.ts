@@ -18,8 +18,18 @@ const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const MAX_TRIPS = 2000;
 
 export async function loadEconomics(args: { from: Date; to: Date; includeDemo: boolean }) {
+  return loadEconomicsWhere({ departedAt: { gte: args.from, lt: args.to }, status: { notIn: ["PLANNED", "CANCELLED"] }, ...(args.includeDemo ? {} : { isDemo: false }) });
+}
+
+/** Same economics for an explicit set of trips (e.g. the trips that carried a day's invoices), whatever their departure date. */
+export async function loadEconomicsForTrips(tripIds: string[]) {
+  if (tripIds.length === 0) return { ...computeEconomics([]), truncated: false, tripCount: 0 };
+  return loadEconomicsWhere({ id: { in: tripIds }, status: { not: "CANCELLED" } });
+}
+
+async function loadEconomicsWhere(where: Prisma.TripWhereInput) {
   const trips = await prisma.trip.findMany({
-    where: { departedAt: { gte: args.from, lt: args.to }, status: { notIn: ["PLANNED", "CANCELLED"] }, ...(args.includeDemo ? {} : { isDemo: false }) },
+    where,
     orderBy: [{ departedAt: "asc" }, { id: "asc" }],
     take: MAX_TRIPS + 1,
     select: {
