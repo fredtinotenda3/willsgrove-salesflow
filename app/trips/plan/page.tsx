@@ -1,0 +1,61 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { isValidId } from "@/lib/http";
+import { prisma } from "@/lib/prisma";
+import { listPlannableOrders } from "@/lib/trips/plan";
+import { loadTripCashActor } from "@/lib/trips/service";
+import { hasTripCashPermission } from "@/lib/trips/rules";
+import { MAX_ORDERS_PER_PLAN } from "@/lib/trips/plan-core";
+import Sidebar from "../../components/sidebar";
+import { PlanTripForm } from "./plan-trip-form";
+
+/**
+ * Milestone 19A -- Plan trip. Trip first: crew, vehicle and cash set once,
+ * several invoiced orders ticked, one confirm creates the trip with every
+ * order on it. Order-by-order dispatch keeps working unchanged.
+ */
+export const instant = false;
+
+export default async function PlanTripPage({ searchParams }: { searchParams: Promise<{ orders?: string }> }) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const sp = await searchParams;
+  const preselected = (sp.orders ?? "").split(",").map((v) => v.trim()).filter((v) => v && isValidId(v)).slice(0, MAX_ORDERS_PER_PLAN);
+
+  const [plannable, actor, vehicles, drivers, assistants] = await Promise.all([
+    listPlannableOrders(false),
+    loadTripCashActor(user.id),
+    prisma.vehicle.findMany({ where: { status: "ACTIVE", isDemo: false }, orderBy: { registrationNumber: "asc" }, select: { id: true, registrationNumber: true, description: true } }),
+    prisma.personnel.findMany({ where: { status: "ACTIVE", role: "DRIVER", isDemo: false }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.personnel.findMany({ where: { status: "ACTIVE", role: "DRIVER_ASSISTANT", isDemo: false }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+
+  return (
+    <div className="min-h-screen bg-[#F7F8F6]">
+      <Sidebar />
+      <main className="min-h-screen md:pl-65">
+        <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
+          <div>
+            <p className="text-xs text-gray-400">Workspace / Operations / <Link href="/trips" className="hover:underline">Trips</Link> / Plan trip</p>
+            <h1 className="mt-1 text-lg font-bold text-[#17251E]">Plan trip</h1>
+          </div>
+        </header>
+        <div className="space-y-5 p-8">
+          <p className="max-w-3xl text-sm text-gray-500">
+            Set the crew, vehicle and cash once, tick the invoiced orders that go on this run, and confirm. One confirm creates the trip and a dispatch for every order. To add more invoices to a trip that has not left yet, open the trip and use Add invoice.
+          </p>
+          <PlanTripForm
+            orders={plannable.orders}
+            truncated={plannable.truncated}
+            vehicles={vehicles.map((v) => ({ id: v.id, label: v.description ? `${v.registrationNumber} · ${v.description}` : v.registrationNumber }))}
+            drivers={drivers.map((p) => ({ id: p.id, label: p.name }))}
+            assistants={assistants.map((p) => ({ id: p.id, label: p.name }))}
+            canRecordCash={actor ? hasTripCashPermission(actor) : false}
+            initialSelected={preselected}
+          />
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,281 @@
+import "server-only";
+import { Prisma } from "@prisma/client";
+import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
+import { TRANSACTION_OPTIONS } from "@/lib/orders";
+import { dispatchableQuantity, type PlanTripInput } from "@/lib/trips/plan-core";
+import { stopKeyForOrder } from "@/lib/trips/rules";
+import { assertCanRecordAdvances, attachDispatchToTripTx, generateTripReference, lockTrip, lockVehicle, recordAdvancesTx, TripRuleError, validateCrew, type TripResult } from "@/lib/trips/service";
+
+/**
+ * Milestone 19A -- trip-first dispatch.
+ *
+ * Today a trip is built one order at a time from each order's dispatch panel.
+ * Here the trip comes first: crew, vehicle and cash are set ONCE, several
+ * invoiced orders are ticked, and one confirm creates the trip with a
+ * dispatch for each order. Nothing about the order-by-order flow changes: the
+ * same checks and the same records are used, and the cash advance is created
+ * once for the trip rather than once per order.
+ *
+ * Each ticked order goes on the trip with everything that is invoiced and not
+ * yet dispatched (min(picked, invoiced) - dispatched, per line), re-checked
+ * under the order's row lock so a concurrent invoice reset or a second
+ * dispatch of the same goods cannot slip through. All or nothing: one order
+ * that cannot be dispatched cancels the whole confirm and says which.
+ */
+
+const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
+const MAX_CANDIDATES = 300;
+
+/** Dispatchable quantity per order line, inside or outside a transaction. */
+async function dispatchableLines(db: PrismaTransactionClient, orderLineIds: string[]): Promise<Map<string, Prisma.Decimal>> {
+  if (orderLineIds.length === 0) return new Map();
+  const [picked, invoiced, dispatched] = await Promise.all([
+    db.pickingLine.groupBy({ by: ["orderLineId"], where: { orderLineId: { in: orderLineIds }, foundQuantity: { not: null }, pickingSession: { status: "AUTHORIZED" } }, _sum: { foundQuantity: true } }),
+    db.sapInvoiceLine.groupBy({ by: ["matchedOrderLineId"], where: { matchedOrderLineId: { in: orderLineIds }, sapInvoice: { isCancelledOrReversed: false } }, _sum: { quantityInvoiced: true } }),
+    db.dispatchLine.groupBy({ by: ["orderLineId"], where: { orderLineId: { in: orderLineIds }, dispatchRecord: { status: { not: "CANCELLED" } } }, _sum: { dispatchedQuantity: true } }),
+  ]);
+  const pickedBy = new Map(picked.map((r) => [r.orderLineId, r._sum.foundQuantity ?? D(0)]));
+  const invoicedBy = new Map(invoiced.filter((r) => r.matchedOrderLineId !== null).map((r) => [r.matchedOrderLineId as string, r._sum.quantityInvoiced ?? D(0)]));
+  const dispatchedBy = new Map(dispatched.map((r) => [r.orderLineId, r._sum.dispatchedQuantity ?? D(0)]));
+  const out = new Map<string, Prisma.Decimal>();
+  for (const id of orderLineIds) {
+    const q = dispatchableQuantity(pickedBy.get(id) ?? D(0), invoicedBy.get(id) ?? D(0), dispatchedBy.get(id) ?? D(0));
+    if (q.greaterThan(0)) out.set(id, q);
+  }
+  return out;
+}
+
+export type PlannableOrder = {
+  orderId: string;
+  reference: string;
+  customerId: string;
+  customerName: string;
+  customerLocationId: string | null;
+  deliveryAddress: string | null;
+  locationLabel: string | null;
+  stopKey: string;
+  currency: string;
+  /** Value of what would go on the trip, at the order's prices; null when a line has no price. */
+  value: string | null;
+  invoiceNumbers: string[];
+  lines: number;
+  receivedAt: string | null;
+};
+
+/** Invoiced orders that still have goods waiting to be dispatched, oldest first. */
+export async function listPlannableOrders(includeDemo = false): Promise<{ orders: PlannableOrder[]; truncated: boolean }> {
+  const orders = await prisma.customerOrder.findMany({
+    where: { status: "READY_TO_INVOICE", ...(includeDemo ? {} : { isDemo: false }), lines: { some: { matchedSapInvoiceLines: { some: { sapInvoice: { isCancelledOrReversed: false } } } } } },
+    orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
+    take: MAX_CANDIDATES + 1,
+    select: {
+      id: true,
+      reference: true,
+      customerId: true,
+      customerLocationId: true,
+      deliveryAddress: true,
+      currency: true,
+      receivedAt: true,
+      customer: { select: { name: true } },
+      customerLocation: { select: { label: true, addressLine1: true, city: true } },
+      lines: { select: { id: true, approvedUnitPrice: true, customerUnitPrice: true, matchedSapInvoiceLines: { where: { sapInvoice: { isCancelledOrReversed: false } }, select: { sapInvoice: { select: { sapDocNum: true } } } } } },
+    },
+  });
+  const truncated = orders.length > MAX_CANDIDATES;
+  const scoped = orders.slice(0, MAX_CANDIDATES);
+  const quantities = await dispatchableLines(prisma, scoped.flatMap((o) => o.lines.map((l) => l.id)));
+  const out: PlannableOrder[] = [];
+  for (const o of scoped) {
+    const waiting = o.lines.filter((l) => quantities.has(l.id));
+    if (waiting.length === 0) continue;
+    let value: Prisma.Decimal | null = D(0);
+    for (const l of waiting) {
+      const price = l.approvedUnitPrice ?? l.customerUnitPrice;
+      value = value === null || price === null ? null : value.plus(price.times(quantities.get(l.id)!));
+    }
+    const location = o.customerLocation;
+    out.push({
+      orderId: o.id,
+      reference: o.reference,
+      customerId: o.customerId,
+      customerName: o.customer.name,
+      customerLocationId: o.customerLocationId,
+      deliveryAddress: o.deliveryAddress,
+      locationLabel: location ? [location.label, location.addressLine1, location.city].filter(Boolean).join(", ") : (o.deliveryAddress ?? null),
+      stopKey: stopKeyForOrder({ customerId: o.customerId, customerLocationId: o.customerLocationId, deliveryAddress: o.deliveryAddress }),
+      currency: o.currency,
+      value: value === null ? null : value.toFixed(2),
+      invoiceNumbers: [...new Set(o.lines.flatMap((l) => l.matchedSapInvoiceLines.map((i) => i.sapInvoice.sapDocNum)))].sort(),
+      lines: waiting.length,
+      receivedAt: o.receivedAt ? o.receivedAt.toISOString() : null,
+    });
+  }
+  return { orders: out, truncated };
+}
+
+type CrewSnapshot = { driverName: string; assistantName: string; vehicleRegistration: string };
+
+/** Puts ONE order on an existing PLANNED trip with everything invoiced and not yet dispatched. Runs inside the caller's transaction. */
+async function dispatchOrderToTripTx(
+  tx: PrismaTransactionClient,
+  args: { tripId: string; tripIsDemo: boolean; vehicleId: string; driverId: string; assistantId: string; plannedDepartureAt: Date | null; orderId: string; actorId: string; crew: CrewSnapshot }
+): Promise<{ dispatchRecordId: string; reference: string }> {
+  await tx.$queryRaw`SELECT "id" FROM "CustomerOrder" WHERE "id" = ${args.orderId} FOR UPDATE`;
+  const order = await tx.customerOrder.findUnique({
+    where: { id: args.orderId },
+    select: {
+      id: true,
+      status: true,
+      reference: true,
+      customerId: true,
+      customerLocationId: true,
+      deliveryAddress: true,
+      isDemo: true,
+      customer: { select: { name: true } },
+      customerLocation: { select: { label: true, addressLine1: true, city: true } },
+      lines: { select: { id: true } },
+    },
+  });
+  if (!order) throw new TripRuleError(404, "An order you ticked no longer exists.");
+  if (order.status !== "READY_TO_INVOICE") throw new TripRuleError(409, `Order ${order.reference} is not ready to dispatch (picking completed and authorised, then invoiced).`);
+  if (order.isDemo !== args.tripIsDemo) throw new TripRuleError(409, `Order ${order.reference} and this trip are not both demo or both real data.`);
+
+  const quantities = await dispatchableLines(tx, order.lines.map((l) => l.id));
+  if (quantities.size === 0) throw new TripRuleError(409, `Order ${order.reference} has nothing that is invoiced and still waiting to be dispatched.`);
+
+  const record = await tx.dispatchRecord.create({
+    data: {
+      orderId: order.id,
+      createdById: args.actorId,
+      driverId: args.driverId,
+      assistantId: args.assistantId,
+      vehicleId: args.vehicleId,
+      plannedDepartureAt: args.plannedDepartureAt,
+      isDemo: order.isDemo,
+      lines: { create: [...quantities.entries()].map(([orderLineId, q]) => ({ orderLineId, dispatchedQuantity: q })) },
+    },
+    select: { id: true },
+  });
+  await tx.auditEvent.create({
+    data: {
+      actorId: args.actorId,
+      action: "DISPATCH_RECORD_CREATED",
+      entityType: "DispatchRecord",
+      entityId: record.id,
+      afterData: {
+        orderId: order.id,
+        lines: [...quantities.entries()].map(([orderLineId, q]) => ({ orderLineId, quantity: q.toFixed(4) })),
+        driverId: args.driverId,
+        assistantId: args.assistantId,
+        vehicleId: args.vehicleId,
+        driverName: args.crew.driverName,
+        assistantName: args.crew.assistantName,
+        vehicleRegistration: args.crew.vehicleRegistration,
+        createdFrom: "TRIP_FIRST",
+      },
+    },
+  });
+  const location = order.customerLocation;
+  await attachDispatchToTripTx(tx, {
+    dispatchRecordId: record.id,
+    order: {
+      id: order.id,
+      reference: order.reference,
+      customerId: order.customerId,
+      customerName: order.customer.name,
+      customerLocationId: order.customerLocationId,
+      locationLabel: location ? [location.label, location.addressLine1, location.city].filter(Boolean).join(", ") : null,
+      deliveryAddress: order.deliveryAddress,
+      isDemo: order.isDemo,
+    },
+    vehicleId: args.vehicleId,
+    driverId: args.driverId,
+    assistantId: args.assistantId,
+    plannedDepartureAt: args.plannedDepartureAt,
+    choice: { mode: "existing", tripId: args.tripId },
+    actorId: args.actorId,
+  });
+  return { dispatchRecordId: record.id, reference: order.reference };
+}
+
+export type PlanTripResult = TripResult<{ tripId: string; reference: string; dispatches: number; approvalRequests: { currency: string; requestId: string }[] }>;
+
+/**
+ * One confirm: creates the trip, puts every ticked order on it and records the
+ * crew's cash once. Refused while another trip is still open (PLANNED) for the
+ * same vehicle and driver -- the same one-open-trip rule as order-by-order
+ * dispatch -- and the refusal points at "Add invoice" on that trip.
+ */
+export async function planTrip(input: PlanTripInput, actorId: string): Promise<PlanTripResult> {
+  try {
+    if (input.advances && input.advances.length > 0) {
+      const allowed = await assertCanRecordAdvances(actorId);
+      if (!allowed.ok) return allowed;
+    }
+    const crew = await validateCrew({ vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId });
+    const snapshot: CrewSnapshot = { driverName: crew.driver.name, assistantName: crew.assistant.name, vehicleRegistration: crew.vehicle.registrationNumber };
+    const plannedDepartureAt = input.plannedDepartureAt ? new Date(input.plannedDepartureAt) : null;
+
+    const demoFlags = await prisma.customerOrder.findMany({ where: { id: { in: input.orderIds } }, select: { id: true, isDemo: true } });
+    if (demoFlags.length !== input.orderIds.length) throw new TripRuleError(404, "An order you ticked no longer exists.");
+    if (new Set(demoFlags.map((o) => o.isDemo)).size > 1) throw new TripRuleError(409, "Demo and real orders cannot share a trip.");
+    const tripIsDemo = demoFlags[0].isDemo;
+
+    const result = await prisma.$transaction(async (tx) => {
+      await lockVehicle(tx, input.vehicleId);
+      const open = await tx.trip.findFirst({ where: { vehicleId: input.vehicleId, driverId: input.driverId, status: "PLANNED" }, select: { reference: true } });
+      if (open) throw new TripRuleError(409, `Trip ${open.reference} is still open for this vehicle and driver. Add these invoices to it with "Add invoice" on that trip, or depart or cancel it before planning another.`);
+
+      const trip = await tx.trip.create({
+        data: { reference: generateTripReference(), vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, plannedDepartureAt, notes: input.notes ?? null, createdById: actorId, isDemo: tripIsDemo },
+        select: { id: true, reference: true, driverId: true, assistantId: true, isDemo: true },
+      });
+      await tx.auditEvent.create({ data: { actorId, action: "TRIP_CREATED", entityType: "Trip", entityId: trip.id, afterData: { reference: trip.reference, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, createdFrom: "PLAN_TRIP" } } });
+
+      const dispatched: string[] = [];
+      for (const orderId of input.orderIds) {
+        const d = await dispatchOrderToTripTx(tx, { tripId: trip.id, tripIsDemo, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, plannedDepartureAt, orderId, actorId, crew: snapshot });
+        dispatched.push(d.reference);
+      }
+
+      let approvalRequests: { currency: string; requestId: string }[] = [];
+      if (input.advances && input.advances.length > 0) {
+        const advance = await recordAdvancesTx(tx, trip, { lines: input.advances, reason: input.advanceReason }, actorId);
+        approvalRequests = advance.approvalRequests;
+      }
+      await tx.auditEvent.create({ data: { actorId, action: "TRIP_PLANNED", entityType: "Trip", entityId: trip.id, afterData: { orders: dispatched, cashLines: input.advances?.length ?? 0 } } });
+      return { tripId: trip.id, reference: trip.reference, dispatches: dispatched.length, approvalRequests };
+    }, { ...TRANSACTION_OPTIONS, maxWait: 20000, timeout: 60000 });
+    return { ok: true, ...result };
+  } catch (error) {
+    if (error instanceof TripRuleError) return { ok: false, status: error.status, message: error.message };
+    throw error;
+  }
+}
+
+/** "Add invoice": puts more invoiced orders on a trip that has not departed yet (same vehicle, driver and assistant). */
+export async function addOrdersToTrip(tripId: string, orderIds: string[], actorId: string): Promise<TripResult<{ added: number }>> {
+  try {
+    const trip = await prisma.trip.findUnique({
+      where: { id: tripId },
+      select: { id: true, isDemo: true, vehicleId: true, driverId: true, assistantId: true, plannedDepartureAt: true, driver: { select: { name: true } }, assistant: { select: { name: true } }, vehicle: { select: { registrationNumber: true } } },
+    });
+    if (!trip) throw new TripRuleError(404, "Trip not found.");
+    const snapshot: CrewSnapshot = { driverName: trip.driver.name, assistantName: trip.assistant.name, vehicleRegistration: trip.vehicle.registrationNumber };
+    const added = await prisma.$transaction(async (tx) => {
+      await lockVehicle(tx, trip.vehicleId);
+      await lockTrip(tx, tripId, "ADD_DISPATCH");
+      const refs: string[] = [];
+      for (const orderId of orderIds) {
+        const d = await dispatchOrderToTripTx(tx, { tripId, tripIsDemo: trip.isDemo, vehicleId: trip.vehicleId, driverId: trip.driverId, assistantId: trip.assistantId, plannedDepartureAt: trip.plannedDepartureAt, orderId, actorId, crew: snapshot });
+        refs.push(d.reference);
+      }
+      await tx.auditEvent.create({ data: { actorId, action: "TRIP_ORDERS_ADDED", entityType: "Trip", entityId: tripId, afterData: { orders: refs } } });
+      return refs.length;
+    }, { ...TRANSACTION_OPTIONS, maxWait: 20000, timeout: 60000 });
+    return { ok: true, added };
+  } catch (error) {
+    if (error instanceof TripRuleError) return { ok: false, status: error.status, message: error.message };
+    throw error;
+  }
+}

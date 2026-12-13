@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getCostCoverage, listCorridors, listDepots, listFuelPrices, listLocationsForPinning, listProductsWithCost, listRecentCostImports, listVehicleOptions, listVehicleRates, type CostFilter, type PinFilter } from "@/lib/costs/queries";
 import { getRoutingStatus } from "@/lib/maps/provider";
+import { COVERAGE_WINDOWS, loadSoldCoverage, parseWindow } from "@/lib/costs/coverage-queries";
 import { PaginationLinks } from "@/app/components/pagination";
 import { DataCompletenessBadge } from "@/components/kpi/data-completeness-badge";
 import Sidebar from "../components/sidebar";
@@ -20,6 +21,7 @@ export const instant = false;
 
 const TABS = [
   { id: "products", label: "Product costs" },
+  { id: "coverage", label: "Cost coverage" },
   { id: "import", label: "Import costs" },
   { id: "fuel", label: "Fuel prices" },
   { id: "vehicles", label: "Vehicle rates" },
@@ -28,7 +30,7 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-type SP = { tab?: string; page?: string; q?: string; filter?: string };
+type SP = { tab?: string; page?: string; q?: string; filter?: string; days?: string };
 
 const box = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
 
@@ -69,6 +71,7 @@ export default async function RoutesCostsPage({ searchParams }: { searchParams: 
             ))}
           </nav>
           {tab === "products" ? <ProductsTab page={page} q={q} filter={(["all", "missing", "loaded"].includes(sp.filter ?? "") ? sp.filter : "all") as CostFilter} href={href} /> : null}
+          {tab === "coverage" ? <CoverageTab page={page} days={sp.days} href={href} /> : null}
           {tab === "import" ? <ImportTab /> : null}
           {tab === "fuel" ? <FuelTab page={page} href={href} /> : null}
           {tab === "vehicles" ? <VehiclesTab page={page} href={href} /> : null}
@@ -129,6 +132,61 @@ async function ProductsTab({ page, q, filter, href }: { page: number; q: string;
         </table>
       </div>
       <PaginationLinks info={pagination} hrefFor={(p) => href({ page: String(p) })} noun="products" />
+    </section>
+  );
+}
+
+const COVERAGE_PAGE = 10;
+const COVERAGE_LABEL: Record<string, string> = { COSTED: "Cost loaded", NO_COST: "No cost", UNIT_DIFFERS: "Cost in another unit" };
+
+async function CoverageTab({ page, days, href }: { page: number; days: string | undefined; href: (e: Record<string, string>) => string }) {
+  const window = parseWindow(days);
+  const { coverage, since, asOf } = await loadSoldCoverage(window, false);
+  const totalPages = Math.max(1, Math.ceil(coverage.rows.length / COVERAGE_PAGE));
+  const current = Math.min(page, totalPages);
+  const rows = coverage.rows.slice((current - 1) * COVERAGE_PAGE, current * COVERAGE_PAGE);
+  const gaps = coverage.noCost + coverage.unitDiffers;
+  return (
+    <section className={box}>
+      <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4">
+        <div>
+          <h3 className="text-sm font-bold text-[#17251E]">Cost coverage of what was sold</h3>
+          <p className="mt-1 max-w-3xl text-xs text-gray-500">Products on trips that left between {since} and {asOf}. A product with no USD cost, or a cost in a different unit from the one it is sold in, leaves the contribution of every trip carrying it partial. Fix the gaps below; the template is pre-filled with each item code and selling unit.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {COVERAGE_WINDOWS.map((d) => (
+            <Link key={d} href={href({ days: String(d), page: "1" })} className={`rounded-full border px-3 py-1 ${d === window ? "border-[#28583F] bg-[#E8F3EC] font-semibold text-[#28583F]" : "border-gray-200 text-gray-500"}`}>{d} days</Link>
+          ))}
+          {gaps > 0 && <a href={`/api/costs/coverage-template?days=${window}`} className="rounded-md bg-[#173D2E] px-3 py-1.5 font-semibold text-white hover:bg-[#122E23]">Download cost template ({gaps})</a>}
+        </div>
+      </div>
+      <p className="border-t border-gray-100 px-6 py-3 text-xs text-gray-600">{coverage.total} product(s) sold: {coverage.costed} with a usable cost, {coverage.noCost} with no cost, {coverage.unitDiffers} with a cost in another unit.</p>
+      {coverage.rows.length === 0 ? (
+        <p className="px-6 pb-5 text-xs text-gray-400">No product left on a trip in this period.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+              <tr><th className="px-6 py-2.5 font-semibold">#</th><th className="px-3 py-2.5 font-semibold">Item code</th><th className="px-3 py-2.5 font-semibold">Product</th><th className="px-3 py-2.5 font-semibold">Sold per</th><th className="px-3 py-2.5 font-semibold">Lines</th><th className="px-3 py-2.5 font-semibold">Status</th><th className="px-3 py-2.5 font-semibold">Latest cost</th><th className="px-3 py-2.5 font-semibold">Cost date</th></tr>
+            </thead>
+            <tbody className="divide-y divide-gray-50">
+              {rows.map((r, i) => (
+                <tr key={`${r.productId}-${r.unit}`} className={r.status === "COSTED" ? "" : "bg-amber-50/40"}>
+                  <td className="px-6 py-2.5 tabular-nums text-gray-400">{(current - 1) * COVERAGE_PAGE + i + 1}</td>
+                  <td className="px-3 py-2.5">{r.itemCode ?? "—"}</td>
+                  <td className="px-3 py-2.5">{r.name}</td>
+                  <td className="px-3 py-2.5">{r.unit}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{r.lines}</td>
+                  <td className="px-3 py-2.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.status === "COSTED" ? "bg-emerald-50 text-emerald-700" : "bg-amber-100 text-amber-800"}`}>{COVERAGE_LABEL[r.status]}</span></td>
+                  <td className="px-3 py-2.5 tabular-nums">{r.unitCost ? `USD ${r.unitCost} per ${r.costUnit}` : "—"}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{r.costDate ?? "—"}{r.costAgeDays !== null ? <span className="block text-[10px] text-gray-400">{r.costAgeDays} day(s) old</span> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <PaginationLinks info={{ page: current, pageSize: COVERAGE_PAGE, totalItems: coverage.rows.length, totalPages }} hrefFor={(p) => href({ page: String(p), days: String(window) })} noun="products" />
     </section>
   );
 }

@@ -5,6 +5,8 @@ import { computeExposureByCurrency } from "@/lib/invoice-claims/financial";
 import { splitLostSales } from "@/lib/profitability/leakage-core";
 import { loadEconomicsForTrips, loadEconomics } from "@/lib/profitability/queries";
 import { localDate, type Window } from "@/lib/director/period";
+import { loadContribution } from "@/lib/contribution/queries";
+import { summariseContribution, type TripContribution } from "@/lib/contribution/core";
 
 /**
  * Milestone 18 -- everything that HAPPENED inside one window (a business
@@ -93,6 +95,12 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     prisma.invoiceClaim.findMany({ where: { claimDate: { gte: fromDate, lte: toDate }, ...demo }, select: { id: true, status: true } }),
     loadEconomics({ from: w.from, to: w.to, includeDemo }),
   ]);
+
+  // --- Milestone 19: contribution per trip for the trips that left in the window
+  const contribData = await loadContribution(econ.trips.map((t) => t.tripId), { withInvoices: true });
+  const contribSummary = summariseContribution(contribData.trips);
+  const invoiceDiffers = [...contribData.invoices.values()].reduce((sum, b) => sum + b.differing, 0);
+  const invoiceNotOnOne = [...contribData.invoices.values()].reduce((sum, b) => sum + b.notOnOneOrder, 0);
 
   // --- orders cohort and pipeline
   const stageOf = (o: (typeof cohort)[number]): string => {
@@ -237,6 +245,7 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
       },
     },
     lost,
+    contribution: { summary: contribSummary, trips: contribData.trips as TripContribution[], invoiceDiffers, invoiceNotOnOne, truncated: contribData.truncated },
     claims: {
       opened: claims.length,
       stillOpen: claims.filter((c) => ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION"].includes(c.status)).length,

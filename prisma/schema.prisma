@@ -4492,6 +4492,17 @@ model DeliveryLine {
   rejectedQuantity Decimal @db.Decimal(18, 4) @default(0)
   rejectionReason  String?
 
+  // Milestone 19C -- what happened to the REJECTED quantity. Null
+  // dispositionRecordedAt = "disposition not recorded": until staff say,
+  // the goods are treated as back in stock (no cost impact) and flagged.
+  // Once recorded, writtenOffQuantity (0..rejectedQuantity) is the part that
+  // was thrown away; the rest was resold or returned to stock. Additive,
+  // nullable: every existing delivery line stays valid and "not recorded".
+  writtenOffQuantity      Decimal?  @db.Decimal(18, 4)
+  dispositionRecordedAt   DateTime? @db.Timestamptz(6)
+  dispositionRecordedById String?
+  dispositionNote         String?
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
   deliveryRecord DeliveryRecord @relation(fields: [deliveryRecordId], references: [id], onDelete: Cascade)

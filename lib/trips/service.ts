@@ -63,11 +63,11 @@ function fail(error: unknown): { ok: false; status: number; message: string } {
   throw error;
 }
 
-function generateTripReference(): string {
+export function generateTripReference(): string {
   return formatTripReference(new Date(), randomBytes(4).toString("hex"));
 }
 
-type LockedTrip = {
+export type LockedTrip = {
   id: string;
   reference: string;
   status: TripStatusValue;
@@ -78,7 +78,7 @@ type LockedTrip = {
   odometerStartKm: Prisma.Decimal | null;
 };
 
-async function lockTrip(tx: PrismaTransactionClient, tripId: string, action: TripAction): Promise<LockedTrip> {
+export async function lockTrip(tx: PrismaTransactionClient, tripId: string, action: TripAction): Promise<LockedTrip> {
   await tx.$queryRaw`SELECT "id" FROM "Trip" WHERE "id" = ${tripId} FOR UPDATE`;
   const trip = await tx.trip.findUnique({
     where: { id: tripId },
@@ -91,7 +91,7 @@ async function lockTrip(tx: PrismaTransactionClient, tripId: string, action: Tri
 }
 
 /** Serialises "is there already an open trip for this vehicle?" decisions. */
-async function lockVehicle(tx: PrismaTransactionClient, vehicleId: string): Promise<void> {
+export async function lockVehicle(tx: PrismaTransactionClient, vehicleId: string): Promise<void> {
   await tx.$queryRaw`SELECT "id" FROM "Vehicle" WHERE "id" = ${vehicleId} FOR UPDATE`;
 }
 
@@ -109,7 +109,7 @@ async function requireTripCashActor(userId: string) {
   return actor;
 }
 
-async function validateCrew(input: { vehicleId: string; driverId: string; assistantId: string }) {
+export async function validateCrew(input: { vehicleId: string; driverId: string; assistantId: string }) {
   const [driver, assistant, vehicle] = await Promise.all([
     prisma.personnel.findUnique({ where: { id: input.driverId }, select: { id: true, name: true, role: true, status: true } }),
     prisma.personnel.findUnique({ where: { id: input.assistantId }, select: { id: true, name: true, role: true, status: true } }),

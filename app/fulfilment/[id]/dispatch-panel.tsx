@@ -1,5 +1,6 @@
 "use client";
 
+import { DispositionPanel } from "./disposition-panel";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -782,6 +783,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                             })}
                           </div>
                           {deliveryDetail.delivery.notes && <p className="text-gray-500">Notes: {deliveryDetail.delivery.notes}</p>}
+                          {deliveryDetail.delivery.lines.some((l) => Number(l.rejectedQuantity) > 0) && <DispositionPanel orderId={orderId} dispatchId={deliveryDetail.id} />}
                           <Button variant="outline" size="xs"
                             type="button"
                             onClick={() => setDeliveryFormFor(null)}

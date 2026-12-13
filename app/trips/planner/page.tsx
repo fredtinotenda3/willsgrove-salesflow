@@ -75,7 +75,11 @@ export default async function RoutePlannerPage({ searchParams }: { searchParams:
                 <span className="inline-block h-3 w-3 rounded-full" style={{ background: RUN_COLORS[(r.run - 1) % RUN_COLORS.length] }} aria-hidden />
                 <h3 className="text-sm font-bold text-[#17251E]">Run {r.run}: {r.drops.length} drop(s), about {r.km} km (estimated, round trip)</h3>
               </div>
-              <PagedTable numbered columns={["Order · customer", "Delivery location", "Km from previous stop"]} rows={r.drops.map((d, i) => [d.label, d.detail ?? "—", String(r.legs[i])])} emptyText="No drops." note={`Back to the depot: ${r.legs[r.legs.length - 1]} km. To act on this run, dispatch these orders to the same vehicle and driver; the trip then appears under Trips.`} />
+              <div className="px-5 pb-3">
+                <Link href={`/trips/plan?orders=${r.drops.map((d) => d.id).join(",")}`} className="rounded-md bg-[#173D2E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#122E23]">Create trip from this run</Link>
+                <span className="ml-2 text-[11px] text-gray-500">Opens Plan trip with these orders ticked; orders not yet invoiced are left out there.</span>
+              </div>
+              <PagedTable numbered columns={["Order · customer", "Delivery location", "Km from previous stop"]} rows={r.drops.map((d, i) => [d.label, d.detail ?? "—", String(r.legs[i])])} emptyText="No drops." note={`Back to the depot: ${r.legs[r.legs.length - 1]} km. To act on this run, use Create trip from this run above.`} />
             </section>
           ))}
 

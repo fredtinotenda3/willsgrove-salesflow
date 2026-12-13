@@ -22,6 +22,10 @@ import { loadTripRoute } from "@/lib/maps/trip-route";
 import { listCorridors, listDepots } from "@/lib/costs/queries";
 import { prisma } from "@/lib/prisma";
 import { coordinatesHash } from "@/lib/maps/geo";
+import { loadContribution } from "@/lib/contribution/queries";
+import { listPlannableOrders } from "@/lib/trips/plan";
+import { ContributionPanel } from "./contribution-panel";
+import { AddInvoice } from "./add-invoice";
 import { TripRoutePanel, type RoutePanelData } from "./trip-route-panel";
 import { AddAdvance, AddCostLine, AllocationMethodPicker, ChangeCrew, ReceiptUpload, SettlementCorrection, SettleTrip, TripLifecycleActions, VoidButton } from "./trip-actions";
 
@@ -61,6 +65,9 @@ export default async function TripPage({ params }: Params) {
   const isManager = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
   const routePanel = isManager ? await buildRoutePanel(trip.id, trip.cost, trip.costLines) : null;
   const canCash = actor ? hasTripCashPermission(actor) : false;
+  const contribution = await loadContribution([trip.id], { withInvoices: true });
+  const tripResult = contribution.trips[0] ?? null;
+  const addable = trip.status === "PLANNED" ? (await listPlannableOrders(false)).orders : [];
   const requireOdometer = settings["trips.requireOdometer"] === 1;
   const requireReceipts = settings["trips.requireReceipts"] === 1;
 
@@ -136,12 +143,20 @@ export default async function TripPage({ params }: Params) {
             </div>
           </section>
 
+          {/* Trip result (Milestone 19B) */}
+          <ContributionPanel trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} />
+
           {/* Stops */}
           <section className={card}>
             <div className="px-6 py-4">
               <h3 className="text-sm font-bold text-[#17251E]">Drops and orders</h3>
               <p className="mt-1 text-xs text-gray-400">In the order they were added. Route order and distances per leg come with maps (Stage 17B).</p>
             </div>
+            {trip.status === "PLANNED" && (
+              <div className="px-6 pb-4">
+                <AddInvoice tripId={trip.id} orders={addable} />
+              </div>
+            )}
             <table className="w-full text-left">
               <thead className="border-y border-gray-100 bg-gray-50/70">
                 <tr>

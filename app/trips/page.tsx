@@ -6,6 +6,8 @@ import { TRIP_STATUS_LABELS, TRIP_STATUS_STYLES } from "@/lib/trips/constants";
 import { PaginationLinks } from "@/app/components/pagination";
 import { DataCompletenessBadge } from "@/components/kpi/data-completeness-badge";
 import Sidebar from "../components/sidebar";
+import { loadContribution } from "@/lib/contribution/queries";
+import { basisLabel } from "@/lib/contribution/core";
 import { AlertTriangle, ChevronRight, Route } from "lucide-react";
 
 /**
@@ -50,6 +52,9 @@ export default async function TripsPage({ searchParams }: RouteParams) {
   const status = FILTERS.some((f) => f.value === sp.status) && sp.status ? (sp.status as TripListFilter) : undefined;
 
   const [{ rows, pagination }, unsettled, completeness] = await Promise.all([listTrips(status, page), listUnsettledAdvances(), getTripCostCompleteness()]);
+  const contribution = await loadContribution(rows.map((r) => r.id));
+  const result = new Map(contribution.trips.map((t) => [t.tripId, t]));
+  const usd = (v: string | null) => (v === null ? "—" : `USD ${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
   const qs = (p: number) => `/trips?${new URLSearchParams({ ...(status ? { status } : {}), page: String(p) }).toString()}`;
 
   return (
@@ -68,10 +73,11 @@ export default async function TripsPage({ searchParams }: RouteParams) {
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Trips</h1>
               <p className="mt-1 max-w-2xl text-sm text-gray-500">
-                One trip is one truck run with every order it carries. Trips are started from the dispatch step; cash handed to the
-                crew is recorded there or on the trip, and settled after the truck returns.
+                One trip is one truck run with every order it carries. Use Plan trip to set the crew, vehicle and cash once and put several invoiced orders on one run, or start a trip from the dispatch step.
+                Cash handed to the crew is settled after the truck returns.
               </p>
             </div>
+            <Link href="/trips/plan" className="rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#122E23]">Plan trip</Link>
             <DataCompletenessBadge
               subject="trips"
               total={completeness.total}
@@ -160,6 +166,10 @@ export default async function TripsPage({ searchParams }: RouteParams) {
                       <th className="px-6 py-3 font-semibold">Departed · returned</th>
                       <th className="px-6 py-3 font-semibold">Km (odometer)</th>
                       <th className="px-6 py-3 font-semibold">Advance issued</th>
+                      <th className="px-6 py-3 font-semibold">Sales</th>
+                      <th className="px-6 py-3 font-semibold">Trip cost</th>
+                      <th className="px-6 py-3 font-semibold">Goods cost</th>
+                      <th className="px-6 py-3 font-semibold">Contribution per trip</th>
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -184,6 +194,21 @@ export default async function TripsPage({ searchParams }: RouteParams) {
                         <td className="px-6 py-3 text-gray-600">{fmt(t.departedAt)}<br /><span className="text-gray-400">{fmt(t.returnedAt)}</span></td>
                         <td className="px-6 py-3 tabular-nums">{t.distanceKm ?? <span className="text-gray-400">missing</span>}</td>
                         <td className="px-6 py-3 tabular-nums">{t.advanceIssued.length === 0 ? <span className="text-gray-400">none</span> : t.advanceIssued.map((a) => `${a.currency} ${a.amount}`).join(" · ")}</td>
+                        {(() => {
+                          const c = result.get(t.id);
+                          if (!c) return <td colSpan={4} className="px-6 py-3 text-gray-400">no USD goods dispatched yet</td>;
+                          return (
+                            <>
+                              <td className="px-6 py-3 tabular-nums">{usd(c.tsp)}{c.tspComplete ? "" : <span className="block text-[10px] text-gray-400">priced lines only</span>}</td>
+                              <td className="px-6 py-3 tabular-nums">{usd(c.tripCost)}</td>
+                              <td className="px-6 py-3 tabular-nums">{usd(c.tppCosted)}{c.tppComplete ? "" : <span className="block text-[10px] text-gray-400">costed lines only</span>}</td>
+                              <td className="px-6 py-3 tabular-nums">
+                                {c.status === "COMPLETE" ? <span className={`font-semibold ${Number(c.contribution) < 0 ? "text-[#9B3B3B]" : "text-[#17251E]"}`}>{usd(c.contribution)}</span> : c.status === "PARTIAL" && c.partial ? <span className="text-amber-800">{usd(c.partial.amount)} <span className="text-[10px]">partial, {c.partial.missingCostLines} line(s) no cost</span></span> : <span className="text-gray-400">not computed</span>}
+                                <span className="block text-[10px] text-gray-400">{c.basis === "SETTLED" ? "Settled" : c.basis === "PROVISIONAL" ? "Provisional" : basisLabel(c.basis)}</span>
+                              </td>
+                            </>
+                          );
+                        })()}
                         <td className="px-6 py-3 text-right"><Link href={`/trips/${t.id}`} aria-label={`Open ${t.reference}`}><ChevronRight size={16} className="text-gray-300" /></Link></td>
                       </tr>
                     ))}

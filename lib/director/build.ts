@@ -53,6 +53,7 @@ function headline(f: WindowFacts, p: WindowFacts | null, scope: string): DKpi[] 
     kpi("Invoice claims reported", n(f.claims.opened), p ? n(p.claims.opened) : null, null, "down-good", `${f.claims.stillOpen} of them still open`),
     kpi("Claims financial exposure", money(f.claims.exposureUsd), p ? money(p.claims.exposureUsd) : null, null, "down-good", `Potential credit on the claims reported ${scope}${f.claims.exposureOther.length ? `; also ${f.claims.exposureOther.map((e) => `${e.currency} ${e.amount}`).join(", ")}` : ""}`, "money-out"),
     kpi("Trip cost", money(f.trips.costUsd), p ? money(p.trips.costUsd) : null, p ? percentChange(num(f.trips.costUsd), num(p.trips.costUsd)) : null, "down-good", `${f.trips.departed} trip(s) that left ${scope} (actual once settled, advance before)`, "money-out"),
+    kpi("Contribution after goods and delivery", money(f.contribution.summary.completeAmount), p ? money(p.contribution.summary.completeAmount) : null, p ? percentChange(num(f.contribution.summary.completeAmount), num(p.contribution.summary.completeAmount)) : null, "up-good", `Sales minus goods cost, write-offs and trip cash cost, for the ${f.contribution.summary.completeTrips} trip(s) ${scope} with every line costed (${f.contribution.summary.provisionalTrips} provisional). ${f.contribution.summary.partialTrips} partial and ${f.contribution.summary.notComputedTrips} not computed trip(s) are not in it. Not full profit: overheads are excluded`, "money-in"),
   ];
 }
 
@@ -143,6 +144,42 @@ function invoiceSection(f: WindowFacts, scope: string): DSection {
       emptyText: `No invoice is dated ${scope}.`,
     },
     completeness: { subject: "invoices", total: f.invoiced.count, parts: [{ label: "with trip cost", count: c.invoices, tone: "good" }, { label: "no trip cost yet", count: f.invoiced.count - c.invoices, tone: "warn" }] },
+  };
+}
+
+function contributionSection(f: WindowFacts, scope: string): DSection {
+  const c = f.contribution;
+  const s = c.summary;
+  const rows = c.trips.slice().sort((a, b) => a.date.localeCompare(b.date) || a.reference.localeCompare(b.reference));
+  const notes: string[] = [
+    "Contribution = sales minus the cost of the goods, minus written-off rejected goods, minus the trip's cash cost. Overheads (depreciation, insurance, driver pay beyond the allowance, warehouse costs) are not included, so it is not full profit.",
+    "Goods cost is the latest dated purchase price on or before the trip date. Fresh produce prices move daily and differ by supplier, so check the cost dates on the trip page.",
+    "Spoilage and shrinkage in the warehouse are not captured yet.",
+  ];
+  if (s.provisionalTrips > 0) notes.push(`${s.provisionalTrips} trip(s) use the cash advance as the trip cost because they are not settled yet: provisional.`);
+  if (s.partialTrips > 0) notes.push(`${s.partialTrips} trip(s) are partial: ${s.missingCostLines} line(s) have no purchase cost. Their partial figure (${money(s.partialAmount)}) is shown apart and is not in the complete total.`);
+  if (s.notComputedTrips > 0) notes.push(`${s.notComputedTrips} trip(s) could not be computed (no price, no cost or no trip cost recorded).`);
+  if (s.dispositionNotRecorded > 0) notes.push(`Disposition not recorded on ${s.dispositionNotRecorded} rejected line(s); that stock is treated as back in stock until staff record it.`);
+  if (c.invoiceDiffers > 0) notes.push(`${c.invoiceDiffers} invoice(s) have a total that differs from their order. Review them.`);
+  if (c.invoiceNotOnOne > 0) notes.push(`${c.invoiceNotOnOne} invoice(s) cover several orders and were not compared to one order.`);
+  if (c.truncated) notes.push("Only the first 2000 trips of the period are included.");
+  return {
+    id: "contribution",
+    title: "Contribution after goods and delivery",
+    howToRead: `Trips that left ${scope}. Only trips with every line priced and costed are added into the complete total; a trip missing a cost is partial and is never mixed in. USD only.`,
+    kpis: [
+      kpi("Contribution (complete trips)", money(s.completeAmount), null, null, "up-good", `${s.completeTrips} trip(s) with every line costed; ${s.settledTrips} settled, ${s.provisionalTrips} provisional`, "money-in"),
+      kpi("Partial (costed lines only)", money(s.partialAmount), null, null, "neutral", `${s.partialTrips} trip(s) with ${s.missingCostLines} line(s) lacking a cost`),
+      kpi("Written off", money(s.writeOff), null, null, "down-good", "Rejected goods recorded as thrown away, at purchase cost", "money-out"),
+    ],
+    table: {
+      columns: ["Trip", "Date", "Basis", "Sales", "Goods cost", "Write-off", "Trip cost", "Contribution per trip", "Missing cost lines"],
+      rows: rows.map((t) => [t.reference, t.date, t.basis === "SETTLED" ? "Settled" : t.basis === "PROVISIONAL" ? "Provisional" : "No trip cost", money(t.tsp), money(t.tppCosted), money(t.writeOff), t.tripCost === null ? "—" : money(t.tripCost), t.status === "COMPLETE" ? money(t.contribution!) : t.status === "PARTIAL" ? `${money(t.partial!.amount)} (partial)` : "not computed", String(t.missingCostLines)]),
+      emptyText: `No trip left ${scope}.`,
+    },
+    completeness: { subject: "trips", total: s.trips, parts: [{ label: "complete", count: s.completeTrips, tone: "good" }, { label: "partial (a line has no cost)", count: s.partialTrips, tone: "warn" }, { label: "not computed", count: s.notComputedTrips, tone: "missing" }] },
+    notes,
+    links: [{ label: "What Contribution means and its limits", href: "/trips/contribution-guide" }],
   };
 }
 
@@ -258,6 +295,7 @@ export async function buildDayReport(view: DayKey, weekStart: string, now: Date,
       charts: [moneyChart(f, scope)],
     },
     invoiceSection(f, scope),
+    contributionSection(f, scope),
     {
       id: "claims",
       title: "Invoice claims",
@@ -347,6 +385,7 @@ export async function buildWeekReport(weekStart: string, now: Date, includeDemo:
       ],
     },
     invoiceSection(f, scope),
+    contributionSection(f, scope),
     routeSection(f, await plannedTripsIn({ from: startOfLocalDay(weekStart), to: startOfLocalDay(addDays(weekStart, 7)), label: "this week" }, includeDemo), "this week"),
   ];
 
