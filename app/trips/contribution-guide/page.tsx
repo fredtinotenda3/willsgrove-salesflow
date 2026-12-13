@@ -40,7 +40,7 @@ export default async function ContributionGuidePage() {
               <li><b>Written-off goods</b>: rejected produce that staff recorded as thrown away, at purchase cost. Rejected produce that is still good goes back to stock or is resold, with no cost.</li>
               <li><b>Trip cash cost</b>: fuel, tolls and allowance. The advance until the trip is settled, then the actual spend. It is shared across the invoices on the trip.</li>
             </ul>
-            <p className="mt-3 text-xs">When some lines have no purchase cost, the screen shows <b>profit on costed lines</b>, labelled partial, with the number of lines missing a cost. The complete figure appears only when every line is costed.</p>
+            <p className="mt-3 text-xs">When some lines have no purchase cost, the screen shows <b>contribution on costed lines</b>, labelled partial, with the number of lines missing a cost. The complete figure appears only when every line is costed.</p>
           </section>
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-6">
             <h2 className="text-sm font-bold text-[#17251E]">Risks when reading it</h2>

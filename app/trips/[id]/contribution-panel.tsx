@@ -45,7 +45,7 @@ export function ContributionPanel({ trip, orders, invoices, tripHref }: { trip: 
 
       <div className="grid gap-4 border-t border-gray-100 px-6 py-5 md:grid-cols-3">
         <div className="md:col-span-1">
-          <p className="text-[11px] text-gray-400">{trip.status === "COMPLETE" ? "Contribution per trip" : trip.status === "PARTIAL" ? "Profit on costed lines (partial)" : "Contribution per trip"}</p>
+          <p className="text-[11px] text-gray-400">{trip.status === "COMPLETE" ? "Contribution per trip" : trip.status === "PARTIAL" ? "Contribution on costed lines (partial)" : "Contribution per trip"}</p>
           <p className={`mt-1 text-2xl font-bold tabular-nums ${negative ? "text-[#9B3B3B]" : "text-[#17251E]"}`}>{headline}</p>
           {trip.status === "PARTIAL" && trip.partial && (
             <p className="mt-1 rounded-md bg-amber-50 p-2 text-[11px] text-amber-900">

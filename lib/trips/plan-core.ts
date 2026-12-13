@@ -23,12 +23,19 @@ export const planTripSchema = z
     assistantId: z.string().min(1, "Choose the driver's assistant."),
     plannedDepartureAt: z.string().datetime({ offset: true }).optional(),
     orderIds: z.array(z.string().min(1)).min(1, "Tick at least one invoiced order.").max(MAX_ORDERS_PER_PLAN, `A trip takes at most ${MAX_ORDERS_PER_PLAN} orders at once.`),
+    /** Drop number per order, when the person merged or split drops by hand; absent = the default rule. */
+    drops: z.record(z.string().min(1), z.number().int().min(1).max(MAX_ORDERS_PER_PLAN)).optional(),
     advances: z.array(advanceLineSchema).max(20).optional(),
     advanceReason: z.string().trim().max(1000).optional(),
     notes: z.string().trim().max(1000).optional(),
   })
   .superRefine((v, ctx) => {
     if (new Set(v.orderIds).size !== v.orderIds.length) ctx.addIssue({ code: "custom", path: ["orderIds"], message: "An order can be ticked only once." });
+    if (v.drops) {
+      const ids = new Set(v.orderIds);
+      if (Object.keys(v.drops).some((k) => !ids.has(k))) ctx.addIssue({ code: "custom", path: ["drops"], message: "A drop was set for an order that is not on this trip." });
+      if (Object.keys(v.drops).length !== v.orderIds.length) ctx.addIssue({ code: "custom", path: ["drops"], message: "Set a drop for every order, or none." });
+    }
   });
 export type PlanTripInput = z.infer<typeof planTripSchema>;
 
@@ -55,9 +62,21 @@ export type PlanSummary = {
   sales: { currency: string; amount: string | null }[];
 };
 
+/** The default drop number of every selected order (1, 2, ... in order of first appearance) under the default rule: same customer and place = one drop. */
+export function defaultDropNumbers(selected: readonly PlanCandidate[]): Record<string, number> {
+  const numbers = new Map<string, number>();
+  const out: Record<string, number> = {};
+  for (const o of selected) {
+    const key = stopKeyForOrder({ customerId: o.customerId, customerLocationId: o.customerLocationId, deliveryAddress: o.deliveryAddress });
+    if (!numbers.has(key)) numbers.set(key, numbers.size + 1);
+    out[o.orderId] = numbers.get(key)!;
+  }
+  return out;
+}
+
 /** The summary line under the order list: invoices ticked, drops they make, and sales per currency (never added across currencies). */
-export function summarisePlan(selected: readonly PlanCandidate[]): PlanSummary {
-  const drops = new Set(selected.map((o) => stopKeyForOrder({ customerId: o.customerId, customerLocationId: o.customerLocationId, deliveryAddress: o.deliveryAddress })));
+export function summarisePlan(selected: readonly PlanCandidate[], manualDrops?: Readonly<Record<string, number>>): PlanSummary {
+  const drops = new Set(selected.map((o) => (manualDrops && manualDrops[o.orderId] !== undefined ? `manual:${manualDrops[o.orderId]}` : stopKeyForOrder({ customerId: o.customerId, customerLocationId: o.customerLocationId, deliveryAddress: o.deliveryAddress }))));
   const byCurrency = new Map<string, Prisma.Decimal | null>();
   for (const o of selected) {
     const current = byCurrency.get(o.currency);

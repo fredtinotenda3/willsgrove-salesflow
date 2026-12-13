@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormSelect } from "../../components/form-select";
 import { TRIP_EXPENSE_CATEGORIES, TRIP_EXPENSE_LABELS, type TripExpenseCategoryValue } from "@/lib/trips/constants";
-import { summariseCash, summarisePlan } from "@/lib/trips/plan-core";
+import { defaultDropNumbers, summariseCash, summarisePlan } from "@/lib/trips/plan-core";
+import { suggestCash, type AllowancePurpose, type PlaceDefault } from "@/lib/trips/defaults-core";
 import type { PlannableOrder } from "@/lib/trips/plan";
 import { OrderPicker } from "./order-picker";
 
@@ -24,7 +25,7 @@ const box = "rounded-xl border border-[#E8EBE6] bg-white p-5";
 const label = "text-[11px] text-gray-500";
 const money = /^\d{1,14}(\.\d{1,4})?$/;
 
-export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, initialSelected, truncated }: { orders: PlannableOrder[]; vehicles: Option[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; initialSelected: string[]; truncated: boolean }) {
+export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, initialSelected, truncated, placeDefaults, allowanceDefaults }: { orders: PlannableOrder[]; vehicles: Option[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; initialSelected: string[]; truncated: boolean; placeDefaults: PlaceDefault[]; allowanceDefaults: { purpose: AllowancePurpose; amount: string }[] }) {
   const router = useRouter();
   const [vehicleId, setVehicleId] = useState("");
   const [driverId, setDriverId] = useState("");
@@ -36,17 +37,39 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
     { purpose: "TOLLS", amount: "", receivedById: "" },
     { purpose: "DRIVER_ALLOWANCE", amount: "", receivedById: "" },
   ]);
+  const [dropOverride, setDropOverride] = useState<Record<string, number> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const chosen = useMemo(() => orders.filter((o) => selected.has(o.orderId)), [orders, selected]);
-  const summary = useMemo(() => summarisePlan(chosen), [chosen]);
+  const summary = useMemo(() => summarisePlan(chosen, dropOverride ?? undefined), [chosen, dropOverride]);
+  const defaultDrops = useMemo(() => defaultDropNumbers(chosen), [chosen]);
+  const drops = dropOverride ?? defaultDrops;
+  const suggestion = useMemo(
+    () => suggestCash(chosen.map((o) => ({ customerLocationId: o.customerLocationId, label: o.locationLabel ?? o.customerName })), new Map(placeDefaults.map((p) => [p.customerLocationId, p])), new Map(allowanceDefaults.map((a) => [a.purpose, a.amount]))),
+    [chosen, placeDefaults, allowanceDefaults]
+  );
   const filledCash = cash.filter((c) => c.amount.trim() !== "");
   const cashTotals = summariseCash(filledCash.map((c) => ({ currency: "USD", amount: c.amount.trim() })));
   const crewOptions: Option[] = [...drivers.filter((d) => d.id === driverId).map((d) => ({ id: d.id, label: `${d.label} (driver)` })), ...assistants.filter((a) => a.id === assistantId).map((a) => ({ id: a.id, label: `${a.label} (assistant)` }))];
 
-  const toggle = (id: string) => setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const toggleMany = (ids: string[], on: boolean) => setSelected((prev) => { const next = new Set(prev); for (const id of ids) { if (on) next.add(id); else next.delete(id); } return next; });
+  // Changing which orders are ticked puts the drops back on the default rule, so a hand-made grouping never points at the wrong orders.
+  const toggle = (id: string) => { setDropOverride(null); setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; }); };
+  const toggleMany = (ids: string[], on: boolean) => { setDropOverride(null); setSelected((prev) => { const next = new Set(prev); for (const id of ids) { if (on) next.add(id); else next.delete(id); } return next; }); };
+
+  function applySuggestion() {
+    setCash((prev) => {
+      const set = (lines: CashLine[], purpose: TripExpenseCategoryValue, amount: string | null) => {
+        if (amount === null) return lines;
+        const i = lines.findIndex((l) => l.purpose === purpose);
+        return i >= 0 ? lines.map((l, j) => (j === i ? { ...l, amount } : l)) : [...lines, { purpose, amount, receivedById: "" }];
+      };
+      let next = set(prev, "TOLLS", suggestion.tolls);
+      next = set(next, "DRIVER_ALLOWANCE", suggestion.allowances.find((a) => a.purpose === "DRIVER_ALLOWANCE")?.amount ?? null);
+      next = set(next, "ASSISTANT_ALLOWANCE", suggestion.allowances.find((a) => a.purpose === "ASSISTANT_ALLOWANCE")?.amount ?? null);
+      return next;
+    });
+  }
 
   const ready = vehicleId && driverId && assistantId && selected.size > 0;
 
@@ -67,6 +90,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
           assistantId,
           plannedDepartureAt: departure ? new Date(departure).toISOString() : undefined,
           orderIds: [...selected],
+          drops: dropOverride ?? undefined,
           advances: filledCash.length > 0 ? filledCash.map((c) => ({ currency: "USD", amount: c.amount.trim(), purpose: c.purpose, receivedById: c.receivedById || driverId })) : undefined,
         }),
       });
@@ -115,6 +139,20 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
                   <Button type="button" size="sm" variant="outline" aria-label="Remove cash line" onClick={() => setCash((p) => p.filter((_, j) => j !== i))}><Trash2 size={13} /></Button>
                 </div>
               ))}
+              {chosen.length > 0 && (
+                <div className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3 text-[11px] text-gray-700">
+                  <p className="font-semibold text-[#17251E]">Suggested from your defaults (you can still change every amount)</p>
+                  <p className="mt-1">
+                    Tolls {suggestion.tolls === null ? "not set for these places" : `USD ${suggestion.tolls}`}
+                    {suggestion.allowances.map((a) => ` · ${a.purpose === "DRIVER_ALLOWANCE" ? "Driver allowance" : "Assistant allowance"} USD ${a.amount}`).join("")}
+                    {suggestion.allowances.length === 0 ? " · no allowance default set" : ""}. Fuel is never suggested: enter it for this trip.
+                  </p>
+                  {suggestion.tollBreakdown.length > 0 && <p className="mt-1 text-gray-500">Tolls: {suggestion.tollBreakdown.map((t) => `${t.label} ${t.amount}`).join(" + ")}. Places on the same road are counted once each, so lower the total if they share tolls.</p>}
+                  {suggestion.placesWithoutToll.length > 0 && <p className="mt-1 text-amber-800">No toll default for: {suggestion.placesWithoutToll.join("; ")}. Their tolls are not in the suggestion.</p>}
+                  {suggestion.distanceKnown.length > 0 && <p className="mt-1 text-gray-500">Distance from depot: {suggestion.distanceKnown.map((d) => `${d.label} ${d.km} km`).join("; ")}.</p>}
+                  <Button type="button" size="sm" variant="outline" className="mt-2" disabled={suggestion.tolls === null && suggestion.allowances.length === 0} onClick={applySuggestion}>Fill tolls and allowance lines</Button>
+                </div>
+              )}
               <Button type="button" size="sm" variant="outline" disabled={cash.length >= 20} onClick={() => setCash((p) => [...p, { purpose: "OTHER", amount: "", receivedById: "" }])}><Plus size={13} /> Add cash line</Button>
             </div>
           </>
@@ -129,6 +167,29 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
         {truncated && <p className="mt-2 rounded-md bg-amber-50 p-2 text-[11px] text-amber-900">Only the oldest {orders.length} are shown. Plan these first; the rest appear afterwards.</p>}
         <div className="mt-3"><OrderPicker orders={orders} selected={selected} onToggle={toggle} onToggleMany={toggleMany} disabled={busy} /></div>
       </section>
+
+      {chosen.length > 0 && (
+        <section className={box}>
+          <h2 className="text-sm font-bold text-[#17251E]">4 · Drops</h2>
+          <p className="mt-1 text-[11px] text-gray-500">Same customer and same place = one drop. To merge orders, give them the same drop number; to split, give them different ones. Trip cost is shared per drop first.{dropOverride ? " Drops were changed by hand." : ""}</p>
+          <div className="mt-3 overflow-x-auto rounded-lg border border-gray-100">
+            <table className="w-full text-left text-xs">
+              <tbody className="divide-y divide-gray-50">
+                {chosen.slice(0, 30).map((o, i) => (
+                  <tr key={o.orderId}>
+                    <td className="w-10 px-3 py-2 tabular-nums text-gray-400">{i + 1}</td>
+                    <td className="px-3 py-2"><span className="font-semibold text-[#173D2E]">{o.reference}</span> · {o.customerName}<span className="block text-[10px] text-gray-400">{o.locationLabel ?? "address not recorded"}</span></td>
+                    <td className="w-32 px-3 py-2">
+                      <FormSelect value={String(drops[o.orderId])} onValueChange={(v) => setDropOverride({ ...drops, [o.orderId]: Number(v) })} options={Array.from({ length: chosen.length }, (_, k) => ({ value: String(k + 1), label: `Drop ${k + 1}` }))} className="h-8 w-full text-xs" aria-label={`Drop for ${o.reference}`} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {dropOverride && <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setDropOverride(null)}>Reset to the default rule</Button>}
+        </section>
+      )}
 
       <section className={`${box} flex flex-wrap items-center justify-between gap-4`}>
         <div className="text-xs text-gray-700" aria-live="polite">

@@ -9,6 +9,8 @@ import { DataCompletenessBadge } from "@/components/kpi/data-completeness-badge"
 import Sidebar from "../components/sidebar";
 import { AddFuelPrice, AddProductCost, AddVehicleRate } from "./_components/cost-forms";
 import { CostImport } from "./_components/cost-import";
+import { AllowanceDefaults, LocationDefaultsTable } from "./_components/trip-defaults";
+import { listLocationDefaults, loadPlanDefaults, DEFAULTS_PAGE_SIZE } from "@/lib/trips/defaults";
 import { LocationPins } from "./_components/location-pins";
 import { CorridorEditor, DepotEditor } from "./_components/network-forms";
 
@@ -25,6 +27,7 @@ const TABS = [
   { id: "import", label: "Import costs" },
   { id: "fuel", label: "Fuel prices" },
   { id: "vehicles", label: "Vehicle rates" },
+  { id: "tripdefaults", label: "Trip defaults" },
   { id: "locations", label: "Customer locations" },
   { id: "network", label: "Depots & corridors" },
 ] as const;
@@ -72,6 +75,7 @@ export default async function RoutesCostsPage({ searchParams }: { searchParams: 
           </nav>
           {tab === "products" ? <ProductsTab page={page} q={q} filter={(["all", "missing", "loaded"].includes(sp.filter ?? "") ? sp.filter : "all") as CostFilter} href={href} /> : null}
           {tab === "coverage" ? <CoverageTab page={page} days={sp.days} href={href} /> : null}
+          {tab === "tripdefaults" ? <TripDefaultsTab page={page} q={q} href={href} /> : null}
           {tab === "import" ? <ImportTab /> : null}
           {tab === "fuel" ? <FuelTab page={page} href={href} /> : null}
           {tab === "vehicles" ? <VehiclesTab page={page} href={href} /> : null}
@@ -188,6 +192,32 @@ async function CoverageTab({ page, days, href }: { page: number; days: string | 
       )}
       <PaginationLinks info={{ page: current, pageSize: COVERAGE_PAGE, totalItems: coverage.rows.length, totalPages }} hrefFor={(p) => href({ page: String(p), days: String(window) })} noun="products" />
     </section>
+  );
+}
+
+async function TripDefaultsTab({ page, q, href }: { page: number; q: string; href: (e: Record<string, string>) => string }) {
+  const [{ rows, total, withDefaults }, plan] = await Promise.all([listLocationDefaults({ page, search: q, includeDemo: false }), loadPlanDefaults()]);
+  const totalPages = Math.max(1, Math.ceil(total / DEFAULTS_PAGE_SIZE));
+  const current = Math.min(page, totalPages);
+  const allowance = (p: string) => plan.allowances.find((a) => a.purpose === p)?.amount ?? "";
+  return (
+    <>
+      <section className={box}>
+        <div className="px-6 pt-4">
+          <h3 className="text-sm font-bold text-[#17251E]">Allowance per trip</h3>
+          <p className="mt-1 max-w-3xl text-xs text-gray-500">Set once, change any time. Plan trip suggests these as cash lines; the person planning the trip can still change every amount.</p>
+        </div>
+        <AllowanceDefaults driver={allowance("DRIVER_ALLOWANCE")} assistant={allowance("ASSISTANT_ALLOWANCE")} />
+      </section>
+      <section className={box}>
+        <div className="px-6 py-4">
+          <h3 className="text-sm font-bold text-[#17251E]">Distance and tolls per delivery place</h3>
+          <p className="mt-1 max-w-3xl text-xs text-gray-500">Distance from the default depot and the usual tolls for a return trip, per place. Plan trip adds up the tolls of the distinct places on a trip and suggests the total; two places on the same road are counted twice, so check the breakdown it shows. {withDefaults} place(s) have a distance or toll set.</p>
+        </div>
+        <LocationDefaultsTable rows={rows} startIndex={(current - 1) * DEFAULTS_PAGE_SIZE + 1} />
+        <PaginationLinks info={{ page: current, pageSize: DEFAULTS_PAGE_SIZE, totalItems: total, totalPages }} hrefFor={(p) => href({ page: String(p) })} noun="places" />
+      </section>
+    </>
   );
 }
 

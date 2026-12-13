@@ -118,7 +118,7 @@ type CrewSnapshot = { driverName: string; assistantName: string; vehicleRegistra
 /** Puts ONE order on an existing PLANNED trip with everything invoiced and not yet dispatched. Runs inside the caller's transaction. */
 async function dispatchOrderToTripTx(
   tx: PrismaTransactionClient,
-  args: { tripId: string; tripIsDemo: boolean; vehicleId: string; driverId: string; assistantId: string; plannedDepartureAt: Date | null; orderId: string; actorId: string; crew: CrewSnapshot }
+  args: { tripId: string; tripIsDemo: boolean; vehicleId: string; driverId: string; assistantId: string; plannedDepartureAt: Date | null; orderId: string; actorId: string; crew: CrewSnapshot; stopKeyOverride?: string }
 ): Promise<{ dispatchRecordId: string; reference: string }> {
   await tx.$queryRaw`SELECT "id" FROM "CustomerOrder" WHERE "id" = ${args.orderId} FOR UPDATE`;
   const order = await tx.customerOrder.findUnique({
@@ -194,6 +194,7 @@ async function dispatchOrderToTripTx(
     plannedDepartureAt: args.plannedDepartureAt,
     choice: { mode: "existing", tripId: args.tripId },
     actorId: args.actorId,
+    stopKeyOverride: args.stopKeyOverride,
   });
   return { dispatchRecordId: record.id, reference: order.reference };
 }
@@ -234,7 +235,7 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
 
       const dispatched: string[] = [];
       for (const orderId of input.orderIds) {
-        const d = await dispatchOrderToTripTx(tx, { tripId: trip.id, tripIsDemo, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, plannedDepartureAt, orderId, actorId, crew: snapshot });
+        const d = await dispatchOrderToTripTx(tx, { tripId: trip.id, tripIsDemo, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, plannedDepartureAt, orderId, actorId, crew: snapshot, stopKeyOverride: input.drops?.[orderId] !== undefined ? `manual:${input.drops[orderId]}` : undefined });
         dispatched.push(d.reference);
       }
 

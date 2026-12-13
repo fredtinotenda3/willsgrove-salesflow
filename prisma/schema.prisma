@@ -297,7 +297,7 @@ model User {
   recordedClaimResolutions ClaimResolution[]        @relation("ClaimResolutionRecorder")
   approvedClaimResolutions ClaimResolution[]        @relation("ClaimResolutionApprover")
   rejectedClaimResolutions ClaimResolution[]        @relation("ClaimResolutionRejecter")
-  uploadedClaimAttachments InvoiceClaimAttachment[]  @relation("ClaimAttachmentUploader")
+  uploadedClaimAttachments InvoiceClaimAttachment[] @relation("ClaimAttachmentUploader")
 
   // Milestone 6B (Returns & Credit Notes). Recording a credit note is
   // SALES_MANAGER/ADMINISTRATOR only (confirmed design decision -- it
@@ -328,14 +328,14 @@ model User {
   // gating is explicitly deferred to Milestone 8). Every action below is
   // open to any authenticated user, enforced only by requireUser() at
   // the route layer -- see app/api/quotations/*.
-  preparedQuotations    Quotation[]      @relation("QuotationPreparer")
-  assignedQuotations    Quotation[]      @relation("QuotationSalesperson")
-  issuedQuotations      Quotation[]      @relation("QuotationIssuer")
-  recordedQuotationResponses Quotation[] @relation("QuotationResponseRecorder")
-  cancelledQuotations   Quotation[]      @relation("QuotationCanceller")
-  supersededQuotations  Quotation[]      @relation("QuotationSuperseder")
-  convertedQuotations   Quotation[]      @relation("QuotationConverter")
-  quotationEvents       QuotationEvent[] @relation("QuotationEventActor")
+  preparedQuotations         Quotation[]      @relation("QuotationPreparer")
+  assignedQuotations         Quotation[]      @relation("QuotationSalesperson")
+  issuedQuotations           Quotation[]      @relation("QuotationIssuer")
+  recordedQuotationResponses Quotation[]      @relation("QuotationResponseRecorder")
+  cancelledQuotations        Quotation[]      @relation("QuotationCanceller")
+  supersededQuotations       Quotation[]      @relation("QuotationSuperseder")
+  convertedQuotations        Quotation[]      @relation("QuotationConverter")
+  quotationEvents            QuotationEvent[] @relation("QuotationEventActor")
 
   // Milestone 8 (Validation and Approvals). No dedicated "requester" role
   // (anyone whose action triggers a policy becomes a requester); approve/
@@ -367,13 +367,13 @@ model User {
   // OutboundMessage and cancelling a DispatchRecord ARE restricted to
   // SALES_MANAGER/ADMINISTRATOR -- see app/api/communications/* and
   // app/api/dispatches/*.
-  reviewedMessageIntakes     MessageIntake[]   @relation("MessageIntakeReviewer")
-  outboundMessagesTriggered  OutboundMessage[] @relation("OutboundMessageTrigger")
-  outboundMessagesResent     OutboundMessage[] @relation("OutboundMessageResender")
-  createdDispatchRecords     DispatchRecord[]  @relation("DispatchRecordCreator")
-  departedDispatchRecords    DispatchRecord[]  @relation("DispatchRecordDeparter")
-  cancelledDispatchRecords   DispatchRecord[]  @relation("DispatchRecordCanceller")
-  recordedDeliveryRecords    DeliveryRecord[]  @relation("DeliveryRecordRecorder")
+  reviewedMessageIntakes    MessageIntake[]   @relation("MessageIntakeReviewer")
+  outboundMessagesTriggered OutboundMessage[] @relation("OutboundMessageTrigger")
+  outboundMessagesResent    OutboundMessage[] @relation("OutboundMessageResender")
+  createdDispatchRecords    DispatchRecord[]  @relation("DispatchRecordCreator")
+  departedDispatchRecords   DispatchRecord[]  @relation("DispatchRecordDeparter")
+  cancelledDispatchRecords  DispatchRecord[]  @relation("DispatchRecordCanceller")
+  recordedDeliveryRecords   DeliveryRecord[]  @relation("DeliveryRecordRecorder")
 
   // Milestone 15 (Decision Intelligence).
   decisionRecommendationsAsSalesperson DecisionRecommendation[]      @relation("DecisionRecommendationSalesperson")
@@ -389,11 +389,11 @@ model User {
   // app/api/vehicles/*, not here). Recording an invoice's delivery/return
   // outcome (spec Part 5) follows the same "no dedicated role" convention
   // as picking/lost-sales/dispatch recording above.
-  createdPersonnel            Personnel[]              @relation("PersonnelCreator")
-  statusChangedPersonnel      Personnel[]               @relation("PersonnelStatusChanger")
-  createdVehicles             Vehicle[]                @relation("VehicleCreator")
-  statusChangedVehicles       Vehicle[]                 @relation("VehicleStatusChanger")
-  recordedInvoiceDeliveries   InvoiceDeliveryRecord[]  @relation("InvoiceDeliveryRecorder")
+  createdPersonnel          Personnel[]             @relation("PersonnelCreator")
+  statusChangedPersonnel    Personnel[]             @relation("PersonnelStatusChanger")
+  createdVehicles           Vehicle[]               @relation("VehicleCreator")
+  statusChangedVehicles     Vehicle[]               @relation("VehicleStatusChanger")
+  recordedInvoiceDeliveries InvoiceDeliveryRecord[] @relation("InvoiceDeliveryRecorder")
 
   // Milestone 17A -- trips, cash advances, settlement.
   createdTrips            Trip[]               @relation("TripCreator")
@@ -462,14 +462,14 @@ model Customer {
   // docs/sap-exports/customer-master.csv.md), and collapsing the two
   // fields now would make that impossible to represent if the answer
   // turns out to be the latter for some chain.
-  tin               String?
-  vatNumber         String?
-  currencyCode      String? // "USD" | "ZWG"
-  paymentTermsCode  String?
-  branchCode        String?
-  storeCode         String?
-  creditLimit       Decimal? @db.Decimal(18, 2)
-  creditHold        Boolean  @default(false)
+  tin              String?
+  vatNumber        String?
+  currencyCode     String? // "USD" | "ZWG"
+  paymentTermsCode String?
+  branchCode       String?
+  storeCode        String?
+  creditLimit      Decimal? @db.Decimal(18, 2)
+  creditHold       Boolean  @default(false)
 
   priceListId String?
   priceList   PriceList? @relation(fields: [priceListId], references: [id], onDelete: SetNull)
@@ -513,8 +513,8 @@ model Customer {
   quotations Quotation[]
 
   // Milestone 10 (Communication Channels & Fulfilment).
-  messageIntakes    MessageIntake[]
-  outboundMessages  OutboundMessage[]
+  messageIntakes   MessageIntake[]
+  outboundMessages OutboundMessage[]
 
   // Milestone 15 (Decision Intelligence).
   decisionRecommendations DecisionRecommendation[]
@@ -588,10 +588,11 @@ model CustomerLocation {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  customer  Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  pinnedBy  User?           @relation("CustomerLocationPinner", fields: [pinnedById], references: [id], onDelete: Restrict)
-  orders    CustomerOrder[]
-  tripStops TripStop[]
+  customer    Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  pinnedBy    User?                @relation("CustomerLocationPinner", fields: [pinnedById], references: [id], onDelete: Restrict)
+  orders      CustomerOrder[]
+  tripStops   TripStop[]
+  tripDefault LocationTripDefault?
 
   @@index([customerId])
   @@index([isDemo])
@@ -806,7 +807,6 @@ model CustomerProductPriceHistory {
   @@index([createdAt])
 }
 
-
 model CustomerOrder {
   id                 String  @id @default(cuid())
   reference          String  @unique
@@ -870,12 +870,12 @@ model CustomerOrder {
   // backfilled or guessed. Feeds throughput/funnel reporting from
   // Milestone 8 onward without re-deriving every read from
   // OrderStatusHistory joins.
-  receivedAt     DateTime? @db.Timestamptz(6)
-  extractedAt    DateTime? @db.Timestamptz(6)
-  reviewedAt     DateTime? @db.Timestamptz(6)
-  approvedAt     DateTime? @db.Timestamptz(6)
-  handedToSapAt  DateTime? @db.Timestamptz(6)
-  invoicedAt     DateTime? @db.Timestamptz(6)
+  receivedAt    DateTime? @db.Timestamptz(6)
+  extractedAt   DateTime? @db.Timestamptz(6)
+  reviewedAt    DateTime? @db.Timestamptz(6)
+  approvedAt    DateTime? @db.Timestamptz(6)
+  handedToSapAt DateTime? @db.Timestamptz(6)
+  invoicedAt    DateTime? @db.Timestamptz(6)
 
   isDemo Boolean @default(false)
 
@@ -887,11 +887,11 @@ model CustomerOrder {
   createdBy        User              @relation("OrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
   salesperson      User?             @relation("OrderSalesperson", fields: [salespersonId], references: [id], onDelete: Restrict)
 
-  lines          OrderLine[]
-  documents      OrderDocument[]
-  approvals      OrderApproval[]
-  statusHistory  OrderStatusHistory[]
-  handovers      OrderHandover[]
+  lines           OrderLine[]
+  documents       OrderDocument[]
+  approvals       OrderApproval[]
+  statusHistory   OrderStatusHistory[]
+  handovers       OrderHandover[]
   pickingSessions PickingSession[]
 
   // Milestone 4 (Lost-Sales Management).
@@ -1084,8 +1084,8 @@ model OrderDocument {
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
-  order         CustomerOrder?  @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  uploadedBy    User            @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  order          CustomerOrder?  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  uploadedBy     User            @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
   extractionRuns ExtractionRun[]
 
   // Milestone 10 (Communication Channels & Fulfilment). Pure Prisma
@@ -1126,14 +1126,14 @@ model ExtractionRun {
   model         String?
   promptVersion String
 
-  startedAt   DateTime  @default(now()) @db.Timestamptz(6)
-  completedAt DateTime? @db.Timestamptz(6)
+  startedAt   DateTime            @default(now()) @db.Timestamptz(6)
+  completedAt DateTime?           @db.Timestamptz(6)
   status      ExtractionRunStatus @default(RUNNING)
 
-  extractedHeader Json?
-  extractedLines  Json?
-  rawResponse     Json?
-  errorMessage    String?
+  extractedHeader  Json?
+  extractedLines   Json?
+  rawResponse      Json?
+  errorMessage     String?
   processingTimeMs Int?
 
   isDemo Boolean @default(false)
@@ -1191,16 +1191,16 @@ model ExtractedOrderLine {
   // this is a SUGGESTION until status is ACCEPTED; nothing reads this as
   // a confirmed fact before then.
   matchedProductId String?
-  matchConfidence   Float?
-  matchSource       ExtractedLineMatchSource @default(NONE)
+  matchConfidence  Float?
+  matchSource      ExtractedLineMatchSource @default(NONE)
   // Up to a handful of {productId, sapItemCode, itemName, score} runner-up
   // candidates, for the review UI's "did you mean" list when the top
   // match isn't confident/unambiguous enough to pre-select on its own.
-  matchCandidates   Json?
+  matchCandidates  Json?
 
   status       ExtractedLineStatus @default(PENDING)
   reviewedById String?
-  reviewedAt   DateTime? @db.Timestamptz(6)
+  reviewedAt   DateTime?           @db.Timestamptz(6)
   reviewNotes  String?
 
   // Set by lib/review/confirm-review.ts once (and only once) this line is
@@ -1214,10 +1214,10 @@ model ExtractedOrderLine {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  extractionRun      ExtractionRun       @relation(fields: [extractionRunId], references: [id], onDelete: Restrict)
-  matchedProduct     Product?            @relation(fields: [matchedProductId], references: [id], onDelete: SetNull)
-  reviewedBy         User?               @relation("ExtractedLineReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
-  resultingOrderLine OrderLine?          @relation(fields: [resultingOrderLineId], references: [id], onDelete: SetNull)
+  extractionRun      ExtractionRun @relation(fields: [extractionRunId], references: [id], onDelete: Restrict)
+  matchedProduct     Product?      @relation(fields: [matchedProductId], references: [id], onDelete: SetNull)
+  reviewedBy         User?         @relation("ExtractedLineReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  resultingOrderLine OrderLine?    @relation(fields: [resultingOrderLineId], references: [id], onDelete: SetNull)
 
   @@unique([extractionRunId, lineNumber])
   @@index([extractionRunId])
@@ -1488,10 +1488,10 @@ model PickingSession {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  order       CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  startedBy   User          @relation("PickingSessionStarter", fields: [startedById], references: [id], onDelete: Restrict)
-  completedBy User?         @relation("PickingSessionCompleter", fields: [completedById], references: [id], onDelete: Restrict)
-  authorizedBy User?        @relation("PickingSessionAuthorizer", fields: [authorizedById], references: [id], onDelete: Restrict)
+  order        CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  startedBy    User          @relation("PickingSessionStarter", fields: [startedById], references: [id], onDelete: Restrict)
+  completedBy  User?         @relation("PickingSessionCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  authorizedBy User?         @relation("PickingSessionAuthorizer", fields: [authorizedById], references: [id], onDelete: Restrict)
 
   lines     PickingLine[]
   handovers OrderHandover[]
@@ -1588,10 +1588,10 @@ model PickingLine {
 // traceability chain (spec section 6) is never ambiguous even after a
 // later re-pick.
 model OrderHandover {
-  id               String          @id @default(cuid())
+  id               String         @id @default(cuid())
   orderId          String
   pickingSessionId String?
-  reference        String?         @unique
+  reference        String?        @unique
   format           HandoverFormat
   generatedById    String
 
@@ -1949,8 +1949,8 @@ model UnfulfilledDemand {
 // OLDER demand's decision history, if any exists, stays fully intact and
 // queryable through UnfulfilledDemand.decisionEvents above.
 model CustomerDecisionEvent {
-  id                   String @id @default(cuid())
-  unfulfilledDemandId  String
+  id                  String @id @default(cuid())
+  unfulfilledDemandId String
 
   decisionType CustomerDecisionType
   source       DecisionSource
@@ -1971,9 +1971,9 @@ model CustomerDecisionEvent {
   recordedById String
   recordedAt   DateTime @default(now()) @db.Timestamptz(6)
 
-  unfulfilledDemand  UnfulfilledDemand @relation(fields: [unfulfilledDemandId], references: [id], onDelete: Restrict)
-  substituteProduct  Product?          @relation("SubstituteProductRef", fields: [substituteProductId], references: [id], onDelete: SetNull)
-  recordedBy         User              @relation("DecisionRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  unfulfilledDemand UnfulfilledDemand @relation(fields: [unfulfilledDemandId], references: [id], onDelete: Restrict)
+  substituteProduct Product?          @relation("SubstituteProductRef", fields: [substituteProductId], references: [id], onDelete: SetNull)
+  recordedBy        User              @relation("DecisionRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
 
   @@index([unfulfilledDemandId])
   @@index([decisionType])
@@ -2103,8 +2103,8 @@ model SapInvoiceImportBatch {
   totalRows            Int
   importedInvoiceCount Int
   importedLineCount    Int
-  duplicateRowCount Int // rows skipped: same DocEntry/DocNum as an invoice already in this database
-  invalidRowCount   Int // rows skipped: missing a required field (DocNum, a parseable Quantity)
+  duplicateRowCount    Int // rows skipped: same DocEntry/DocNum as an invoice already in this database
+  invalidRowCount      Int // rows skipped: missing a required field (DocNum, a parseable Quantity)
 
   isDemo Boolean @default(false)
 
@@ -2144,8 +2144,8 @@ model SapInvoice {
   customerName      String?
   matchedCustomerId String? // resolved automatically at import time via Customer.sapCustomerCode; never guessed when absent or ambiguous
 
-  invoiceDate      DateTime? @db.Date
-  currencyCode     String?
+  invoiceDate       DateTime? @db.Date
+  currencyCode      String?
   documentStatusRaw String? // preserved verbatim from SAP, never normalized away
 
   // Derived once, at import time, from documentStatusRaw via a small,
@@ -2228,7 +2228,7 @@ model SapInvoiceLine {
   sapItemCode        String? // the primary product identity for matching (spec section 4) -- never description similarity
   sapItemDescription String?
 
-  quantityInvoiced Decimal @db.Decimal(18, 4)
+  quantityInvoiced Decimal  @db.Decimal(18, 4)
   unitOfMeasure    String?
   unitPrice        Decimal? @db.Decimal(18, 4)
   discount         Decimal? @db.Decimal(18, 4)
@@ -2448,9 +2448,9 @@ model InvoiceClaim {
   deliveryRecordId String?         @unique
   deliveryRecord   DeliveryRecord? @relation("DeliveryRecordClaim", fields: [deliveryRecordId], references: [id], onDelete: Restrict)
 
-  reportedById                String
-  assignedToId                String? // "assigned person/team" -- a specific User; this codebase has no separate Team entity, so a team assignment is represented as a free-text note in customerCommunicationNotes/description if needed, not a new model
-  priority                    InvoiceClaimPriority @default(MEDIUM)
+  reportedById String
+  assignedToId String? // "assigned person/team" -- a specific User; this codebase has no separate Team entity, so a team assignment is represented as a free-text note in customerCommunicationNotes/description if needed, not a new model
+  priority     InvoiceClaimPriority @default(MEDIUM)
 
   claimDate DateTime @db.Date // when the claim was reported -- distinct from sapInvoice.invoiceDate, which is read live, never duplicated here
 
@@ -2467,12 +2467,12 @@ model InvoiceClaim {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  sapInvoice             SapInvoice?            @relation(fields: [sapInvoiceId], references: [id], onDelete: Restrict)
-  order                  CustomerOrder?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  customer               Customer               @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  reportedBy             User                   @relation("ClaimReporter", fields: [reportedById], references: [id], onDelete: Restrict)
-  assignedTo             User?                  @relation("ClaimAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
-  invoiceDeliveryRecord  InvoiceDeliveryRecord? @relation(fields: [invoiceDeliveryRecordId], references: [id], onDelete: SetNull)
+  sapInvoice            SapInvoice?            @relation(fields: [sapInvoiceId], references: [id], onDelete: Restrict)
+  order                 CustomerOrder?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customer              Customer               @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  reportedBy            User                   @relation("ClaimReporter", fields: [reportedById], references: [id], onDelete: Restrict)
+  assignedTo            User?                  @relation("ClaimAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  invoiceDeliveryRecord InvoiceDeliveryRecord? @relation(fields: [invoiceDeliveryRecordId], references: [id], onDelete: SetNull)
 
   lines       InvoiceClaimLine[]
   resolutions ClaimResolution[]
@@ -2632,11 +2632,11 @@ model ClaimResolution {
   id      String @id @default(cuid())
   claimId String
 
-  findings               String?
-  responsibleDepartment  String? // free text -- this codebase has no separate Department entity, and inventing one was not asked for
-  rootCause              String?
-  correctiveAction       String?
-  customerResponse       String?
+  findings              String?
+  responsibleDepartment String? // free text -- this codebase has no separate Department entity, and inventing one was not asked for
+  rootCause             String?
+  correctiveAction      String?
+  customerResponse      String?
 
   decision       ClaimResolutionDecision
   decisionDetail String? // required when decision == OTHER, same "Other requires detail" rule as LostSaleReason
@@ -2644,7 +2644,7 @@ model ClaimResolution {
   resolutionDate DateTime? @db.Date
 
   recordedById String
-  recordedAt   DateTime  @default(now()) @db.Timestamptz(6)
+  recordedAt   DateTime @default(now()) @db.Timestamptz(6)
 
   // Set only by approveClaimResolution(). approvedCreditAmount is the
   // manager's own explicit, entered figure for how much internal credit
@@ -2837,7 +2837,7 @@ model CreditNote {
   // always set immediately at creation for a manually-entered row.
   claimId String?
 
-  matchStatus CreditNoteMatchStatus  @default(UNMATCHED)
+  matchStatus CreditNoteMatchStatus   @default(UNMATCHED)
   matchMethod InvoiceLineMatchMethod?
   matchNote   String?
   matchedById String?
@@ -3127,7 +3127,7 @@ model Quotation {
   // issued quotation" (spec section 6) is enforced by every list/
   // dashboard query excluding supersededAt: { not: null } by default,
   // not by changing status.
-  supersededAt DateTime? @db.Timestamptz(6)
+  supersededAt   DateTime? @db.Timestamptz(6)
   supersededById String?
 
   customerId        String
@@ -3156,10 +3156,10 @@ model Quotation {
   // 4). Recomputed by lib/quotations/calculations.ts on every DRAFT
   // edit; frozen the instant status leaves DRAFT, because no API path
   // can edit lines/header once a quotation is no longer DRAFT.
-  subtotal       Decimal @db.Decimal(18, 4) @default(0)
-  discountTotal  Decimal @db.Decimal(18, 4) @default(0)
-  vatTotal       Decimal @db.Decimal(18, 4) @default(0)
-  total          Decimal @db.Decimal(18, 4) @default(0)
+  subtotal      Decimal @default(0) @db.Decimal(18, 4)
+  discountTotal Decimal @default(0) @db.Decimal(18, 4)
+  vatTotal      Decimal @default(0) @db.Decimal(18, 4)
+  total         Decimal @default(0) @db.Decimal(18, 4)
 
   issuedAt   DateTime? @db.Timestamptz(6)
   issuedById String?
@@ -3190,7 +3190,7 @@ model Quotation {
   // given quotation, which is what makes "avoid duplicate orders" a
   // database-enforced fact rather than a convention -- see
   // lib/quotations/convert-to-order.ts.
-  convertedOrderId String? @unique
+  convertedOrderId String?   @unique
   convertedAt      DateTime? @db.Timestamptz(6)
   convertedById    String?
 
@@ -3282,8 +3282,8 @@ model QuotationLine {
   vatRatePercentSnapshot Decimal? @db.Decimal(5, 2)
 
   lineSubtotal   Decimal @db.Decimal(18, 4) // quantity * unitPrice
-  discountAmount Decimal @db.Decimal(18, 4) @default(0)
-  vatAmount      Decimal @db.Decimal(18, 4) @default(0)
+  discountAmount Decimal @default(0) @db.Decimal(18, 4)
+  vatAmount      Decimal @default(0) @db.Decimal(18, 4)
   lineTotal      Decimal @db.Decimal(18, 4) // lineSubtotal - discountAmount + vatAmount
 
   notes String?
@@ -3471,7 +3471,7 @@ model ApprovalPolicy {
 
   effectiveFrom DateTime? @db.Date
   effectiveTo   DateTime? @db.Date
-  active        Boolean  @default(true)
+  active        Boolean   @default(true)
 
   isDemo Boolean @default(false)
 
@@ -3536,7 +3536,7 @@ model ApprovalRequest {
   withdrawnById String?
 
   cancelledAt        DateTime?
-  cancelledById       String?
+  cancelledById      String?
   cancellationReason String?
 
   isDemo Boolean @default(false)
@@ -3790,8 +3790,8 @@ enum IntegrationErrorCategory {
 // configuration, not secrets, but are still never returned to a
 // SALESPERSON/SALES_MANAGER session.
 model IntegrationConnection {
-  id       String               @id @default(cuid())
-  provider IntegrationProvider  @unique @default(SAP_B1)
+  id       String              @id @default(cuid())
+  provider IntegrationProvider @unique @default(SAP_B1)
 
   mode    IntegrationMode @default(MOCK)
   enabled Boolean         @default(false)
@@ -3825,7 +3825,7 @@ model IntegrationConnection {
 model IntegrationSyncJob {
   id String @id @default(cuid())
 
-  provider IntegrationProvider     @default(SAP_B1)
+  provider IntegrationProvider      @default(SAP_B1)
   jobType  IntegrationSyncJobType
   status   IntegrationSyncJobStatus @default(PENDING)
   trigger  IntegrationTrigger
@@ -4175,8 +4175,8 @@ model MessageIntake {
   linkedOrder            CustomerOrder? @relation(fields: [linkedOrderId], references: [id], onDelete: Restrict)
   linkedQuotation        Quotation?     @relation(fields: [linkedQuotationId], references: [id], onDelete: Restrict)
 
-  duplicateOf       MessageIntake?  @relation("MessageIntakeDuplicate", fields: [duplicateOfId], references: [id], onDelete: Restrict)
-  duplicatesOfThis  MessageIntake[] @relation("MessageIntakeDuplicate")
+  duplicateOf      MessageIntake?  @relation("MessageIntakeDuplicate", fields: [duplicateOfId], references: [id], onDelete: Restrict)
+  duplicatesOfThis MessageIntake[] @relation("MessageIntakeDuplicate")
 
   attachments MessageAttachment[]
 
@@ -4258,9 +4258,9 @@ model OutboundMessage {
   // above). At most one is ever set for a given row in practice, decided
   // by `type`.
   relatedOrderId          String?
-  relatedQuotationId       String?
-  relatedDispatchRecordId  String?
-  relatedDeliveryRecordId  String?
+  relatedQuotationId      String?
+  relatedDispatchRecordId String?
+  relatedDeliveryRecordId String?
 
   attemptCount     Int       @default(0)
   lastAttemptAt    DateTime?
@@ -4409,7 +4409,7 @@ model DispatchRecord {
 // DispatchLine rows -- the same "derive, don't duplicate" principle
 // OrderHandover's own comment already states for its row content.
 model DispatchLine {
-  id               String  @id @default(cuid())
+  id               String @id @default(cuid())
   dispatchRecordId String
   orderLineId      String
 
@@ -4484,12 +4484,12 @@ model DeliveryRecord {
 // -- never a closed enum, since Zimbabwe field conditions produce reasons
 // no fixed list would anticipate.
 model DeliveryLine {
-  id               String  @id @default(cuid())
+  id               String @id @default(cuid())
   deliveryRecordId String
-  dispatchLineId   String  @unique
+  dispatchLineId   String @unique
 
   acceptedQuantity Decimal @db.Decimal(18, 4)
-  rejectedQuantity Decimal @db.Decimal(18, 4) @default(0)
+  rejectedQuantity Decimal @default(0) @db.Decimal(18, 4)
   rejectionReason  String?
 
   // Milestone 19C -- what happened to the REJECTED quantity. Null
@@ -4631,8 +4631,8 @@ model DecisionRecommendation {
   customerId String?
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
 
-  productId String?
-  product   Product? @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: Restrict)
   // Milestone 14 convention: a plain, non-FK SAP item code for display/
   // identity even when no Product master record matches (productId null).
   sapItemCode String?
@@ -4651,14 +4651,14 @@ model DecisionRecommendation {
   // Null when the recommendation is not currency-specific (spec section
   // 7.2: currencies are never combined -- a rule whose evidence spans more
   // than one currency produces one recommendation per currency instead).
-  currencyCode String?
+  currencyCode        String?
 
   recommendedNextAction String
 
   status     DecisionRecommendationStatus @default(OPEN)
   statusNote String?
   statusById String?
-  statusBy   User?     @relation("DecisionRecommendationStatusActor", fields: [statusById], references: [id], onDelete: Restrict)
+  statusBy   User?                        @relation("DecisionRecommendationStatusActor", fields: [statusById], references: [id], onDelete: Restrict)
   statusAt   DateTime?
 
   firstDetectedAt DateTime  @default(now()) @db.Timestamptz(6)
@@ -4695,7 +4695,7 @@ model DecisionRecommendation {
 // is the existing precedent for "a lightweight append-only child log next
 // to a stateful parent record," reused here rather than invented fresh).
 model DecisionRecommendationEvent {
-  id                       String                           @id @default(cuid())
+  id                       String                          @id @default(cuid())
   decisionRecommendationId String
   eventType                DecisionRecommendationEventType
   fromStatus               DecisionRecommendationStatus?
@@ -4706,7 +4706,7 @@ model DecisionRecommendationEvent {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
   decisionRecommendation DecisionRecommendation @relation(fields: [decisionRecommendationId], references: [id], onDelete: Restrict)
-  actor                  User?                   @relation("DecisionRecommendationEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+  actor                  User?                  @relation("DecisionRecommendationEventActor", fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([decisionRecommendationId])
   @@index([eventType])
@@ -4902,11 +4902,11 @@ model Personnel {
 // never be hard-deleted -- onDelete: Restrict on
 // DispatchRecord.vehicle below).
 model Vehicle {
-  id                  String       @id @default(cuid())
-  registrationNumber  String       @unique
-  description         String? // make/model/type, e.g. "Isuzu 5-tonne truck" -- free text, no fleet-management system assumed or invented
-  notes               String?
-  status              RecordStatus @default(ACTIVE)
+  id                 String       @id @default(cuid())
+  registrationNumber String       @unique
+  description        String? // make/model/type, e.g. "Isuzu 5-tonne truck" -- free text, no fleet-management system assumed or invented
+  notes              String?
+  status             RecordStatus @default(ACTIVE)
 
   isDemo Boolean @default(false)
 
@@ -5146,7 +5146,7 @@ model TripStop {
 
   customerLocationId String?
   /// Snapshot when the stop was added (customer and address).
-  label String
+  label              String
 
   /// Milestone 17B: the leg that ENDS at this stop (from the depot or the
   /// previous stop) in the current stop order, with its basis.
@@ -5335,12 +5335,12 @@ model TripAttachment {
 
 enum GeoBasis {
   ACTUAL_PIN // set or confirmed by a person on the map
-  GEOCODED   // a provider's guess; unverified
+  GEOCODED // a provider's guess; unverified
 }
 
 enum DistanceBasis {
-  ACTUAL    // odometer
-  ROUTED    // routing engine
+  ACTUAL // odometer
+  ROUTED // routing engine
   ESTIMATED // straight line x the configured road factor
 }
 
@@ -5482,4 +5482,32 @@ model RouteCache {
 
   @@unique([provider, coordinatesHash])
   @@index([expiresAt])
+}
+
+/// Milestone 19: trip planning defaults for one delivery place, set once by a
+/// manager and editable later. Distance is from the default depot (one way, km);
+/// tolls is the usual toll cost for a return trip to this place, in USD. Both
+/// are suggestions for the Plan trip screen and are never applied silently.
+model LocationTripDefault {
+  id                  String   @id @default(cuid())
+  customerLocationId  String   @unique
+  distanceFromDepotKm Decimal? @db.Decimal(10, 2)
+  tollsUsd            Decimal? @db.Decimal(12, 2)
+  note                String?
+  updatedById         String
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(6)
+
+  customerLocation CustomerLocation @relation(fields: [customerLocationId], references: [id], onDelete: Cascade)
+}
+
+/// Milestone 19: default cash per trip for one purpose (driver / assistant
+/// allowance, in USD). Used as a suggestion on Plan trip; the cash actually
+/// given is always what the person confirms.
+model TripCashDefault {
+  id          String              @id @default(cuid())
+  purpose     TripExpenseCategory @unique
+  amountUsd   Decimal             @db.Decimal(12, 2)
+  updatedById String
+  updatedAt   DateTime            @updatedAt @db.Timestamptz(6)
 }

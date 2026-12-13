@@ -134,6 +134,8 @@ export type AttachDispatchArgs = {
   plannedDepartureAt: Date | null;
   choice: DispatchTripChoice | undefined;
   actorId: string;
+  /** Milestone 19: a person's own grouping of orders into drops on Plan trip; absent = the default rule (stopKeyForOrder). */
+  stopKeyOverride?: string;
 };
 
 /**
@@ -195,7 +197,7 @@ export async function attachDispatchToTripTx(tx: PrismaTransactionClient, args: 
     }
   }
 
-  const stopKey = stopKeyForOrder(args.order);
+  const stopKey = args.stopKeyOverride ?? stopKeyForOrder(args.order);
   let stop = await tx.tripStop.findUnique({ where: { tripId_stopKey: { tripId: trip.id, stopKey } }, select: { id: true } });
   if (!stop) {
     const last = await tx.tripStop.aggregate({ where: { tripId: trip.id }, _max: { sequence: true } });

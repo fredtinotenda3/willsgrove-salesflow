@@ -52,3 +52,25 @@ describe("summariseCash and dispatchableQuantity", () => {
     expect(dispatchableQuantity("60", "80", "70").toString()).toBe("0");
   });
 });
+
+describe("manual merge and split of drops", () => {
+  const a = cand({ orderId: "a", customerId: "c1", customerLocationId: "l1" });
+  const b = cand({ orderId: "b", customerId: "c1", customerLocationId: "l1" });
+  const c = cand({ orderId: "c", customerId: "c2", customerLocationId: "l2" });
+
+  it("the default rule numbers same customer and place as one drop", async () => {
+    const { defaultDropNumbers } = await import("@/lib/trips/plan-core");
+    expect(defaultDropNumbers([a, b, c])).toEqual({ a: 1, b: 1, c: 2 });
+  });
+  it("a hand-made grouping changes the drop count: split a pair, merge two places", () => {
+    expect(summarisePlan([a, b, c]).drops).toBe(2);
+    expect(summarisePlan([a, b, c], { a: 1, b: 2, c: 3 }).drops).toBe(3);
+    expect(summarisePlan([a, b, c], { a: 1, b: 1, c: 1 }).drops).toBe(1);
+  });
+  it("the plan schema takes a drop for every order or none, and only for orders on the trip", () => {
+    expect(planTripSchema.safeParse({ ...base, drops: { o1: 1, o2: 1 } }).success).toBe(true);
+    expect(planTripSchema.safeParse({ ...base, drops: { o1: 1 } }).success).toBe(false);
+    expect(planTripSchema.safeParse({ ...base, drops: { o1: 1, zzz: 2 } }).success).toBe(false);
+    expect(planTripSchema.safeParse({ ...base, drops: { o1: 0, o2: 1 } }).success).toBe(false);
+  });
+});

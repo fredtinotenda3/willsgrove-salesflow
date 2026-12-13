@@ -29,7 +29,7 @@ import type { CostAllocationMethodValue } from "@/lib/trips/constants";
  *
  * USD only: an order priced in another currency is left out and counted.
  * A missing cost is never zero: the complete figure appears only when every
- * line is priced and costed; otherwise "profit on costed lines" is shown,
+ * line is priced and costed; otherwise "contribution on costed lines" is shown,
  * clearly labelled partial, with the number of lines missing a cost.
  */
 

@@ -29,7 +29,7 @@ Contribution = TSP - TPP - written-off goods - trip cash cost
 **Decisions from the addendum**
 
 1. VAT: invoice amounts equal order amounts. No VAT adjustment. Any invoice whose total differs from its order is flagged (`checkInvoiceAgainstOrder`, tolerance half a cent per line). An invoice that covers several orders, or an order on several invoices, is not compared to a single order and is counted as such.
-2. Partial profit: when some lines have no cost the screen shows *profit on costed lines*, labelled partial, with the number of lines missing a cost. The complete figure appears only when every line is costed. A trip with no costed line at all shows no figure. Partial amounts are never added into the complete total.
+2. Partial profit: when some lines have no cost the screen shows *contribution on costed lines*, labelled partial, with the number of lines missing a cost. The complete figure appears only when every line is costed. A trip with no costed line at all shows no figure. Partial amounts are never added into the complete total.
 3. Rejected goods: still good = resold or back in stock, no cost impact; not okay = thrown away. Until staff record which, the goods count as back in stock and the result says "disposition not recorded".
 
 **What is deliberately not in the figure.** Trip cost here is trip cash only (advance, then actual). Other recorded cost lines (standard running cost and similar) stay on the trip page under "What this trip cost" and on the profitability page, and are shown as a memo under the contribution. The existing profitability engine and page are unchanged.
@@ -42,6 +42,13 @@ Contribution = TSP - TPP - written-off goods - trip cash cost
 
 - **Cost coverage** tab on Routes and costs: products on trips that left in the last 30/90/180 days, each COSTED / NO_COST / UNIT_DIFFERS with the cost date and age, gaps first, 10 per page. **Download cost template** gives the cost-import file pre-filled with item code and selling unit (Unit Cost empty); its headers are the ones the importer already recognises.
 - **Rejected goods disposition**: on the delivery detail in the fulfilment dispatch panel, for any delivery with a rejected quantity. Staff enter how much was thrown away (0 up to the rejected quantity). It is recorded per delivery line with an audit event (`DELIVERY_DISPOSITION_RECORDED`) that keeps the replaced value; re-recording is a correction. The accepted and rejected quantities are never changed.
+
+## Trip defaults and drops (added after the first delivery)
+
+- **Merge or split drops** on Plan trip (section 4): default is "same customer and place = one drop" (the existing `stopKeyForOrder`); each ticked order has a Drop number, and orders with the same number are one drop. The grouping is saved on the trip's stops (`manual:<n>`), so the cost allocation per drop follows it. Changing which orders are ticked resets the drops to the default rule. Orders added later with Add invoice use the default rule.
+- **Master data** (Routes and costs > Trip defaults, SALES_MANAGER/ADMINISTRATOR, audited): per delivery place, the distance from the depot (km, one way) and the usual tolls (USD, return trip); per trip, the driver and assistant allowance (USD). Tables `LocationTripDefault` and `TripCashDefault`, migration `20261213100000_m19_trip_defaults` (additive, with non-negative checks).
+- **Suggestions** on Plan trip: tolls = sum of the tolls of the distinct places on the trip, with a breakdown; allowances from the defaults. A place with no toll default is listed as missing, never treated as free. "Fill tolls and allowance lines" copies the suggestion into the cash lines; every amount stays editable. Fuel is never suggested (entered per trip). Because tolls are added place by place, two places on the same road are counted twice: check the breakdown.
+- Distance is stored and shown for reference. It does not enter the contribution figure, and distance-weighted allocation is not part of Milestone 19.
 
 ## Risks (also on `/trips/contribution-guide`)
 
@@ -74,7 +81,7 @@ Then, by hand:
 1. Trips > Plan trip: tick two invoiced orders for the same customer and place, confirm the summary says 1 drop, add fuel/tolls/allowance, confirm. The trip opens with both orders and one cash advance.
 2. On a PLANNED trip use Add invoice; the new order appears under Drops and orders.
 3. Trip page: the Trip result says Provisional. Settle the trip; it says Settled and the cash cost changes to the actual spend.
-4. Remove a product's cost (or use one with none): the result shows "profit on costed lines (partial)" with the missing-line count, never a complete figure.
+4. Remove a product's cost (or use one with none): the result shows "contribution on costed lines (partial)" with the missing-line count, never a complete figure.
 5. Routes and costs > Cost coverage: the gap appears; download the template, fill Unit Cost, import; the trip becomes complete.
 6. Record a delivery with a rejected quantity: the result says "disposition not recorded". Record it as thrown away: a write-off line appears and the contribution drops by quantity x cost. Record it as 0: no cost impact.
 7. Director day and week: "Contribution after goods and delivery" shows complete trips apart from partial ones.
