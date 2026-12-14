@@ -98,12 +98,6 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
     // "Needs you": everything not yet confirmed and not skipped.
     return rows.filter((r) => choices[r.rowNumber] === undefined);
   }, [rows, view, choices]);
-  const savable = (c: Choice | undefined): c is PickedProduct => c !== undefined && c !== "skip";
-  const chosenCount = Object.entries(choices).filter(([n, c]) => savable(c) && !dupeRows.has(Number(n))).length;
-  // A product with no selling unit still gets its cost; the unit is read from the name (or left UNSET) and can be corrected later.
-  const noUnit = isBuying ? Object.values(choices).filter((c) => c !== "skip" && !c.unit).length : 0;
-  const skipped = Object.values(choices).filter((c) => c === "skip").length;
-  const waiting = rows.length - Object.keys(choices).length;
   // Two sheet rows can point to the same product. The first row (sheet order) keeps it; later ones are not saved and are marked.
   const dupeRows = new Set<number>();
   {
@@ -116,6 +110,12 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
     }
   }
 
+  const savable = (c: Choice | undefined): c is PickedProduct => c !== undefined && c !== "skip";
+  const chosenCount = Object.entries(choices).filter(([n, c]) => savable(c) && !dupeRows.has(Number(n))).length;
+  // A product with no selling unit still gets its cost; the unit is read from the name (or left UNSET) and can be corrected later.
+  const noUnit = isBuying ? Object.values(choices).filter((c) => c !== "skip" && !c.unit).length : 0;
+  const skipped = Object.values(choices).filter((c) => c === "skip").length;
+  const waiting = rows.length - Object.keys(choices).length;
   const choose = (rowNumber: number, c: Choice | null) => setChoices((prev) => { const next = { ...prev }; if (c === null) delete next[rowNumber]; else next[rowNumber] = c; return next; });
   const acceptSuggestions = (only: Planned[]) => setChoices((prev) => { const next = { ...prev }; for (const r of only) { if (r.status !== "SUGGESTED" || next[r.rowNumber] !== undefined) continue; const c = r.candidates.find((x) => x.productId === r.productId) ?? r.candidates[0]; if (c) next[r.rowNumber] = { id: c.productId, code: c.code, name: c.name, unit: c.unit }; } return next; });
 
