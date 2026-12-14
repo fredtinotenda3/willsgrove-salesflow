@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import Sidebar from "../components/sidebar";
 import { PaginationButtons } from "../components/pagination";
-import { ORDER_VIEWS, ORDER_VIEW_LABELS, type OrderView } from "@/lib/order-views";
+import { ORDER_TABS, ORDER_VIEW_LABELS, type OrderView } from "@/lib/order-views";
 import { receivedDayKey, receivedGroupLabel, receivedTime, rowNumber } from "@/lib/order-grouping";
 import {
   getEffectiveOrderStatus,
@@ -27,6 +27,7 @@ import {
   ClipboardList,
   Truck,
   ReceiptText,
+  FileCheck2,
   ShoppingCart,
   ArrowUpRight,
   Eye,
@@ -73,7 +74,7 @@ type OrderListResponse = {
   pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
 };
 
-type StageCounts = { total: number; received: number; picking: number; dispatched: number; readyToInvoice: number };
+type StageCounts = { total: number; received: number; picking: number; dispatched: number; readyToInvoice: number; invoiced: number };
 
 async function fetchStageCounts(): Promise<StageCounts | null> {
   try {
@@ -202,8 +203,9 @@ export default function OrdersPage() {
     { title: "Total Orders", value: counts?.total ?? null, icon: ShoppingCart, color: "bg-blue-50 text-blue-600", note: "Every recorded order", view: "OPEN" },
     { title: "Received", value: counts?.received ?? null, icon: Clock3, color: "bg-amber-50 text-amber-600", note: "New, awaiting verification", view: "RECEIVED" },
     { title: "Picking", value: counts?.picking ?? null, icon: ClipboardList, color: "bg-purple-50 text-purple-600", note: "In the warehouse now", href: "/fulfilment" },
-    { title: "Dispatched", value: counts?.dispatched ?? null, icon: Truck, color: "bg-orange-50 text-orange-600", note: "Out for delivery", href: "/deliveries" },
     { title: "Ready to Invoice", value: counts?.readyToInvoice ?? null, icon: ReceiptText, color: "bg-green-50 text-green-600", note: "Picked, invoice not yet recorded", view: "READY_TO_INVOICE" },
+    { title: "Invoiced", value: counts?.invoiced ?? null, icon: FileCheck2, color: "bg-teal-50 text-teal-600", note: "Invoiced, awaiting dispatch", view: "INVOICED" },
+    { title: "Dispatched", value: counts?.dispatched ?? null, icon: Truck, color: "bg-orange-50 text-orange-600", note: "Out for delivery", href: "/deliveries" },
   ];
 
   return (
@@ -257,7 +259,7 @@ export default function OrdersPage() {
           </section>
 
           {/* Summary cards -- each opens the page/tab its orders live on */}
-          <section className="grid grid-cols-2 gap-5 lg:grid-cols-5">
+          <section className="grid grid-cols-2 gap-5 lg:grid-cols-6">
             {summaryCards.map((card) => {
               const Icon = card.icon;
               const active = card.view !== undefined && card.view === activeView;
@@ -302,7 +304,7 @@ export default function OrdersPage() {
             {/* Stage tabs. Picking and Dispatched orders are not listed here --
                 they live on their own pages (links at the end). */}
             <div className="flex items-center gap-6 overflow-x-auto border-b border-gray-100 px-6">
-              {ORDER_VIEWS.map((view) => (
+              {ORDER_TABS.map((view) => (
                 <button
                   key={view}
                   type="button"

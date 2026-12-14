@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 import { pageWindow } from "@/lib/pagination-window";
 import { DISPATCHED_NOT_DELIVERED, IN_PICKING, LEFT_WAREHOUSE, orderViewWhere } from "@/lib/order-stage-where";
-import { ORDER_VIEWS, isOrderView } from "@/lib/order-views";
+import { ORDER_VIEWS, ORDER_TABS, isOrderView } from "@/lib/order-views";
 import { parseOrderListQuery, ORDER_DEFAULT_PAGE_SIZE } from "@/lib/order-queries";
 
 describe("order stage views", () => {
@@ -43,5 +43,12 @@ describe("pageWindow", () => {
     expect(pageWindow(1, 5)).toEqual([1, 2, 3, 4, 5]);
     expect(pageWindow(10, 20)).toEqual([1, "gap", 8, 9, 10, 11, 12, "gap", 20]);
     expect(pageWindow(4, 20)).toEqual([1, 2, 3, 4, 5, 6, "gap", 20]);
+  });
+});
+
+describe("Orders page tabs", () => {
+  it("offer only stages orders pass through, all of which are valid views", () => {
+    expect([...ORDER_TABS]).toEqual(["OPEN", "RECEIVED", "READY_TO_INVOICE", "INVOICED", "CANCELLED"]);
+    for (const tab of ORDER_TABS) expect(ORDER_VIEWS).toContain(tab);
   });
 });

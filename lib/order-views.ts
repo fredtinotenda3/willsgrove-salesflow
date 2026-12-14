@@ -22,6 +22,14 @@ export const ORDER_VIEWS = [
   "CANCELLED",
 ] as const;
 
+/**
+ * The tabs the Orders page shows: only the stages orders actually pass through.
+ * PENDING_VERIFICATION, READY_FOR_APPROVAL, APPROVED and REJECTED stay valid
+ * views (links and the API still accept them) but nothing in the app moves an
+ * order into those states today, so they are not offered as tabs.
+ */
+export const ORDER_TABS = ["OPEN", "RECEIVED", "READY_TO_INVOICE", "INVOICED", "CANCELLED"] as const satisfies readonly (typeof ORDER_VIEWS)[number][];
+
 export type OrderView = (typeof ORDER_VIEWS)[number];
 
 export const ORDER_VIEW_LABELS: Record<OrderView, string> = {

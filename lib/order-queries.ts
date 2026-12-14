@@ -204,14 +204,15 @@ const EXCLUDE_DELIVERED_ORDERS: Prisma.CustomerOrderWhereInput = {
 export async function getOrderStageCounts(includeDemo = false) {
   const demo: Prisma.CustomerOrderWhereInput = includeDemo ? {} : { isDemo: false };
   const count = (where: Prisma.CustomerOrderWhereInput) => prisma.customerOrder.count({ where: { AND: [demo, where] } });
-  const [total, received, picking, dispatched, readyToInvoice] = await Promise.all([
+  const [total, received, picking, dispatched, readyToInvoice, invoiced] = await Promise.all([
     count({}),
     count(orderViewWhere("RECEIVED")),
     count(IN_PICKING),
     count(DISPATCHED_NOT_DELIVERED),
     count(orderViewWhere("READY_TO_INVOICE")),
+    count(orderViewWhere("INVOICED")),
   ]);
-  return { total, received, picking, dispatched, readyToInvoice };
+  return { total, received, picking, dispatched, readyToInvoice, invoiced };
 }
 
 export async function listOrders(query: OrderListQuery) {
