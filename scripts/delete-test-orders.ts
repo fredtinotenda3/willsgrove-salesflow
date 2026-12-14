@@ -7,6 +7,10 @@
  *     npx tsx scripts/delete-test-orders.ts ORD-20261127-F25E2F11 ORD-...
  *   DELETE:
  *     npx tsx scripts/delete-test-orders.ts ORD-20261127-F25E2F11 ORD-... --confirm
+ *   DELETE EVERYTHING EXCEPT the orders listed (Milestone 20, go-live clean-up):
+ *     npm run db:delete-orders-except -- ORD-KEEP-1 ORD-KEEP-2 ...            (dry run)
+ *     npm run db:delete-orders-except -- ORD-KEEP-1 ORD-KEEP-2 ... --expect 111 --confirm
+ *   --expect N aborts unless exactly N orders would be deleted.
  *
  * Uses DIRECT_URL when set (Neon's non-pooled connection is the safe choice
  * for one long transaction), otherwise DATABASE_URL.
@@ -40,10 +44,18 @@ import { PrismaClient } from "@prisma/client";
 
 const args = process.argv.slice(2);
 const confirm = args.includes("--confirm");
-const references = [...new Set(args.filter((a) => !a.startsWith("--")).map((a) => a.trim().toUpperCase()))];
+const except = args.includes("--except");
+const expectIdx = args.indexOf("--expect");
+const expected = expectIdx >= 0 ? Number.parseInt(args[expectIdx + 1] ?? "", 10) : null;
+if (expectIdx >= 0 && (expected === null || !Number.isInteger(expected) || expected < 0)) {
+  console.error("--expect needs a whole number, for example --expect 111.");
+  process.exit(1);
+}
+// Positional references: everything that is not a flag and not the value after --expect.
+let references = [...new Set(args.filter((a, i) => !a.startsWith("--") && !(expectIdx >= 0 && i === expectIdx + 1)).map((a) => a.trim().toUpperCase()))];
 
 if (references.length === 0) {
-  console.error("Usage: npx tsx scripts/delete-test-orders.ts <ORDER-REF> [<ORDER-REF> ...] [--confirm]");
+  console.error("Usage: npx tsx scripts/delete-test-orders.ts <ORDER-REF> [<ORDER-REF> ...] [--confirm]\n   or: ... --except <KEEP-REF> [<KEEP-REF> ...] [--expect N] [--confirm]");
   process.exit(1);
 }
 if (references.some((r) => !/^ORD-\d{8}-[0-9A-F]{8}$/.test(r))) {
@@ -61,6 +73,28 @@ const prisma = new PrismaClient({ datasources: { db: { url } } });
 const ids = <T extends { id: string }>(rows: T[]) => rows.map((r) => r.id);
 
 async function main() {
+  if (except) {
+    // The listed references are the ones to KEEP; delete every other order.
+    const keep = references;
+    const found = await prisma.customerOrder.findMany({ where: { reference: { in: keep } }, select: { reference: true } });
+    const notFound = keep.filter((r) => !found.some((f) => f.reference === r));
+    if (notFound.length > 0) {
+      console.error(`Keep-list reference(s) not found, nothing deleted: ${notFound.join(", ")}`);
+      process.exit(1);
+    }
+    const all = await prisma.customerOrder.findMany({ where: { reference: { notIn: keep } }, select: { reference: true } });
+    references = all.map((o) => o.reference).sort();
+    console.log(`Keeping ${keep.length}: ${keep.join(", ")}`);
+    console.log(`Orders to delete: ${references.length}`);
+    if (expected !== null && references.length !== expected) {
+      console.error(`Expected to delete ${expected} orders but ${references.length} would be deleted. Nothing deleted.`);
+      process.exit(1);
+    }
+    if (references.length === 0) {
+      console.log("Nothing to delete.");
+      return;
+    }
+  }
   const orders = await prisma.customerOrder.findMany({
     where: { reference: { in: references } },
     select: { id: true, reference: true, status: true, customer: { select: { name: true } } },
