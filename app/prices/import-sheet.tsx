@@ -99,23 +99,29 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
     return rows.filter((r) => choices[r.rowNumber] === undefined);
   }, [rows, view, choices]);
   const savable = (c: Choice | undefined): c is PickedProduct => c !== undefined && c !== "skip";
-  const chosenCount = Object.values(choices).filter(savable).length;
+  const chosenCount = Object.entries(choices).filter(([n, c]) => savable(c) && !dupeRows.has(Number(n))).length;
   // A product with no selling unit still gets its cost; the unit is read from the name (or left UNSET) and can be corrected later.
   const noUnit = isBuying ? Object.values(choices).filter((c) => c !== "skip" && !c.unit).length : 0;
   const skipped = Object.values(choices).filter((c) => c === "skip").length;
   const waiting = rows.length - Object.keys(choices).length;
-  const dupes = useMemo(() => {
-    const seen = new Map<string, number>();
-    for (const c of Object.values(choices)) if (c !== "skip") seen.set(c.id, (seen.get(c.id) ?? 0) + 1);
-    return [...seen.values()].filter((n) => n > 1).length;
-  }, [choices]);
+  // Two sheet rows can point to the same product. The first row (sheet order) keeps it; later ones are not saved and are marked.
+  const dupeRows = new Set<number>();
+  {
+    const seen = new Set<string>();
+    for (const r of rows) {
+      const c = choices[r.rowNumber];
+      if (!c || c === "skip") continue;
+      if (seen.has(c.id)) dupeRows.add(r.rowNumber);
+      else seen.add(c.id);
+    }
+  }
 
   const choose = (rowNumber: number, c: Choice | null) => setChoices((prev) => { const next = { ...prev }; if (c === null) delete next[rowNumber]; else next[rowNumber] = c; return next; });
   const acceptSuggestions = (only: Planned[]) => setChoices((prev) => { const next = { ...prev }; for (const r of only) { if (r.status !== "SUGGESTED" || next[r.rowNumber] !== undefined) continue; const c = r.candidates.find((x) => x.productId === r.productId) ?? r.candidates[0]; if (c) next[r.rowNumber] = { id: c.productId, code: c.code, name: c.name, unit: c.unit }; } return next; });
 
   async function apply() {
     if (!plan) return;
-    const payload = plan.rows.flatMap((r) => { const c = choices[r.rowNumber]; return savable(c) ? [{ name: r.name, price: r.price, productId: c.id }] : []; });
+    const payload = plan.rows.flatMap((r) => { const c = choices[r.rowNumber]; return savable(c) && !dupeRows.has(r.rowNumber) ? [{ name: r.name, price: r.price, productId: c.id }] : []; });
     setBusy(true);
     setError(null);
     const r = await api<Applied>("/api/prices/sheet/apply", "POST", { target: isBuying ? { kind: "BUYING" } : { kind: "SELLING", priceListId: target }, effectiveFrom: from, saveAliases, rows: payload });
@@ -188,7 +194,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
                           {c === "skip" ? (
                             <div className="flex items-center gap-2 text-xs text-gray-500">Skipped <button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Undo</button></div>
                           ) : c ? (
-                            <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{c.name}</span><span className="shrink-0 text-xs text-gray-400">{c.unit ?? ""}</span>{isBuying && !c.unit ? <span className="shrink-0 text-xs text-amber-700">unit from name</span> : null}</span><button type="button" className="shrink-0 text-xs font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Change</button></div>
+                            <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{c.name}</span><span className="shrink-0 text-xs text-gray-400">{c.unit ?? ""}</span>{dupeRows.has(r.rowNumber) ? <span className="shrink-0 text-xs font-semibold text-amber-700">same product as an earlier row: not saved</span> : isBuying && !c.unit ? <span className="shrink-0 text-xs text-amber-700">unit from name</span> : null}</span><button type="button" className="shrink-0 text-xs font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Change</button></div>
                           ) : searching === r.rowNumber ? (
                             <div className="space-y-1"><ProductPicker value={null} onChange={(p) => { if (p) { choose(r.rowNumber, p); setSearching(null); } }} label="Search products" autoFocus /><button type="button" className="text-xs text-gray-500 underline" onClick={() => setSearching(null)}>Back to suggestions</button></div>
                           ) : (
@@ -212,11 +218,11 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
               <PaginationButtons info={{ page, pageSize: PAGE, totalItems: visible.length, totalPages: pages }} onPage={setPage} noun="rows" />
             </div>
             <label className="flex items-center gap-2 text-xs text-gray-600"><input type="checkbox" checked={saveAliases} onChange={(e) => setSaveAliases(e.target.checked)} /> Remember these matches, so the next sheet with the same names matches by itself</label>
-            {dupes > 0 ? <p role="alert" className="text-sm text-red-700">{dupes} product(s) are chosen for more than one sheet row. Choose each product once, or skip the extra row.</p> : null}
+            {dupeRows.size > 0 ? <p className="text-sm text-amber-700">{dupeRows.size} sheet row(s) point to a product that an earlier row already uses. Only the first is saved; the marked ones are left out (change or skip them if the earlier row is the wrong one).</p> : null}
             {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
               <p className="text-sm text-gray-600"><strong className="text-[#17251E]">{chosenCount}</strong> will be saved · {skipped} skipped · {waiting} still need a choice (they will not be saved){noUnit > 0 ? ` · ${noUnit} products have no selling unit yet; their cost is saved with the best unit read from the name (EA if it does not say)` : ""}</p>
-              <div className="flex gap-2"><Button variant="ghost" onClick={() => { setPlan(null); setChoices({}); }}>Start over</Button><Button onClick={() => void apply()} disabled={busy || chosenCount === 0 || dupes > 0}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Save {chosenCount} {isBuying ? "costs" : "prices"}</Button></div>
+              <div className="flex gap-2"><Button variant="ghost" onClick={() => { setPlan(null); setChoices({}); }}>Start over</Button><Button onClick={() => void apply()} disabled={busy || chosenCount === 0}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Save {chosenCount} {isBuying ? "costs" : "prices"}</Button></div>
             </div>
           </div>
         ) : null}
