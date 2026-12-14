@@ -73,6 +73,10 @@ async function load(kind: "selling" | "buying", file: string, target: SheetTarge
   }
   const taken = new Set(sure.map((r) => r.name));
   const review = plan.rows.filter((r) => r.status !== "MATCHED" && !taken.has(r.name));
+  if (review.length > 0) {
+    console.log(`  STILL TO CHOOSE (${review.length}): sheet row -> closest products`);
+    for (const r of review) console.log(`    ${r.name} ${r.price} -> ${r.candidates.slice(0, 3).map((c) => `${c.name} (${c.code})`).join(" | ") || "no close product"}`);
+  }
   writeFileSync(join(out, `${kind}-needs-review.csv`), ["SHEET_NAME,SHEET_PRICE,STATUS,SUGGESTION_1,SUGGESTION_1_CODE,SUGGESTION_2,SUGGESTION_2_CODE,SUGGESTION_3,SUGGESTION_3_CODE", ...review.map((r) => csv([r.name, r.price, r.status === "SUGGESTED" ? "SUGGESTED" : "CHOOSE", ...[0, 1, 2].flatMap((i) => [r.candidates[i]?.name ?? "", r.candidates[i]?.code ?? ""])]))].join("\r\n") + "\r\n");
   writeFileSync(join(out, `${kind}-clean.csv`), ["PRODUCT_NAME,UNIT_PRICE", ...sheet.rows.map((r) => csv([r.name, r.price]))].join("\r\n") + "\r\n");
   const lines = [`# ${kind} sheet: ${basename(file)}`, `Rows loaded from sheet: ${sheet.rows.length}`, `Left out of the sheet (zero or missing price, duplicates): ${sheet.problems.length}`, ...sheet.problems.map((p) => `  - row ${p.rowNumber}: ${p.message}`), `Matched for certain: ${plan.counts.MATCHED}`, `Suggested (needs a person to accept): ${plan.counts.SUGGESTED}`, `Needs a choice: ${plan.counts.CHOOSE}`, ...result.failures.map((f) => `  - not saved: ${f}`)];

@@ -285,10 +285,12 @@ export function unitFromName(name: string): string | null {
 
 /**
  * When a sheet row is not a certain match, the products that have actually been sold (or already carry a cost)
- * are the ones a person means. If exactly one close candidate (>= BEST_GUESS_SCORE) is such a product it is the
- * answer; two or none means a person must choose.
+ * are the ones a person means. Among the close ones (>= BEST_GUESS_SCORE) that were sold, the clear best score
+ * wins; a tie for best means a person must choose, and so does no close sold product.
  */
 export function pickSoldCandidate(candidates: readonly Candidate[], soldProductIds: ReadonlySet<string>): Candidate | null {
-  const close = candidates.filter((c) => c.score >= BEST_GUESS_SCORE && soldProductIds.has(c.productId));
-  return close.length === 1 ? close[0] : null;
+  const close = candidates.filter((c) => c.score >= BEST_GUESS_SCORE && soldProductIds.has(c.productId)).sort((a, b) => b.score - a.score);
+  if (close.length === 0) return null;
+  if (close.length > 1 && close[1].score === close[0].score) return null;
+  return close[0];
 }

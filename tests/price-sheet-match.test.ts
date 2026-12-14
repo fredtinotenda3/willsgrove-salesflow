@@ -184,9 +184,12 @@ describe("pickSoldCandidate", () => {
   it("takes the single close product that has been sold", () => {
     expect(pickSoldCandidate([c("a", 0.9), c("b", 0.85)], new Set(["a"]))?.productId).toBe("a");
   });
+  it("takes the clearly better of two sold products", () => {
+    expect(pickSoldCandidate([c("a", 0.9), c("b", 0.85)], new Set(["a", "b"]))?.productId).toBe("a");
+  });
   it("refuses when none or two sold products are close, or the sold one is not close", () => {
     expect(pickSoldCandidate([c("a", 0.9), c("b", 0.85)], new Set())).toBeNull();
-    expect(pickSoldCandidate([c("a", 0.9), c("b", 0.85)], new Set(["a", "b"]))).toBeNull();
+    expect(pickSoldCandidate([c("a", 0.9), c("b", 0.9)], new Set(["a", "b"]))).toBeNull();
     expect(pickSoldCandidate([c("a", 0.9), c("b", 0.6)], new Set(["b"]))).toBeNull();
   });
 });
