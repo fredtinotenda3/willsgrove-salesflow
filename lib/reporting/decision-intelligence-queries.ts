@@ -19,6 +19,7 @@ import { listOrdersAwaitingFulfilment } from "@/lib/reporting/management-reports
 import { formatScaledDecimal } from "@/lib/fulfilment/decimal";
 import { parseScaledDecimal } from "@/lib/picking/validation";
 import { evaluateAllDecisionRules, buildDecisionIntelligenceSummary, type DecisionRuleRawInputs } from "@/lib/reporting/decision-recommendations";
+import { isFullEvaluation, planRecommendationSync, type StoredRecommendation } from "@/lib/reporting/decision-sync-plan";
 import {
   isValidDecisionStatusTransition,
   DECISION_CATEGORIES,
@@ -481,62 +482,117 @@ async function fetchDecisionRuleRawInputs(filters: ReportFilters, actingUser: { 
 // dedupeKey, preserving lifecycle status/history on every existing row.
 // ---------------------------------------------------------------------------
 
-/** True only if a linked business entity is itself demo data -- see this file's own DEMO-DATA RULE comment above for why this is always false under the current generation rule. Kept honestly derivable rather than hardcoded, so a future rule version that DOES generate from demo-inclusive data gets a correct flag with no further change here. */
-async function deriveIsDemo(candidate: RecommendationCandidate): Promise<boolean> {
-  const checks: Promise<boolean>[] = [];
-  if (candidate.customerId) checks.push(prisma.customer.findUnique({ where: { id: candidate.customerId }, select: { isDemo: true } }).then((r) => r?.isDemo ?? false));
-  if (candidate.productId) checks.push(prisma.product.findUnique({ where: { id: candidate.productId }, select: { isDemo: true } }).then((r) => r?.isDemo ?? false));
-  if (candidate.salespersonId) checks.push(prisma.user.findUnique({ where: { id: candidate.salespersonId }, select: { isDemo: true } }).then((r) => r?.isDemo ?? false));
-  if (candidate.quotationId) checks.push(prisma.quotation.findUnique({ where: { id: candidate.quotationId }, select: { isDemo: true } }).then((r) => r?.isDemo ?? false));
-  if (candidate.customerOrderId) checks.push(prisma.customerOrder.findUnique({ where: { id: candidate.customerOrderId }, select: { isDemo: true } }).then((r) => r?.isDemo ?? false));
-  if (checks.length === 0) return false;
-  const results = await Promise.all(checks);
-  return results.some(Boolean);
+const SYNC_CHUNK = 400;
+const UPDATE_CONCURRENCY = 12;
+
+function chunked<T>(items: readonly T[], size = SYNC_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
 }
 
+async function inBatches<T>(items: readonly T[], size: number, work: (item: T) => Promise<void>): Promise<void> {
+  for (const group of chunked(items, size)) await Promise.all(group.map(work));
+}
+
+const AUTO_RESOLVE_NOTE = "Closed automatically: no longer detected on the current data.";
+
 /**
- * Syncs every evaluated candidate into the DecisionRecommendation
- * table. For each candidate: if a row with the same `dedupeKey`
- * already exists, UPDATE only its evaluation-derived fields (never
- * `status`/`statusNote`/`statusById`/`statusAt`/`resolvedAt`); if none
- * exists, CREATE it as OPEN and record a CREATED event. Runs each
- * candidate's upsert independently (not inside one giant transaction)
- * -- candidates are independent rows with no cross-row invariant to
- * protect, so a single candidate's failure (e.g. a stale FK target)
- * never blocks every other candidate's sync; it is attempted with
- * `Promise.allSettled` and failures are returned for the caller to log.
+ * Syncs every evaluated candidate into the DecisionRecommendation table.
+ *
+ * Done in bulk (one read of what is stored, then a handful of statements per
+ * chunk) instead of two queries per recommendation: with thousands of customer
+ * rows the old per-row sync made every page view take minutes. Rules kept from
+ * before: an existing row only has its evaluation-derived fields updated, never
+ * its status/note/actor; a new row is created OPEN with a CREATED event.
+ * Added: a row the SYSTEM closed that is detected again is reopened, and (only
+ * on the full default view) an active row that is no longer detected is closed
+ * automatically with a RESOLVED event, so a finding about data that no longer
+ * exists stops showing as open. A person's own resolve or dismiss is never
+ * changed. Failures are collected per chunk and returned, never thrown.
  */
-async function syncDecisionRecommendations(candidates: readonly RecommendationCandidate[]): Promise<{ synced: number; failed: { dedupeKey: string; error: string }[] }> {
-  const results = await Promise.allSettled(
-    candidates.map(async (candidate) => {
-      const existing = await prisma.decisionRecommendation.findUnique({ where: { dedupeKey: candidate.dedupeKey }, select: { id: true } });
-      const periodFrom = dateOnlyStringToUtcDate(candidate.reportingPeriodFrom)!;
-      const periodTo = dateOnlyStringToUtcDate(candidate.reportingPeriodTo)!;
+async function syncDecisionRecommendations(candidates: readonly RecommendationCandidate[], autoResolve: boolean): Promise<{ synced: number; failed: { dedupeKey: string; error: string }[] }> {
+  const failed: { dedupeKey: string; error: string }[] = [];
+  let synced = 0;
+  const now = new Date();
+  const day = (d: Date) => d.toISOString().slice(0, 10);
 
-      if (existing) {
-        await prisma.decisionRecommendation.update({
-          where: { id: existing.id },
-          data: {
-            ruleVersion: candidate.ruleVersion,
-            decisionCategory: candidate.decisionCategory,
-            priority: candidate.priority,
-            confidence: candidate.confidence,
-            title: candidate.title,
-            explanation: candidate.explanation,
-            evidence: candidate.evidence,
-            recommendedNextAction: candidate.recommendedNextAction,
-            reportingPeriodFrom: periodFrom,
-            reportingPeriodTo: periodTo,
-            currencyCode: candidate.currencyCode ?? null,
-            lastEvaluatedAt: new Date(),
-          },
-        });
-        return;
-      }
+  let stored: StoredRecommendation[] = [];
+  try {
+    const rows = await prisma.decisionRecommendation.findMany({
+      where: { isDemo: false },
+      select: { id: true, dedupeKey: true, status: true, statusById: true, ruleVersion: true, decisionCategory: true, priority: true, confidence: true, title: true, explanation: true, evidence: true, recommendedNextAction: true, reportingPeriodFrom: true, reportingPeriodTo: true, currencyCode: true },
+    });
+    stored = rows.map((r) => ({ ...r, reportingPeriodFrom: day(r.reportingPeriodFrom), reportingPeriodTo: day(r.reportingPeriodTo) }));
+  } catch (error) {
+    return { synced: 0, failed: [{ dedupeKey: "*", error: error instanceof Error ? error.message : String(error) }] };
+  }
+  const plan = planRecommendationSync(stored, candidates, autoResolve);
 
-      const isDemo = await deriveIsDemo(candidate);
-      const created = await prisma.decisionRecommendation.create({
+  const guard = async (keys: string[], work: () => Promise<void>) => {
+    try {
+      await work();
+      synced += keys.length;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      for (const dedupeKey of keys) failed.push({ dedupeKey, error: message });
+    }
+  };
+
+  // Unchanged rows: one statement per chunk refreshes the evaluated time.
+  for (const ids of chunked(plan.touchIds)) {
+    await guard(ids, async () => {
+      await prisma.decisionRecommendation.updateMany({ where: { id: { in: ids } }, data: { lastEvaluatedAt: now } });
+    });
+  }
+
+  // Changed rows (few): updated with bounded concurrency.
+  await inBatches(plan.update, UPDATE_CONCURRENCY, async ({ id, candidate }) => {
+    await guard([candidate.dedupeKey], async () => {
+      await prisma.decisionRecommendation.update({
+        where: { id },
         data: {
+          ruleVersion: candidate.ruleVersion,
+          decisionCategory: candidate.decisionCategory,
+          priority: candidate.priority,
+          confidence: candidate.confidence,
+          title: candidate.title,
+          explanation: candidate.explanation,
+          evidence: candidate.evidence as unknown as Prisma.InputJsonValue,
+          recommendedNextAction: candidate.recommendedNextAction,
+          reportingPeriodFrom: dateOnlyStringToUtcDate(candidate.reportingPeriodFrom)!,
+          reportingPeriodTo: dateOnlyStringToUtcDate(candidate.reportingPeriodTo)!,
+          currencyCode: candidate.currencyCode ?? null,
+          lastEvaluatedAt: now,
+        },
+      });
+    });
+  });
+
+  // Rows the system had closed that are detected again.
+  for (const group of chunked(plan.reopen)) {
+    await guard(group.map((r) => r.id), async () => {
+      await prisma.$transaction([
+        prisma.decisionRecommendation.updateMany({ where: { id: { in: group.map((r) => r.id) }, status: "RESOLVED", statusById: null }, data: { status: "OPEN", resolvedAt: null, statusNote: null, statusAt: null } }),
+        prisma.decisionRecommendationEvent.createMany({ data: group.map((r) => ({ decisionRecommendationId: r.id, eventType: "REOPENED" as const, fromStatus: r.fromStatus, toStatus: "OPEN" as const, notes: "Detected again on the current data." })) }),
+      ]);
+    });
+  }
+
+  // New rows: demo flags looked up in bulk, then created and their CREATED events written in bulk.
+  for (const group of chunked(plan.create)) {
+    await guard(group.map((c) => c.dedupeKey), async () => {
+      const ids = (pick: (c: RecommendationCandidate) => string | null | undefined) => [...new Set(group.flatMap((c) => { const v = pick(c); return v ? [v] : []; }))];
+      const [customers, products, users, quotations, orders] = await Promise.all([
+        prisma.customer.findMany({ where: { id: { in: ids((c) => c.customerId) }, isDemo: true }, select: { id: true } }),
+        prisma.product.findMany({ where: { id: { in: ids((c) => c.productId) }, isDemo: true }, select: { id: true } }),
+        prisma.user.findMany({ where: { id: { in: ids((c) => c.salespersonId) }, isDemo: true }, select: { id: true } }),
+        prisma.quotation.findMany({ where: { id: { in: ids((c) => c.quotationId) }, isDemo: true }, select: { id: true } }),
+        prisma.customerOrder.findMany({ where: { id: { in: ids((c) => c.customerOrderId) }, isDemo: true }, select: { id: true } }),
+      ]);
+      const demo = new Set([...customers, ...products, ...users, ...quotations, ...orders].map((r) => r.id));
+      const created = await prisma.decisionRecommendation.createManyAndReturn({
+        data: group.map((candidate) => ({
           dedupeKey: candidate.dedupeKey,
           ruleId: candidate.ruleId,
           ruleVersion: candidate.ruleVersion,
@@ -545,33 +601,36 @@ async function syncDecisionRecommendations(candidates: readonly RecommendationCa
           confidence: candidate.confidence,
           title: candidate.title,
           explanation: candidate.explanation,
-          evidence: candidate.evidence,
+          evidence: candidate.evidence as unknown as Prisma.InputJsonValue,
           customerId: candidate.customerId ?? null,
           productId: candidate.productId ?? null,
           sapItemCode: candidate.sapItemCode ?? null,
           salespersonId: candidate.salespersonId ?? null,
           quotationId: candidate.quotationId ?? null,
           customerOrderId: candidate.customerOrderId ?? null,
-          reportingPeriodFrom: periodFrom,
-          reportingPeriodTo: periodTo,
+          reportingPeriodFrom: dateOnlyStringToUtcDate(candidate.reportingPeriodFrom)!,
+          reportingPeriodTo: dateOnlyStringToUtcDate(candidate.reportingPeriodTo)!,
           currencyCode: candidate.currencyCode ?? null,
           recommendedNextAction: candidate.recommendedNextAction,
-          isDemo,
-        },
+          isDemo: [candidate.customerId, candidate.productId, candidate.salespersonId, candidate.quotationId, candidate.customerOrderId].some((v) => v && demo.has(v)),
+        })),
+        skipDuplicates: true,
         select: { id: true },
       });
-      await prisma.decisionRecommendationEvent.create({
-        data: { decisionRecommendationId: created.id, eventType: "CREATED", toStatus: "OPEN" },
-      });
-    })
-  );
+      await prisma.decisionRecommendationEvent.createMany({ data: created.map((r) => ({ decisionRecommendationId: r.id, eventType: "CREATED" as const, toStatus: "OPEN" as const })) });
+    });
+  }
 
-  const failed: { dedupeKey: string; error: string }[] = [];
-  let synced = 0;
-  results.forEach((result, index) => {
-    if (result.status === "fulfilled") synced += 1;
-    else failed.push({ dedupeKey: candidates[index].dedupeKey, error: result.reason instanceof Error ? result.reason.message : String(result.reason) });
-  });
+  // Findings about data that is no longer there (full default view only).
+  for (const group of chunked(plan.autoResolve)) {
+    await guard(group.map((r) => r.id), async () => {
+      await prisma.$transaction([
+        prisma.decisionRecommendation.updateMany({ where: { id: { in: group.map((r) => r.id) }, status: { in: ["OPEN", "ACKNOWLEDGED", "IN_PROGRESS"] } }, data: { status: "RESOLVED", resolvedAt: now, statusAt: now, statusNote: AUTO_RESOLVE_NOTE, statusById: null } }),
+        prisma.decisionRecommendationEvent.createMany({ data: group.map((r) => ({ decisionRecommendationId: r.id, eventType: "RESOLVED" as const, fromStatus: r.fromStatus, toStatus: "RESOLVED" as const, notes: AUTO_RESOLVE_NOTE })) }),
+      ]);
+    });
+  }
+
   return { synced, failed };
 }
 
@@ -579,7 +638,7 @@ async function syncDecisionRecommendations(candidates: readonly RecommendationCa
 export async function evaluateAndSyncDecisionRecommendations(filters: ReportFilters, actingUser: { id: string; role: string }): Promise<{ candidates: RecommendationCandidate[]; synced: number; failed: { dedupeKey: string; error: string }[] }> {
   const raw = await fetchDecisionRuleRawInputs(filters, actingUser);
   const candidates = evaluateAllDecisionRules(raw);
-  const { synced, failed } = await syncDecisionRecommendations(candidates);
+  const { synced, failed } = await syncDecisionRecommendations(candidates, isFullEvaluation(filters));
   if (failed.length > 0) {
     console.error("Decision intelligence: failed to sync recommendation(s):", failed);
   }
