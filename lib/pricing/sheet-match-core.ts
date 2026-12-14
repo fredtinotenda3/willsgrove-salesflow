@@ -208,7 +208,7 @@ export type SheetRow = { rowNumber: number; name: string; code: string | null; p
 export type SheetRowProblem = { rowNumber: number; message: string };
 
 /** Header names the sheet reader recognises for each column. */
-const NAME_HEADERS = /^(product|product\s*name|item|item\s*name|item\s*description|description|name)$/i;
+const NAME_HEADERS = /^(product|product[\s_]*name|item|item[\s_]*name|item\s*description|description|name)$/i;
 const PRICE_HEADERS = /^(buying\s*cost(\s*\(\$\))?|nett?\s*cost|net\s*cost|unit\s*cost|unit\s*price|price|cost|selling\s*price|unit_price|unit_cost)$/i;
 const CODE_HEADERS = /^(order\s*code|code|sheet_code|item\s*code|sku)$/i;
 
@@ -281,4 +281,14 @@ export function unitFromName(name: string): string | null {
   if (/\b(EACH|EA)\b/.test(n)) return "EA";
   if (/\d\s*(G|KG|ML|L)\b|\b\d+\s*S\b|\bPACK\b|\bPKT\b/.test(n)) return "EA";
   return null;
+}
+
+/**
+ * When a sheet row is not a certain match, the products that have actually been sold (or already carry a cost)
+ * are the ones a person means. If exactly one close candidate (>= BEST_GUESS_SCORE) is such a product it is the
+ * answer; two or none means a person must choose.
+ */
+export function pickSoldCandidate(candidates: readonly Candidate[], soldProductIds: ReadonlySet<string>): Candidate | null {
+  const close = candidates.filter((c) => c.score >= BEST_GUESS_SCORE && soldProductIds.has(c.productId));
+  return close.length === 1 ? close[0] : null;
 }

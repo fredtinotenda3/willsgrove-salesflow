@@ -177,3 +177,24 @@ describe("pre-selecting a close product", () => {
     expect(unitFromName("BLUE BERRIES PNP 125G")).toBe("PNT");
   });
 });
+
+import { pickSoldCandidate } from "@/lib/pricing/sheet-match-core";
+describe("pickSoldCandidate", () => {
+  const c = (id: string, score: number) => ({ productId: id, code: id, name: id, unit: null, score });
+  it("takes the single close product that has been sold", () => {
+    expect(pickSoldCandidate([c("a", 0.9), c("b", 0.85)], new Set(["a"]))?.productId).toBe("a");
+  });
+  it("refuses when none or two sold products are close, or the sold one is not close", () => {
+    expect(pickSoldCandidate([c("a", 0.9), c("b", 0.85)], new Set())).toBeNull();
+    expect(pickSoldCandidate([c("a", 0.9), c("b", 0.85)], new Set(["a", "b"]))).toBeNull();
+    expect(pickSoldCandidate([c("a", 0.9), c("b", 0.6)], new Set(["b"]))).toBeNull();
+  });
+});
+
+describe("heading detection with underscores", () => {
+  it("accepts PRODUCT_NAME / UNIT_PRICE", async () => {
+    const { detectSheetColumns } = await import("@/lib/pricing/sheet-match-core");
+    expect(detectSheetColumns(["PRODUCT_NAME", "UNIT_PRICE"])).toEqual({ name: 0, price: 1, code: null });
+    expect(detectSheetColumns(["Product", "Buying Cost ($)"])).toEqual({ name: 0, price: 1, code: null });
+  });
+});

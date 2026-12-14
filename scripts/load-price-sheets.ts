@@ -11,6 +11,7 @@
  *     --list-name "TM / OK / Bhola retail prices"
  *     --from 2026-12-14         date the prices apply from (default: today, Harare)
  *     --out business-data/prices   where the review files go
+ *     --use-sold-products          also accept the one close product that has been sold before or already has a cost
  *
  * Only rows whose product is certain are loaded: a name identical to a
  * product's name, or a name confirmed earlier on the Prices screen. Suggested
@@ -26,6 +27,7 @@ import { basename, join } from "node:path";
 import { prisma } from "@/lib/prisma";
 import { applySheet, businessToday, isRealDate, planSheet, type PlannedRow, type SheetTarget } from "@/lib/pricing/price-admin";
 import { readPriceSheet } from "@/lib/pricing/sheet-file";
+import { pickSoldCandidate } from "@/lib/pricing/sheet-match-core";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -37,7 +39,23 @@ async function load(kind: "selling" | "buying", file: string, target: SheetTarge
   const sheet = await readPriceSheet(readFileSync(file), basename(file));
   if (!sheet.ok) throw new Error(`${file}: ${sheet.message}`);
   const plan = await planSheet(sheet.rows, target);
-  const sure = plan.rows.filter((r: PlannedRow) => r.status === "MATCHED" && r.productId);
+  const sure = plan.rows.filter((r: PlannedRow) => r.status === "MATCHED" && r.productId).map((r: PlannedRow) => ({ name: r.name, price: r.price, productId: r.productId as string }));
+  if (process.argv.includes("--use-sold-products")) {
+    // Rows that were not certain: take the one close candidate that has been sold before or already has a cost.
+    const ids = [...new Set(plan.rows.filter((r) => r.status !== "MATCHED").flatMap((r) => r.candidates.map((c) => c.productId)))];
+    const sold = new Set((await prisma.product.findMany({ where: { id: { in: ids }, OR: [{ orderLines: { some: {} } }, { costs: { some: {} } }] }, select: { id: true } })).map((p) => p.id));
+    const taken = new Set(sure.map((r) => r.productId));
+    let added = 0;
+    for (const r of plan.rows.filter((x) => x.status !== "MATCHED")) {
+      const pick = pickSoldCandidate(r.candidates, sold);
+      if (!pick || taken.has(pick.productId)) continue;
+      taken.add(pick.productId);
+      sure.push({ name: r.name, price: r.price, productId: pick.productId });
+      added += 1;
+      console.log(`  sold-product match: ${r.name} -> ${pick.name} (${pick.code})`);
+    }
+    console.log(`  ${added} more rows matched to a product that has been sold before`);
+  }
   console.log(`\n${kind.toUpperCase()}  ${basename(file)}`);
   console.log(`  rows read ${sheet.rows.length} | left out ${sheet.problems.length} | matched ${plan.counts.MATCHED} | suggested ${plan.counts.SUGGESTED} | need a choice ${plan.counts.CHOOSE}`);
   let result: { created: number; changed: number; unchanged: number; failed: number; failures: string[] } = { created: 0, changed: 0, unchanged: 0, failed: 0, failures: [] };
@@ -46,14 +64,15 @@ async function load(kind: "selling" | "buying", file: string, target: SheetTarge
     if (!list) throw new Error("Price list missing.");
   }
   if (confirm && sure.length > 0) {
-    const applied = await applySheet({ target, effectiveFrom: from, saveAliases: false, rows: sure.map((r) => ({ name: r.name, price: r.price, productId: r.productId! })) }, actorId);
+    const applied = await applySheet({ target, effectiveFrom: from, saveAliases: false, rows: sure }, actorId);
     if (!applied.ok) throw new Error(applied.message);
     result = { created: applied.created, changed: applied.changed, unchanged: applied.unchanged, failed: applied.failed, failures: applied.outcomes.filter((o) => o.status === "FAILED").map((o) => `${o.name}: ${o.message ?? "not saved"}`) };
     console.log(`  saved: added ${result.created}, changed ${result.changed}, already the same ${result.unchanged}, not saved ${result.failed}`);
   } else {
     console.log(`  ${confirm ? "nothing certain to save" : `would save ${sure.length} certain rows (dry run)`}`);
   }
-  const review = plan.rows.filter((r) => r.status !== "MATCHED");
+  const taken = new Set(sure.map((r) => r.name));
+  const review = plan.rows.filter((r) => r.status !== "MATCHED" && !taken.has(r.name));
   writeFileSync(join(out, `${kind}-needs-review.csv`), ["SHEET_NAME,SHEET_PRICE,STATUS,SUGGESTION_1,SUGGESTION_1_CODE,SUGGESTION_2,SUGGESTION_2_CODE,SUGGESTION_3,SUGGESTION_3_CODE", ...review.map((r) => csv([r.name, r.price, r.status === "SUGGESTED" ? "SUGGESTED" : "CHOOSE", ...[0, 1, 2].flatMap((i) => [r.candidates[i]?.name ?? "", r.candidates[i]?.code ?? ""])]))].join("\r\n") + "\r\n");
   writeFileSync(join(out, `${kind}-clean.csv`), ["PRODUCT_NAME,UNIT_PRICE", ...sheet.rows.map((r) => csv([r.name, r.price]))].join("\r\n") + "\r\n");
   const lines = [`# ${kind} sheet: ${basename(file)}`, `Rows loaded from sheet: ${sheet.rows.length}`, `Left out of the sheet (zero or missing price, duplicates): ${sheet.problems.length}`, ...sheet.problems.map((p) => `  - row ${p.rowNumber}: ${p.message}`), `Matched for certain: ${plan.counts.MATCHED}`, `Suggested (needs a person to accept): ${plan.counts.SUGGESTED}`, `Needs a choice: ${plan.counts.CHOOSE}`, ...result.failures.map((f) => `  - not saved: ${f}`)];
