@@ -38,11 +38,30 @@ export function aliasKey(name: string): string {
 
 // Words that mean the same thing in the two systems' names.
 const UNIT_WORDS: Record<string, string> = { KILO: "KG", KILOS: "KG", KGS: "KG", KILOGRAM: "KG", GRAM: "G", GRAMS: "G", GR: "G" };
-const IGNORED = new Set(["THE", "OF", "AND", "A", "P", "PER", "PKT", "PKTS", "PACK", "PACKS", "PNT", "PUNNET", "PKG", "ECON", "ECONO"]);
+const IGNORED = new Set(["THE", "OF", "AND", "A", "P", "PER", "PKT", "PKTS", "PACK", "PACKS", "PNT", "PUNNET", "PKG", "ECON", "ECONO", "PTN", "PNP", "PAC", "SATCHET", "SACHET", "EACH", "EA", "LSE", "LOOSE", "IMP", "IMPORTED", "LOCAL"]);
+
+const MULTIPACK = /\b\d+\s*X\s*\d/i;
+
+/** Abbreviations and common misspellings the two systems use for the same thing (applied to both sides). */
+const PHRASES: Array<[RegExp, string]> = [
+  [/\bG S\b/g, "G SMITH"],
+  [/\bG D\b/g, "G DEL"],
+  [/\bT RED\b|\bT R\b/g, "TOP RED"],
+  [/\bR G\b/g, "R GALA"],
+  [/\bCRISP PINK\b|\bC\.? PINK\b/g, "C PINK"],
+  [/\bBLUE BERRIES\b/g, "BLUEBERRIES"],
+  [/\bBROCCOLLI\b/g, "BROCCOLI"],
+  [/\bFORRELLE\b/g, "FORELLE"],
+  [/\bSPINCH\b/g, "SPINACH"],
+  [/\bBRINJALS?\b|\bEGG PLANTS?\b|\bAUBERGINES?\b/g, "BRINJAL"],
+  [/\bCAPSICUMS?\b/g, "PEPPER"],
+];
 
 /** Tokens used to compare two names: sizes glued (1.5 KG -> 1.5KG), plurals folded, noise words dropped. */
 export function nameTokens(name: string): string[] {
-  const spaced = aliasKey(name).replace(/(\d)\s+(KG|G|ML|L)\b/g, "$1$2");
+  let key = aliasKey(name);
+  for (const [re, to] of PHRASES) key = key.replace(re, to);
+  const spaced = key.replace(/(\d)\s+(KG|G|ML|L)\b/g, "$1$2");
   const out: string[] = [];
   for (const raw of spaced.split(" ")) {
     if (!raw) continue;
@@ -67,11 +86,14 @@ function similarity(a: readonly string[], b: readonly string[]): number {
   let inter = 0;
   for (const t of A) if (B.has(t)) inter += 1;
   const jaccard = inter / (A.size + B.size - inter);
+  // How much of the sheet's own wording the product covers: a sheet name that is a shorter form of the product name still scores well.
+  const contained = inter / A.size;
+  const blended = (jaccard + contained) / 2;
   const sizesA = [...A].filter(isSize).sort().join(",");
   const sizesB = [...B].filter(isSize).sort().join(",");
   // Two names for different pack sizes are different items: never rank them as a good match.
-  if (sizesA !== sizesB) return jaccard * 0.5;
-  return jaccard;
+  if (sizesA !== sizesB) return blended * 0.5;
+  return blended;
 }
 
 export type ProductIndex = {
@@ -98,6 +120,8 @@ export function buildProductIndex(products: readonly MatchProduct[]): ProductInd
 export const MAX_CANDIDATES = 4;
 /** Below this a similar name is not even offered as a suggestion. */
 export const MIN_SUGGESTION_SCORE = 0.5;
+/** From this score the best product is pre-selected as a suggestion (a person can still change it). */
+export const BEST_GUESS_SCORE = 0.7;
 
 export function rankCandidates(index: ProductIndex, sheetName: string, limit = MAX_CANDIDATES): Candidate[] {
   const t = nameTokens(sheetName);
@@ -123,8 +147,8 @@ export function rankCandidates(index: ProductIndex, sheetName: string, limit = M
  * Decides one sheet row.
  *  - a name a person confirmed before (alias)            -> MATCHED
  *  - the same name as exactly one product                -> MATCHED
- *  - one clearly best similar product (no tie, >= 0.8)    -> SUGGESTED (a person accepts it)
- *  - several equally good products, or nothing close     -> CHOOSE (a person picks)
+ *  - a close product of the same unit kind (>= 0.7; a tie is broken by unit wording, then the plainer name) -> SUGGESTED (pre-accepted, a person can change it)
+ *  - nothing close, or the close ones have a different unit or extra words -> CHOOSE (a person picks)
  */
 export function matchSheetName(index: ProductIndex, aliases: ReadonlyMap<string, string>, sheetName: string): SheetMatch {
   const key = aliasKey(sheetName);
@@ -143,11 +167,37 @@ export function matchSheetName(index: ProductIndex, aliases: ReadonlyMap<string,
     return { status: "CHOOSE", source: null, productId: null, candidates, reason: `${identical.length} products have exactly this name, so pick the right one.` };
   }
   if (candidates.length === 0) return { status: "CHOOSE", source: null, productId: null, candidates, reason: "No similar product found. Search for it." };
-  const [best, second] = candidates;
-  if (best.score >= 0.8 && (!second || second.score < best.score)) {
-    return { status: "SUGGESTED", source: "SIMILAR_NAME", productId: best.productId, candidates, reason: null };
+  // A close name is only pre-selected when it cannot be a different item: the same kind of unit, and no extra words on a very short name
+  // ("POTATOES KG" must not become "Mashed Potatoes/kg"; "CUCUMBER EACH" must not become a per-kg product).
+  const wantUnit = unitFromName(sheetName);
+  const sheetTokens = nameTokens(sheetName);
+  const sheetSet = new Set(sheetTokens);
+  const eligible = candidates.filter((c) => {
+    if (c.score < BEST_GUESS_SCORE) return false;
+    const haveUnit = unitFromName(c.name);
+    if (wantUnit && haveUnit && wantUnit !== haveUnit) return false;
+    const have = new Set(nameTokens(c.name));
+    if (sheetTokens.length <= 2 && have.size > sheetTokens.length) return false;
+    // More than two extra words usually means a different variant or brand.
+    const extra = [...have].filter((t) => !sheetSet.has(t)).length;
+    if (extra > 2) return false;
+    // "10 X 500G" is a case of punnets, not one punnet.
+    if (MULTIPACK.test(c.name) && !MULTIPACK.test(sheetName)) return false;
+    return true;
+  });
+  if (eligible.length === 0) {
+    return { status: "CHOOSE", source: null, productId: null, candidates, reason: "The closest product is not close enough to suggest." };
   }
-  return { status: "CHOOSE", source: null, productId: null, candidates, reason: second && second.score === best.score ? "Several products fit equally well, so pick the right one." : "The closest product is not close enough to suggest." };
+  const top = eligible.filter((c) => c.score === eligible[0].score);
+  // One clear leader, or a tie broken by the wording that matters: the same unit word first, then the shorter (plainer) name.
+  const pick = [...top].sort((a, b) => Number(unitFromName(b.name) === wantUnit) - Number(unitFromName(a.name) === wantUnit) || a.name.length - b.name.length || a.code.localeCompare(b.code))[0];
+  return {
+    status: "SUGGESTED",
+    source: "SIMILAR_NAME",
+    productId: pick.productId,
+    candidates: [pick, ...candidates.filter((c) => c.productId !== pick.productId)],
+    reason: top.length > 1 ? "Several products fit equally well; the closest wording is pre-selected. Check it." : null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +272,7 @@ export function readSheetRows(rows: readonly (readonly string[])[], columns: She
  */
 export function unitFromName(name: string): string | null {
   const n = ` ${name.toUpperCase().replace(/\s+/g, " ")} `;
-  if (/\b(PNT|PUNNET|PUNNETS)\b/.test(n)) return "PNT";
+  if (/\b(PNT|PNTS|PTN|PNP|PUNNET|PUNNETS)\b/.test(n)) return "PNT";
   if (/\bBOX(ES)?\b/.test(n)) return "BOX";
   if (/\bTRAY\b/.test(n)) return "TRAY";
   if (/\bBAGS?\b/.test(n)) return "BAG";

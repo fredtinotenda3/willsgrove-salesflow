@@ -132,3 +132,48 @@ describe("unit read from a name (used only when the product has no unit)", () =>
     ["RHUBARB", null],
   ])("%s -> %s", (name, unit) => expect(unitFromName(name)).toBe(unit));
 });
+
+describe("pre-selecting a close product", () => {
+  const idx = buildProductIndex([
+    { id: "a1", code: "1", name: "Apples G/Smith Per Kg", unit: null },
+    { id: "a2", code: "2", name: "Apples G/Del Lse - Kg", unit: null },
+    { id: "b1", code: "3", name: "Baby Potatoes Washed 1Kg", unit: null },
+    { id: "c1", code: "4", name: "English Cucumber per kg", unit: null },
+    { id: "d1", code: "5", name: "Mashed Potatoes/kg", unit: null },
+    { id: "e1", code: "6", name: "Garlic & Herb Crushed - AJS Country Style 150g", unit: null },
+    { id: "f1", code: "7", name: "Grapes White 10 X 500G Pnts", unit: null },
+    { id: "g1", code: "8", name: "Broccoli Per Kg", unit: null },
+    { id: "g2", code: "9", name: "Broccoli  Per  Kg", unit: null },
+    { id: "g3", code: "10", name: "Broccoli Pnt 300G", unit: null },
+  ]);
+  const m = (name: string) => matchSheetName(idx, new Map(), name);
+
+  it("reads abbreviations: G/S is Granny Smith and not Golden Delicious", () => {
+    expect(m("APPLES G/S P/KG")).toMatchObject({ status: "SUGGESTED", productId: "a1" });
+  });
+  it("suggests a name with one extra word", () => {
+    expect(m("BABY POTATOES 1KG")).toMatchObject({ status: "SUGGESTED", productId: "b1" });
+  });
+  it("never pre-selects a product sold in a different unit", () => {
+    expect(m("CUCUMBER ENGLISH EACH").status).toBe("CHOOSE");
+  });
+  it("never pre-selects a longer product for a very short sheet name", () => {
+    expect(m("POTATOES KG").status).toBe("CHOOSE");
+  });
+  it("does not turn a plain product into a flavoured variant", () => {
+    expect(m("CRUSHED GARLIC 150G").status).toBe("CHOOSE");
+  });
+  it("does not turn a single pack into a case", () => {
+    expect(m("GRAPES WHITE 500G").status).toBe("CHOOSE");
+  });
+  it("breaks a tie between duplicate products and says so", () => {
+    const r = m("BROCCOLI P/KG");
+    expect(r.status).toBe("SUGGESTED");
+    expect(["g1", "g2"]).toContain(r.productId);
+    expect(r.reason).toMatch(/equally well/);
+  });
+  it("PTN and PNP mean a punnet", () => {
+    expect(unitFromName("BROCCOLI 300G PTN")).toBe("PNT");
+    expect(unitFromName("BLUE BERRIES PNP 125G")).toBe("PNT");
+  });
+});

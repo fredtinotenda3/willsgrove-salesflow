@@ -50,3 +50,14 @@ Then open **Prices -> Import a price sheet** and finish the suggested and unmatc
 - A buying cost for a product with no selling unit is saved with a unit read from the name ("P/KG" -> KG, "PNT" -> PNT, "250G"/"6S"/"each" -> EA) or EA (each) when the name does not say. Costs apply only to lines sold in the same unit, so a wrong unit can never mis-cost an order; add a newer cost once the unit is known. In the import wizard, suggested rows start accepted.
 - The TM/OK/Bhola sheet is treated as the **selling** price list for those chains (its "Nett Cost" column is the price those chains pay). Confirm this before loading.
 - Not run in the build environment: `next build`, a live database, the DB integration tests (`tests/prices-db.integration.test.ts`), browser testing of the new screens.
+
+## Matching rules (M20H)
+
+A sheet name is matched to a product in this order: a name a person confirmed before (alias), the identical name of exactly one product, then the closest similar product.
+
+- Abbreviations are read on both sides: G/S = Granny Smith, G/D = Golden Delicious, T/RED = Top Red, R/G = Royal Gala, C/PINK = Crisp Pink, PTN / PNP = punnet, plus common misspellings (BROCCOLLI, FORRELLE, SPINCH, BLUE BERRIES).
+- A close product (score 0.7 or more) is pre-selected only when it is safe: the same kind of unit (a per-kg sheet name never picks an "each" product), no more than two extra words, a very short name never picks a longer one, and a case ("10 X 500G") is never picked for a single pack.
+- When duplicate products fit equally well, the one with the same unit wording, then the plainer name, is pre-selected and the row says so.
+- Everything else stays "Needs you". Nothing is saved without the person pressing Save, and a wrong pick can be changed in the wizard or corrected later with a newer cost or price.
+- Measured on the 7,533 named SAP products: purchasing sheet 177 rows -> 19 matched, 86 suggested, 72 need a choice; selling sheet 221 rows -> 22 matched, 87 suggested, 112 need a choice. About 50 rows are not in the SAP list at all (asparagus, cherries, blueberries, baby gems, Farmers Selection and similar), so they need a product created or a manual pick.
+
