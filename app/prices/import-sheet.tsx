@@ -106,7 +106,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
   }, [choices]);
 
   const choose = (rowNumber: number, c: Choice | null) => setChoices((prev) => { const next = { ...prev }; if (c === null) delete next[rowNumber]; else next[rowNumber] = c; return next; });
-  const acceptSuggestions = (only: Planned[]) => setChoices((prev) => { const next = { ...prev }; for (const r of only) if (r.status === "SUGGESTED" && r.product === null && r.candidates[0] && next[r.rowNumber] === undefined) { const c = r.candidates[0]; next[r.rowNumber] = { id: c.productId, code: c.code, name: c.name, unit: c.unit }; } return next; });
+  const acceptSuggestions = (only: Planned[]) => setChoices((prev) => { const next = { ...prev }; for (const r of only) { if (r.status !== "SUGGESTED" || next[r.rowNumber] !== undefined) continue; const c = r.candidates.find((x) => x.productId === r.productId) ?? r.candidates[0]; if (c) next[r.rowNumber] = { id: c.productId, code: c.code, name: c.name, unit: c.unit }; } return next; });
 
   async function apply() {
     if (!plan) return;
