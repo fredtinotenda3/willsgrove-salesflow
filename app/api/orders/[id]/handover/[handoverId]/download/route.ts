@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { isValidId } from "@/lib/http";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { getStorageDriver } from "@/lib/storage";
+import { hasPricePermission } from "@/lib/pricing/access";
+import { loadPriceActor } from "@/lib/pricing/guard";
 
 type RouteContext = { params: Promise<{ id: string; handoverId: string }> };
 
@@ -27,11 +29,19 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
   const handover = await prisma.orderHandover.findUnique({
     where: { id: handoverId },
-    select: { orderId: true, storageKey: true, originalFileName: true, mimeType: true, fileSize: true },
+    select: { orderId: true, includesCost: true, storageKey: true, originalFileName: true, mimeType: true, fileSize: true },
   });
 
   if (!handover || handover.orderId !== orderId) {
     return NextResponse.json({ success: false, message: "Handover not found." }, { status: 404 });
+  }
+
+  // A file with the Unit Cost column is management data: only people with the prices permission may download it.
+  if (handover.includesCost) {
+    const actor = await loadPriceActor(auth.user.id);
+    if (!actor || !hasPricePermission(actor)) {
+      return NextResponse.json({ success: false, message: "This handover contains buying costs. Only people allowed to manage prices can download it." }, { status: 403 });
+    }
   }
 
   if (!handover.storageKey || !handover.originalFileName || !handover.mimeType || handover.fileSize === null) {

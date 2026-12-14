@@ -40,6 +40,7 @@ export type GenerateHandoverResult =
         unmatchedLineCount: number;
         /** Lines that were 100% unavailable in picking and so never became a row at all -- per your confirmed "omit entirely" decision. Surfaced here so the omission is never *silent*, even though it's never a row. */
         omittedLineCount: number;
+        includesCost: boolean;
         createdAt: string;
         originalFileName?: string;
         downloadUrl?: string;
@@ -93,7 +94,8 @@ function quantityCell(value: string): number | string {
  * per-unit totals (never adding KG to EA), the attention list, and print
  * setup (A4 portrait, fit to width, header row repeated on every page).
  */
-export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverRow[], handoverReference: string): Promise<Buffer> {
+export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverRow[], handoverReference: string, options?: { includeCost?: boolean }): Promise<Buffer> {
+  const includeCost = options?.includeCost === true;
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Willsgrove SalesFlow";
   workbook.created = new Date();
@@ -102,8 +104,9 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
     pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
     headerFooter: { oddFooter: `&L${handoverReference}&RPage &P of &N` },
   });
-  sheet.columns = [{ width: 6 }, { width: 16 }, { width: 46 }, { width: 12 }, { width: 9 }, { width: 18 }];
-  const lastCol = "F";
+  sheet.columns = [{ width: 6 }, { width: 16 }, { width: 46 }, { width: 12 }, { width: 9 }, { width: 18 }, ...(includeCost ? [{ width: 14 }] : [])];
+  const lastCol = includeCost ? "G" : "F";
+  const tableCols = includeCost ? 7 : 6;
 
   // Title band
   sheet.mergeCells(`A1:${lastCol}1`);
@@ -144,7 +147,7 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
   sheet.addRow([]);
 
   // Product table
-  const header = sheet.addRow(["#", "SAP Item Code", "Description", "Quantity", "Unit", "Status"]);
+  const header = sheet.addRow(["#", "SAP Item Code", "Description", "Quantity", "Unit", "Status", ...(includeCost ? [`Unit Cost (${order.currency})`] : [])]);
   const headerRowNumber = header.number;
   header.height = 20;
   header.eachCell((cell) => {
@@ -162,17 +165,19 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
       quantityCell(row.quantity),
       row.unit,
       row.note ? "Needs attention" : "Ready",
+      ...(includeCost ? [row.unitCost === null ? "" : Number(row.unitCost)] : []),
     ]);
     const fill = row.note ? XL_AMBER : index % 2 === 1 ? XL_SAGE : "FFFFFFFF";
     r.eachCell({ includeEmpty: true }, (cell, col) => {
       cell.border = thinBorder();
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fill } };
       cell.font = { size: 10, color: col === 6 && row.note ? { argb: "FF9A5B00" } : undefined, bold: col === 6 && Boolean(row.note) };
-      cell.alignment = { vertical: "middle", horizontal: col === 1 || col === 5 || col === 6 ? "center" : col === 4 ? "right" : "left", wrapText: col === 3 };
+      if (col === 7) cell.numFmt = "#,##0.0000";
+      cell.alignment = { vertical: "middle", horizontal: col === 1 || col === 5 || col === 6 ? "center" : col === 4 || col === 7 ? "right" : "left", wrapText: col === 3 };
     });
   });
   const lastDataRow = sheet.lastRow?.number ?? headerRowNumber;
-  sheet.autoFilter = { from: { row: headerRowNumber, column: 1 }, to: { row: lastDataRow, column: 6 } };
+  sheet.autoFilter = { from: { row: headerRowNumber, column: 1 }, to: { row: lastDataRow, column: tableCols } };
   sheet.views = [{ state: "frozen", ySplit: headerRowNumber, showGridLines: false }];
   sheet.pageSetup.printTitlesRow = `${headerRowNumber}:${headerRowNumber}`;
 
@@ -241,9 +246,11 @@ export async function generateHandover(
   orderId: string,
   actorId: string,
   format: HandoverFormatValue,
-  options?: { isDemo?: boolean }
+  options?: { isDemo?: boolean; includeCost?: boolean }
 ): Promise<GenerateHandoverResult> {
-  const built = await buildHandoverRows(orderId);
+  // The caller (the route) has already checked the prices permission; this module never decides who may see costs.
+  const includeCost = options?.includeCost === true;
+  const built = await buildHandoverRows(orderId, { includeCost });
   if (!built.ok) {
     return built;
   }
@@ -264,21 +271,21 @@ export async function generateHandover(
     let clipboardText: string | undefined;
 
     if (format === "EXCEL") {
-      const buffer = await buildExcelBuffer(orderInfo, rows, reference);
+      const buffer = await buildExcelBuffer(orderInfo, rows, reference, { includeCost });
       const stored = await storage.put(buffer, "xlsx");
       storageKey = stored.storageKey;
-      originalFileName = `${orderInfo.reference}-handover.xlsx`;
+      originalFileName = `${orderInfo.reference}-handover${includeCost ? "-with-cost" : ""}.xlsx`;
       mimeType = EXCEL_MIME_TYPE;
       fileSize = stored.fileSize;
     } else if (format === "CSV") {
-      const buffer = Buffer.from(rowsToCsvText(rows), "utf-8");
+      const buffer = Buffer.from(rowsToCsvText(rows, { includeCost }), "utf-8");
       const stored = await storage.put(buffer, "csv");
       storageKey = stored.storageKey;
-      originalFileName = `${orderInfo.reference}-handover.csv`;
+      originalFileName = `${orderInfo.reference}-handover${includeCost ? "-with-cost" : ""}.csv`;
       mimeType = CSV_MIME_TYPE;
       fileSize = stored.fileSize;
     } else {
-      clipboardText = rowsToClipboardText(rows);
+      clipboardText = rowsToClipboardText(rows, { includeCost });
     }
 
     try {
@@ -298,6 +305,7 @@ export async function generateHandover(
             mimeType,
             fileSize: fileSize != null ? BigInt(fileSize) : null,
             isDemo,
+            includesCost: includeCost,
           },
           select: { id: true, reference: true, createdAt: true },
         });
@@ -325,6 +333,7 @@ export async function generateHandover(
               matchedLineCount,
               unmatchedLineCount,
               omittedLineCount,
+              includesCost: includeCost,
             },
           },
         });
@@ -342,6 +351,7 @@ export async function generateHandover(
           matchedLineCount,
           unmatchedLineCount,
           omittedLineCount,
+          includesCost: includeCost,
           createdAt: handover.createdAt.toISOString(),
           originalFileName: originalFileName ?? undefined,
           downloadUrl: storageKey ? `/api/orders/${orderId}/handover/${handover.id}/download` : undefined,

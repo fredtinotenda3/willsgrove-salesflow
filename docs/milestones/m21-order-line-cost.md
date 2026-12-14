@@ -26,3 +26,10 @@ Unit Cost and Total Cost on an order are editable by users with the prices permi
 
 ## Unit Cost is required on a new order
 For users who see costs, every line needs a unit cost, exactly like Unit Price: filled from Buying costs when the product has one in the line's unit, otherwise typed. The form blocks the submit, and the server refuses the order (`lines.N.unitCost`) if a line has neither a typed cost nor a matching Buying cost. Users without the prices permission are not asked for a cost; the server still fills it when it can. Orders from PO review and quotation conversion are unchanged (cost filled when found, otherwise left empty).
+
+## Unit Cost on the SAP Invoice Handover (M22)
+Excel, CSV and clipboard handovers gain a `Unit Cost` column (the order line's frozen buying cost, in the order's currency; empty where a line has none). It is management data, so:
+- only a user with the prices permission can ask for it (re-read from the database on the request; others get a 403 if they force it, and are never offered it); the panel checkbox defaults to on for them;
+- the generated file is marked (`OrderHandover.includesCost`, migration `20261214130000_m22_handover_includes_cost`, named `...-with-cost.xlsx/.csv`);
+- such a file can only be downloaded by a user with the prices permission and is never emailed (the "Email to invoicing" route answers 409): untick the box to generate the version for invoicing;
+- without the box, output is byte-for-byte what it was before.

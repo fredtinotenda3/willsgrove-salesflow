@@ -29,6 +29,9 @@
 import type { HandoverRow } from "@/lib/handover/build-handover-rows";
 
 const CSV_HEADER = ["SAP Item Code", "Description", "Quantity", "Unit"];
+const COST_HEADER = "Unit Cost";
+
+export type FormatOptions = { includeCost?: boolean };
 
 function escapeCsvField(value: string): string {
   if (/[",\r\n]/.test(value)) {
@@ -41,8 +44,9 @@ function descriptionFor(row: HandoverRow): string {
   return row.officialDescription ?? row.originalDescription;
 }
 
-function rowToCsvFields(row: HandoverRow): string[] {
-  return [row.sapItemCode ?? "", descriptionFor(row), row.quantity, row.unit];
+function rowToCsvFields(row: HandoverRow, includeCost: boolean): string[] {
+  const fields = [row.sapItemCode ?? "", descriptionFor(row), row.quantity, row.unit];
+  return includeCost ? [...fields, row.unitCost ?? ""] : fields;
 }
 
 /**
@@ -54,8 +58,9 @@ function rowToCsvFields(row: HandoverRow): string[] {
  * the clipboard format) it's also listed again, with its reason, in the
  * "Lines needing attention" section appended below the main table.
  */
-export function rowsToCsvText(rows: HandoverRow[]): string {
-  const allRows = [CSV_HEADER, ...rows.map(rowToCsvFields)];
+export function rowsToCsvText(rows: HandoverRow[], options?: FormatOptions): string {
+  const includeCost = options?.includeCost === true;
+  const allRows = [includeCost ? [...CSV_HEADER, COST_HEADER] : CSV_HEADER, ...rows.map((row) => rowToCsvFields(row, includeCost))];
   let text = allRows.map((fields) => fields.map(escapeCsvField).join(",")).join("\r\n") + "\r\n";
 
   const flagged = rows.filter((row) => row.note !== null);
@@ -84,6 +89,7 @@ export function rowsToCsvText(rows: HandoverRow[]): string {
  * row; it's just not singled out here the way CSV singles it out below
  * the main table.
  */
-export function rowsToClipboardText(rows: HandoverRow[]): string {
-  return rows.map((row) => [row.sapItemCode ?? "", descriptionFor(row), row.quantity, row.unit].join("\t")).join("\n");
+export function rowsToClipboardText(rows: HandoverRow[], options?: FormatOptions): string {
+  const includeCost = options?.includeCost === true;
+  return rows.map((row) => rowToCsvFields(row, includeCost).join("\t")).join("\n");
 }

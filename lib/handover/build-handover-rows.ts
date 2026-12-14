@@ -26,9 +26,11 @@
  *    in `omittedLineCount` so it's never a *silent* omission even though
  *    it never becomes a row.
  *
- * Per the hard rule this whole project follows (SAP Business One owns
- * pricing; SalesFlow's job is product/quantity identification only), no
- * price field appears anywhere in a handover row.
+ * Per the rule this project follows (SAP Business One owns pricing;
+ * SalesFlow's job is product/quantity identification), no SELLING price
+ * appears in a handover row. The only money figure is the order line's
+ * BUYING cost, and only when the caller asks for it and holds the prices
+ * permission (checked in the route); `unitCost` is null otherwise.
  */
 import "server-only";
 import { prisma } from "@/lib/prisma";
@@ -40,6 +42,8 @@ export type HandoverRow = {
   officialDescription: string | null;
   quantity: string;
   unit: string;
+  /** The order line's buying cost per unit (management data). Null unless the caller asked for costs AND the line has one; never read otherwise. */
+  unitCost: string | null;
   /** True whenever there's at least a SAP item code to act on (a live product match, or a snapshot from a since-removed product) -- false only when there is nothing at all to look up in SAP. Never used to silently drop a row; see `note` below. */
   matched: boolean;
   /** Non-null whenever this line needs a human's attention before (or instead of) being processed as-is in SAP -- no match, a stale snapshot with no official description, or a product that's since been deactivated. Carried into every rendered format so an unresolved line is never silently invisible to the invoice team. */
@@ -53,6 +57,8 @@ export type HandoverOrderInfo = {
   customerName: string;
   customerSapCode: string | null;
   customerPoReference: string | null;
+  /** Currency of the order, which is the currency of its line costs. */
+  currency: string;
   orderDate: string | null;
   requestedDeliveryDate: string | null;
   /** The AUTHORIZED PickingSession these rows' quantities were sourced from -- recorded on the created OrderHandover row so the traceability chain (spec section 6) is never ambiguous even after a later re-pick. */
@@ -65,7 +71,8 @@ export type BuildHandoverRowsResult =
   | { ok: true; order: HandoverOrderInfo; rows: HandoverRow[]; omittedLineCount: number }
   | { ok: false; status: number; message: string };
 
-export async function buildHandoverRows(orderId: string): Promise<BuildHandoverRowsResult> {
+export async function buildHandoverRows(orderId: string, options?: { includeCost?: boolean }): Promise<BuildHandoverRowsResult> {
+  const includeCost = options?.includeCost === true;
   const order = await prisma.customerOrder.findUnique({
     where: { id: orderId },
     select: {
@@ -73,6 +80,7 @@ export async function buildHandoverRows(orderId: string): Promise<BuildHandoverR
       reference: true,
       status: true,
       customerPoReference: true,
+      currency: true,
       orderDate: true,
       requestedDeliveryDate: true,
       customer: { select: { name: true, sapCustomerCode: true } },
@@ -112,6 +120,7 @@ export async function buildHandoverRows(orderId: string): Promise<BuildHandoverR
               originalProductDescription: true,
               sapItemCodeSnapshot: true,
               requestedUnitCode: true,
+              unitCost: includeCost,
               product: { select: { sapItemCode: true, itemName: true, status: true } },
             },
           },
@@ -158,6 +167,7 @@ export async function buildHandoverRows(orderId: string): Promise<BuildHandoverR
           officialDescription: orderLine.product.itemName,
           quantity,
           unit: orderLine.requestedUnitCode,
+          unitCost: includeCost && orderLine.unitCost ? orderLine.unitCost.toFixed(4) : null,
           matched: true,
           note:
             orderLine.product.status === "INACTIVE"
@@ -178,6 +188,7 @@ export async function buildHandoverRows(orderId: string): Promise<BuildHandoverR
           officialDescription: null,
           quantity,
           unit: orderLine.requestedUnitCode,
+          unitCost: includeCost && orderLine.unitCost ? orderLine.unitCost.toFixed(4) : null,
           matched: true,
           note: "Product record no longer in the catalogue -- official description unavailable; verify this SAP code is still correct.",
         };
@@ -190,6 +201,7 @@ export async function buildHandoverRows(orderId: string): Promise<BuildHandoverR
         officialDescription: null,
         quantity,
         unit: orderLine.requestedUnitCode,
+        unitCost: includeCost && orderLine.unitCost ? orderLine.unitCost.toFixed(4) : null,
         matched: false,
         note: "No SAP product match -- resolve manually in SAP before processing this line.",
       };
@@ -203,6 +215,7 @@ export async function buildHandoverRows(orderId: string): Promise<BuildHandoverR
       customerName: order.customer.name,
       customerSapCode: order.customer.sapCustomerCode,
       customerPoReference: order.customerPoReference,
+      currency: order.currency,
       orderDate: order.orderDate ? order.orderDate.toISOString().slice(0, 10) : null,
       requestedDeliveryDate: order.requestedDeliveryDate ? order.requestedDeliveryDate.toISOString().slice(0, 10) : null,
       pickingSessionId: session.id,

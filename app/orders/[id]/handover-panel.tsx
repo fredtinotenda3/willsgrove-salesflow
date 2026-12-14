@@ -41,6 +41,7 @@ type HandoverListEntry = {
   createdAt: string;
   generatedBy: { id: string; name: string } | null;
   downloadUrl: string | null;
+  includesCost: boolean;
 };
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
@@ -78,7 +79,9 @@ function formatDateTime(iso: string): string {
   }
 }
 
-export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: string; readyToInvoice: boolean }) {
+export default function HandoverPanel({ orderId, readyToInvoice, canSeeCosts = false }: { orderId: string; readyToInvoice: boolean; canSeeCosts?: boolean }) {
+  // Unit Cost is management data: offered only to people with the prices permission (the server checks again).
+  const [includeCost, setIncludeCost] = useState(true);
   const [handovers, setHandovers] = useState<HandoverListEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -159,7 +162,7 @@ export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: st
       const response = await fetch(`/api/orders/${orderId}/handover`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ format }),
+        body: JSON.stringify(canSeeCosts ? { format, includeCost } : { format }),
       });
       const body = await readJson(response);
       if (!response.ok || !body.success) {
@@ -224,6 +227,13 @@ export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: st
           This order isn&apos;t ready yet -- picking must be completed and authorized before a handover can be
           generated.
         </p>
+      )}
+
+      {canSeeCosts && (
+        <label className="mt-3 flex items-center gap-2 text-[11px] text-gray-600">
+          <input type="checkbox" checked={includeCost} onChange={(event) => setIncludeCost(event.target.checked)} className="h-3.5 w-3.5" />
+          Include the Unit Cost column (buying cost, management only). A file with costs can be downloaded by price managers but is never emailed.
+        </label>
       )}
 
       <div className="mt-4 flex flex-wrap gap-2">
@@ -293,6 +303,10 @@ export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: st
                 </div>
                 {handover.downloadUrl ? (
                   <div className="flex shrink-0 items-center gap-1.5">
+                    {handover.includesCost ? (
+                      <span className="text-[10px] font-semibold text-[#9A6B10]">Contains buying costs</span>
+                    ) : (
+                      <>
                     {/* One click: send this file to the SAP invoicing mailbox. */}
                     <button
                       type="button"
@@ -315,6 +329,9 @@ export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: st
                     >
                       Other...
                     </button>
+                      </>
+                    )}
+                    {(!handover.includesCost || canSeeCosts) && (
                     <a
                       href={handover.downloadUrl}
                       className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 transition hover:bg-gray-50"
@@ -322,11 +339,12 @@ export default function HandoverPanel({ orderId, readyToInvoice }: { orderId: st
                       <Download size={12} />
                       Download
                     </a>
+                    )}
                   </div>
                 ) : (
                   <span className="shrink-0 text-[10px] text-gray-400">Not stored</span>
                 )}
-                {emailingId === handover.id && (
+                {emailingId === handover.id && !handover.includesCost && (
                   <form
                     className="mt-2 flex w-full flex-wrap items-center gap-2"
                     onSubmit={(event) => {

@@ -81,6 +81,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     where: { id: handoverId },
     select: {
       orderId: true,
+      includesCost: true,
       reference: true,
       storageKey: true,
       originalFileName: true,
@@ -92,6 +93,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   if (!handover || handover.orderId !== orderId) {
     return Response.json({ success: false, message: "Handover not found." }, { status: 404 });
+  }
+  if (handover.includesCost) {
+    return Response.json({ success: false, message: "This handover contains buying costs and is never emailed. Generate it without the Unit Cost column to email it." }, { status: 409 });
   }
   if (!handover.storageKey || !handover.originalFileName || !handover.mimeType) {
     return Response.json({ success: false, message: "This handover has no file to email." }, { status: 404 });

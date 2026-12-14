@@ -5,11 +5,15 @@ import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { generateHandover } from "@/lib/handover/generate-handover";
 import { listOrderHandovers } from "@/lib/handover/queries";
+import { hasPricePermission } from "@/lib/pricing/access";
+import { loadPriceActor } from "@/lib/pricing/guard";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 const generateHandoverSchema = z.object({
   format: z.enum(["EXCEL", "CSV", "CLIPBOARD"]),
+  /** Add the Unit Cost column. Default: yes for a user with the prices permission, never for anyone else. */
+  includeCost: z.boolean().optional(),
 });
 
 /**
@@ -61,7 +65,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return Response.json({ success: false, message: "format must be EXCEL, CSV, or CLIPBOARD." }, { status: 400 });
     }
 
-    const result = await generateHandover(id, user.id, parsed.data.format);
+    // Buying costs are management data: the permission is read from the database on every request.
+    const actor = await loadPriceActor(user.id);
+    const maySeeCosts = actor !== null && hasPricePermission(actor);
+    if (parsed.data.includeCost === true && !maySeeCosts) {
+      return Response.json({ success: false, message: "Only a sales manager, an administrator or a user allowed to manage prices can include buying costs." }, { status: 403 });
+    }
+    const includeCost = maySeeCosts && parsed.data.includeCost !== false;
+
+    const result = await generateHandover(id, user.id, parsed.data.format, { includeCost });
     if (!result.ok) {
       return Response.json({ success: false, message: result.message }, { status: result.status });
     }

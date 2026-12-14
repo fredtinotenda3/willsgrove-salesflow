@@ -805,7 +805,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               </section>
 
               {/* Milestone 2C: manual, per-order SAP handover generation. Milestone 3C: hard-gated on READY_TO_INVOICE -- see HandoverPanel's module comment. */}
-              <HandoverPanel orderId={order.id} readyToInvoice={order.status === "READY_TO_INVOICE"} />
+              <HandoverPanel orderId={order.id} readyToInvoice={order.status === "READY_TO_INVOICE"} canSeeCosts={canSeeCosts} />
 
               {/* Milestone 9 (SAP Business One Integration): sales-order submission status, self-fetched -- see that panel's own module comment. */}
               <SapIntegrationPanel orderId={order.id} canSubmit={user.role === "ADMINISTRATOR" || user.role === "SALES_MANAGER"} />

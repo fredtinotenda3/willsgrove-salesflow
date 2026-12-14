@@ -1646,6 +1646,10 @@ model OrderHandover {
 
   isDemo Boolean @default(false)
 
+  // True when the file/text carries the Unit Cost column (buying cost, management data). Such a handover can only be
+  // downloaded by a user with the prices permission and is never emailed.
+  includesCost Boolean @default(false)
+
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
   order          CustomerOrder   @relation(fields: [orderId], references: [id], onDelete: Restrict)

@@ -20,6 +20,7 @@ function row(overrides: Partial<HandoverRow>): HandoverRow {
     officialDescription: "Official Item Name",
     quantity: "10.0000",
     unit: "EA",
+    unitCost: null,
     matched: true,
     note: null,
     ...overrides,
@@ -113,5 +114,23 @@ describe("rowsToClipboardText", () => {
 
   it("returns an empty string for an order with no rows", () => {
     expect(rowsToClipboardText([])).toBe("");
+  });
+});
+
+describe("Unit Cost column (management data)", () => {
+  const rows = [row({ unitCost: "1.3500" }), row({ lineNumber: 2, sapItemCode: null, officialDescription: null, matched: false, note: "No SAP product match", unitCost: null })];
+  it("is absent unless asked for, even when a row carries a cost", () => {
+    expect(rowsToCsvText(rows).split("\r\n")[0]).toBe("SAP Item Code,Description,Quantity,Unit");
+    expect(rowsToCsvText(rows)).not.toContain("1.3500");
+    expect(rowsToClipboardText(rows)).not.toContain("1.3500");
+  });
+  it("adds Unit Cost to CSV and clipboard, leaving an empty cell where a line has none", () => {
+    const csv = rowsToCsvText(rows, { includeCost: true }).split("\r\n");
+    expect(csv[0]).toBe("SAP Item Code,Description,Quantity,Unit,Unit Cost");
+    expect(csv[1]).toBe("SAP-001,Official Item Name,10.0000,EA,1.3500");
+    expect(csv[2].endsWith(",EA,")).toBe(true);
+    const clip = rowsToClipboardText(rows, { includeCost: true }).split("\n");
+    expect(clip[0].split("\t")).toEqual(["SAP-001", "Official Item Name", "10.0000", "EA", "1.3500"]);
+    expect(clip[1].split("\t")).toHaveLength(5);
   });
 });
