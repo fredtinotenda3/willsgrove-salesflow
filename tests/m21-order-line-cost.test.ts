@@ -102,3 +102,16 @@ describe("reports and edits use the frozen cost safely", () => {
     expect(src).toMatch(/canSeeCosts \? await getOrderLineCosts/);
   });
 });
+
+describe("backfill script", () => {
+  const src = readFileSync("scripts/backfill-order-line-costs.ts", "utf8");
+  it("is a dry run unless --confirm is given", () => {
+    expect(src).toMatch(/process\.argv\.includes\("--confirm"\)/);
+    expect(src).toMatch(/if \(!confirm \|\| updates\.length === 0\) continue;/);
+  });
+  it("never overwrites a cost already on a line and only uses same-unit costs", () => {
+    expect(src).toMatch(/unitCost: null, productId/);
+    expect(src).toMatch(/where: \{ id: u\.id, unitCost: null \}/);
+    expect(src).toMatch(/costForLine\(costs, line\.productId, line\.requestedUnitCode\)/);
+  });
+});

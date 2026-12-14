@@ -16,3 +16,7 @@
 
 ## Tests
 `tests/m21-order-line-cost.test.ts`: arithmetic (no floats), unit matching, validation, and source checks that costs stay private.
+
+## Orders created before M21
+Their lines have no frozen cost. Run once, after the Buying costs are loaded:
+`npx tsx --conditions=react-server scripts/backfill-order-line-costs.ts` (dry run), then add `--confirm`. Optional `--order <REF>` (repeatable) limits it to named orders. It costs only lines that have none, with the cost in force today, in the order's currency and the line's own unit; everything else is left empty and counted. Safe to run twice. Until it is run, reports still cost delivered lines from Buying costs at the delivery date as before; only the order page's cost columns stay empty.
