@@ -11,6 +11,7 @@
  *     --list-name "TM / OK / Bhola retail prices"
  *     --from 2026-12-14         date the prices apply from (default: today, Harare)
  *     --out business-data/prices   where the review files go
+ *     --map <file.csv>             a reviewed list SHEET_NAME,PRODUCT_CODE for rows that were not certain
  *     --use-sold-products          also accept the one close product that has been sold before or already has a cost
  *
  * Only rows whose product is certain are loaded: a name identical to a
@@ -26,6 +27,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { prisma } from "@/lib/prisma";
 import { applySheet, businessToday, isRealDate, planSheet, type PlannedRow, type SheetTarget } from "@/lib/pricing/price-admin";
+import { parseCsvRecords, stripBom } from "@/lib/csv-parser";
 import { readPriceSheet } from "@/lib/pricing/sheet-file";
 import { pickSoldCandidate } from "@/lib/pricing/sheet-match-core";
 
@@ -70,6 +72,28 @@ async function load(kind: "selling" | "buying", file: string, target: SheetTarge
     console.log(`  saved: added ${result.created}, changed ${result.changed}, already the same ${result.unchanged}, not saved ${result.failed}`);
   } else {
     console.log(`  ${confirm ? "nothing certain to save" : `would save ${sure.length} certain rows (dry run)`}`);
+  }
+  const mapFile = arg("map");
+  if (mapFile) {
+    // A reviewed list: SHEET_NAME,PRODUCT_CODE. Applies only to rows that were not certain.
+    const wanted = new Map(parseCsvRecords(stripBom(readFileSync(mapFile, "utf8"))).slice(1).filter((r) => r[0] && r[1]).map((r) => [r[0].trim().toUpperCase(), r[1].trim()] as const));
+    for (const r of plan.rows.filter((x) => x.status !== "MATCHED" && !sure.some((m) => m.name === x.name))) {
+      const code = wanted.get(r.name.trim().toUpperCase());
+      if (!code) continue;
+      const product = await prisma.product.findFirst({ where: { sapItemCode: code, status: "ACTIVE", isDemo: false }, select: { id: true, itemName: true } });
+      if (!product) { console.log(`  map: no active product ${code} for ${r.name}`); continue; }
+      sure.push({ name: r.name, price: r.price, productId: product.id });
+      console.log(`  mapped: ${r.name} -> ${product.itemName} (${code})`);
+    }
+  }
+  // Two sheet rows can resolve to the same product (e.g. LETTUCE and LETTUCE PNT). The first row wins; the other is listed, never silently dropped.
+  const firstFor = new Map<string, string>();
+  for (let i = 0; i < sure.length; ) {
+    const row = sure[i];
+    const keeper = firstFor.get(row.productId);
+    if (keeper === undefined) { firstFor.set(row.productId, row.name); i += 1; continue; }
+    console.log(`  duplicate product: "${row.name}" ${row.price} points to the same product as "${keeper}"; kept "${keeper}" only - choose for "${row.name}" on the Prices screen`);
+    sure.splice(i, 1);
   }
   const taken = new Set(sure.map((r) => r.name));
   const review = plan.rows.filter((r) => r.status !== "MATCHED" && !taken.has(r.name));
