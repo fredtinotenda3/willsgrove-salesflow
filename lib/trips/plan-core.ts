@@ -21,6 +21,8 @@ export const planTripSchema = z
     vehicleId: z.string().min(1, "Choose the vehicle."),
     driverId: z.string().min(1, "Choose the driver."),
     assistantId: z.string().min(1, "Choose the driver's assistant."),
+    /** Milestone 20: a run carries one or two assistants; the second is optional. */
+    secondAssistantId: z.string().min(1).optional(),
     plannedDepartureAt: z.string().datetime({ offset: true }).optional(),
     orderIds: z.array(z.string().min(1)).min(1, "Tick at least one invoiced order.").max(MAX_ORDERS_PER_PLAN, `A trip takes at most ${MAX_ORDERS_PER_PLAN} orders at once.`),
     /** Drop number per order, when the person merged or split drops by hand; absent = the default rule. */
@@ -31,6 +33,7 @@ export const planTripSchema = z
   })
   .superRefine((v, ctx) => {
     if (new Set(v.orderIds).size !== v.orderIds.length) ctx.addIssue({ code: "custom", path: ["orderIds"], message: "An order can be ticked only once." });
+    if (v.secondAssistantId && v.secondAssistantId === v.assistantId) ctx.addIssue({ code: "custom", path: ["secondAssistantId"], message: "The second assistant must be a different person from the first." });
     if (v.drops) {
       const ids = new Set(v.orderIds);
       if (Object.keys(v.drops).some((k) => !ids.has(k))) ctx.addIssue({ code: "custom", path: ["drops"], message: "A drop was set for an order that is not on this trip." });

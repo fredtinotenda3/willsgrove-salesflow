@@ -409,6 +409,7 @@ export async function getOrderById(id: string) {
           vehicleOrCourierReference: true,
           driver: { select: { name: true } },
           assistant: { select: { name: true } },
+          secondAssistant: { select: { name: true } },
           vehicle: { select: { registrationNumber: true } },
           // Real-world fix ("Order Fulfilment History should include all
           // products accepted and rejected, if any"): same deliveryRecord
@@ -549,7 +550,8 @@ export async function getOrderById(id: string) {
       id: dispatch.id,
       status: dispatch.status,
       driverName: dispatch.driver?.name ?? null,
-      assistantName: dispatch.assistant?.name ?? null,
+      // One or two assistants, shown together ("Sewell & Trevor").
+      assistantName: dispatch.assistant ? [dispatch.assistant.name, dispatch.secondAssistant?.name].filter(Boolean).join(" & ") : null,
       vehicleRegistration: dispatch.vehicle?.registrationNumber ?? null,
       vehicleOrCourierReference: dispatch.vehicleOrCourierReference,
       plannedDepartureAt: dispatch.plannedDepartureAt?.toISOString() ?? null,

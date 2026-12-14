@@ -30,6 +30,8 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   const [vehicleId, setVehicleId] = useState("");
   const [driverId, setDriverId] = useState("");
   const [assistantId, setAssistantId] = useState("");
+  // Milestone 20: a run carries one or two assistants; "" = no second assistant.
+  const [secondAssistantId, setSecondAssistantId] = useState("");
   const [departure, setDeparture] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set(initialSelected.filter((id) => orders.some((o) => o.orderId === id))));
   const [cash, setCash] = useState<CashLine[]>([
@@ -51,7 +53,8 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   );
   const filledCash = cash.filter((c) => c.amount.trim() !== "");
   const cashTotals = summariseCash(filledCash.map((c) => ({ currency: "USD", amount: c.amount.trim() })));
-  const crewOptions: Option[] = [...drivers.filter((d) => d.id === driverId).map((d) => ({ id: d.id, label: `${d.label} (driver)` })), ...assistants.filter((a) => a.id === assistantId).map((a) => ({ id: a.id, label: `${a.label} (assistant)` }))];
+  const crewOptions: Option[] = [...drivers.filter((d) => d.id === driverId).map((d) => ({ id: d.id, label: `${d.label} (driver)` })), ...assistants.filter((a) => a.id === assistantId || a.id === secondAssistantId).map((a) => ({ id: a.id, label: `${a.label} (assistant)` }))];
+  const assistantIds = [assistantId, secondAssistantId].filter(Boolean);
 
   // Changing which orders are ticked puts the drops back on the default rule, so a hand-made grouping never points at the wrong orders.
   const toggle = (id: string) => { setDropOverride(null); setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; }); };
@@ -66,12 +69,17 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
       };
       let next = set(prev, "TOLLS", suggestion.tolls);
       next = set(next, "DRIVER_ALLOWANCE", suggestion.allowances.find((a) => a.purpose === "DRIVER_ALLOWANCE")?.amount ?? null);
-      next = set(next, "ASSISTANT_ALLOWANCE", suggestion.allowances.find((a) => a.purpose === "ASSISTANT_ALLOWANCE")?.amount ?? null);
+      // The assistant allowance is per assistant: one line each, handed to that assistant.
+      const perAssistant = suggestion.allowances.find((a) => a.purpose === "ASSISTANT_ALLOWANCE")?.amount ?? null;
+      if (perAssistant !== null) {
+        const others = next.filter((l) => l.purpose !== "ASSISTANT_ALLOWANCE");
+        next = [...others, ...(assistantIds.length > 0 ? assistantIds : [""]).map((id) => ({ purpose: "ASSISTANT_ALLOWANCE" as const, amount: perAssistant, receivedById: id }))];
+      }
       return next;
     });
   }
 
-  const ready = vehicleId && driverId && assistantId && selected.size > 0;
+  const ready = vehicleId && driverId && assistantId && selected.size > 0 && secondAssistantId !== assistantId;
 
   async function confirm() {
     setError(null);
@@ -88,6 +96,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
           vehicleId,
           driverId,
           assistantId,
+          secondAssistantId: secondAssistantId || undefined,
           plannedDepartureAt: departure ? new Date(departure).toISOString() : undefined,
           orderIds: [...selected],
           drops: dropOverride ?? undefined,
@@ -116,11 +125,12 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
     <div className="space-y-5">
       <section className={box}>
         <h2 className="text-sm font-bold text-[#17251E]">1 · Crew and vehicle</h2>
-        <p className="mt-1 text-[11px] text-gray-500">Chosen once for the whole trip.</p>
-        <div className="mt-3 grid gap-3 md:grid-cols-4">
+        <p className="mt-1 text-[11px] text-gray-500">Chosen once for the whole trip. A run carries one or two assistants.</p>
+        <div className="mt-3 grid gap-3 md:grid-cols-5">
           <label className={label}>Vehicle<FormSelect value={vehicleId} onValueChange={setVehicleId} options={[{ value: "", label: "Select vehicle" }, ...vehicles.map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Vehicle" /></label>
           <label className={label}>Driver<FormSelect value={driverId} onValueChange={setDriverId} options={[{ value: "", label: "Select driver" }, ...drivers.map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Driver" /></label>
           <label className={label}>Assistant<FormSelect value={assistantId} onValueChange={setAssistantId} options={[{ value: "", label: "Select assistant" }, ...assistants.map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Assistant" /></label>
+          <label className={label}>Second assistant (optional)<FormSelect value={secondAssistantId} onValueChange={setSecondAssistantId} options={[{ value: "", label: "None" }, ...assistants.filter((v) => v.id !== assistantId).map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Second assistant" /></label>
           <label className={label}>Planned departure (optional)<Input type="datetime-local" value={departure} onChange={(e) => setDeparture(e.target.value)} className="mt-1 h-9 text-xs" /></label>
         </div>
       </section>
@@ -144,7 +154,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
                   <p className="font-semibold text-[#17251E]">Suggested from your defaults (you can still change every amount)</p>
                   <p className="mt-1">
                     Tolls {suggestion.tolls === null ? "not set for these places" : `USD ${suggestion.tolls}`}
-                    {suggestion.allowances.map((a) => ` · ${a.purpose === "DRIVER_ALLOWANCE" ? "Driver allowance" : "Assistant allowance"} USD ${a.amount}`).join("")}
+                    {suggestion.allowances.map((a) => a.purpose === "DRIVER_ALLOWANCE" ? ` · Driver allowance USD ${a.amount}` : ` · Assistant allowance USD ${a.amount} per assistant${assistantIds.length > 1 ? " (two lines, one each)" : ""}`).join("")}
                     {suggestion.allowances.length === 0 ? " · no allowance default set" : ""}. Fuel is never suggested: enter it for this trip.
                   </p>
                   {suggestion.tollBreakdown.length > 0 && <p className="mt-1 text-gray-500">Tolls: {suggestion.tollBreakdown.map((t) => `${t.label} ${t.amount}`).join(" + ")}. Places on the same road are counted once each, so lower the total if they share tolls.</p>}

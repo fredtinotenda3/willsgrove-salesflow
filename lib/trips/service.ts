@@ -74,6 +74,7 @@ export type LockedTrip = {
   vehicleId: string;
   driverId: string;
   assistantId: string;
+  secondAssistantId: string | null;
   isDemo: boolean;
   odometerStartKm: Prisma.Decimal | null;
 };
@@ -82,7 +83,7 @@ export async function lockTrip(tx: PrismaTransactionClient, tripId: string, acti
   await tx.$queryRaw`SELECT "id" FROM "Trip" WHERE "id" = ${tripId} FOR UPDATE`;
   const trip = await tx.trip.findUnique({
     where: { id: tripId },
-    select: { id: true, reference: true, status: true, vehicleId: true, driverId: true, assistantId: true, isDemo: true, odometerStartKm: true },
+    select: { id: true, reference: true, status: true, vehicleId: true, driverId: true, assistantId: true, secondAssistantId: true, isDemo: true, odometerStartKm: true },
   });
   if (!trip) throw new TripRuleError(404, "Trip not found.");
   const check = checkTripAction(trip.status as TripStatusValue, action);
@@ -109,16 +110,30 @@ async function requireTripCashActor(userId: string) {
   return actor;
 }
 
-export async function validateCrew(input: { vehicleId: string; driverId: string; assistantId: string }) {
-  const [driver, assistant, vehicle] = await Promise.all([
+/** Same crew member id, treating "no second assistant" (null/undefined/"") as one value. */
+export function sameAssistant(a: string | null | undefined, b: string | null | undefined): boolean {
+  return (a || null) === (b || null);
+}
+
+/** The people on a trip who can be handed cash: the driver and one or two assistants. */
+export function tripCrewIds(trip: { driverId: string; assistantId: string; secondAssistantId?: string | null }): string[] {
+  return [trip.driverId, trip.assistantId, ...(trip.secondAssistantId ? [trip.secondAssistantId] : [])];
+}
+
+export async function validateCrew(input: { vehicleId: string; driverId: string; assistantId: string; secondAssistantId?: string | null }) {
+  const secondId = input.secondAssistantId || null;
+  if (secondId && secondId === input.assistantId) throw new TripRuleError(400, "The second assistant must be a different person from the first assistant.");
+  const [driver, assistant, secondAssistant, vehicle] = await Promise.all([
     prisma.personnel.findUnique({ where: { id: input.driverId }, select: { id: true, name: true, role: true, status: true } }),
     prisma.personnel.findUnique({ where: { id: input.assistantId }, select: { id: true, name: true, role: true, status: true } }),
+    secondId ? prisma.personnel.findUnique({ where: { id: secondId }, select: { id: true, name: true, role: true, status: true } }) : Promise.resolve(null),
     prisma.vehicle.findUnique({ where: { id: input.vehicleId }, select: { id: true, registrationNumber: true, status: true } }),
   ]);
   if (!driver || driver.status !== "ACTIVE" || driver.role !== "DRIVER") throw new TripRuleError(400, "The selected driver is not a registered, active driver.");
   if (!assistant || assistant.status !== "ACTIVE" || assistant.role !== "DRIVER_ASSISTANT") throw new TripRuleError(400, "The selected driver's assistant is not a registered, active driver's assistant.");
+  if (secondId && (!secondAssistant || secondAssistant.status !== "ACTIVE" || secondAssistant.role !== "DRIVER_ASSISTANT")) throw new TripRuleError(400, "The second assistant is not a registered, active driver's assistant.");
   if (!vehicle || vehicle.status !== "ACTIVE") throw new TripRuleError(400, "The selected vehicle is not a registered, active vehicle.");
-  return { driver, assistant, vehicle };
+  return { driver, assistant, secondAssistant, vehicle };
 }
 
 // ---------------------------------------------------------------------------
@@ -131,6 +146,8 @@ export type AttachDispatchArgs = {
   vehicleId: string;
   driverId: string;
   assistantId: string;
+  /** Milestone 20: optional second assistant; must match the trip's when joining it. */
+  secondAssistantId?: string | null;
   plannedDepartureAt: Date | null;
   choice: DispatchTripChoice | undefined;
   actorId: string;
@@ -154,18 +171,18 @@ export async function attachDispatchToTripTx(tx: PrismaTransactionClient, args: 
   await lockVehicle(tx, args.vehicleId);
   const openForPair = await tx.trip.findFirst({
     where: { vehicleId: args.vehicleId, driverId: args.driverId, status: "PLANNED" },
-    select: { id: true, reference: true, assistantId: true },
+    select: { id: true, reference: true, assistantId: true, secondAssistantId: true },
   });
 
   let trip: { id: string; reference: string };
   let created = false;
   if (args.choice?.mode === "existing") {
     await tx.$queryRaw`SELECT "id" FROM "Trip" WHERE "id" = ${args.choice.tripId} FOR UPDATE`;
-    const chosen = await tx.trip.findUnique({ where: { id: args.choice.tripId }, select: { id: true, reference: true, status: true, vehicleId: true, driverId: true, assistantId: true } });
+    const chosen = await tx.trip.findUnique({ where: { id: args.choice.tripId }, select: { id: true, reference: true, status: true, vehicleId: true, driverId: true, assistantId: true, secondAssistantId: true } });
     if (!chosen) throw new TripRuleError(404, "The chosen trip no longer exists.");
     if (chosen.status !== "PLANNED") throw new TripRuleError(409, `Trip ${chosen.reference} has already ${chosen.status === "CANCELLED" ? "been cancelled" : "departed"}; choose another trip or a new one.`);
-    if (chosen.vehicleId !== args.vehicleId || chosen.driverId !== args.driverId || chosen.assistantId !== args.assistantId) {
-      throw new TripRuleError(409, `Trip ${chosen.reference} has a different vehicle, driver or assistant. Pick the same crew as the trip, or change the trip's crew first.`);
+    if (chosen.vehicleId !== args.vehicleId || chosen.driverId !== args.driverId || chosen.assistantId !== args.assistantId || !sameAssistant(chosen.secondAssistantId, args.secondAssistantId)) {
+      throw new TripRuleError(409, `Trip ${chosen.reference} has a different vehicle, driver or assistants. Pick the same crew as the trip, or change the trip's crew first.`);
     }
     trip = chosen;
   } else {
@@ -173,8 +190,8 @@ export async function attachDispatchToTripTx(tx: PrismaTransactionClient, args: 
       throw new TripRuleError(409, `Trip ${openForPair.reference} is still open for this vehicle and driver. Add this order to it, or depart or cancel it before starting a new trip.`);
     }
     if (openForPair) {
-      if (openForPair.assistantId !== args.assistantId) {
-        throw new TripRuleError(409, `Trip ${openForPair.reference} is open for this vehicle and driver with a different assistant. Choose that trip's assistant, or change the trip's crew first.`);
+      if (openForPair.assistantId !== args.assistantId || !sameAssistant(openForPair.secondAssistantId, args.secondAssistantId)) {
+        throw new TripRuleError(409, `Trip ${openForPair.reference} is open for this vehicle and driver with a different crew of assistants. Choose that trip's assistants, or change the trip's crew first.`);
       }
       trip = openForPair;
     } else {
@@ -184,6 +201,7 @@ export async function attachDispatchToTripTx(tx: PrismaTransactionClient, args: 
           vehicleId: args.vehicleId,
           driverId: args.driverId,
           assistantId: args.assistantId,
+          secondAssistantId: args.secondAssistantId || null,
           plannedDepartureAt: args.plannedDepartureAt,
           createdById: args.actorId,
           isDemo: args.order.isDemo,
@@ -192,7 +210,7 @@ export async function attachDispatchToTripTx(tx: PrismaTransactionClient, args: 
       });
       created = true;
       await tx.auditEvent.create({
-        data: { actorId: args.actorId, action: "TRIP_CREATED", entityType: "Trip", entityId: trip.id, afterData: { reference: trip.reference, vehicleId: args.vehicleId, driverId: args.driverId, assistantId: args.assistantId } },
+        data: { actorId: args.actorId, action: "TRIP_CREATED", entityType: "Trip", entityId: trip.id, afterData: { reference: trip.reference, vehicleId: args.vehicleId, driverId: args.driverId, assistantId: args.assistantId, secondAssistantId: args.secondAssistantId || null } },
       });
     }
   }
@@ -218,7 +236,7 @@ export async function attachDispatchToTripTx(tx: PrismaTransactionClient, args: 
 // Cash advances
 // ---------------------------------------------------------------------------
 
-type AdvanceTrip = { id: string; reference: string; driverId: string; assistantId: string; isDemo: boolean };
+type AdvanceTrip = { id: string; reference: string; driverId: string; assistantId: string; secondAssistantId?: string | null; isDemo: boolean };
 
 /**
  * Records advance lines on a trip (inside the caller's transaction, with the
@@ -228,9 +246,9 @@ type AdvanceTrip = { id: string; reference: string; driverId: string; assistantI
  * count as cash only once it is approved.
  */
 export async function recordAdvancesTx(tx: PrismaTransactionClient, trip: AdvanceTrip, input: RecordAdvanceInput, actorId: string) {
-  const crew = new Set([trip.driverId, trip.assistantId]);
+  const crew = new Set(tripCrewIds(trip));
   for (const line of input.lines) {
-    if (!crew.has(line.receivedById)) throw new TripRuleError(400, "Cash can only be handed to this trip's driver or assistant.");
+    if (!crew.has(line.receivedById)) throw new TripRuleError(400, "Cash can only be handed to this trip's driver or assistants.");
     if (!normaliseCurrency(line.currency)) throw new TripRuleError(400, `"${line.currency}" is not a three-letter currency code.`);
   }
 
@@ -456,12 +474,17 @@ export async function cancelTrip(tripId: string, reason: string, actorId: string
  * DISPATCH_ASSIGNMENT_CHANGED event createDispatchRecord/changeDispatchAssignment
  * write, so the order's Fulfilment History keeps reading correctly.
  */
-export async function changeTripCrew(tripId: string, input: { vehicleId?: string; driverId?: string; assistantId?: string; reason: string }, actorId: string): Promise<TripResult> {
+export async function changeTripCrew(tripId: string, input: { vehicleId?: string; driverId?: string; assistantId?: string; /** undefined = leave as is; null = no second assistant */ secondAssistantId?: string | null; reason: string }, actorId: string): Promise<TripResult> {
   try {
-    const current = await prisma.trip.findUnique({ where: { id: tripId }, select: { vehicleId: true, driverId: true, assistantId: true } });
+    const current = await prisma.trip.findUnique({ where: { id: tripId }, select: { vehicleId: true, driverId: true, assistantId: true, secondAssistantId: true } });
     if (!current) throw new TripRuleError(404, "Trip not found.");
-    const next = { vehicleId: input.vehicleId ?? current.vehicleId, driverId: input.driverId ?? current.driverId, assistantId: input.assistantId ?? current.assistantId };
-    if (next.vehicleId === current.vehicleId && next.driverId === current.driverId && next.assistantId === current.assistantId) {
+    const next = {
+      vehicleId: input.vehicleId ?? current.vehicleId,
+      driverId: input.driverId ?? current.driverId,
+      assistantId: input.assistantId ?? current.assistantId,
+      secondAssistantId: input.secondAssistantId === undefined ? current.secondAssistantId : input.secondAssistantId || null,
+    };
+    if (next.vehicleId === current.vehicleId && next.driverId === current.driverId && next.assistantId === current.assistantId && sameAssistant(next.secondAssistantId, current.secondAssistantId)) {
       throw new TripRuleError(400, "Nothing would change: the trip already has this crew and vehicle.");
     }
     const crew = await validateCrew(next);
@@ -475,7 +498,7 @@ export async function changeTripCrew(tripId: string, input: { vehicleId?: string
       }
       const dispatches = await tx.dispatchRecord.findMany({
         where: { tripId, status: { in: ["PLANNED", "DEPARTED"] } },
-        select: { id: true, status: true, driverId: true, assistantId: true, vehicleId: true, driver: { select: { name: true } }, assistant: { select: { name: true } }, vehicle: { select: { registrationNumber: true } } },
+        select: { id: true, status: true, driverId: true, assistantId: true, secondAssistantId: true, vehicleId: true, driver: { select: { name: true } }, assistant: { select: { name: true } }, secondAssistant: { select: { name: true } }, vehicle: { select: { registrationNumber: true } } },
       });
       await tx.trip.update({ where: { id: tripId }, data: next });
       for (const d of dispatches) {
@@ -486,8 +509,8 @@ export async function changeTripCrew(tripId: string, input: { vehicleId?: string
             action: "DISPATCH_ASSIGNMENT_CHANGED",
             entityType: "DispatchRecord",
             entityId: d.id,
-            beforeData: { driverId: d.driverId, assistantId: d.assistantId, vehicleId: d.vehicleId, driverName: d.driver?.name ?? null, assistantName: d.assistant?.name ?? null, vehicleRegistration: d.vehicle?.registrationNumber ?? null },
-            afterData: { ...next, driverName: crew.driver.name, assistantName: crew.assistant.name, vehicleRegistration: crew.vehicle.registrationNumber, reason: input.reason, dispatchStatusAtChange: d.status, tripId },
+            beforeData: { driverId: d.driverId, assistantId: d.assistantId, secondAssistantId: d.secondAssistantId, vehicleId: d.vehicleId, driverName: d.driver?.name ?? null, assistantName: d.assistant?.name ?? null, secondAssistantName: d.secondAssistant?.name ?? null, vehicleRegistration: d.vehicle?.registrationNumber ?? null },
+            afterData: { ...next, driverName: crew.driver.name, assistantName: crew.assistant.name, secondAssistantName: crew.secondAssistant?.name ?? null, vehicleRegistration: crew.vehicle.registrationNumber, reason: input.reason, dispatchStatusAtChange: d.status, tripId },
           },
         });
       }

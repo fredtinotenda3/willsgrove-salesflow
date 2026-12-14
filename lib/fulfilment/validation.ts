@@ -25,6 +25,8 @@ export const createDispatchSchema = z.object({
   // for the live existence/role/status checks against Personnel/Vehicle.
   driverId: z.string().min(1, "A driver is required."),
   assistantId: z.string().min(1, "A driver's assistant is required."),
+  // Milestone 20: a run carries one or two assistants; the second is optional.
+  secondAssistantId: z.string().min(1).optional(),
   vehicleId: z.string().min(1, "A vehicle is required."),
   // Free-text fallback/supplement -- kept alongside the structured fields
   // above (never replaced by them), e.g. for a courier company name with

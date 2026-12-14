@@ -73,13 +73,14 @@ type DispatchSummary = {
   deliveryOutcome: string | null;
   driver: { id: string; name: string } | null;
   assistant: { id: string; name: string } | null;
+  secondAssistant?: { id: string; name: string } | null;
   vehicle: { id: string; registrationNumber: string } | null;
   trip: { id: string; reference: string; status: string } | null;
 };
 
 /** Milestone 17A: an open trip offered on the dispatch form (GET /api/trips/open). */
-type OpenTrip = { id: string; reference: string; vehicleId: string; vehicleRegistration: string; driverId: string; driverName: string; assistantId: string; assistantName: string; plannedDepartureAt: string | null; stops: number; orders: number };
-type AdvanceDraft = { currency: string; amount: string; purpose: TripExpenseCategoryValue; receivedBy: "driver" | "assistant" };
+type OpenTrip = { id: string; reference: string; vehicleId: string; vehicleRegistration: string; driverId: string; driverName: string; assistantId: string; assistantName: string; secondAssistantId?: string | null; secondAssistantName?: string | null; plannedDepartureAt: string | null; stops: number; orders: number };
+type AdvanceDraft = { currency: string; amount: string; purpose: TripExpenseCategoryValue; receivedBy: "driver" | "assistant" | "second" };
 
 /** Final Operational Enhancements (spec Part 4): the registered-personnel/vehicle directory this panel's Driver/Assistant/Vehicle dropdowns are sourced from -- never free-typed. */
 type PersonnelOption = { id: string; name: string; role: string; status: string };
@@ -169,6 +170,8 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
   const [vehicleOptions, setVehicleOptions] = useState<VehicleOption[]>([]);
   const [driverId, setDriverId] = useState("");
   const [assistantId, setAssistantId] = useState("");
+  // Milestone 20: optional second assistant ("" = none).
+  const [secondAssistantId, setSecondAssistantId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
 
   // Milestone 17A: trip + cash advance, captured in the same step as the crew.
@@ -285,7 +288,11 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
     }
     const advances = advanceDrafts
       .filter((a) => a.amount.trim() !== "")
-      .map((a) => ({ currency: a.currency.trim().toUpperCase(), amount: a.amount.trim(), purpose: a.purpose, receivedById: a.receivedBy === "driver" ? driverId : assistantId }));
+      .map((a) => ({ currency: a.currency.trim().toUpperCase(), amount: a.amount.trim(), purpose: a.purpose, receivedById: a.receivedBy === "driver" ? driverId : a.receivedBy === "second" ? secondAssistantId : assistantId }));
+    if (advances.some((a, i) => !a.receivedById && advanceDrafts.filter((d) => d.amount.trim() !== "")[i]?.receivedBy === "second")) {
+      setCreateError("Choose the second assistant before handing cash to them.");
+      return;
+    }
     if (advances.some((a) => !/^[A-Z]{3}$/.test(a.currency) || !(Number(a.amount) > 0))) {
       setCreateError("Each cash advance line needs a three-letter currency (e.g. USD) and an amount above zero.");
       return;
@@ -298,7 +305,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
       const response = await fetch(`/api/orders/${orderId}/dispatch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lines: requestLines, driverId, assistantId, vehicleId, trip, advances: advances.length > 0 ? advances : undefined }),
+        body: JSON.stringify({ lines: requestLines, driverId, assistantId, secondAssistantId: secondAssistantId || undefined, vehicleId, trip, advances: advances.length > 0 ? advances : undefined }),
       });
       const body = await readJson(response);
       if (!response.ok || !body.success) {
@@ -315,6 +322,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
       setQuantities({});
       setDriverId("");
       setAssistantId("");
+      setSecondAssistantId("");
       setVehicleId("");
       setTripChoice("auto");
       setAdvanceDrafts([]);
@@ -597,6 +605,13 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                   className="h-9 w-56 text-xs"
                 />
                 <FormSelect
+                  value={secondAssistantId}
+                  onValueChange={setSecondAssistantId}
+                  options={[{ value: "", label: "Second assistant (optional)" }, ...assistants.filter((option) => option.id !== assistantId).map((option) => ({ value: option.id, label: option.name }))]}
+                  className="h-9 w-56 text-xs"
+                  aria-label="Second assistant"
+                />
+                <FormSelect
                   value={vehicleId}
                   onValueChange={setVehicleId}
                   options={[{ value: "", label: "Select vehicle…" }, ...vehicleOptions.map((option) => ({ value: option.id, label: option.registrationNumber }))]}
@@ -607,6 +622,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                 openTrips={openTrips}
                 driverId={driverId}
                 assistantId={assistantId}
+                secondAssistantId={secondAssistantId}
                 vehicleId={vehicleId}
                 tripChoice={tripChoice}
                 onTripChoice={setTripChoice}
@@ -677,7 +693,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                         <p className="mt-1 text-[11px] text-gray-400">
                           {dispatch.driver ? `Driver: ${dispatch.driver.name}` : "Driver: —"}
                           {" · "}
-                          {dispatch.assistant ? `Assistant: ${dispatch.assistant.name}` : "Assistant: —"}
+                          {dispatch.assistant ? `${dispatch.secondAssistant ? "Assistants" : "Assistant"}: ${[dispatch.assistant.name, dispatch.secondAssistant?.name].filter(Boolean).join(" & ")}` : "Assistant: —"}
                           {" · "}
                           {dispatch.vehicle ? `Vehicle: ${dispatch.vehicle.registrationNumber}` : "Vehicle: —"}
                         </p>
@@ -929,6 +945,7 @@ function TripAndAdvanceFields({
   openTrips,
   driverId,
   assistantId,
+  secondAssistantId,
   vehicleId,
   tripChoice,
   onTripChoice,
@@ -939,6 +956,7 @@ function TripAndAdvanceFields({
   openTrips: OpenTrip[];
   driverId: string;
   assistantId: string;
+  secondAssistantId: string;
   vehicleId: string;
   tripChoice: string;
   onTripChoice: (value: string) => void;
@@ -947,7 +965,7 @@ function TripAndAdvanceFields({
   onAdvanceDrafts: (drafts: AdvanceDraft[]) => void;
 }) {
   const matching = openTrips.filter((t) => t.vehicleId === vehicleId && t.driverId === driverId);
-  const crewMatch = matching.find((t) => t.assistantId === assistantId) ?? null;
+  const crewMatch = matching.find((t) => t.assistantId === assistantId && (t.secondAssistantId ?? "") === secondAssistantId) ?? null;
   const crewReady = Boolean(driverId && assistantId && vehicleId);
   const choiceStillValid = tripChoice === "auto" || tripChoice === "new" || matching.some((t) => t.id === tripChoice);
   const effectiveChoice = choiceStillValid ? tripChoice : "auto";
@@ -955,7 +973,7 @@ function TripAndAdvanceFields({
     { value: "auto", label: crewMatch ? `Automatic: add to open trip ${crewMatch.reference}` : "Automatic: start a new trip" },
     ...matching.map((t) => ({
       value: t.id,
-      label: `Add to ${t.reference} · ${t.orders} order(s), ${t.stops} drop(s)${t.assistantId !== assistantId ? ` · assistant is ${t.assistantName}` : ""}`,
+      label: `Add to ${t.reference} · ${t.orders} order(s), ${t.stops} drop(s)${t.assistantId !== assistantId || (t.secondAssistantId ?? "") !== secondAssistantId ? ` · assistants are ${[t.assistantName, t.secondAssistantName].filter(Boolean).join(" & ")}` : ""}`,
     })),
     { value: "new", label: "New trip" },
   ];
@@ -1008,7 +1026,7 @@ function TripAndAdvanceFields({
                   </label>
                   <label className="text-[11px] text-gray-500">
                     Handed to
-                    <FormSelect value={draft.receivedBy} onValueChange={(v) => update(index, { receivedBy: v as "driver" | "assistant" })} options={[{ value: "driver", label: "Driver" }, { value: "assistant", label: "Assistant" }]} className="mt-1 h-8 w-32 text-xs" />
+                    <FormSelect value={draft.receivedBy} onValueChange={(v) => update(index, { receivedBy: v as "driver" | "assistant" | "second" })} options={[{ value: "driver", label: "Driver" }, { value: "assistant", label: "Assistant" }, ...(secondAssistantId ? [{ value: "second", label: "Second assistant" }] : [])]} className="mt-1 h-8 w-32 text-xs" />
                   </label>
                   <Button type="button" variant="outline" size="xs" onClick={() => onAdvanceDrafts(advanceDrafts.filter((_, i) => i !== index))} className="text-[#9B3B3B]" aria-label="Remove cash line">
                     <Trash2 size={12} />

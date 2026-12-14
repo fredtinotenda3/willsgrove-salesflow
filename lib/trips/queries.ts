@@ -38,6 +38,9 @@ export type OpenTripOption = {
   driverName: string;
   assistantId: string;
   assistantName: string;
+  /** Milestone 20: the optional second assistant. */
+  secondAssistantId: string | null;
+  secondAssistantName: string | null;
   plannedDepartureAt: string | null;
   stops: number;
   orders: number;
@@ -55,10 +58,12 @@ export async function listOpenTrips(includeDemo = false): Promise<OpenTripOption
       vehicleId: true,
       driverId: true,
       assistantId: true,
+      secondAssistantId: true,
       plannedDepartureAt: true,
       vehicle: { select: { registrationNumber: true } },
       driver: { select: { name: true } },
       assistant: { select: { name: true } },
+      secondAssistant: { select: { name: true } },
       _count: { select: { stops: true } },
       dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { orderId: true } },
     },
@@ -72,6 +77,8 @@ export async function listOpenTrips(includeDemo = false): Promise<OpenTripOption
     driverName: t.driver.name,
     assistantId: t.assistantId,
     assistantName: t.assistant.name,
+    secondAssistantId: t.secondAssistantId,
+    secondAssistantName: t.secondAssistant?.name ?? null,
     plannedDepartureAt: t.plannedDepartureAt?.toISOString() ?? null,
     stops: t._count.stops,
     orders: new Set(t.dispatchRecords.map((d) => d.orderId)).size,
@@ -135,6 +142,7 @@ export async function listTrips(filter: TripListFilter, page: number, includeDem
         vehicle: { select: { registrationNumber: true } },
         driver: { select: { name: true } },
         assistant: { select: { name: true } },
+        secondAssistant: { select: { name: true } },
         dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { orderId: true, tripStopId: true } },
         cashAdvances: { select: { currency: true, amount: true, voidedAt: true, approvalRequestId: true, issuedAt: true } },
       },
@@ -160,7 +168,8 @@ export async function listTrips(filter: TripListFilter, page: number, includeDem
       status,
       vehicleRegistration: t.vehicle.registrationNumber,
       driverName: t.driver.name,
-      assistantName: t.assistant.name,
+      // One or two assistants, shown together ("Sewell & Trevor").
+      assistantName: [t.assistant.name, t.secondAssistant?.name].filter(Boolean).join(" & "),
       plannedDepartureAt: t.plannedDepartureAt?.toISOString() ?? null,
       departedAt: t.departedAt?.toISOString() ?? null,
       returnedAt: t.returnedAt?.toISOString() ?? null,
@@ -287,6 +296,7 @@ export async function getTripDetail(tripId: string) {
       vehicle: { select: { id: true, registrationNumber: true, description: true } },
       driver: { select: { id: true, name: true } },
       assistant: { select: { id: true, name: true } },
+      secondAssistant: { select: { id: true, name: true } },
       createdBy: { select: { name: true } },
       departedBy: { select: { name: true } },
       returnedBy: { select: { name: true } },
@@ -416,6 +426,7 @@ export async function getTripDetail(tripId: string) {
     vehicle: trip.vehicle,
     driver: trip.driver,
     assistant: trip.assistant,
+    secondAssistant: trip.secondAssistant,
     plannedDepartureAt: trip.plannedDepartureAt?.toISOString() ?? null,
     createdBy: trip.createdBy.name,
     createdAt: trip.createdAt.toISOString(),

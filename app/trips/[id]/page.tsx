@@ -82,6 +82,7 @@ export default async function TripPage({ params }: Params) {
   const crew = [
     { id: trip.driver.id, label: `${trip.driver.name} (driver)` },
     { id: trip.assistant.id, label: `${trip.assistant.name} (assistant)` },
+    ...(trip.secondAssistant ? [{ id: trip.secondAssistant.id, label: `${trip.secondAssistant.name} (assistant)` }] : []),
   ];
   const settled = trip.status === "SETTLED";
   const orderValueCount = trip.orderValues.length;
@@ -114,7 +115,7 @@ export default async function TripPage({ params }: Params) {
               <div>
                 <dt className="text-gray-400">Crew</dt>
                 <dd className="mt-1 font-semibold text-[#17251E]">{trip.driver.name}</dd>
-                <dd className="text-[11px] text-gray-400">Assistant: {trip.assistant.name}</dd>
+                <dd className="text-[11px] text-gray-400">{trip.secondAssistant ? "Assistants" : "Assistant"}: {[trip.assistant.name, trip.secondAssistant?.name].filter(Boolean).join(" & ")}</dd>
               </div>
               <div>
                 <dt className="text-gray-400">Departed · returned</dt>
@@ -136,7 +137,7 @@ export default async function TripPage({ params }: Params) {
               </p>
             )}
             <div className="mt-4 flex flex-wrap gap-3">
-              {(trip.status === "PLANNED" || trip.status === "DEPARTED") && <ChangeCrew tripId={trip.id} current={{ vehicleId: trip.vehicle.id, driverId: trip.driver.id, assistantId: trip.assistant.id }} />}
+              {(trip.status === "PLANNED" || trip.status === "DEPARTED") && <ChangeCrew tripId={trip.id} current={{ vehicleId: trip.vehicle.id, driverId: trip.driver.id, assistantId: trip.assistant.id, secondAssistantId: trip.secondAssistant?.id ?? null }} />}
             </div>
             <div className="mt-4">
               <TripLifecycleActions tripId={trip.id} status={trip.status} requireOdometer={requireOdometer} plannedDispatches={planned} openDispatches={openOnRoad} />

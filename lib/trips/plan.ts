@@ -113,12 +113,12 @@ export async function listPlannableOrders(includeDemo = false): Promise<{ orders
   return { orders: out, truncated };
 }
 
-type CrewSnapshot = { driverName: string; assistantName: string; vehicleRegistration: string };
+type CrewSnapshot = { driverName: string; assistantName: string; secondAssistantName: string | null; vehicleRegistration: string };
 
 /** Puts ONE order on an existing PLANNED trip with everything invoiced and not yet dispatched. Runs inside the caller's transaction. */
 async function dispatchOrderToTripTx(
   tx: PrismaTransactionClient,
-  args: { tripId: string; tripIsDemo: boolean; vehicleId: string; driverId: string; assistantId: string; plannedDepartureAt: Date | null; orderId: string; actorId: string; crew: CrewSnapshot; stopKeyOverride?: string }
+  args: { tripId: string; tripIsDemo: boolean; vehicleId: string; driverId: string; assistantId: string; secondAssistantId: string | null; plannedDepartureAt: Date | null; orderId: string; actorId: string; crew: CrewSnapshot; stopKeyOverride?: string }
 ): Promise<{ dispatchRecordId: string; reference: string }> {
   await tx.$queryRaw`SELECT "id" FROM "CustomerOrder" WHERE "id" = ${args.orderId} FOR UPDATE`;
   const order = await tx.customerOrder.findUnique({
@@ -149,6 +149,7 @@ async function dispatchOrderToTripTx(
       createdById: args.actorId,
       driverId: args.driverId,
       assistantId: args.assistantId,
+      secondAssistantId: args.secondAssistantId,
       vehicleId: args.vehicleId,
       plannedDepartureAt: args.plannedDepartureAt,
       isDemo: order.isDemo,
@@ -167,9 +168,11 @@ async function dispatchOrderToTripTx(
         lines: [...quantities.entries()].map(([orderLineId, q]) => ({ orderLineId, quantity: q.toFixed(4) })),
         driverId: args.driverId,
         assistantId: args.assistantId,
+        secondAssistantId: args.secondAssistantId,
         vehicleId: args.vehicleId,
         driverName: args.crew.driverName,
         assistantName: args.crew.assistantName,
+        secondAssistantName: args.crew.secondAssistantName,
         vehicleRegistration: args.crew.vehicleRegistration,
         createdFrom: "TRIP_FIRST",
       },
@@ -191,6 +194,7 @@ async function dispatchOrderToTripTx(
     vehicleId: args.vehicleId,
     driverId: args.driverId,
     assistantId: args.assistantId,
+    secondAssistantId: args.secondAssistantId,
     plannedDepartureAt: args.plannedDepartureAt,
     choice: { mode: "existing", tripId: args.tripId },
     actorId: args.actorId,
@@ -213,8 +217,9 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
       const allowed = await assertCanRecordAdvances(actorId);
       if (!allowed.ok) return allowed;
     }
-    const crew = await validateCrew({ vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId });
-    const snapshot: CrewSnapshot = { driverName: crew.driver.name, assistantName: crew.assistant.name, vehicleRegistration: crew.vehicle.registrationNumber };
+    const crew = await validateCrew({ vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId: input.secondAssistantId });
+    const secondAssistantId = input.secondAssistantId ?? null;
+    const snapshot: CrewSnapshot = { driverName: crew.driver.name, assistantName: crew.assistant.name, secondAssistantName: crew.secondAssistant?.name ?? null, vehicleRegistration: crew.vehicle.registrationNumber };
     const plannedDepartureAt = input.plannedDepartureAt ? new Date(input.plannedDepartureAt) : null;
 
     const demoFlags = await prisma.customerOrder.findMany({ where: { id: { in: input.orderIds } }, select: { id: true, isDemo: true } });
@@ -228,14 +233,14 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
       if (open) throw new TripRuleError(409, `Trip ${open.reference} is still open for this vehicle and driver. Add these invoices to it with "Add invoice" on that trip, or depart or cancel it before planning another.`);
 
       const trip = await tx.trip.create({
-        data: { reference: generateTripReference(), vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, plannedDepartureAt, notes: input.notes ?? null, createdById: actorId, isDemo: tripIsDemo },
-        select: { id: true, reference: true, driverId: true, assistantId: true, isDemo: true },
+        data: { reference: generateTripReference(), vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, plannedDepartureAt, notes: input.notes ?? null, createdById: actorId, isDemo: tripIsDemo },
+        select: { id: true, reference: true, driverId: true, assistantId: true, secondAssistantId: true, isDemo: true },
       });
-      await tx.auditEvent.create({ data: { actorId, action: "TRIP_CREATED", entityType: "Trip", entityId: trip.id, afterData: { reference: trip.reference, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, createdFrom: "PLAN_TRIP" } } });
+      await tx.auditEvent.create({ data: { actorId, action: "TRIP_CREATED", entityType: "Trip", entityId: trip.id, afterData: { reference: trip.reference, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, createdFrom: "PLAN_TRIP" } } });
 
       const dispatched: string[] = [];
       for (const orderId of input.orderIds) {
-        const d = await dispatchOrderToTripTx(tx, { tripId: trip.id, tripIsDemo, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, plannedDepartureAt, orderId, actorId, crew: snapshot, stopKeyOverride: input.drops?.[orderId] !== undefined ? `manual:${input.drops[orderId]}` : undefined });
+        const d = await dispatchOrderToTripTx(tx, { tripId: trip.id, tripIsDemo, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, plannedDepartureAt, orderId, actorId, crew: snapshot, stopKeyOverride: input.drops?.[orderId] !== undefined ? `manual:${input.drops[orderId]}` : undefined });
         dispatched.push(d.reference);
       }
 
@@ -254,21 +259,21 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
   }
 }
 
-/** "Add invoice": puts more invoiced orders on a trip that has not departed yet (same vehicle, driver and assistant). */
+/** "Add invoice": puts more invoiced orders on a trip that has not departed yet (same vehicle, driver and assistants). */
 export async function addOrdersToTrip(tripId: string, orderIds: string[], actorId: string): Promise<TripResult<{ added: number }>> {
   try {
     const trip = await prisma.trip.findUnique({
       where: { id: tripId },
-      select: { id: true, isDemo: true, vehicleId: true, driverId: true, assistantId: true, plannedDepartureAt: true, driver: { select: { name: true } }, assistant: { select: { name: true } }, vehicle: { select: { registrationNumber: true } } },
+      select: { id: true, isDemo: true, vehicleId: true, driverId: true, assistantId: true, secondAssistantId: true, plannedDepartureAt: true, driver: { select: { name: true } }, assistant: { select: { name: true } }, secondAssistant: { select: { name: true } }, vehicle: { select: { registrationNumber: true } } },
     });
     if (!trip) throw new TripRuleError(404, "Trip not found.");
-    const snapshot: CrewSnapshot = { driverName: trip.driver.name, assistantName: trip.assistant.name, vehicleRegistration: trip.vehicle.registrationNumber };
+    const snapshot: CrewSnapshot = { driverName: trip.driver.name, assistantName: trip.assistant.name, secondAssistantName: trip.secondAssistant?.name ?? null, vehicleRegistration: trip.vehicle.registrationNumber };
     const added = await prisma.$transaction(async (tx) => {
       await lockVehicle(tx, trip.vehicleId);
       await lockTrip(tx, tripId, "ADD_DISPATCH");
       const refs: string[] = [];
       for (const orderId of orderIds) {
-        const d = await dispatchOrderToTripTx(tx, { tripId, tripIsDemo: trip.isDemo, vehicleId: trip.vehicleId, driverId: trip.driverId, assistantId: trip.assistantId, plannedDepartureAt: trip.plannedDepartureAt, orderId, actorId, crew: snapshot });
+        const d = await dispatchOrderToTripTx(tx, { tripId, tripIsDemo: trip.isDemo, vehicleId: trip.vehicleId, driverId: trip.driverId, assistantId: trip.assistantId, secondAssistantId: trip.secondAssistantId, plannedDepartureAt: trip.plannedDepartureAt, orderId, actorId, crew: snapshot });
         refs.push(d.reference);
       }
       await tx.auditEvent.create({ data: { actorId, action: "TRIP_ORDERS_ADDED", entityType: "Trip", entityId: tripId, afterData: { orders: refs } } });

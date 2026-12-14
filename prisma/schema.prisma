@@ -217,6 +217,11 @@ model User {
   // dispatcher" case. Granted only by an administrator, audited.
   canManageTripCash Boolean @default(false)
 
+  // Milestone 20: may add, change and end selling prices and buying costs
+  // without the SALES_MANAGER/ADMINISTRATOR role (the procurement desk).
+  // Granted only by an administrator, audited. Everyone can read prices.
+  canManagePrices Boolean @default(false)
+
   // Administration module. The operational function this person works in
   // (reuses ManagementFunction so a management action can be routed to the
   // right department). Informational and for filtering/assignment screens;
@@ -410,6 +415,7 @@ model User {
 
   // Milestone 17B -- product cost, pins, fleet rates.
   enteredProductCosts     ProductCost[]            @relation("ProductCostEnterer")
+  priceSheetAliases       PriceSheetAlias[]        @relation("PriceSheetAliasCreator")
   productCostImports      ProductCostImportBatch[] @relation("ProductCostImporter")
   pinnedCustomerLocations CustomerLocation[]       @relation("CustomerLocationPinner")
   enteredVehicleCostRates VehicleCostRate[]        @relation("VehicleCostRateEnterer")
@@ -645,6 +651,7 @@ model Product {
   orderLines       OrderLine[]
   stockLines       StockSnapshotLine[]
   priceListEntries PriceListEntry[]
+  priceSheetAliases PriceSheetAlias[]
   customerPrices   CustomerProductPrice[]
 
   // Milestone 2B.
@@ -778,6 +785,25 @@ model CustomerProductPrice {
   @@unique([customerId, productId])
   @@index([productId])
   @@index([customerId, updatedAt])
+}
+
+/// Milestone 20: a name a price sheet uses for a product ("APPLES CRISP PINK
+/// P/KG"), confirmed by a person. The next sheet that uses the same name is
+/// matched to that product automatically. The key is the case- and
+/// punctuation-insensitive form of the name (lib/pricing/sheet-match-core.ts
+/// aliasKey), so one name points to exactly one product.
+model PriceSheetAlias {
+  id          String   @id @default(cuid())
+  aliasKey    String   @unique
+  sheetName   String
+  productId   String
+  createdById String
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdBy User    @relation("PriceSheetAliasCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([productId])
 }
 
 enum CustomerPriceChangeType {
@@ -4347,6 +4373,11 @@ model DispatchRecord {
   assistantId String?
   vehicleId   String?
 
+  // Milestone 20: an optional SECOND assistant (a run carries one or two).
+  // The first assistant above stays the required one; this is additive and
+  // null for every dispatch made before it existed.
+  secondAssistantId String?
+
   plannedDepartureAt DateTime? @db.Timestamptz(6)
 
   // Milestone 17A: the trip (one vehicle run, several orders) and stop this
@@ -4380,6 +4411,7 @@ model DispatchRecord {
 
   driver    Personnel? @relation("DispatchDriver", fields: [driverId], references: [id], onDelete: Restrict)
   assistant Personnel? @relation("DispatchAssistant", fields: [assistantId], references: [id], onDelete: Restrict)
+  secondAssistant Personnel? @relation("DispatchSecondAssistant", fields: [secondAssistantId], references: [id], onDelete: Restrict)
   vehicle   Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
 
   trip     Trip?     @relation(fields: [tripId], references: [id], onDelete: Restrict)
@@ -4393,6 +4425,7 @@ model DispatchRecord {
   @@index([status])
   @@index([driverId])
   @@index([assistantId])
+  @@index([secondAssistantId])
   @@index([vehicleId])
   @@index([tripId])
   @@index([tripStopId])
@@ -4888,8 +4921,10 @@ model Personnel {
 
   dispatchesAsDriver    DispatchRecord[]  @relation("DispatchDriver")
   dispatchesAsAssistant DispatchRecord[]  @relation("DispatchAssistant")
+  dispatchesAsSecondAssistant DispatchRecord[] @relation("DispatchSecondAssistant")
   tripsAsDriver         Trip[]            @relation("TripDriver")
   tripsAsAssistant      Trip[]            @relation("TripAssistant")
+  tripsAsSecondAssistant Trip[]           @relation("TripSecondAssistant")
   receivedTripAdvances  TripCashAdvance[] @relation("TripAdvanceReceiver")
 
   @@index([role])
@@ -5068,6 +5103,8 @@ model Trip {
   vehicleId   String
   driverId    String
   assistantId String
+  // Milestone 20: optional second assistant (a run carries one or two).
+  secondAssistantId String?
 
   plannedDepartureAt DateTime? @db.Timestamptz(6)
 
@@ -5108,6 +5145,7 @@ model Trip {
   depot     Depot?    @relation(fields: [depotId], references: [id], onDelete: Restrict)
   driver    Personnel @relation("TripDriver", fields: [driverId], references: [id], onDelete: Restrict)
   assistant Personnel @relation("TripAssistant", fields: [assistantId], references: [id], onDelete: Restrict)
+  secondAssistant Personnel? @relation("TripSecondAssistant", fields: [secondAssistantId], references: [id], onDelete: Restrict)
 
   createdBy   User  @relation("TripCreator", fields: [createdById], references: [id], onDelete: Restrict)
   departedBy  User? @relation("TripDeparter", fields: [departedById], references: [id], onDelete: Restrict)
@@ -5129,6 +5167,7 @@ model Trip {
   @@index([vehicleId, driverId, status])
   @@index([driverId])
   @@index([assistantId])
+  @@index([secondAssistantId])
   @@index([plannedDepartureAt])
   @@index([corridorId])
   @@index([isDemo])

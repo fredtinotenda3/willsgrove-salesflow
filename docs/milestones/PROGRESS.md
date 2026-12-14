@@ -7149,3 +7149,7 @@ sections 11–16.
   export; today's tab carries live positions; the planner loads.
 - Not verified: `next build` and the pages in a browser (charts, maps, print,
   collapsing), as before.
+
+
+## Milestone 20 - two assistants per trip, Prices workspace, price-sheet loading
+See docs/milestones/m20-crew-and-prices.md. Migration `20261214090000_m20_second_assistant_and_price_permission` (additive).

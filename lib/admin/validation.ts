@@ -14,9 +14,11 @@ export const updateUserSchema = z
     department: departmentSchema.nullable().optional(),
     // Milestone 17A: designated dispatcher -- may issue and settle trip cash.
     canManageTripCash: z.preprocess((v) => (v === "true" ? true : v === "false" ? false : v), z.boolean()).optional(),
+    // Milestone 20: procurement/pricing desk -- may change selling prices and buying costs.
+    canManagePrices: z.preprocess((v) => (v === "true" ? true : v === "false" ? false : v), z.boolean()).optional(),
     reason,
   })
-  .refine((v) => v.name !== undefined || v.role !== undefined || v.department !== undefined || v.canManageTripCash !== undefined, { message: "Nothing to change." });
+  .refine((v) => v.name !== undefined || v.role !== undefined || v.department !== undefined || v.canManageTripCash !== undefined || v.canManagePrices !== undefined, { message: "Nothing to change." });
 
 export const userStatusSchema = z.object({ status: z.enum(["ACTIVE", "INACTIVE"]), reason });
 export const passwordActionSchema = z.object({ action: z.enum(["reset", "require-change"]), reason });

@@ -1,0 +1,48 @@
+Price sheet conversion (offline, matched against business-data/items-import.csv: 7533 items)
+
+BUYING: 10e8371d-PURCHASING_PRICES.xlsx
+  usable rows: 177
+  left out: 23
+    - row 17: APRICOT P/KG: "" is not a price.
+    - row 18: APRICOT PNT 500G: "" is not a price.
+    - row 22: BABY BRINJALS 250G: "" is not a price.
+    - row 31: BABY RADISH STAR PNT 250G: "" is not a price.
+    - row 63: CHERRY MEDLEY 250G: "" is not a price.
+    - row 77: DATES IMPORTED 300G: "" is not a price.
+    - row 78: DATES IMPORTED P/KG: "" is not a price.
+    - row 79: DRAGON FRUIT /KG: "" is not a price.
+    - row 81: FANCY LETTUCE PACK 100G: "" is not a price.
+    - row 89: GERKINS 300G: "" is not a price.
+    - row 92: GOOSEBERRY PNT 125G: "" is not a price.
+    - row 93: GRANADILLA 250G: "" is not a price.
+    - row 94: GRANADILLA P/KG: "" is not a price.
+    - row 97: GRAPES RED 200G: "" is not a price.
+    - row 102: GREEN MEALIES each: "" is not a price.
+    - row 107: KIWI FRUIT PNT 300G: "" is not a price.
+    - row 108: KIWI-PNT 500G: "" is not a price.
+    - row 117: LIMES PER KG: "" is not a price.
+    - row 122: MIXED APPLES 6S: "" is not a price.
+    - row 169: PLUMS /KG: "" is not a price.
+    - row 170: PLUMS 500G PNT: "" is not a price.
+    - row 171: POMEGRANATES L/S P/KG: "" is not a price.
+    - row 182: RHUBARB: "" is not a price.
+  exact name match: 19 | suggested: 57 | needs a choice: 101
+
+SELLING: d7dfcef7-TM-OK-BHOLA-PRICES.xlsx
+  usable rows: 221
+  left out: 14
+    - row 27: BABY CABBAGE-RED PNT: price 0 is a placeholder, not a real price. Left out.
+    - row 36: BABY SPINACH 150G: price 0.001 is a placeholder, not a real price. Left out.
+    - row 37: BANANA 1: price 0.001 is a placeholder, not a real price. Left out.
+    - row 54: BROCCOLI & CARROTS 300G: price 0.001 is a placeholder, not a real price. Left out.
+    - row 56: BROCCOLI TENDERSTOM 150G: price 0.001 is a placeholder, not a real price. Left out.
+    - row 72: CAULIFLOWER FLORETS 300G: price 0.001 is a placeholder, not a real price. Left out.
+    - row 143: MARROW BABY /KG: price 0.001 is a placeholder, not a real price. Left out.
+    - row 168: PAPRIKA KG: price 0 is a placeholder, not a real price. Left out.
+    - row 169: PAPRIKA PNT 250G: price 0 is a placeholder, not a real price. Left out.
+    - row 184: PEELED CARROTS /KG: price 0 is a placeholder, not a real price. Left out.
+    - row 185: PEELED CARROTS 500G: price 0 is a placeholder, not a real price. Left out.
+    - row 203: POTATOES KG (1): price 0 is a placeholder, not a real price. Left out.
+    - row 208: PURPLE FINE BEANS 250G: price 0 is a placeholder, not a real price. Left out.
+    - row 235: VARIETY SALAD PACK 100G: price 0.001 is a placeholder, not a real price. Left out.
+  exact name match: 22 | suggested: 54 | needs a choice: 145

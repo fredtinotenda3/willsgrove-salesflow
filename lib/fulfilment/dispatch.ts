@@ -68,9 +68,14 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
   // ACTIVE record of the correct kind/role. A record that was deactivated
   // after being selected in the UI is rejected here, same as any other
   // stale-selection race.
-  const [driver, assistant, vehicle] = await Promise.all([
+  const secondAssistantId = input.secondAssistantId ?? null;
+  if (secondAssistantId && secondAssistantId === input.assistantId) {
+    return { ok: false, status: 400, message: "The second assistant must be a different person from the first assistant." };
+  }
+  const [driver, assistant, secondAssistant, vehicle] = await Promise.all([
     prisma.personnel.findUnique({ where: { id: input.driverId }, select: { id: true, name: true, role: true, status: true } }),
     prisma.personnel.findUnique({ where: { id: input.assistantId }, select: { id: true, name: true, role: true, status: true } }),
+    secondAssistantId ? prisma.personnel.findUnique({ where: { id: secondAssistantId }, select: { id: true, name: true, role: true, status: true } }) : Promise.resolve(null),
     prisma.vehicle.findUnique({ where: { id: input.vehicleId }, select: { id: true, registrationNumber: true, status: true } }),
   ]);
   if (!driver || driver.status !== "ACTIVE" || driver.role !== "DRIVER") {
@@ -78,6 +83,9 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
   }
   if (!assistant || assistant.status !== "ACTIVE" || assistant.role !== "DRIVER_ASSISTANT") {
     return { ok: false, status: 400, message: "The selected driver's assistant is not a registered, active driver's assistant." };
+  }
+  if (secondAssistantId && (!secondAssistant || secondAssistant.status !== "ACTIVE" || secondAssistant.role !== "DRIVER_ASSISTANT")) {
+    return { ok: false, status: 400, message: "The second assistant is not a registered, active driver's assistant." };
   }
   if (!vehicle || vehicle.status !== "ACTIVE") {
     return { ok: false, status: 400, message: "The selected vehicle is not a registered, active vehicle." };
@@ -92,6 +100,7 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
 
   const driverName = driver.name;
   const assistantName = assistant.name;
+  const secondAssistantName = secondAssistant?.name ?? null;
   const vehicleRegistration = vehicle.registrationNumber;
 
   const fulfilment = await getOrderFulfilmentStatus(orderId);
@@ -163,6 +172,7 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
         pickingSessionId: input.pickingSessionId ?? null,
         driverId: input.driverId,
         assistantId: input.assistantId,
+        secondAssistantId,
         vehicleId: input.vehicleId,
         vehicleOrCourierReference: input.vehicleOrCourierReference ?? null,
         plannedDepartureAt: input.plannedDepartureAt ? new Date(input.plannedDepartureAt) : null,
@@ -185,12 +195,14 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
           lines: input.lines,
           driverId: input.driverId,
           assistantId: input.assistantId,
+          secondAssistantId,
           vehicleId: input.vehicleId,
           // Names are snapshotted into the history event so the initial
           // assignment still reads correctly if a person/vehicle record is
           // later renamed or deactivated.
           driverName: driverName,
           assistantName: assistantName,
+          secondAssistantName,
           vehicleRegistration: vehicleRegistration,
         },
       },
@@ -214,6 +226,7 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
       vehicleId: input.vehicleId,
       driverId: input.driverId,
       assistantId: input.assistantId,
+      secondAssistantId,
       plannedDepartureAt: input.plannedDepartureAt ? new Date(input.plannedDepartureAt) : null,
       choice: input.trip,
       actorId,
@@ -221,7 +234,7 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
     let approvalRequests: { currency: string; requestId: string }[] = [];
     if (input.advances && input.advances.length > 0) {
       await tx.$queryRaw`SELECT "id" FROM "Trip" WHERE "id" = ${trip.tripId} FOR UPDATE`;
-      const lockedTrip = await tx.trip.findUniqueOrThrow({ where: { id: trip.tripId }, select: { id: true, reference: true, driverId: true, assistantId: true, isDemo: true } });
+      const lockedTrip = await tx.trip.findUniqueOrThrow({ where: { id: trip.tripId }, select: { id: true, reference: true, driverId: true, assistantId: true, secondAssistantId: true, isDemo: true } });
       const advance = await recordAdvancesTx(tx, lockedTrip, { lines: input.advances, reason: input.advanceReason }, actorId);
       approvalRequests = advance.approvalRequests;
     }

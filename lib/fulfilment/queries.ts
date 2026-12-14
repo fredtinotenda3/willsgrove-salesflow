@@ -169,6 +169,7 @@ export type DispatchRecordSummary = {
   /** Final Operational Enhancements (spec Part 3.3): the registered driver/assistant/vehicle recorded for this dispatch. Null only for a dispatch created before this feature existed. */
   driver: { id: string; name: string } | null;
   assistant: { id: string; name: string } | null;
+  secondAssistant: { id: string; name: string } | null;
   vehicle: { id: string; registrationNumber: string } | null;
   /** Milestone 17A: the trip this dispatch rides on (null for dispatches created before trips existed). */
   trip: { id: string; reference: string; status: string } | null;
@@ -194,6 +195,7 @@ export async function listDispatchRecordsForOrder(orderId: string): Promise<Disp
       deliveryRecord: { select: { outcome: true } },
       driver: { select: { id: true, name: true } },
       assistant: { select: { id: true, name: true } },
+      secondAssistant: { select: { id: true, name: true } },
       vehicle: { select: { id: true, registrationNumber: true } },
       trip: { select: { id: true, reference: true, status: true } },
     },
@@ -211,6 +213,7 @@ export async function listDispatchRecordsForOrder(orderId: string): Promise<Disp
     deliveryOutcome: record.deliveryRecord?.outcome ?? null,
     driver: record.driver,
     assistant: record.assistant,
+    secondAssistant: record.secondAssistant,
     vehicle: record.vehicle,
     trip: record.trip ? { id: record.trip.id, reference: record.trip.reference, status: record.trip.status } : null,
   }));
@@ -232,6 +235,7 @@ export type DispatchRecordDetail = {
   cancellationReason: string | null;
   driver: { id: string; name: string } | null;
   assistant: { id: string; name: string } | null;
+  secondAssistant: { id: string; name: string } | null;
   vehicle: { id: string; registrationNumber: string } | null;
   lines: { id: string; orderLineId: string; lineNumber: number; originalProductDescription: string; dispatchedQuantity: string }[];
   delivery: {
@@ -266,6 +270,7 @@ export async function getDispatchRecordDetail(dispatchRecordId: string): Promise
       cancellationReason: true,
       driver: { select: { id: true, name: true } },
       assistant: { select: { id: true, name: true } },
+      secondAssistant: { select: { id: true, name: true } },
       vehicle: { select: { id: true, registrationNumber: true } },
       lines: {
         select: { id: true, orderLineId: true, dispatchedQuantity: true, orderLine: { select: { lineNumber: true, originalProductDescription: true } } },
@@ -303,6 +308,7 @@ export async function getDispatchRecordDetail(dispatchRecordId: string): Promise
     cancellationReason: record.cancellationReason,
     driver: record.driver,
     assistant: record.assistant,
+    secondAssistant: record.secondAssistant,
     vehicle: record.vehicle,
     lines: record.lines
       .slice()

@@ -139,7 +139,7 @@ export function TripLifecycleActions({ tripId, status, requireOdometer, plannedD
 
 type Option = { id: string; name?: string; registrationNumber?: string };
 
-export function ChangeCrew({ tripId, current }: { tripId: string; current: { vehicleId: string; driverId: string; assistantId: string } }) {
+export function ChangeCrew({ tripId, current }: { tripId: string; current: { vehicleId: string; driverId: string; assistantId: string; secondAssistantId: string | null } }) {
   const { busy, error, run } = useAction();
   const [open, setOpen] = useState(false);
   const [drivers, setDrivers] = useState<Option[]>([]);
@@ -147,6 +147,7 @@ export function ChangeCrew({ tripId, current }: { tripId: string; current: { veh
   const [vehicles, setVehicles] = useState<Option[]>([]);
   const [next, setNext] = useState(current);
   const [reason, setReason] = useState("");
+  const NO_SECOND = "none";
 
   useEffect(() => {
     if (!open || drivers.length > 0) return;
@@ -175,14 +176,22 @@ export function ChangeCrew({ tripId, current }: { tripId: string; current: { veh
       </Button>
     );
   }
-  const changed = { vehicleId: next.vehicleId !== current.vehicleId ? next.vehicleId : undefined, driverId: next.driverId !== current.driverId ? next.driverId : undefined, assistantId: next.assistantId !== current.assistantId ? next.assistantId : undefined };
+  const secondChanged = (next.secondAssistantId ?? null) !== (current.secondAssistantId ?? null);
+  const changed = {
+    vehicleId: next.vehicleId !== current.vehicleId ? next.vehicleId : undefined,
+    driverId: next.driverId !== current.driverId ? next.driverId : undefined,
+    assistantId: next.assistantId !== current.assistantId ? next.assistantId : undefined,
+    // null removes the second assistant; absent leaves them as they are.
+    secondAssistantId: secondChanged ? (next.secondAssistantId ?? null) : undefined,
+  };
   return (
     <div className={box}>
       <p className="text-xs font-semibold text-[#17251E]">Change crew or vehicle</p>
-      <p className="mt-1 text-[11px] text-gray-500">Applies to the trip and every dispatch still on it; each change is written to the order history.</p>
+      <p className="mt-1 text-[11px] text-gray-500">Applies to the trip and every dispatch still on it; each change is written to the order history. A run carries one or two assistants.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <FormSelect value={next.driverId} onValueChange={(v) => setNext({ ...next, driverId: v })} options={drivers.map((o) => ({ value: o.id, label: o.name ?? o.id }))} className="h-8 w-48 text-xs" />
-        <FormSelect value={next.assistantId} onValueChange={(v) => setNext({ ...next, assistantId: v })} options={assistants.map((o) => ({ value: o.id, label: o.name ?? o.id }))} className="h-8 w-48 text-xs" />
+        <FormSelect value={next.assistantId} onValueChange={(v) => setNext({ ...next, assistantId: v })} options={assistants.map((o) => ({ value: o.id, label: o.name ?? o.id }))} className="h-8 w-48 text-xs" aria-label="First assistant" />
+        <FormSelect value={next.secondAssistantId ?? NO_SECOND} onValueChange={(v) => setNext({ ...next, secondAssistantId: v === NO_SECOND ? null : v })} options={[{ value: NO_SECOND, label: "No second assistant" }, ...assistants.filter((o) => o.id !== next.assistantId).map((o) => ({ value: o.id, label: o.name ?? o.id }))]} className="h-8 w-48 text-xs" aria-label="Second assistant" />
         <FormSelect value={next.vehicleId} onValueChange={(v) => setNext({ ...next, vehicleId: v })} options={vehicles.map((o) => ({ value: o.id, label: o.registrationNumber ?? o.id }))} className="h-8 w-40 text-xs" />
         <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" className="h-8 w-64 text-xs" />
         <Button type="button" size="sm" disabled={busy || reason.trim().length < 3} onClick={() => void run(`/api/trips/${tripId}/crew`, "PATCH", { ...changed, reason: reason.trim() }, "Crew updated", () => setOpen(false))}>

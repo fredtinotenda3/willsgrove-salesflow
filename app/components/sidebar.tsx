@@ -354,6 +354,13 @@ const navigation = [
       // Add + Import buttons); "Price Lists Import" below stays as its
       // own direct link too, same precedent "Customer Master Import"
       // already sets alongside the Customers landing page.
+      // Milestone 20: the day-to-day prices screen for the sales and
+      // procurement desks (selling prices, buying costs, price-sheet import).
+      {
+        name: "Prices",
+        href: "/prices",
+        icon: DollarSign,
+      },
       {
         name: "Price Lists",
         href: "/price-lists",

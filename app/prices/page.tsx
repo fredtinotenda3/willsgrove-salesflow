@@ -1,0 +1,46 @@
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { loadPriceActor } from "@/lib/pricing/guard";
+import { hasPricePermission } from "@/lib/pricing/access";
+import { listSellingLists } from "@/lib/pricing/price-admin";
+import Sidebar from "../components/sidebar";
+import { PricesClient } from "./prices-client";
+
+/**
+ * Milestone 20 -- Prices: one simple place for the sales and procurement
+ * desks to keep selling prices and buying costs. Everyone signed in can look
+ * prices up; changing them needs the prices permission, which every API
+ * re-checks on the server (this page only decides what to show).
+ */
+export const instant = false;
+
+export default async function PricesPage() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const actor = await loadPriceActor(user.id);
+  if (!actor) redirect("/login");
+  const canEdit = hasPricePermission(actor);
+  const lists = await listSellingLists();
+  return (
+    <div className="min-h-screen bg-[#F7F8F6]">
+      <Sidebar />
+      <main className="min-h-screen md:pl-65">
+        <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
+          <div>
+            <p className="text-xs text-gray-400">Workspace / Pricing / Prices</p>
+            <h2 className="mt-1 text-lg font-bold text-[#17251E]">Prices</h2>
+          </div>
+        </header>
+        <div className="space-y-6 p-8">
+          <section>
+            <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Prices</h1>
+            <p className="mt-1 max-w-3xl text-sm text-gray-500">
+              What we sell at, and what we pay. Change a price here, or upload a price sheet and check the matches. Every change is recorded with who made it, and orders already placed keep the price they were made with. All money is in USD.
+            </p>
+          </section>
+          <PricesClient lists={lists} canEdit={canEdit} />
+        </div>
+      </main>
+    </div>
+  );
+}

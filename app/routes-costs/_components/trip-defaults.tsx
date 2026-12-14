@@ -26,7 +26,7 @@ export function AllowanceDefaults({ driver, assistant }: { driver: string; assis
       }}
     >
       <label className="space-y-1"><span className={label}>Driver allowance per trip (USD)</span><Input aria-label="Driver allowance per trip in USD" value={d} onChange={(e) => setD(e.target.value)} className="h-9 w-40" inputMode="decimal" placeholder="not set" /></label>
-      <label className="space-y-1"><span className={label}>Assistant allowance per trip (USD)</span><Input aria-label="Assistant allowance per trip in USD" value={a} onChange={(e) => setA(e.target.value)} className="h-9 w-40" inputMode="decimal" placeholder="not set" /></label>
+      <label className="space-y-1"><span className={label}>Assistant allowance per assistant, per trip (USD)</span><Input aria-label="Assistant allowance per assistant per trip in USD" value={a} onChange={(e) => setA(e.target.value)} className="h-9 w-40" inputMode="decimal" placeholder="not set" /></label>
       <Button type="submit" disabled={busy}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save allowances</Button>
       <p className="w-full text-[11px] text-gray-500">Leave a box empty to clear that default. Fuel is not a default: it is entered per trip.</p>
       {error ? <p role="alert" className="w-full text-xs text-red-700">{error}</p> : null}

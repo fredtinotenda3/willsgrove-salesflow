@@ -55,9 +55,11 @@ export const changeTripCrewSchema = z
     vehicleId: z.string().min(1).optional(),
     driverId: z.string().min(1).optional(),
     assistantId: z.string().min(1).optional(),
+    /** Milestone 20: a string sets the second assistant, null removes them, absent leaves them as they are. */
+    secondAssistantId: z.string().min(1).nullable().optional(),
     reason,
   })
-  .refine((v) => v.vehicleId || v.driverId || v.assistantId, { message: "Choose what to change." });
+  .refine((v) => v.vehicleId || v.driverId || v.assistantId || v.secondAssistantId !== undefined, { message: "Choose what to change." });
 
 export const settlementLineSchema = z.object({
   category: z.enum(TRIP_EXPENSE_CATEGORIES),

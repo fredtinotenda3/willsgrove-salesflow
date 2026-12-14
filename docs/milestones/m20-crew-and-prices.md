@@ -1,0 +1,52 @@
+# Milestone 20: two assistants per trip, the Prices workspace, price-sheet loading
+
+## What changed
+
+### 1. A trip carries one driver and one or two assistants
+- `Trip.secondAssistantId` and `DispatchRecord.secondAssistantId` (optional). The first assistant stays required, so every existing trip is valid without a backfill. A CHECK constraint refuses the same person in both assistant slots.
+- Plan trip, the trip page (Change crew), the order-page Dispatch panel and the crew history show both assistants.
+- Trip cash can be handed to the driver or either assistant. "Fill tolls and allowance lines" creates one assistant-allowance line per assistant (default allowance is per assistant).
+- Order and delivery lists show assistants as "A & B".
+
+### 2. Prices workspace (`/prices`)
+- Everyone signed in can look prices up. Changing prices needs the **prices permission**: sales managers and administrators always have it; an administrator can grant it to a named user (procurement desk) from Admin -> Users -> "Prices: not allowed". Checked on the server on every request; granting/revoking is audited (`USER_UPDATE_PRICES_PERMISSION`).
+- **Selling prices** (price list entries): add, change, end, remove.
+  - "The price changed": the old price ends the day before and stays on record; the new one starts on the chosen date.
+  - "Typing mistake": replace in place (audited with before and after).
+  - End: sets the last day. Remove: only for a mistaken entry, needs a reason.
+  - A product cannot have two open prices on one list.
+  - Orders copy the price onto the order line, so no change here touches an existing order.
+- **Buying costs** (visible only to price editors): add a cost, see history. Append-only: a new cost is a newer dated row. A product with no selling unit cannot take a cost (the unit comes from the item-master-extension import).
+- **Import a price sheet** (.csv or .xlsx): reads the headings, matches each row to a product, shows the plan, and saves only the rows a person confirmed. Zero/placeholder and missing prices are left out and listed with the sheet's own row numbers. Confirmed names are remembered (`PriceSheetAlias`) so the next sheet matches itself.
+- All tables show 10 rows with pagination. USD only; no VAT adjustment; prices are used as entered.
+
+### 3. Security change to an existing route
+`PATCH /api/price-lists/entries/[id]` previously let any signed-in user change a price. It now needs the prices permission (this is the same permission the new screen uses). Salespeople who used the inline edit on `/price-lists/[id]` will get a refusal unless granted the permission.
+
+### 4. Scripts (dry run by default; `--confirm` to save)
+- `npm run db:setup-crew` adds the drivers Anelka, Spencer, Patson and assistants Sewell, Trevor, Eria, Wilbur, Ozwell (first names only). Safe to re-run.
+- `npm run db:load-price-sheets -- --selling <file> --buying <file>` loads only rows whose product is certain (identical name or confirmed alias) and writes review files to `business-data/prices/`.
+
+## Matching rules (nothing is guessed)
+| Status | Rule | Saved |
+|---|---|---|
+| Matched | Confirmed alias, or an identical normalised name belonging to exactly one product | Yes |
+| Suggested | One clearly closest product (similarity >= 0.8, same pack size) | Only after a person accepts it |
+| Needs a choice | Several equal, weak, or none | Only after a person picks a product |
+
+## Go-live steps (PowerShell, from the project root)
+```powershell
+npx prisma migrate deploy
+npx prisma generate
+npm run db:setup-crew
+npm run db:setup-crew -- --confirm
+npm run db:load-price-sheets -- --selling "C:\path\TM-OK-BHOLA-PRICES.xlsx" --buying "C:\path\PURCHASING_PRICES.xlsx"
+npm run db:load-price-sheets -- --selling "C:\path\TM-OK-BHOLA-PRICES.xlsx" --buying "C:\path\PURCHASING_PRICES.xlsx" --confirm
+```
+Then open **Prices -> Import a price sheet** and finish the suggested and unmatched rows ("Accept every suggestion" accepts the closest product for all suggested rows after you have looked at them). Assign TM, OK and Bhola customers to the new price list on **Customer Pricing**.
+
+## Known limits
+- Retail codes in the TM/OK/Bhola sheet do not match SAP item codes; matching is by name. Only a small share of names match exactly, the rest need a person.
+- Buying costs need `Product.unitOfMeasure`. Until the item-master extension is loaded for a product, its cost cannot be saved (the screen says so per row).
+- The TM/OK/Bhola sheet is treated as the **selling** price list for those chains (its "Nett Cost" column is the price those chains pay). Confirm this before loading.
+- Not run in the build environment: `next build`, a live database, the DB integration tests (`tests/prices-db.integration.test.ts`), browser testing of the new screens.

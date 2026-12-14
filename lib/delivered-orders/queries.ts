@@ -461,6 +461,7 @@ export async function getDeliveredOrderDetail(sapInvoiceId: string): Promise<Del
               vehicleOrCourierReference: true,
               driver: { select: { name: true } },
               assistant: { select: { name: true } },
+              secondAssistant: { select: { name: true } },
               vehicle: { select: { registrationNumber: true } },
               lines: {
                 select: {
@@ -602,7 +603,7 @@ export async function getDeliveredOrderDetail(sapInvoiceId: string): Promise<Del
     id: dispatch.id,
     status: dispatch.status,
     driverName: dispatch.driver?.name ?? null,
-    assistantName: dispatch.assistant?.name ?? null,
+    assistantName: dispatch.assistant ? [dispatch.assistant.name, dispatch.secondAssistant?.name].filter(Boolean).join(" & ") : null,
     vehicleRegistration: dispatch.vehicle?.registrationNumber ?? null,
     vehicleOrCourierReference: dispatch.vehicleOrCourierReference,
     plannedDepartureAt: dispatch.plannedDepartureAt?.toISOString() ?? null,
@@ -676,7 +677,7 @@ export async function getDeliveredOrderDetail(sapInvoiceId: string): Promise<Del
     people.push({ role: "Dispatch - created by", name: dispatch.createdByName });
     if (dispatch.departedByName) people.push({ role: "Dispatch - departed, recorded by", name: dispatch.departedByName });
     if (dispatch.driverName) people.push({ role: "Driver", name: dispatch.driverName });
-    if (dispatch.assistantName) people.push({ role: "Driver's assistant", name: dispatch.assistantName });
+    if (dispatch.assistantName) people.push({ role: dispatch.assistantName.includes(" & ") ? "Driver's assistants" : "Driver's assistant", name: dispatch.assistantName });
     if (dispatch.physicalDelivery) people.push({ role: "Physical delivery - recorded by", name: dispatch.physicalDelivery.recordedByName });
   }
   people.push({ role: "Delivery outcome - recorded by", name: deliveryRecord.recordedBy.name });
