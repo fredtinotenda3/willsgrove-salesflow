@@ -61,3 +61,6 @@ A sheet name is matched to a product in this order: a name a person confirmed be
 - Everything else stays "Needs you". Nothing is saved without the person pressing Save, and a wrong pick can be changed in the wizard or corrected later with a newer cost or price.
 - Measured on the 7,533 named SAP products: purchasing sheet 177 rows -> 19 matched, 86 suggested, 72 need a choice; selling sheet 221 rows -> 22 matched, 87 suggested, 112 need a choice. About 50 rows are not in the SAP list at all (asparagus, cherries, blueberries, baby gems, Farmers Selection and similar), so they need a product created or a manual pick.
 
+
+## Buying costs from import invoices (scripts/invoice-costs.ts)
+Import invoices (HARARE INVOICE L117/L119/L122) price a carton; products are priced per KG or each. `prepare` reads the invoices and writes `business-data/prices/invoice-costs-review.csv` (one row per product family, newest invoice, carton cost weighted by cartons; COSTING++ by default, `--basis retail` for the RETAIL column). A per-unit cost is filled only when the invoice name states the pack (`10*1KG`, `DATES 10KG`, `*6`); coded cartons (T12D, M18T, J09T) have no stated weight and stay blank. `load` saves only rows a person marked Y, refuses a unit that differs from the product's own unit, and by default adds a cost only for products that have none.

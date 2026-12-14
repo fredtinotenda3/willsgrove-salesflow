@@ -267,7 +267,7 @@ export async function getCostHistory(productId: string) {
   return rows.map((r) => ({ id: r.id, unitCost: r.unitCost.toFixed(4), unit: r.unitOfMeasure, effectiveFrom: isoDay(r.effectiveFrom), source: r.source, note: r.note, enteredAt: r.enteredAt.toISOString(), enteredBy: r.enteredBy.name }));
 }
 
-export async function addBuyingCost(input: { productId: string; unitCost: string; effectiveFrom?: string; note?: string; unitHint?: string }, actorId: string): Promise<Result<{ id: string }>> {
+export async function addBuyingCost(input: { productId: string; unitCost: string; effectiveFrom?: string; note?: string; unitHint?: string; unit?: string }, actorId: string): Promise<Result<{ id: string }>> {
   const cost = validateUnitPrice(input.unitCost);
   if (!cost.ok) return fail(400, cost.message.replace("Price", "Cost").replace("price", "cost"));
   const from = input.effectiveFrom ?? businessToday();
@@ -279,8 +279,10 @@ export async function addBuyingCost(input: { productId: string; unitCost: string
   // the sheet or product name when that says it clearly, else recorded as UNSET.
   const productUnit = product.unitOfMeasure?.trim().toUpperCase() || null;
   const inferred = productUnit ? null : (unitFromName(input.unitHint ?? "") ?? unitFromName(product.itemName));
-  const unit = productUnit ?? inferred ?? "EA";
-  const note = [input.note?.trim(), productUnit ? null : inferred ? "Unit read from the item name; product has no selling unit yet." : "Product has no selling unit and the name does not say; recorded as EA (each)."].filter(Boolean).join(" ") || null;
+  // A unit stated by the caller (a reviewed import file) beats a guess from the name, but never the product's own unit.
+  const stated = !productUnit && input.unit ? input.unit.trim().toUpperCase().slice(0, 12) : null;
+  const unit = productUnit ?? stated ?? inferred ?? "EA";
+  const note = [input.note?.trim(), productUnit || stated ? null : inferred ? "Unit read from the item name; product has no selling unit yet." : "Product has no selling unit and the name does not say; recorded as EA (each)."].filter(Boolean).join(" ") || null;
   return prisma.$transaction(async (tx) => {
     const row = await tx.productCost.create({ data: { productId: product.id, currency: COST_CURRENCY, unitCost: cost.value, unitOfMeasure: unit, effectiveFrom: dayStart(from), source: "MANUAL", note: note?.slice(0, 500) ?? null, enteredById: actorId }, select: { id: true } });
     await tx.auditEvent.create({ data: { actorId, action: "PRODUCT_COST_ADDED", entityType: "Product", entityId: product.id, afterData: { costId: row.id, currency: COST_CURRENCY, unitCost: cost.value, unitOfMeasure: unit, unitFromProduct: productUnit !== null, effectiveFrom: from } } });
