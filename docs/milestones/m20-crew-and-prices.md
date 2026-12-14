@@ -47,6 +47,6 @@ Then open **Prices -> Import a price sheet** and finish the suggested and unmatc
 
 ## Known limits
 - Retail codes in the TM/OK/Bhola sheet do not match SAP item codes; matching is by name. Only a small share of names match exactly, the rest need a person.
-- Buying costs need `Product.unitOfMeasure`. Until the item-master extension is loaded for a product, its cost cannot be saved (the screen says so per row).
+- A buying cost for a product with no selling unit is saved with a unit read from the name ("P/KG" -> KG, "PNT" -> PNT, "250G"/"6S"/"each" -> EA) or EA (each) when the name does not say. Costs apply only to lines sold in the same unit, so a wrong unit can never mis-cost an order; add a newer cost once the unit is known. In the import wizard, suggested rows start accepted.
 - The TM/OK/Bhola sheet is treated as the **selling** price list for those chains (its "Nett Cost" column is the price those chains pay). Confirm this before loading.
 - Not run in the build environment: `next build`, a live database, the DB integration tests (`tests/prices-db.integration.test.ts`), browser testing of the new screens.

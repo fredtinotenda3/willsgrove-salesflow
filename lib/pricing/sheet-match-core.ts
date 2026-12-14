@@ -211,3 +211,24 @@ export function readSheetRows(rows: readonly (readonly string[])[], columns: She
   });
   return { rows: out, problems };
 }
+
+/**
+ * The unit a cost is recorded in when the product has no selling unit yet,
+ * read from wording in the name ("P/KG", "PNT", "EACH", "250G", "6S").
+ * Returns null when the name does not say; the cost is then recorded in
+ * EA (each), the commonest selling unit. A cost only ever applies to a line sold in the same
+ * unit, so a wrong or unset unit can never mis-cost an order: it is reported
+ * as a unit mismatch until a correct cost is added.
+ */
+export function unitFromName(name: string): string | null {
+  const n = ` ${name.toUpperCase().replace(/\s+/g, " ")} `;
+  if (/\b(PNT|PUNNET|PUNNETS)\b/.test(n)) return "PNT";
+  if (/\bBOX(ES)?\b/.test(n)) return "BOX";
+  if (/\bTRAY\b/.test(n)) return "TRAY";
+  if (/\bBAGS?\b/.test(n)) return "BAG";
+  if (/\bBUNCH(ES)?\b/.test(n)) return "BUNCH";
+  if (/(P\/KG|PER KG|\/KG|\bKGS?\b)/.test(n) && !/\d\s*KG/.test(n)) return "KG";
+  if (/\b(EACH|EA)\b/.test(n)) return "EA";
+  if (/\d\s*(G|KG|ML|L)\b|\b\d+\s*S\b|\bPACK\b|\bPKT\b/.test(n)) return "EA";
+  return null;
+}

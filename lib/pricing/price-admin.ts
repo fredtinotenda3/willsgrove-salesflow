@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { currentBusinessDateInHarare } from "@/lib/reporting/customer-recency";
 import { normalizePrice, validateUnitPrice } from "@/lib/pricing/price-core";
-import { aliasKey, buildProductIndex, matchSheetName, rankCandidates, type Candidate, type MatchStatus, type ProductIndex, type SheetMatch } from "@/lib/pricing/sheet-match-core";
+import { aliasKey, buildProductIndex, matchSheetName, rankCandidates, unitFromName, type Candidate, type MatchStatus, type ProductIndex, type SheetMatch } from "@/lib/pricing/sheet-match-core";
 import type { SheetRow } from "@/lib/pricing/sheet-match-core";
 
 /**
@@ -246,7 +246,7 @@ export async function listBuyingCosts(args: { q?: string; filter?: BuyingFilter;
         effectiveFrom: inForce ? isoDay(inForce.effectiveFrom) : null,
         enteredBy: inForce?.enteredBy.name ?? null,
         history: p.costs.length,
-        unitProblem: !p.unitOfMeasure?.trim(),
+        unitProblem: false,
       };
     }),
     total,
@@ -267,17 +267,23 @@ export async function getCostHistory(productId: string) {
   return rows.map((r) => ({ id: r.id, unitCost: r.unitCost.toFixed(4), unit: r.unitOfMeasure, effectiveFrom: isoDay(r.effectiveFrom), source: r.source, note: r.note, enteredAt: r.enteredAt.toISOString(), enteredBy: r.enteredBy.name }));
 }
 
-export async function addBuyingCost(input: { productId: string; unitCost: string; effectiveFrom?: string; note?: string }, actorId: string): Promise<Result<{ id: string }>> {
+export async function addBuyingCost(input: { productId: string; unitCost: string; effectiveFrom?: string; note?: string; unitHint?: string }, actorId: string): Promise<Result<{ id: string }>> {
   const cost = validateUnitPrice(input.unitCost);
   if (!cost.ok) return fail(400, cost.message.replace("Price", "Cost").replace("price", "cost"));
   const from = input.effectiveFrom ?? businessToday();
   if (!isRealDate(from)) return fail(400, "Use a date such as 2026-12-14.");
   const product = await prisma.product.findUnique({ where: { id: input.productId }, select: { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true } });
   if (!product) return fail(404, "Product not found.");
-  if (!product.unitOfMeasure?.trim()) return fail(400, `${product.itemName} (${product.sapItemCode}) has no selling unit, so a cost cannot be tied to a unit. Load its unit with the item-master extension import first.`);
+  // The product's own selling unit wins. Without one the cost is still saved
+  // (it can be corrected later by adding a newer cost): the unit is read from
+  // the sheet or product name when that says it clearly, else recorded as UNSET.
+  const productUnit = product.unitOfMeasure?.trim().toUpperCase() || null;
+  const inferred = productUnit ? null : (unitFromName(input.unitHint ?? "") ?? unitFromName(product.itemName));
+  const unit = productUnit ?? inferred ?? "EA";
+  const note = [input.note?.trim(), productUnit ? null : inferred ? "Unit read from the item name; product has no selling unit yet." : "Product has no selling unit and the name does not say; recorded as EA (each)."].filter(Boolean).join(" ") || null;
   return prisma.$transaction(async (tx) => {
-    const row = await tx.productCost.create({ data: { productId: product.id, currency: COST_CURRENCY, unitCost: cost.value, unitOfMeasure: product.unitOfMeasure!.trim().toUpperCase(), effectiveFrom: dayStart(from), source: "MANUAL", note: input.note?.trim() || null, enteredById: actorId }, select: { id: true } });
-    await tx.auditEvent.create({ data: { actorId, action: "PRODUCT_COST_ADDED", entityType: "Product", entityId: product.id, afterData: { costId: row.id, currency: COST_CURRENCY, unitCost: cost.value, unitOfMeasure: product.unitOfMeasure!.trim().toUpperCase(), effectiveFrom: from } } });
+    const row = await tx.productCost.create({ data: { productId: product.id, currency: COST_CURRENCY, unitCost: cost.value, unitOfMeasure: unit, effectiveFrom: dayStart(from), source: "MANUAL", note: note?.slice(0, 500) ?? null, enteredById: actorId }, select: { id: true } });
+    await tx.auditEvent.create({ data: { actorId, action: "PRODUCT_COST_ADDED", entityType: "Product", entityId: product.id, afterData: { costId: row.id, currency: COST_CURRENCY, unitCost: cost.value, unitOfMeasure: unit, unitFromProduct: productUnit !== null, effectiveFrom: from } } });
     return { ok: true as const, id: row.id };
   });
 }
@@ -385,7 +391,7 @@ export async function applySheet(args: { target: SheetTarget; rows: readonly App
           : await addSellingPrice({ priceListId: args.target.priceListId, productId: r.productId, unitPrice: valid.value, validFrom: from }, actorId);
         outcomes.push(result.ok ? { name: r.name, status: entry ? "CHANGED" : "CREATED" } : { name: r.name, status: "FAILED", message: result.message });
       } else {
-        const result = await addBuyingCost({ productId: r.productId, unitCost: valid.value, effectiveFrom: from, note: "From price sheet" }, actorId);
+        const result = await addBuyingCost({ productId: r.productId, unitCost: valid.value, effectiveFrom: from, note: "From price sheet.", unitHint: r.name }, actorId);
         outcomes.push(result.ok ? { name: r.name, status: was ? "CHANGED" : "CREATED" } : { name: r.name, status: "FAILED", message: result.message });
       }
       if (args.saveAliases) await rememberAlias(r.name, r.productId, actorId);

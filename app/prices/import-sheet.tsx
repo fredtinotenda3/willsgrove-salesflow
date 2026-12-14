@@ -79,9 +79,14 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
     const loaded = r.data as Plan;
     setPlan(loaded);
     const initial: Record<number, Choice> = {};
-    for (const row of loaded.rows) if (row.status === "MATCHED" && row.product) initial[row.rowNumber] = { id: row.product.id, code: row.product.code, name: row.product.name, unit: row.product.unit };
+    // Matched rows, and the closest-product suggestions, start accepted (ticked, and changeable) so one click saves them; rows with no clear product wait for a choice.
+    for (const row of loaded.rows) {
+      const c = row.candidates.find((x) => x.productId === row.productId);
+      if (row.status === "MATCHED" && row.product) initial[row.rowNumber] = { id: row.product.id, code: row.product.code, name: row.product.name, unit: row.product.unit };
+      else if (row.status === "SUGGESTED" && c) initial[row.rowNumber] = { id: c.productId, code: c.code, name: c.name, unit: c.unit };
+    }
     setChoices(initial);
-    setView(loaded.counts.CHOOSE + loaded.counts.SUGGESTED > 0 ? "attention" : "matched");
+    setView(loaded.counts.CHOOSE > 0 ? "attention" : "suggested");
     setPage(1);
   }
 
@@ -93,10 +98,10 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
     // "Needs you": everything not yet confirmed and not skipped.
     return rows.filter((r) => choices[r.rowNumber] === undefined);
   }, [rows, view, choices]);
-  // A buying cost needs the product's selling unit; without one it cannot be saved, so it is not counted or sent.
-  const savable = (c: Choice | undefined): c is PickedProduct => c !== undefined && c !== "skip" && !(isBuying && !c.unit);
+  const savable = (c: Choice | undefined): c is PickedProduct => c !== undefined && c !== "skip";
   const chosenCount = Object.values(choices).filter(savable).length;
-  const blockedNoUnit = isBuying ? Object.values(choices).filter((c) => c !== "skip" && !c.unit).length : 0;
+  // A product with no selling unit still gets its cost; the unit is read from the name (or left UNSET) and can be corrected later.
+  const noUnit = isBuying ? Object.values(choices).filter((c) => c !== "skip" && !c.unit).length : 0;
   const skipped = Object.values(choices).filter((c) => c === "skip").length;
   const waiting = rows.length - Object.keys(choices).length;
   const dupes = useMemo(() => {
@@ -163,7 +168,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
               {viewButton("all", "All rows", rows.length)}
               <Button size="sm" variant="outline" className="ml-auto" onClick={() => acceptSuggestions(rows)} disabled={plan.counts.SUGGESTED === 0}>Accept every suggestion</Button>
             </div>
-            <p className="text-xs text-gray-500"><strong>Matched</strong> rows have the same name as a product, or a name you confirmed before. <strong>Suggested</strong> rows are the closest product; they are saved only after you accept them. Everything else needs you to choose a product or skip the row.</p>
+            <p className="text-xs text-gray-500"><strong>Matched</strong> rows have the same name as a product, or a name you confirmed before. <strong>Suggested</strong> rows are the closest product and start accepted: look them over and press Change on any that is wrong. Everything else needs you to choose a product or skip the row; rows left unchosen are not saved.</p>
             {plan.problems.length > 0 ? (
               <details className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"><summary className="cursor-pointer font-semibold">{plan.problems.length} rows were left out of the sheet</summary>
                 <ul className="mt-2 max-h-32 list-disc space-y-0.5 overflow-auto pl-5">{plan.problems.map((p) => <li key={p.rowNumber}>Row {p.rowNumber}: {p.message}</li>)}</ul></details>
@@ -183,7 +188,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
                           {c === "skip" ? (
                             <div className="flex items-center gap-2 text-xs text-gray-500">Skipped <button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Undo</button></div>
                           ) : c ? (
-                            <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{c.name}</span><span className="shrink-0 text-xs text-gray-400">{c.unit ?? ""}</span>{isBuying && !c.unit ? <span className="shrink-0 text-xs font-semibold text-amber-700">no unit: cost cannot be saved</span> : null}</span><button type="button" className="shrink-0 text-xs font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Change</button></div>
+                            <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{c.name}</span><span className="shrink-0 text-xs text-gray-400">{c.unit ?? ""}</span>{isBuying && !c.unit ? <span className="shrink-0 text-xs text-amber-700">unit from name</span> : null}</span><button type="button" className="shrink-0 text-xs font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Change</button></div>
                           ) : searching === r.rowNumber ? (
                             <div className="space-y-1"><ProductPicker value={null} onChange={(p) => { if (p) { choose(r.rowNumber, p); setSearching(null); } }} label="Search products" autoFocus /><button type="button" className="text-xs text-gray-500 underline" onClick={() => setSearching(null)}>Back to suggestions</button></div>
                           ) : (
@@ -210,7 +215,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
             {dupes > 0 ? <p role="alert" className="text-sm text-red-700">{dupes} product(s) are chosen for more than one sheet row. Choose each product once, or skip the extra row.</p> : null}
             {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
-              <p className="text-sm text-gray-600"><strong className="text-[#17251E]">{chosenCount}</strong> will be saved · {skipped} skipped · {waiting} still need a choice (they will not be saved){blockedNoUnit > 0 ? ` · ${blockedNoUnit} have no selling unit yet (load the item-master extension first)` : ""}</p>
+              <p className="text-sm text-gray-600"><strong className="text-[#17251E]">{chosenCount}</strong> will be saved · {skipped} skipped · {waiting} still need a choice (they will not be saved){noUnit > 0 ? ` · ${noUnit} products have no selling unit yet; their cost is saved with the best unit read from the name (EA if it does not say)` : ""}</p>
               <div className="flex gap-2"><Button variant="ghost" onClick={() => { setPlan(null); setChoices({}); }}>Start over</Button><Button onClick={() => void apply()} disabled={busy || chosenCount === 0 || dupes > 0}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Save {chosenCount} {isBuying ? "costs" : "prices"}</Button></div>
             </div>
           </div>

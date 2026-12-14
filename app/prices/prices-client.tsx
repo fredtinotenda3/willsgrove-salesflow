@@ -15,7 +15,7 @@ export type PriceListOption = { id: string; code: string; name: string; currency
 
 type SellingRow = { id: string; code: string; name: string | null; unit: string | null; unitPrice: string; validFrom: string; validTo: string | null; state: "CURRENT" | "FUTURE" | "ENDED" };
 type SellingPage = { rows: SellingRow[]; total: number; page: number; pageSize: number; currentCount: number };
-type BuyingRow = { productId: string; code: string; name: string; unit: string | null; unitCost: string | null; effectiveFrom: string | null; enteredBy: string | null; history: number; unitProblem: boolean };
+type BuyingRow = { productId: string; code: string; name: string; unit: string | null; unitCost: string | null; costUnit: string | null; effectiveFrom: string | null; enteredBy: string | null; history: number; unitProblem: boolean };
 type BuyingPage = { rows: BuyingRow[]; total: number; page: number; pageSize: number; withCost: number; products: number };
 type HistoryRow = { id: string; unitCost: string; unit: string; effectiveFrom: string; source: string; note: string | null; enteredAt: string; enteredBy: string };
 
@@ -312,13 +312,13 @@ function BuyingTab({ canEdit, version, onChanged }: { canEdit: boolean; version:
             {data?.rows.map((r) => (
               <tr key={r.productId} className="hover:bg-gray-50/60">
                 <td className="px-4 py-2.5"><div className="font-medium text-[#17251E]">{r.name}</div><div className="text-xs text-gray-400">{r.code}</div></td>
-                <td className="px-4 py-2.5 text-gray-600">{r.unit ?? <span className="text-amber-700">no unit set</span>}</td>
+                <td className="px-4 py-2.5 text-gray-600">{r.unit ?? r.costUnit ?? <span className="text-amber-700">no unit set</span>}</td>
                 <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{r.unitCost ? money(r.unitCost) : <span className="font-normal text-gray-400">cost not loaded</span>}</td>
                 <td className="px-4 py-2.5 tabular-nums text-gray-600">{r.effectiveFrom ?? "—"}</td>
                 <td className="px-4 py-2.5 text-gray-600">{r.enteredBy ?? "—"}</td>
                 <td className="px-4 py-2.5 text-right">
                   <div className="inline-flex gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => setAdding({ product: { id: r.productId, code: r.code, name: r.name, unit: r.unit } })} disabled={r.unitProblem} title={r.unitProblem ? "Set the product's unit first" : undefined}><Pencil size={13} /> {r.unitCost ? "New cost" : "Add cost"}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setAdding({ product: { id: r.productId, code: r.code, name: r.name, unit: r.unit } })} ><Pencil size={13} /> {r.unitCost ? "New cost" : "Add cost"}</Button>
                     {r.history > 0 ? <Button size="sm" variant="ghost" onClick={() => setHistory(r)} aria-label={`History of ${r.name}`}><History size={13} /> {r.history}</Button> : null}
                   </div>
                 </td>
@@ -342,18 +342,17 @@ function AddCostDialog({ start, onClose, onDone }: { start: PickedProduct | null
   const [from, setFrom] = useState(todayIso());
   const [note, setNote] = useState("");
   const { busy, error, submit } = useSubmit(onDone, onClose);
-  const noUnit = product !== null && !product.unit;
   return (
     <Shell title="Add a buying cost" description="Records what Willsgrove pays, from the date below. The previous cost stays on record." onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (product) void submit(() => api("/api/prices/buying", "POST", { productId: product.id, unitCost: cost, effectiveFrom: from, note: note || undefined }), "Cost saved"); }}>
         <ProductPicker value={product} onChange={setProduct} autoFocus={!start} />
-        {noUnit ? <p className="text-xs text-amber-700">This product has no selling unit yet, so a cost cannot be tied to a unit. Load its unit with the item-master extension import first.</p> : null}
+        {product && !product.unit ? <p className="text-xs text-amber-700">This product has no selling unit yet. The cost is saved with a unit read from its name, and can be corrected later by adding a newer cost.</p> : null}
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1"><span className={label}>Cost (USD){product?.unit ? ` per ${product.unit}` : ""}</span><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} required aria-label="Cost" /></label>
           <label className="space-y-1"><span className={label}>Effective from</span><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} required aria-label="Effective from" /></label>
         </div>
         <label className="space-y-1"><span className={label}>Note (optional)</span><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} aria-label="Note" /></label>
-        <Footer busy={busy} error={error} onClose={onClose} action="Save cost" disabled={!product || !cost || noUnit} />
+        <Footer busy={busy} error={error} onClose={onClose} action="Save cost" disabled={!product || !cost} />
       </form>
     </Shell>
   );

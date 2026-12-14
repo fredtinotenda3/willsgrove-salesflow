@@ -116,3 +116,19 @@ describe("reading a file", () => {
     expect((await readPriceSheet(new TextEncoder().encode("a,b\n1,2\n"), "x.csv")).ok).toBe(false);
   });
 });
+
+import { unitFromName } from "@/lib/pricing/sheet-match-core";
+describe("unit read from a name (used only when the product has no unit)", () => {
+  it.each([
+    ["APPLES G/DEL P/KG", "KG"],
+    ["PLUMS /KG", "KG"],
+    ["APRICOT PNT 500G", "PNT"],
+    ["BABY MARROW 250G Punnet", "PNT"],
+    ["GREEN MEALIES each", "EA"],
+    ["APPLE FUJI 1.5KG", "EA"],
+    ["MIXED APPLES 6S", "EA"],
+    ["CARROTS 10KG BAG", "BAG"],
+    ["TOMATOES BOX", "BOX"],
+    ["RHUBARB", null],
+  ])("%s -> %s", (name, unit) => expect(unitFromName(name)).toBe(unit));
+});
