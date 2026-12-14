@@ -7153,3 +7153,4 @@ sections 11–16.
 
 ## Milestone 20 - two assistants per trip, Prices workspace, price-sheet loading
 See docs/milestones/m20-crew-and-prices.md. Migration `20261214090000_m20_second_assistant_and_price_permission` (additive).
+- M21: order form drops Notes, adds Unit Cost / Total Cost (auto from Buying costs; manual otherwise; prices-permission only) - docs/milestones/m21-order-line-cost.md

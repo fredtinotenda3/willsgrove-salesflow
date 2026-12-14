@@ -6,6 +6,7 @@ import type { CreateOrderInput } from "@/lib/order-validation";
 import { getOrderById } from "@/lib/order-queries";
 import { dateOnlyStringToUtcDate } from "@/lib/dates";
 import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
+import { costForLine, resolveProductCosts } from "@/lib/order-cost-resolution";
 
 export type MutationFailure = {
   ok: false;
@@ -120,6 +121,18 @@ export async function createOrderCore(
   ).length;
   const orderCurrency = input.currency ?? (priceListAppliedLineCount > 0 && priceListCurrency ? priceListCurrency : "USD");
 
+  // Buying cost snapshot. A cost typed on the order (only ever accepted from
+  // someone allowed to see costs; the route drops it for everyone else) is
+  // kept as typed. A line without one gets the buying cost in force today,
+  // in the order's currency and the line's own unit, or none: never a guess.
+  const productIdsNeedingCost = input.lines.filter((line) => line.unitCost == null && line.productId).map((line) => line.productId as string);
+  const resolvedCosts = await resolveProductCosts(tx, productIdsNeedingCost, orderCurrency, now);
+  const lineCost = (line: (typeof input.lines)[number]): { unitCost: Prisma.Decimal | null; unitCostSource: string | null } => {
+    if (line.unitCost != null && String(line.unitCost).trim() !== "") return { unitCost: new Prisma.Decimal(line.unitCost), unitCostSource: "ENTERED" };
+    const found = costForLine(resolvedCosts, line.productId, line.requestedUnitCode);
+    return found !== null ? { unitCost: new Prisma.Decimal(found), unitCostSource: "BUYING_COST" } : { unitCost: null, unitCostSource: null };
+  };
+
   const created = await tx.customerOrder.create({
     data: {
       reference,
@@ -164,6 +177,7 @@ export async function createOrderCore(
               : listPriceFor(line.productId) !== null
                 ? new Prisma.Decimal(listPriceFor(line.productId) as string)
                 : null,
+          ...lineCost(line),
           salesNotes: line.salesNotes ?? null,
           isDemo,
         })),

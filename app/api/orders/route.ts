@@ -5,6 +5,8 @@ import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { listOrders, parseOrderListQuery } from "@/lib/order-queries";
 import { createOrderSchema } from "@/lib/order-validation";
 import { createOrderAndReturn } from "@/lib/orders";
+import { loadPriceActor } from "@/lib/pricing/guard";
+import { hasPricePermission } from "@/lib/pricing/access";
 
 export async function GET(request: NextRequest) {
   const auth = await requireUserOrResponse();
@@ -66,6 +68,14 @@ export async function POST(request: NextRequest) {
         { success: false, message: "Every order line needs a unit price.", fieldErrors: missingPrice },
         { status: 400 }
       );
+    }
+
+    // Buying costs are management data: a cost typed by anyone without the
+    // prices permission is dropped here (the server then looks the cost up
+    // itself), whatever the browser sent.
+    const actor = await loadPriceActor(user.id);
+    if (!actor || !hasPricePermission(actor)) {
+      for (const line of parsed.data.lines) delete line.unitCost;
     }
 
     const result = await createOrderAndReturn(parsed.data, user.id);

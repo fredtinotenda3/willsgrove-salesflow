@@ -54,7 +54,7 @@ async function loadEconomicsWhere(where: Prisma.TripWhereInput) {
           lines: {
             select: {
               dispatchedQuantity: true,
-              orderLine: { select: { approvedUnitPrice: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true, sapItemCode: true } } } },
+              orderLine: { select: { approvedUnitPrice: true, unitCost: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true, sapItemCode: true } } } },
               deliveryLine: { select: { acceptedQuantity: true, rejectedQuantity: true } },
             },
           },
@@ -124,7 +124,8 @@ async function loadEconomicsWhere(where: Prisma.TripWhereInput) {
           unitPrice: l.orderLine.approvedUnitPrice?.toFixed(4) ?? null,
           delivered: l.deliveryLine !== null,
           rejectedQuantity: (l.deliveryLine?.rejectedQuantity ?? D(0)).toFixed(4),
-          cost: costLine(row, qty, l.orderLine.requestedUnitCode),
+          // No Buying cost on file: use the cost frozen on the order line when it was created or typed (USD orders only, in the line's own unit).
+          cost: costLine(row ?? (l.orderLine.unitCost && d.order.currency === PRICING_CURRENCY ? { currency: PRICING_CURRENCY, unitCost: l.orderLine.unitCost, unitOfMeasure: l.orderLine.requestedUnitCode, effectiveFrom: date, enteredAt: date } : null), qty, l.orderLine.requestedUnitCode),
         });
       }
       orders.set(d.order.id, o);

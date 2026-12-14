@@ -1,0 +1,18 @@
+# M21 - Buying cost on order lines
+
+## What changed
+- New order: the **Notes** column is gone. **Unit Cost** and **Total Cost** columns follow Unit Price and Total.
+- Unit Cost fills itself from **Prices -> Buying costs** when the product has a cost in the same unit as the line (a per-KG cost is never put on an EA line). Where there is none, the box says so and a person types it. Typing over an automatic cost replaces it; clearing the box goes back to the cost on file.
+- Total Cost is quantity x unit cost, or type a total and the unit cost is worked out from it (4 decimals).
+- Costs are management data: the columns appear only for users with the prices permission (sales manager, administrator, or `canManagePrices`). `GET /api/orders/line-cost` answers only those users, and `POST /api/orders` drops any cost typed by anyone else.
+
+## Stored
+`OrderLine.unitCost` and `unitCostSource` (`BUYING_COST` or `ENTERED`), frozen at creation like the selling price. For every way an order is created (form, PO review, quotation conversion) the server fills the cost from Buying costs when the line has none and the unit matches; it never guesses. Migration `20261214120000_m21_order_line_cost` is additive (two nullable columns, two CHECK constraints).
+
+## Reports and the order page
+- **Order page:** users with the prices permission see Unit Cost and Total Cost per line (others never receive the data; it is loaded separately from the order and not part of the order API).
+- **Profitability and contribution:** a line is costed from Buying costs as before. Only when no Buying cost applies does the cost frozen on the order line fill in (USD orders, the line's own unit). A Buying cost on file always wins, and a unit mismatch is still reported, not papered over.
+- **Editing:** changing a line's product or unit looks its cost up again (or clears it). Lines added after the order was received get the cost too.
+
+## Tests
+`tests/m21-order-line-cost.test.ts`: arithmetic (no floats), unit matching, validation, and source checks that costs stay private.

@@ -85,6 +85,10 @@ export const orderLineInputSchema = z.object({
   // only through the (future milestone's) price-decision workflow.
   customerUnitPrice: optionalDecimalString,
 
+  // Buying cost per unit typed on the order. Only kept for users allowed to
+  // see costs (the route drops it for everyone else).
+  unitCost: optionalDecimalString,
+
   salesNotes: z.string().trim().max(1000).nullable().optional(),
 });
 

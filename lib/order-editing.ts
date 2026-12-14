@@ -27,6 +27,7 @@ import "server-only";
 import { Prisma, type OrderStatus } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
+import { costForLine, resolveProductCosts } from "@/lib/order-cost-resolution";
 
 export type LineEditMode = "full" | "priceAndNotes" | "none";
 
@@ -207,6 +208,17 @@ export async function updateOrderLine(orderId: string, lineId: string, patch: Li
     if (patch.requestedUnitCode !== undefined) data.requestedUnitCode = patch.requestedUnitCode;
     if (patch.customerUnitPrice !== undefined) data.customerUnitPrice = dec(patch.customerUnitPrice);
     if (patch.salesNotes !== undefined) data.salesNotes = patch.salesNotes;
+    // The frozen buying cost belongs to one product in one unit: when either
+    // changes it is looked up again (or cleared), never carried over.
+    const newProductId = patch.productId !== undefined ? patch.productId : line.productId;
+    const newUnit = patch.requestedUnitCode !== undefined ? patch.requestedUnitCode : line.requestedUnitCode;
+    if (newProductId !== line.productId || newUnit !== line.requestedUnitCode) {
+      const orderRow = await tx.customerOrder.findUnique({ where: { id: orderId }, select: { currency: true } });
+      const costs = newProductId && orderRow ? await resolveProductCosts(tx, [newProductId], orderRow.currency, new Date()) : new Map();
+      const found = costForLine(costs, newProductId, newUnit);
+      data.unitCost = found !== null ? dec(found) : null;
+      data.unitCostSource = found !== null ? "BUYING_COST" : null;
+    }
     if (Object.keys(data).length === 0) return { ok: false as const, status: 400, message: "Nothing to change." };
 
     const before = {

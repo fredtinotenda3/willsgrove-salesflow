@@ -2,6 +2,10 @@ import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getOrderById } from "@/lib/order-queries";
+import { getOrderLineCosts } from "@/lib/order-line-costs";
+import { loadPriceActor } from "@/lib/pricing/guard";
+import { hasPricePermission } from "@/lib/pricing/access";
+import { totalCost } from "@/lib/costs/line-cost-math";
 import { isValidId } from "@/lib/http";
 import Sidebar from "../../components/sidebar";
 import OrderLifecycleStepper from "../../components/order-lifecycle-stepper";
@@ -100,6 +104,11 @@ export default async function OrderDetailPage({ params }: RouteParams) {
   if (!order) {
     notFound();
   }
+
+  // Buying costs are management data: loaded and shown only to users with the prices permission.
+  const priceActor = await loadPriceActor(user.id);
+  const canSeeCosts = priceActor !== null && hasPricePermission(priceActor);
+  const lineCosts = canSeeCosts ? await getOrderLineCosts(order.id) : new Map<string, { unitCost: string; source: string | null }>();
 
   const customerName = order.customer?.name ?? "Unknown customer";
   // What can be corrected at this stage (same rules the edit APIs enforce).
@@ -347,7 +356,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                   <div className="px-5 pb-2">
                     <PagedRowsTable
                       noun="lines"
-                      minWidth={editPolicy?.editable ? 860 : 790}
+                      minWidth={(editPolicy?.editable ? 860 : 790) + (canSeeCosts ? 200 : 0)}
                       colgroup={
                         <colgroup>
                           <col style={{ width: 40 }} />
@@ -358,6 +367,8 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                           <col style={{ width: 128 }} />
                           <col style={{ width: 96 }} />
                           <col style={{ width: 112 }} />
+                          {canSeeCosts && <col style={{ width: 100 }} />}
+                          {canSeeCosts && <col style={{ width: 100 }} />}
                           {editPolicy?.editable && <col style={{ width: 64 }} />}
                         </colgroup>
                       }
@@ -371,6 +382,8 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                           <th scope="col" className={XL.th}>Unit Price</th>
                           <th scope="col" className={XL.th}>Tax</th>
                           <th scope="col" className={XL.th}>Line Total</th>
+                          {canSeeCosts && <th scope="col" className={XL.th}>Unit Cost</th>}
+                          {canSeeCosts && <th scope="col" className={XL.th}>Total Cost</th>}
                           {editPolicy?.editable && <th scope="col" className={XL.th}>Edit</th>}
                         </tr>
                       }
@@ -444,6 +457,16 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                                 lineAmount.text
                               )}
                             </td>
+                            {canSeeCosts && (
+                              <td className={XL.td}>
+                                {lineCosts.get(line.id) ? formatCurrencyAmount(order.currency, lineCosts.get(line.id)!.unitCost) : <span className="text-gray-300">--</span>}
+                              </td>
+                            )}
+                            {canSeeCosts && (
+                              <td className={XL.td}>
+                                {lineCosts.get(line.id) ? formatCurrencyAmount(order.currency, totalCost(line.requestedQuantity, lineCosts.get(line.id)!.unitCost) ?? "0") : <span className="text-gray-300">--</span>}
+                              </td>
+                            )}
                             {editPolicy?.editable && (
                               <td className={XL.td}>
                                 <OrderLineActions

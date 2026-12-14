@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { costUnitMatches, formatScaled, parseScaled, totalCost, unitCostFromTotal } from "@/lib/costs/line-cost-math";
+import { costForLine, type ResolvedLineCost } from "@/lib/order-cost-resolution";
+import { createOrderSchema } from "@/lib/order-validation";
+
+describe("line cost arithmetic", () => {
+  it("multiplies quantity by unit cost without float error", () => {
+    expect(totalCost("10", "1.25")).toBe("12.50");
+    expect(totalCost("0.1", "0.2")).toBe("0.02");
+    expect(totalCost("3", "0.3333")).toBe("1.00");
+    expect(totalCost("12.5", "2.7")).toBe("33.75");
+  });
+  it("returns null for anything that is not a number", () => {
+    expect(totalCost("", "1")).toBeNull();
+    expect(totalCost("2", "abc")).toBeNull();
+    expect(totalCost("2", "-1")).toBeNull();
+  });
+  it("works out the unit cost from a typed total", () => {
+    expect(unitCostFromTotal("10", "12.5")).toBe("1.25");
+    expect(unitCostFromTotal("3", "1")).toBe("0.3333");
+    expect(unitCostFromTotal("3", "2")).toBe("0.6667");
+  });
+  it("refuses to divide by zero or by nothing", () => {
+    expect(unitCostFromTotal("0", "5")).toBeNull();
+    expect(unitCostFromTotal("", "5")).toBeNull();
+    expect(unitCostFromTotal("4", "")).toBeNull();
+  });
+  it("round-trips a total through its unit cost", () => {
+    const unit = unitCostFromTotal("8", "20")!;
+    expect(totalCost("8", unit)).toBe("20.00");
+  });
+  it("parse/format are inverse for 4dp values", () => {
+    expect(formatScaled(parseScaled("12.3400")!)).toBe("12.34");
+    expect(formatScaled(parseScaled("5")!, 2)).toBe("5.00");
+  });
+});
+
+describe("which cost applies to a line", () => {
+  const costs = new Map<string, ResolvedLineCost>([["p1", { unitCost: "2.5000", unitOfMeasure: "KG" }]]);
+  it("applies the cost only in the same unit", () => {
+    expect(costUnitMatches("KG", "kg")).toBe(true);
+    expect(costForLine(costs, "p1", "KG")).toBe("2.5000");
+    expect(costForLine(costs, "p1", "EA")).toBeNull();
+  });
+  it("never invents a cost", () => {
+    expect(costForLine(costs, "p2", "KG")).toBeNull();
+    expect(costForLine(costs, null, "KG")).toBeNull();
+    expect(costForLine(costs, "p1", "")).toBeNull();
+  });
+});
+
+describe("order line input", () => {
+  const base = { customerId: "c1", source: "MANUAL", lines: [{ originalProductDescription: "X", requestedQuantity: "1", requestedUnitCode: "KG", customerUnitPrice: "3" }] };
+  it("accepts a unit cost and rejects a negative or non-numeric one", () => {
+    expect(createOrderSchema.safeParse({ ...base, lines: [{ ...base.lines[0], unitCost: "1.5" }] }).success).toBe(true);
+    expect(createOrderSchema.safeParse({ ...base, lines: [{ ...base.lines[0], unitCost: "-1" }] }).success).toBe(false);
+    expect(createOrderSchema.safeParse({ ...base, lines: [{ ...base.lines[0], unitCost: "abc" }] }).success).toBe(false);
+  });
+  it("still accepts a line with no cost and no notes", () => {
+    expect(createOrderSchema.safeParse(base).success).toBe(true);
+  });
+});
+
+describe("costs stay private", () => {
+  it("the orders route drops a typed cost unless the user has the prices permission", () => {
+    const src = readFileSync("app/api/orders/route.ts", "utf8");
+    expect(src).toMatch(/hasPricePermission\(actor\)/);
+    expect(src).toMatch(/delete line\.unitCost/);
+  });
+  it("the cost lookup route is guarded and returns no cost to other users", () => {
+    const src = readFileSync("app/api/orders/line-cost/route.ts", "utf8");
+    expect(src).toMatch(/guardPrices\(null, "read"\)/);
+    expect(src).toMatch(/if \(!guard\.canEdit\) return NextResponse\.json\(\{ success: true, canSeeCosts: false \}/);
+  });
+  it("the form no longer has a Notes column", () => {
+    const src = readFileSync("app/orders/new/page.tsx", "utf8");
+    expect(src).not.toMatch(/>Notes<\/TableHead>/);
+    expect(src).toMatch(/Unit Cost/);
+    expect(src).toMatch(/Total Cost/);
+  });
+});
+
+describe("reports and edits use the frozen cost safely", () => {
+  it("profitability and contribution fall back to the order-line cost only when no Buying cost applies, in USD", () => {
+    const prof = readFileSync("lib/profitability/queries.ts", "utf8");
+    expect(prof).toMatch(/row \?\? \(l\.orderLine\.unitCost && d\.order\.currency === PRICING_CURRENCY/);
+    const contrib = readFileSync("lib/contribution/queries.ts", "utf8");
+    expect(contrib).toMatch(/!row && l\.orderLine\.unitCost && d\.order\.currency === CONTRIBUTION_CURRENCY/);
+  });
+  it("changing a line's product or unit looks the cost up again instead of keeping the old one", () => {
+    const src = readFileSync("lib/order-editing.ts", "utf8");
+    expect(src).toMatch(/newProductId !== line\.productId \|\| newUnit !== line\.requestedUnitCode/);
+    expect(src).toMatch(/data\.unitCostSource = found !== null \? "BUYING_COST" : null/);
+  });
+  it("lines added after the order was received get the cost too", () => {
+    expect(readFileSync("lib/order-amendments.ts", "utf8")).toMatch(/costForLine\(costs, line\.productId, line\.requestedUnitCode\)/);
+  });
+  it("the order page loads costs only for users with the prices permission", () => {
+    const src = readFileSync("app/orders/[id]/page.tsx", "utf8");
+    expect(src).toMatch(/canSeeCosts = priceActor !== null && hasPricePermission\(priceActor\)/);
+    expect(src).toMatch(/canSeeCosts \? await getOrderLineCosts/);
+  });
+});

@@ -18,6 +18,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
+import { costForLine, resolveProductCosts } from "@/lib/order-cost-resolution";
 import type { OrderLineInput } from "@/lib/order-validation";
 import { getOrderEditPolicyTx } from "@/lib/order-editing";
 
@@ -64,6 +65,8 @@ export async function addOrderLines(
     const canApply = resolved?.currencyCode != null && resolved.currencyCode === order.currency;
     const listPrice = (productId: string | null | undefined) => (canApply && productId ? (resolved?.priceByProductId.get(productId) ?? null) : null);
 
+    const costs = await resolveProductCosts(tx, lines.filter((l) => l.productId).map((l) => l.productId as string), order.currency, new Date());
+
     const start = (order.lines[0]?.lineNumber ?? 0) + 1;
     const numbers: number[] = [];
     for (const [i, line] of lines.entries()) {
@@ -78,6 +81,10 @@ export async function addOrderLines(
           requestedQuantity: new Prisma.Decimal(line.requestedQuantity),
           requestedUnitCode: line.requestedUnitCode,
           customerUnitPrice: price != null ? new Prisma.Decimal(price) : null,
+          ...(() => {
+            const c = costForLine(costs, line.productId, line.requestedUnitCode);
+            return c !== null ? { unitCost: new Prisma.Decimal(c), unitCostSource: "BUYING_COST" } : {};
+          })(),
           salesNotes: line.salesNotes ?? null,
           isDemo: order.isDemo,
         },

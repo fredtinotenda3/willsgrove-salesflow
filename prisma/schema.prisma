@@ -1016,6 +1016,14 @@ model OrderLine {
   approvedUnitPrice Decimal? @db.Decimal(18, 4)
   lineTotal         Decimal? @db.Decimal(18, 4)
 
+  /// Buying cost per line unit, in the order's currency, frozen when the
+  /// order is created (read from Buying costs, or typed by someone allowed
+  /// to see costs). Null = no cost known. Never shown to people without the
+  /// prices permission.
+  unitCost       Decimal? @db.Decimal(18, 4)
+  /// BUYING_COST (looked up) or ENTERED (typed on the order).
+  unitCostSource String?
+
   verificationStatus VerificationStatus @default(NOT_STARTED)
 
   salesNotes String?

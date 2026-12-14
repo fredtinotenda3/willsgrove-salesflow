@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { costUnitMatches, totalCost, unitCostFromTotal } from "@/lib/costs/line-cost-math";
 import Link from "next/link";
 import { toast } from "sonner";
 import { AnchoredDropdown } from "@/app/components/anchored-dropdown";
@@ -131,7 +132,13 @@ type LineDraft = {
   requestedQuantity: string;
   requestedUnitCode: string;
   customerUnitPrice: string;
-  salesNotes: string;
+  // Buying cost per unit. `unitCost` is what a person typed (empty = use the
+  // buying cost on file, if any); `costOnFile` is what Buying costs says for
+  // the chosen product; `totalCostTyped` is a total typed instead of a unit
+  // cost. Only used by people allowed to see costs.
+  unitCost: string;
+  totalCostTyped: string;
+  costOnFile: { unitCost: string; unitOfMeasure: string } | null;
   suggestions: ProductSuggestion[];
   showSuggestions: boolean;
   error: string | null;
@@ -177,7 +184,9 @@ function newLine(key?: string): LineDraft {
     requestedQuantity: "",
     requestedUnitCode: "",
     customerUnitPrice: "",
-    salesNotes: "",
+    unitCost: "",
+    totalCostTyped: "",
+    costOnFile: null,
     suggestions: [],
     showSuggestions: false,
     error: null,
@@ -239,12 +248,19 @@ function isLineBlank(line: LineDraft): boolean {
     line.requestedQuantity.trim() === "" &&
     line.requestedUnitCode.trim() === "" &&
     line.customerUnitPrice.trim() === "" &&
-    line.salesNotes.trim() === ""
+    line.unitCost.trim() === ""
   );
 }
 
 function getStartedLines(lines: LineDraft[]): LineDraft[] {
   return lines.filter((line) => !isLineBlank(line));
+}
+
+/** The unit cost shown for a line: what was typed, else the buying cost on file when it is in the line's own unit, else empty. */
+function effectiveUnitCost(line: LineDraft): { value: string; auto: boolean } {
+  if (line.unitCost.trim() !== "") return { value: line.unitCost, auto: false };
+  if (line.costOnFile && costUnitMatches(line.costOnFile.unitOfMeasure, line.requestedUnitCode)) return { value: line.costOnFile.unitCost, auto: true };
+  return { value: "", auto: false };
 }
 
 function blankToUndefined(value: string): string | undefined {
@@ -344,6 +360,8 @@ export default function NewOrderPage() {
   const [createCustomerOpen, setCreateCustomerOpen] = useState(false);
   const [productDialogLineKey, setProductDialogLineKey] = useState<string | null>(null);
   const [canManageCatalogue, setCanManageCatalogue] = useState(false);
+  // Buying costs are visible only to people with the prices permission (the server decides).
+  const [canSeeCosts, setCanSeeCosts] = useState(false);
   // Currency of the price list that prefilled line prices. Sent with the order so
   // the order is priced and denominated in the same currency as its snapshot prices.
   const [priceListCurrency, setPriceListCurrency] = useState<string | null>(null);
@@ -447,6 +465,19 @@ export default function NewOrderPage() {
       .then((data) => {
         const role = data?.user?.role;
         if (!cancelled && (role === "SALES_MANAGER" || role === "ADMINISTRATOR")) setCanManageCatalogue(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/orders/line-cost", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data?.canSeeCosts === true) setCanSeeCosts(true);
       })
       .catch(() => {});
     return () => {
@@ -731,10 +762,12 @@ export default function NewOrderPage() {
               showSuggestions: false,
               priceListHint: null,
               parseNote: null,
+              costOnFile: null,
             }
           : line
       )
     );
+    if (canSeeCosts) lookupBuyingCost(key, product.id);
 
     // Real-world fix: customer price should auto-fill from Willsgrove's
     // own price list, not require the operator to type/guess it. Mirrors
@@ -743,6 +776,20 @@ export default function NewOrderPage() {
     if (selectedCustomer) {
       lookupPriceListPrice(key, selectedCustomer.id, product.id);
     }
+  }
+
+  // Reads the buying cost on file for the chosen product. It is only shown
+  // when its unit equals the line's unit (see effectiveUnitCost), and a cost
+  // someone typed is never replaced.
+  function lookupBuyingCost(key: string, productId: string) {
+    fetch(`/api/orders/line-cost?productId=${encodeURIComponent(productId)}&currency=${encodeURIComponent(priceListCurrency ?? "USD")}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data: { success?: boolean; cost?: { unitCost: string; unitOfMeasure: string } | null }) => {
+        if (!data.success) return;
+        const found = data.cost ? { unitCost: data.cost.unitCost, unitOfMeasure: data.cost.unitOfMeasure } : null;
+        setLines((prev) => prev.map((line) => (line.key === key && line.productId === productId ? { ...line, costOnFile: found } : line)));
+      })
+      .catch(() => {});
   }
 
   // Only fills a BLANK price, so re-selecting a product (or picking a
@@ -969,6 +1016,9 @@ export default function NewOrderPage() {
       if (!/^\d{1,14}(\.\d{1,4})?$/.test(line.customerUnitPrice.trim())) {
         return { error: "Unit price must be a number with up to 4 decimal places.", startedLines, lineKey: line.key };
       }
+      if (canSeeCosts && line.unitCost.trim() !== "" && !/^\d{1,14}(\.\d{1,4})?$/.test(line.unitCost.trim())) {
+        return { error: "Unit cost must be a number with up to 4 decimal places.", startedLines, lineKey: line.key };
+      }
     }
 
     const hasPastedText = pastedText.trim() !== "";
@@ -1061,7 +1111,8 @@ export default function NewOrderPage() {
         requestedQuantity: line.requestedQuantity.trim(),
         requestedUnitCode: line.requestedUnitCode.trim().toUpperCase(),
         customerUnitPrice: blankToUndefined(line.customerUnitPrice),
-        salesNotes: blankToUndefined(line.salesNotes),
+        // Only a cost someone typed is sent; otherwise the server looks the cost up itself.
+        ...(canSeeCosts ? { unitCost: blankToUndefined(line.unitCost) } : {}),
       })),
     };
 
@@ -1667,13 +1718,14 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
               <Table className="table-fixed border-collapse text-xs">
                 <colgroup>
                   <col style={{ width: 32 }} />
-                  <col style={{ width: "19%" }} />
-                  <col style={{ width: "19%" }} />
-                  <col style={{ width: "8%" }} />
-                  <col style={{ width: "8%" }} />
-                  <col style={{ width: "11%" }} />
-                  <col style={{ width: "11%" }} />
-                  <col style={{ width: "20%" }} />
+                  <col style={{ width: canSeeCosts ? "18%" : "24%" }} />
+                  <col style={{ width: canSeeCosts ? "18%" : "30%" }} />
+                  <col style={{ width: canSeeCosts ? "8%" : "10%" }} />
+                  <col style={{ width: canSeeCosts ? "8%" : "10%" }} />
+                  <col style={{ width: canSeeCosts ? "11%" : "13%" }} />
+                  <col style={{ width: canSeeCosts ? "11%" : "13%" }} />
+                  {canSeeCosts && <col style={{ width: "13%" }} />}
+                  {canSeeCosts && <col style={{ width: "13%" }} />}
                   <col style={{ width: 32 }} />
                 </colgroup>
                 <TableHeader className="bg-[#FAFBF9]">
@@ -1685,7 +1737,8 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                     <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit *</TableHead>
                     <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit Price *</TableHead>
                     <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Total</TableHead>
-                    <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Notes</TableHead>
+                    {canSeeCosts && <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit Cost</TableHead>}
+                    {canSeeCosts && <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Total Cost</TableHead>}
                     <TableHead className="px-2 py-2" />
                   </TableRow>
                 </TableHeader>
@@ -1793,7 +1846,12 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             type="text"
                             inputMode="decimal"
                             value={line.requestedQuantity}
-                            onChange={(event) => updateLine(line.key, { requestedQuantity: event.target.value })}
+                            onChange={(event) => {
+                              const qty = event.target.value;
+                              // A typed total stays the source of truth: the unit cost follows the new quantity.
+                              if (line.totalCostTyped !== "") updateLine(line.key, { requestedQuantity: qty, unitCost: unitCostFromTotal(qty, line.totalCostTyped) ?? "" });
+                              else updateLine(line.key, { requestedQuantity: qty });
+                            }}
                             placeholder="10"
                             className={CELL_INPUT}
                           />
@@ -1842,15 +1900,44 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               value, never OrderLine.lineTotal itself. */}
                           {computeLinePreviewTotal(line.requestedQuantity, line.customerUnitPrice) ?? "--"}
                         </TableCell>
-                        <TableCell className="border-r border-gray-100 p-0">
-                          <Input
-                            type="text"
-                            value={line.salesNotes}
-                            onChange={(event) => updateLine(line.key, { salesNotes: event.target.value })}
-                            placeholder="Optional"
-                            className={CELL_INPUT}
-                          />
-                        </TableCell>
+                        {canSeeCosts && (
+                          <TableCell className="border-r border-gray-100 p-0">
+                            {/* Unit cost: filled from Buying costs when the product has one in this line's unit;
+                                type it when there is none (or to override it). Clearing the box goes back to the cost on file. */}
+                            <Input
+                              type="text"
+                              inputMode="decimal"
+                              value={effectiveUnitCost(line).value}
+                              onChange={(event) => updateLine(line.key, { unitCost: event.target.value, totalCostTyped: "" })}
+                              placeholder="Cost"
+                              aria-label={`Unit cost, line ${index + 1}`}
+                              className={CELL_INPUT}
+                            />
+                            {effectiveUnitCost(line).auto && <p className="truncate px-2 pb-1 text-[9px] text-green-600">From Buying costs</p>}
+                            {!effectiveUnitCost(line).auto && line.unitCost.trim() === "" && line.costOnFile && (
+                              <p className="truncate px-2 pb-1 text-[9px] text-amber-600">Cost on file is per {line.costOnFile.unitOfMeasure}. Enter the cost for {line.requestedUnitCode.trim() || "this unit"}.</p>
+                            )}
+                            {line.productId && !line.costOnFile && line.unitCost.trim() === "" && <p className="truncate px-2 pb-1 text-[9px] text-gray-400">No cost on file. Enter one.</p>}
+                          </TableCell>
+                        )}
+                        {canSeeCosts && (
+                          <TableCell className="border-r border-gray-100 p-0">
+                            {/* Total cost: quantity x unit cost, or type the total and the unit cost is worked out from it. */}
+                            <Input
+                              type="text"
+                              inputMode="decimal"
+                              value={line.totalCostTyped !== "" ? line.totalCostTyped : (totalCost(line.requestedQuantity, effectiveUnitCost(line).value) ?? "")}
+                              onChange={(event) => {
+                                const typed = event.target.value;
+                                const unit = unitCostFromTotal(line.requestedQuantity, typed);
+                                updateLine(line.key, { totalCostTyped: typed, unitCost: unit ?? "" });
+                              }}
+                              placeholder="Total"
+                              aria-label={`Total cost, line ${index + 1}`}
+                              className={CELL_INPUT}
+                            />
+                          </TableCell>
+                        )}
                         <TableCell className="px-1 py-2 text-center">
                           {lines.length > 1 && (
                             <Button
@@ -1869,7 +1956,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                       {line.parseNote && (
                         <TableRow className="border-b border-gray-100">
                           <TableCell />
-                          <TableCell colSpan={8} className="bg-amber-50 px-2 py-1.5 text-[11px] font-medium text-amber-900">
+                          <TableCell colSpan={canSeeCosts ? 9 : 7} className="bg-amber-50 px-2 py-1.5 text-[11px] font-medium text-amber-900">
                             {line.parseNote}
                           </TableCell>
                         </TableRow>
@@ -1877,7 +1964,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                       {line.error && (
                         <TableRow className="border-b border-gray-100">
                           <TableCell />
-                          <TableCell colSpan={8} className="px-2 py-1 text-[11px] text-red-600">
+                          <TableCell colSpan={canSeeCosts ? 9 : 7} className="px-2 py-1 text-[11px] text-red-600">
                             {line.error}
                           </TableCell>
                         </TableRow>
@@ -1887,7 +1974,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                 </TableBody>
                 <TableFooter className="bg-white">
                   <TableRow>
-                    <TableCell colSpan={9} className="border-t border-gray-200 bg-white p-0">
+                    <TableCell colSpan={canSeeCosts ? 10 : 8} className="border-t border-gray-200 bg-white p-0">
                       <Button
                         type="button"
                         variant="ghost"
