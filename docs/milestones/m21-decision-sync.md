@@ -14,3 +14,6 @@ Open Reports -> Decision Intelligence with no filters (press Reset) once. The st
 
 ## Not verified here
 No live database or browser: the plan logic is unit-tested, the bulk statements compile but have not run against Postgres.
+
+## Customers with no purchase history are no longer listed
+The "No purchase history on record" observation was produced for every customer that had never been invoiced: 2,650 informational rows for an imported customer master, none of which implied an action. Only customers who bought and then went quiet (last invoice 90+ days before the as-of date) are reported now. The stored rows close automatically on the next full default-view load. The rule function itself is unchanged.

@@ -57,3 +57,12 @@ describe("full evaluation detection", () => {
     expect(canonicalJson({ a: 1, b: [2, { c: 3, d: 4 }] })).toBe(canonicalJson({ b: [2, { d: 4, c: 3 }], a: 1 }));
   });
 });
+
+import { readFileSync } from "node:fs";
+describe("customers with no purchase history", () => {
+  it("are no longer reported one by one", () => {
+    const src = readFileSync("lib/reporting/decision-intelligence-queries.ts", "utf8");
+    expect(src).toMatch(/if \(hasAnyOrderHistory && daysSinceLastOrder !== null && daysSinceLastOrder >= CUSTOMER_RECENCY_THRESHOLD_DAYS\)/);
+    expect(src).not.toMatch(/if \(!hasAnyOrderHistory \|\|/);
+  });
+});

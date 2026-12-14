@@ -241,7 +241,11 @@ async function fetchCustomerInsufficientRecentActivity(filters: ReportFilters, d
     const lastInvoice = lastInvoiceByCustomer.get(customer.id);
     const hasAnyOrderHistory = lastInvoice !== undefined;
     const daysSinceLastOrder = hasAnyOrderHistory ? computeDaysSinceLastQualifyingInvoice(asOfDate, lastInvoice!.toISOString().slice(0, 10)) : null;
-    if (!hasAnyOrderHistory || (daysSinceLastOrder !== null && daysSinceLastOrder >= CUSTOMER_RECENCY_THRESHOLD_DAYS)) {
+    // A customer with NO invoice history at all is the normal state of an imported customer master (thousands of
+    // accounts that have never bought): reporting each one buried the real findings and made every page view
+    // write thousands of rows. Only customers who did buy and then went quiet are reported. The rule itself
+    // (evaluateCustomerInsufficientRecentActivity) still handles the no-history case if it is ever given one.
+    if (hasAnyOrderHistory && daysSinceLastOrder !== null && daysSinceLastOrder >= CUSTOMER_RECENCY_THRESHOLD_DAYS) {
       results.push({ customerId: customer.id, customerName: customer.name, daysSinceLastOrder, hasAnyOrderHistory, recencyThresholdDays: CUSTOMER_RECENCY_THRESHOLD_DAYS });
     }
   }
