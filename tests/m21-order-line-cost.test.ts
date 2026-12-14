@@ -115,3 +115,27 @@ describe("backfill script", () => {
     expect(src).toMatch(/costForLine\(costs, line\.productId, line\.requestedUnitCode\)/);
   });
 });
+
+describe("editing a line's cost on the order page", () => {
+  const route = readFileSync("app/api/orders/[id]/lines/[lineId]/cost/route.ts", "utf8");
+  const lib = readFileSync("lib/order-line-cost-edit.ts", "utf8");
+  it("needs the prices permission and a same-site request", () => {
+    expect(route).toMatch(/guardPrices\(request, "edit"\)/);
+  });
+  it("accepts only a non-negative decimal or null", () => {
+    expect(route).toMatch(/z\.object\(\{ unitCost: optionalDecimalString \}\)\.strict\(\)/);
+  });
+  it("is audited with the old and new value, marks the cost as typed, and refuses a cancelled order", () => {
+    expect(lib).toMatch(/ORDER_LINE_COST_UPDATED/);
+    expect(lib).toMatch(/beforeData: \{ unitCost: before/);
+    expect(lib).toMatch(/unitCostSource: next === null \? null : "ENTERED"/);
+    expect(lib).toMatch(/status === "CANCELLED"/);
+  });
+  it("only looks at lines that belong to the order in the URL", () => {
+    expect(lib).toMatch(/where: \{ id: lineId, orderId \}/);
+  });
+  it("the order page shows the editable cells only to users with the prices permission", () => {
+    const page = readFileSync("app/orders/[id]/page.tsx", "utf8");
+    expect(page).toMatch(/\{canSeeCosts && \(\s*<LineCostCells/);
+  });
+});

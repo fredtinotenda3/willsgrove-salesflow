@@ -5,7 +5,7 @@ import { getOrderById } from "@/lib/order-queries";
 import { getOrderLineCosts } from "@/lib/order-line-costs";
 import { loadPriceActor } from "@/lib/pricing/guard";
 import { hasPricePermission } from "@/lib/pricing/access";
-import { totalCost } from "@/lib/costs/line-cost-math";
+import { LineCostCells } from "./line-cost-cells";
 import { isValidId } from "@/lib/http";
 import Sidebar from "../../components/sidebar";
 import OrderLifecycleStepper from "../../components/order-lifecycle-stepper";
@@ -458,14 +458,15 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                               )}
                             </td>
                             {canSeeCosts && (
-                              <td className={XL.td}>
-                                {lineCosts.get(line.id) ? formatCurrencyAmount(order.currency, lineCosts.get(line.id)!.unitCost) : <span className="text-gray-300">--</span>}
-                              </td>
-                            )}
-                            {canSeeCosts && (
-                              <td className={XL.td}>
-                                {lineCosts.get(line.id) ? formatCurrencyAmount(order.currency, totalCost(line.requestedQuantity, lineCosts.get(line.id)!.unitCost) ?? "0") : <span className="text-gray-300">--</span>}
-                              </td>
+                              <LineCostCells
+                                orderId={order.id}
+                                lineId={line.id}
+                                lineNumber={line.lineNumber}
+                                quantity={line.requestedQuantity}
+                                currency={order.currency}
+                                unitCost={lineCosts.get(line.id)?.unitCost ?? null}
+                                source={lineCosts.get(line.id)?.source ?? null}
+                              />
                             )}
                             {editPolicy?.editable && (
                               <td className={XL.td}>

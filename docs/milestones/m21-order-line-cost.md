@@ -20,3 +20,6 @@
 ## Orders created before M21
 Their lines have no frozen cost. Run once, after the Buying costs are loaded:
 `npx tsx --conditions=react-server scripts/backfill-order-line-costs.ts` (dry run), then add `--confirm`. Optional `--order <REF>` (repeatable) limits it to named orders. It costs only lines that have none, with the cost in force today, in the order's currency and the line's own unit; everything else is left empty and counted. Safe to run twice. Until it is run, reports still cost delivered lines from Buying costs at the delivery date as before; only the order page's cost columns stay empty.
+
+## Editing a cost on the order page
+Unit Cost and Total Cost on an order are editable by users with the prices permission. Type a unit cost, or a total and the unit cost is worked out from the quantity; it saves when you leave the box or press Enter. Clearing the unit cost removes the cost from the line. A typed cost shows a small "typed" mark. `PUT /api/orders/[id]/lines/[lineId]/cost` checks the permission and same-site origin, and every change is audited (`ORDER_LINE_COST_UPDATED`, old and new value). It works at any stage of an order except a cancelled one, because it corrects management data, not what was ordered.
