@@ -1016,6 +1016,9 @@ export default function NewOrderPage() {
       if (!/^\d{1,14}(\.\d{1,4})?$/.test(line.customerUnitPrice.trim())) {
         return { error: "Unit price must be a number with up to 4 decimal places.", startedLines, lineKey: line.key };
       }
+      if (canSeeCosts && effectiveUnitCost(line).value.trim() === "") {
+        return { error: "Every order line you've started needs a unit cost. It fills from Buying costs when one is on file; otherwise type it.", startedLines, lineKey: line.key };
+      }
       if (canSeeCosts && line.unitCost.trim() !== "" && !/^\d{1,14}(\.\d{1,4})?$/.test(line.unitCost.trim())) {
         return { error: "Unit cost must be a number with up to 4 decimal places.", startedLines, lineKey: line.key };
       }
@@ -1737,7 +1740,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                     <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit *</TableHead>
                     <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit Price *</TableHead>
                     <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Total</TableHead>
-                    {canSeeCosts && <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit Cost</TableHead>}
+                    {canSeeCosts && <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit Cost *</TableHead>}
                     {canSeeCosts && <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Total Cost</TableHead>}
                     <TableHead className="px-2 py-2" />
                   </TableRow>
@@ -1909,7 +1912,9 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               inputMode="decimal"
                               value={effectiveUnitCost(line).value}
                               onChange={(event) => updateLine(line.key, { unitCost: event.target.value, totalCostTyped: "" })}
-                              placeholder="Cost"
+                              placeholder="Required"
+                              required
+                              aria-required="true"
                               aria-label={`Unit cost, line ${index + 1}`}
                               className={CELL_INPUT}
                             />

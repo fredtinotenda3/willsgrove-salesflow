@@ -7,6 +7,8 @@ import { createOrderSchema } from "@/lib/order-validation";
 import { createOrderAndReturn } from "@/lib/orders";
 import { loadPriceActor } from "@/lib/pricing/guard";
 import { hasPricePermission } from "@/lib/pricing/access";
+import { costForLine, resolveProductCosts } from "@/lib/order-cost-resolution";
+import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
   const auth = await requireUserOrResponse();
@@ -76,6 +78,21 @@ export async function POST(request: NextRequest) {
     const actor = await loadPriceActor(user.id);
     if (!actor || !hasPricePermission(actor)) {
       for (const line of parsed.data.lines) delete line.unitCost;
+    } else {
+      // For people who can see costs the unit cost is required on every line,
+      // like the unit price: typed, or found in Buying costs in the line's unit.
+      const lookups = parsed.data.lines.filter((line) => !line.unitCost && line.productId).map((line) => line.productId as string);
+      const costs = await resolveProductCosts(prisma, lookups, parsed.data.currency ?? "USD", new Date());
+      const missingCost: Record<string, string> = {};
+      parsed.data.lines.forEach((line, index) => {
+        if (line.unitCost && String(line.unitCost).trim() !== "") return;
+        if (costForLine(costs, line.productId, line.requestedUnitCode) === null) {
+          missingCost[`lines.${index}.unitCost`] = "Unit cost is required: none is on file in this unit, so enter it.";
+        }
+      });
+      if (Object.keys(missingCost).length > 0) {
+        return NextResponse.json({ success: false, message: "Every order line needs a unit cost.", fieldErrors: missingCost }, { status: 400 });
+      }
     }
 
     const result = await createOrderAndReturn(parsed.data, user.id);

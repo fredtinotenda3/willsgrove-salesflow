@@ -139,3 +139,21 @@ describe("editing a line's cost on the order page", () => {
     expect(page).toMatch(/\{canSeeCosts && \(\s*<LineCostCells/);
   });
 });
+
+describe("unit cost is required on order creation (for users who see costs)", () => {
+  it("the form blocks a line with no cost, typed or on file", () => {
+    const src = readFileSync("app/orders/new/page.tsx", "utf8");
+    expect(src).toMatch(/canSeeCosts && effectiveUnitCost\(line\)\.value\.trim\(\) === ""/);
+    expect(src).toMatch(/Unit Cost \*/);
+  });
+  it("the server refuses a line with no typed cost and none on file in its unit", () => {
+    const src = readFileSync("app/api/orders/route.ts", "utf8");
+    expect(src).toMatch(/lines\.\$\{index\}\.unitCost/);
+    expect(src).toMatch(/costForLine\(costs, line\.productId, line\.requestedUnitCode\) === null/);
+  });
+  it("users without the prices permission are not asked for a cost", () => {
+    const src = readFileSync("app/api/orders/route.ts", "utf8");
+    expect(src.indexOf("delete line.unitCost")).toBeLessThan(src.indexOf("Unit cost is required"));
+    expect(src).toMatch(/\} else \{\s*\/\/ For people who can see costs/);
+  });
+});

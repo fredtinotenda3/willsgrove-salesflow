@@ -23,3 +23,6 @@ Their lines have no frozen cost. Run once, after the Buying costs are loaded:
 
 ## Editing a cost on the order page
 Unit Cost and Total Cost on an order are editable by users with the prices permission. Type a unit cost, or a total and the unit cost is worked out from the quantity; it saves when you leave the box or press Enter. Clearing the unit cost removes the cost from the line. A typed cost shows a small "typed" mark. `PUT /api/orders/[id]/lines/[lineId]/cost` checks the permission and same-site origin, and every change is audited (`ORDER_LINE_COST_UPDATED`, old and new value). It works at any stage of an order except a cancelled one, because it corrects management data, not what was ordered.
+
+## Unit Cost is required on a new order
+For users who see costs, every line needs a unit cost, exactly like Unit Price: filled from Buying costs when the product has one in the line's unit, otherwise typed. The form blocks the submit, and the server refuses the order (`lines.N.unitCost`) if a line has neither a typed cost nor a matching Buying cost. Users without the prices permission are not asked for a cost; the server still fills it when it can. Orders from PO review and quotation conversion are unchanged (cost filled when found, otherwise left empty).
