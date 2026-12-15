@@ -112,15 +112,15 @@ function requestedChart(f: WindowFacts, scope: string): DChart {
 function invoiceTripChart(f: WindowFacts, scope: string): DChart {
   const rows = f.invoiced.rows.filter((r) => r.invoiceTotal !== null && r.currency.toUpperCase() === "USD").slice(0, 15);
   return {
-    kind: "bars",
+    kind: "hbars",
     title: `Each invoice against the trip cost of delivering it (${scope})`,
-    howToRead: "Per invoice: the invoice value and its share of the trip cost (the trip's cost split by the trip's allocation method). No bar for trip cost = not on a trip yet, or the trip has no cost recorded.",
+    howToRead: "Per invoice, named by its customer: the invoice value and its share of the trip cost (the trip's cost split by the trip's allocation method). Hover for the invoice number. No bar for trip cost = not on a trip yet, or the trip has no cost recorded.",
     format: "usd",
     series: [
       { key: "invoice", label: "Invoice value", color: COLORS.moneyIn },
       { key: "trip", label: "Trip cost share", color: COLORS.tripCost },
     ],
-    rows: rows.map((r) => ({ label: r.invoiceNumber, values: { invoice: num(r.invoiceTotal!), trip: r.tripCostShare === null ? null : num(r.tripCostShare) } })),
+    rows: rows.map((r) => ({ label: `${r.customer} · ${r.invoiceNumber}`, values: { invoice: num(r.invoiceTotal!), trip: r.tripCostShare === null ? null : num(r.tripCostShare) } })),
     emptyText: `No USD invoice is dated ${scope}.`,
   };
 }
