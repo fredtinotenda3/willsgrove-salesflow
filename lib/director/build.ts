@@ -142,8 +142,28 @@ function invoiceSection(f: WindowFacts, scope: string): DSection {
       columns: ["Invoice", "Order", "Customer", "Invoice value", "Trip", "Trip cost share", "Cost basis", "After delivery cost"],
       rows: f.invoiced.rows.map((r) => [r.invoiceNumber, r.orderReference ?? "not matched", r.customer, r.invoiceTotal === null ? "no total" : `${r.currency} ${Number(r.invoiceTotal).toFixed(2)}`, r.tripReference ?? "—", r.tripCostShare === null ? "—" : money(r.tripCostShare), r.costBasis, r.afterDeliveryCost === null ? "—" : money(r.afterDeliveryCost)]),
       emptyText: `No invoice is dated ${scope}.`,
+      // The trip page carries the profit graphs for the whole trip and each of its invoices.
+      rowHrefs: f.invoiced.rows.map((r) => (r.tripId ? `/trips/${r.tripId}` : r.orderId ? `/orders/${r.orderId}` : null)),
     },
     completeness: { subject: "invoices", total: f.invoiced.count, parts: [{ label: "with trip cost", count: c.invoices, tone: "good" }, { label: "no trip cost yet", count: f.invoiced.count - c.invoices, tone: "warn" }] },
+  };
+}
+
+function contributionChart(trips: WindowFacts["contribution"]["trips"], scope: string): DChart {
+  const done = trips.filter((t) => t.status === "COMPLETE" && t.contribution !== null).slice(0, 12);
+  return {
+    kind: "hbars",
+    title: `Where each trip's sales went (${scope})`,
+    howToRead: "Per trip with every line priced and costed: sales (TSP), what the goods cost (TPP), the trip cost (fuel, tolls, allowance) and the net profit left. Open a trip from the table below for the full breakdown and each invoice. Overheads are not included.",
+    format: "usd",
+    series: [
+      { key: "tsp", label: "Sales (TSP)", color: COLORS.moneyIn },
+      { key: "tpp", label: "Goods cost (TPP)", color: COLORS.unavailable },
+      { key: "trip", label: "Trip cost", color: COLORS.tripCost },
+      { key: "net", label: "Net profit", color: COLORS.requested },
+    ],
+    rows: done.map((t) => ({ label: t.reference, values: { tsp: num(t.tsp), tpp: num(t.tppCosted), trip: t.tripCost === null ? null : num(t.tripCost), net: num(t.contribution!) } })),
+    emptyText: `No trip with every line costed left ${scope}.`,
   };
 }
 
@@ -176,7 +196,9 @@ function contributionSection(f: WindowFacts, scope: string): DSection {
       columns: ["Trip", "Date", "Basis", "Sales", "Goods cost", "Write-off", "Trip cost", "Contribution per trip", "Missing cost lines"],
       rows: rows.map((t) => [t.reference, t.date, t.basis === "SETTLED" ? "Settled" : t.basis === "PROVISIONAL" ? "Provisional" : "No trip cost", money(t.tsp), money(t.tppCosted), money(t.writeOff), t.tripCost === null ? "—" : money(t.tripCost), t.status === "COMPLETE" ? money(t.contribution!) : t.status === "PARTIAL" ? `${money(t.partial!.amount)} (partial)` : "not computed", String(t.missingCostLines)]),
       emptyText: `No trip left ${scope}.`,
+      rowHrefs: rows.map((t) => `/trips/${t.tripId}`),
     },
+    charts: [contributionChart(rows, scope)],
     completeness: { subject: "trips", total: s.trips, parts: [{ label: "complete", count: s.completeTrips, tone: "good" }, { label: "partial (a line has no cost)", count: s.partialTrips, tone: "warn" }, { label: "not computed", count: s.notComputedTrips, tone: "missing" }] },
     notes,
     links: [{ label: "What Contribution means and its limits", href: "/trips/contribution-guide" }],
@@ -212,6 +234,7 @@ function routeSection(f: WindowFacts, planned: Awaited<ReturnType<typeof planned
     ],
     table: {
       columns: ["Trip", "Corridor", "Vehicle", "Driver", "Drops", "Sales", "Cost (basis)", "After delivery cost", "Km (basis)"],
+      rowHrefs: f.trips.rows.map((t) => `/trips/${t.tripId}`),
       rows: f.trips.rows.map((t) => [t.reference, t.corridorName ?? "—", t.vehicleLabel, t.driverName, String(t.drops), money(t.sales), t.cost === null ? "no USD cost" : `${money(t.cost)} (${t.costBases.join("+").toLowerCase()})`, t.deliveryAdjusted === null ? "—" : money(t.deliveryAdjusted), t.km === null ? "—" : `${t.km} (${(t.kmBasis ?? "").toLowerCase()})`]),
       emptyText: `No trip left ${scope}.`,
     },

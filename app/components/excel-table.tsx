@@ -1,6 +1,7 @@
 "use client";
 
 import { cloneElement, isValidElement, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { PaginationButtons } from "@/app/components/pagination";
 
@@ -45,7 +46,7 @@ export function CollapsibleCard({ title, subtitle, count, defaultOpen = true, ac
   );
 }
 
-export function PagedTable({ columns, rows, emptyText, note, numbered = true, pageSize = 10, leftAlignFirst = false }: { columns: string[]; rows: string[][]; emptyText: string; note?: string; numbered?: boolean; pageSize?: number; leftAlignFirst?: boolean }) {
+export function PagedTable({ columns, rows, emptyText, note, numbered = true, pageSize = 10, leftAlignFirst = false, rowHrefs }: { columns: string[]; rows: string[][]; emptyText: string; note?: string; numbered?: boolean; pageSize?: number; leftAlignFirst?: boolean; rowHrefs?: (string | null)[] }) {
   const [page, setPage] = useState(1);
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const current = Math.min(page, totalPages);
@@ -64,7 +65,7 @@ export function PagedTable({ columns, rows, emptyText, note, numbered = true, pa
             {rows.map((r, i) => (
               <tr key={i} className={`${XL.row} ${i >= (current - 1) * pageSize && i < current * pageSize ? "" : "hidden print:table-row"}`}>
                 {numbered ? <td className={XL.num}>{i + 1}</td> : null}
-                {r.map((cell, j) => <td key={j} className={j === 0 && leftAlignFirst ? `${XL.tdLeft} font-semibold` : j === 0 ? `${XL.td} font-semibold` : XL.td}>{cell}</td>)}
+                {r.map((cell, j) => <td key={j} className={j === 0 && leftAlignFirst ? `${XL.tdLeft} font-semibold` : j === 0 ? `${XL.td} font-semibold` : XL.td}>{j === 0 && rowHrefs?.[i] ? <Link href={rowHrefs[i]!} className="font-semibold text-[#173D2E] underline decoration-[#173D2E]/30 underline-offset-2 hover:decoration-[#173D2E]">{cell}</Link> : cell}</td>)}
               </tr>
             ))}
           </tbody>

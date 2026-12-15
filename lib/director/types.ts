@@ -10,7 +10,8 @@ export type Polarity = "up-good" | "down-good" | "neutral";
 
 export type DKpi = { label: string; value: string; previous: string | null; change: number | null; polarity: Polarity; basis: string; tone?: "money-in" | "money-out" | "neutral" };
 
-export type DTable = { columns: string[]; rows: string[][]; emptyText: string; note?: string; numbered?: boolean };
+/** `rowHrefs[i]` (when set) makes row i's first cell a link, for example to the trip or order the row is about. Screen only; print and Excel ignore it. */
+export type DTable = { columns: string[]; rows: string[][]; emptyText: string; note?: string; numbered?: boolean; rowHrefs?: (string | null)[] };
 
 export type ChartFormat = "count" | "usd" | "percent";
 

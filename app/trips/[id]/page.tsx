@@ -25,6 +25,7 @@ import { coordinatesHash } from "@/lib/maps/geo";
 import { loadContribution } from "@/lib/contribution/queries";
 import { listPlannableOrders } from "@/lib/trips/plan";
 import { ContributionPanel } from "./contribution-panel";
+import { TripProfitVisual } from "./trip-profit-visual";
 import { AddInvoice } from "./add-invoice";
 import { TripRoutePanel, type RoutePanelData } from "./trip-route-panel";
 import { AddAdvance, AddCostLine, AllocationMethodPicker, ChangeCrew, ReceiptUpload, SettlementCorrection, SettleTrip, TripLifecycleActions, VoidButton } from "./trip-actions";
@@ -143,6 +144,9 @@ export default async function TripPage({ params }: Params) {
               <TripLifecycleActions tripId={trip.id} status={trip.status} requireOdometer={requireOdometer} plannedDispatches={planned} openDispatches={openOnRoad} />
             </div>
           </section>
+
+          {/* Trip profit graphs: waterfall, cost pot, result and one row per invoice */}
+          <TripProfitVisual trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} />
 
           {/* Trip result (Milestone 19B) */}
           <ContributionPanel trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} />

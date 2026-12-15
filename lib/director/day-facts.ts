@@ -52,6 +52,8 @@ export function ratio(num: Prisma.Decimal.Value, den: Prisma.Decimal.Value): num
 
 export type InvoiceTripRow = {
   invoiceId: string;
+  orderId: string | null;
+  tripId: string | null;
   invoiceNumber: string;
   orderReference: string | null;
   customer: string;
@@ -177,6 +179,8 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     const share = oe?.allocatedCost ?? null;
     return {
       invoiceId: inv.id,
+      orderId: order?.id ?? null,
+      tripId: trip?.tripId ?? null,
       invoiceNumber: inv.sapDocNum,
       orderReference: order?.reference ?? null,
       customer: inv.matchedCustomer?.name ?? inv.customerName ?? "—",

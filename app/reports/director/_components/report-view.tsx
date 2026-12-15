@@ -70,7 +70,7 @@ function Section({ s, priorLabel }: { s: DSection; priorLabel: string }) {
           ))}
         </div>
       ) : null}
-      {s.table ? <div className="px-5 pb-4"><PagedTable columns={s.table.columns} rows={s.table.rows} emptyText={s.table.emptyText} note={s.table.note} numbered={s.table.numbered ?? true} leftAlignFirst={s.id === "by-day"} /></div> : null}
+      {s.table ? <div className="px-5 pb-4"><PagedTable columns={s.table.columns} rows={s.table.rows} emptyText={s.table.emptyText} note={s.table.note} numbered={s.table.numbered ?? true} rowHrefs={s.table.rowHrefs} leftAlignFirst={s.id === "by-day"} /></div> : null}
       {s.notes?.length ? <ul className="list-disc space-y-0.5 px-9 pb-3 text-[11px] text-gray-600">{s.notes.map((n) => <li key={n}>{n}</li>)}</ul> : null}
       {s.links?.length ? <div className="flex gap-3 px-5 pb-4 text-xs" data-print-hide>{s.links.map((l) => <Link key={l.href} href={l.href} className="font-semibold text-[#1F7A4D] hover:underline">{l.label} →</Link>)}</div> : null}
     </CollapsibleCard>
