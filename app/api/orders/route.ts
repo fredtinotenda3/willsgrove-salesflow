@@ -8,6 +8,8 @@ import { createOrderAndReturn } from "@/lib/orders";
 import { loadPriceActor } from "@/lib/pricing/guard";
 import { hasPricePermission } from "@/lib/pricing/access";
 import { costForLine, resolveProductCosts } from "@/lib/order-cost-resolution";
+import { lookupLineCosts } from "@/lib/costs/line-cost-lookup";
+import { costUnitMatches } from "@/lib/costs/line-cost-math";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
@@ -81,6 +83,20 @@ export async function POST(request: NextRequest) {
     } else {
       // For people who can see costs the unit cost is required on every line,
       // like the unit price: typed, or found in Buying costs in the line's unit.
+      // A line with no catalogue product is costed from its SAP code or its description, when that finds one product
+      // with a cost in the line's own unit (the browser sends the same cost; this is the safety net for other callers).
+      const unlinked = parsed.data.lines.map((line, index) => ({ line, index })).filter(({ line }) => !line.unitCost && !line.productId);
+      if (unlinked.length > 0) {
+        const answers = await lookupLineCosts(
+          unlinked.map(({ line, index }) => ({ key: String(index), code: line.sapItemCodeSnapshot, description: line.originalProductDescription })),
+          parsed.data.currency ?? "USD",
+          parsed.data.customerId
+        );
+        for (const answer of answers) {
+          const line = parsed.data.lines[Number(answer.key)];
+          if (answer.cost && line && costUnitMatches(answer.cost.unitOfMeasure, line.requestedUnitCode)) line.unitCost = answer.cost.unitCost;
+        }
+      }
       const lookups = parsed.data.lines.filter((line) => !line.unitCost && line.productId).map((line) => line.productId as string);
       const costs = await resolveProductCosts(prisma, lookups, parsed.data.currency ?? "USD", new Date());
       const missingCost: Record<string, string> = {};

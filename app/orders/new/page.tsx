@@ -123,6 +123,8 @@ type PoAnalysisState = {
 // Milestone 12 (Sales Performance Intelligence).
 type SalespersonOption = { id: string; name: string; role: string; status: string };
 
+type CostOnFile = { unitCost: string; unitOfMeasure: string; productName?: string; matchedBy?: string };
+
 type LineDraft = {
   key: string;
   originalProductDescription: string;
@@ -138,7 +140,9 @@ type LineDraft = {
   // cost. Only used by people allowed to see costs.
   unitCost: string;
   totalCostTyped: string;
-  costOnFile: { unitCost: string; unitOfMeasure: string } | null;
+  costOnFile: CostOnFile | null;
+  // Why there is no cost to show (no product matched, or the product has no cost), set by the batch lookup.
+  costNote: string | null;
   suggestions: ProductSuggestion[];
   showSuggestions: boolean;
   error: string | null;
@@ -187,6 +191,7 @@ function newLine(key?: string): LineDraft {
     unitCost: "",
     totalCostTyped: "",
     costOnFile: null,
+    costNote: null,
     suggestions: [],
     showSuggestions: false,
     error: null,
@@ -485,6 +490,72 @@ export default function NewOrderPage() {
     };
   }, []);
 
+  // Buying costs for every line, in one request per batch. A line is looked up by its chosen product, else by its SAP
+  // code (typed in the catalogue box), else by its description as written on the PO, and looked up again whenever
+  // any of those change. A cost someone typed is never replaced.
+  const costAsked = useRef<Map<string, string>>(new Map());
+  useEffect(() => {
+    if (!canSeeCosts) return;
+    const pending = lines
+      .map((line) => {
+        const code = line.sapItemCodeSnapshot ?? (/^\d{2,10}$/.test(line.productQuery.trim()) ? line.productQuery.trim() : null);
+        const description = line.originalProductDescription.trim() || (line.productId ? "" : line.productQuery.trim());
+        const sig = line.unitCost.trim() !== "" || (!line.productId && !code && description.length < 3) ? "" : `${line.productId ?? ""}|${code ?? ""}|${description.toLowerCase()}`;
+        return { key: line.key, productId: line.productId, code, description, sig };
+      })
+      .filter((l) => l.sig !== "" && costAsked.current.get(l.key) !== l.sig);
+    if (pending.length === 0) return;
+    const timer = setTimeout(async () => {
+      for (let i = 0; i < pending.length; i += 200) {
+        const chunk = pending.slice(i, i + 200);
+        for (const l of chunk) costAsked.current.set(l.key, l.sig);
+        try {
+          const res = await fetch("/api/orders/line-cost", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify({
+              currency: priceListCurrency ?? "USD",
+              customerId: selectedCustomer?.id,
+              lines: chunk.map((l) => ({ key: l.key, productId: l.productId ?? undefined, code: l.code ?? undefined, description: l.description || undefined })),
+            }),
+          });
+          const data = (await res.json()) as { success?: boolean; results?: { key: string; productId: string | null; productName: string | null; matchedBy: string | null; cost: { unitCost: string; unitOfMeasure: string } | null }[] };
+          if (!data.success || !data.results) throw new Error("lookup failed");
+          const byKey = new Map(data.results.map((r) => [r.key, r]));
+          const sigByKey = new Map(chunk.map((l) => [l.key, l.sig]));
+          setLines((prev) =>
+            prev.map((line) => {
+              const r = byKey.get(line.key);
+              const code = line.sapItemCodeSnapshot ?? (/^\d{2,10}$/.test(line.productQuery.trim()) ? line.productQuery.trim() : null);
+              const description = line.originalProductDescription.trim() || (line.productId ? "" : line.productQuery.trim());
+              const nowSig = `${line.productId ?? ""}|${code ?? ""}|${description.toLowerCase()}`;
+              if (!r || sigByKey.get(line.key) !== nowSig) return line; // the line changed while we were asking
+              if (r.cost) {
+                const fillUnit = line.requestedUnitCode.trim() === "";
+                return {
+                  ...line,
+                  costOnFile: { unitCost: r.cost.unitCost, unitOfMeasure: r.cost.unitOfMeasure, productName: r.productName ?? undefined, matchedBy: r.matchedBy ?? undefined },
+                  costNote: null,
+                  ...(fillUnit ? { requestedUnitCode: r.cost.unitOfMeasure, unitAutoFilled: true } : {}),
+                };
+              }
+              return {
+                ...line,
+                costOnFile: null,
+                costNote: r.productId ? `${r.productName ?? "This product"} has no buying cost yet. Enter one.` : "No product matched this description. Pick the catalogue product, or enter the cost.",
+              };
+            })
+          );
+        } catch {
+          // The cost box stays editable; a person can type the cost. Ask again on the next change.
+          for (const l of chunk) costAsked.current.delete(l.key);
+        }
+      }
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [lines, canSeeCosts, priceListCurrency, selectedCustomer?.id]);
+
   useEffect(() => {
     const query = customerQuery.trim();
     if (query === "") return;
@@ -763,11 +834,11 @@ export default function NewOrderPage() {
               priceListHint: null,
               parseNote: null,
               costOnFile: null,
+              costNote: null,
             }
           : line
       )
     );
-    if (canSeeCosts) lookupBuyingCost(key, product.id);
 
     // Real-world fix: customer price should auto-fill from Willsgrove's
     // own price list, not require the operator to type/guess it. Mirrors
@@ -776,20 +847,6 @@ export default function NewOrderPage() {
     if (selectedCustomer) {
       lookupPriceListPrice(key, selectedCustomer.id, product.id);
     }
-  }
-
-  // Reads the buying cost on file for the chosen product. It is only shown
-  // when its unit equals the line's unit (see effectiveUnitCost), and a cost
-  // someone typed is never replaced.
-  function lookupBuyingCost(key: string, productId: string) {
-    fetch(`/api/orders/line-cost?productId=${encodeURIComponent(productId)}&currency=${encodeURIComponent(priceListCurrency ?? "USD")}`, { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data: { success?: boolean; cost?: { unitCost: string; unitOfMeasure: string } | null }) => {
-        if (!data.success) return;
-        const found = data.cost ? { unitCost: data.cost.unitCost, unitOfMeasure: data.cost.unitOfMeasure } : null;
-        setLines((prev) => prev.map((line) => (line.key === key && line.productId === productId ? { ...line, costOnFile: found } : line)));
-      })
-      .catch(() => {});
   }
 
   // Only fills a BLANK price, so re-selecting a product (or picking a
@@ -1115,7 +1172,9 @@ export default function NewOrderPage() {
         requestedUnitCode: line.requestedUnitCode.trim().toUpperCase(),
         customerUnitPrice: blankToUndefined(line.customerUnitPrice),
         // Only a cost someone typed is sent; otherwise the server looks the cost up itself.
-        ...(canSeeCosts ? { unitCost: blankToUndefined(line.unitCost) } : {}),
+        // A line with no catalogue product cannot be costed by the server from an id, so the cost found from its
+        // code or description (shown in the box) is sent with it.
+        ...(canSeeCosts ? { unitCost: blankToUndefined(line.unitCost) ?? (line.productId ? undefined : blankToUndefined(effectiveUnitCost(line).value)) } : {}),
       })),
     };
 
@@ -1918,11 +1977,15 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               aria-label={`Unit cost, line ${index + 1}`}
                               className={CELL_INPUT}
                             />
-                            {effectiveUnitCost(line).auto && <p className="truncate px-2 pb-1 text-[9px] text-green-600">From Buying costs</p>}
+                            {effectiveUnitCost(line).auto && (
+                              <p className="truncate px-2 pb-1 text-[9px] text-green-600">
+                                From Buying costs{line.costOnFile?.matchedBy && line.costOnFile.matchedBy !== "PRODUCT" && line.costOnFile.productName ? ` (${line.costOnFile.productName})` : ""}
+                              </p>
+                            )}
                             {!effectiveUnitCost(line).auto && line.unitCost.trim() === "" && line.costOnFile && (
                               <p className="truncate px-2 pb-1 text-[9px] text-amber-600">Cost on file is per {line.costOnFile.unitOfMeasure}. Enter the cost for {line.requestedUnitCode.trim() || "this unit"}.</p>
                             )}
-                            {line.productId && !line.costOnFile && line.unitCost.trim() === "" && <p className="truncate px-2 pb-1 text-[9px] text-gray-400">No cost on file. Enter one.</p>}
+                            {!line.costOnFile && line.unitCost.trim() === "" && line.costNote && <p className="truncate px-2 pb-1 text-[9px] text-gray-400" title={line.costNote}>{line.costNote}</p>}
                           </TableCell>
                         )}
                         {canSeeCosts && (
