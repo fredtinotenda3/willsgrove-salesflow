@@ -1,3 +1,4 @@
+import { costUnitMatches } from "@/lib/costs/line-cost-math";
 import { Prisma } from "@prisma/client";
 
 /**
@@ -45,7 +46,7 @@ export type LineCostResult =
 /** Cost of `quantity` of a line sold in `lineUnit`; only computed when the cost row is in the same unit. */
 export function costLine(row: CostRow | null, quantity: Prisma.Decimal.Value, lineUnit: string): LineCostResult {
   if (!row) return { status: "COST_NOT_LOADED" };
-  if (row.unitOfMeasure.trim().toUpperCase() !== lineUnit.trim().toUpperCase()) return { status: "UNIT_MISMATCH", costUnit: row.unitOfMeasure, lineUnit };
+  if (!costUnitMatches(row.unitOfMeasure, lineUnit)) return { status: "UNIT_MISMATCH", costUnit: row.unitOfMeasure, lineUnit };
   const unitCost = D(row.unitCost);
   return { status: "COSTED", unitCost: unitCost.toFixed(4), cost: unitCost.times(D(quantity)).toFixed(2) };
 }

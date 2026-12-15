@@ -37,7 +37,19 @@ export function unitCostFromTotal(quantity: string, total: string): string | nul
   return formatScaled(scaled);
 }
 
-/** A cost on file applies to a line only when it is priced in the line's own unit. */
+/**
+ * Units that all mean "one of the product's own pack": a price sheet that says 2.01 for "APPLES 1.5KG" is a cost
+ * per pack, whether the product's unit is written EA, PKT, PNT, PAC, POC... Weight units (KG, G) and BOX are never
+ * part of this group, so a per-kg cost is never applied to a pack or the other way round.
+ */
+const PACK_UNITS = new Set(["EA", "EACH", "PCS", "PKT", "PNT", "PAC", "PACK", "PTN", "PNP", "POC", "BNC"]);
+
+function normaliseUnit(unit: string): string {
+  const u = unit.trim().toUpperCase();
+  return PACK_UNITS.has(u) ? "EA" : u;
+}
+
+/** A cost on file applies to a line only when it is priced in the line's own unit (pack units count as one unit). */
 export function costUnitMatches(costUnit: string, lineUnit: string): boolean {
-  return costUnit.trim().toUpperCase() === lineUnit.trim().toUpperCase() && lineUnit.trim() !== "";
+  return lineUnit.trim() !== "" && normaliseUnit(costUnit) === normaliseUnit(lineUnit);
 }

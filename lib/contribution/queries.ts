@@ -5,6 +5,7 @@ import { computeCashPosition, deriveAdvanceState } from "@/lib/trips/cash";
 import { computeTripCost } from "@/lib/trips/cost-summary";
 import { TRIP_EXPENSE_LABELS, type AdvanceState, type CostAllocationMethodValue, type TripExpenseCategoryValue } from "@/lib/trips/constants";
 import { resolveEffectiveCost } from "@/lib/costs/product-cost";
+import { costUnitMatches } from "@/lib/costs/line-cost-math";
 import { computeContribution, CONTRIBUTION_CURRENCY, type ContribOrderInput, type ContribTripInput, type CostBreakdownLine, type OrderContribution, type TripContribution, type UnitCost } from "@/lib/contribution/core";
 import { buildInvoiceRows, type InvoiceContributionRow, type InvoiceInput } from "@/lib/contribution/invoices";
 import { dispositionState } from "@/lib/contribution/disposition";
@@ -57,7 +58,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
           lines: {
             select: {
               dispatchedQuantity: true,
-              orderLine: { select: { approvedUnitPrice: true, unitCost: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true } } } },
+              orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true, unitCost: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true } } } },
               deliveryLine: { select: { acceptedQuantity: true, rejectedQuantity: true, writtenOffQuantity: true, dispositionRecordedAt: true } },
             },
           },
@@ -115,7 +116,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
         let unitCost: UnitCost;
         if (!row && l.orderLine.unitCost && d.order.currency === CONTRIBUTION_CURRENCY) unitCost = { status: "COSTED", unitCost: D(l.orderLine.unitCost).toFixed(4), costDate: date };
         else if (!row) unitCost = { status: "COST_NOT_LOADED" };
-        else if (row.unitOfMeasure.trim().toUpperCase() !== l.orderLine.requestedUnitCode.trim().toUpperCase()) unitCost = { status: "UNIT_MISMATCH", costUnit: row.unitOfMeasure, lineUnit: l.orderLine.requestedUnitCode, costDate: isoDate(row.effectiveFrom) };
+        else if (!costUnitMatches(row.unitOfMeasure, l.orderLine.requestedUnitCode)) unitCost = { status: "UNIT_MISMATCH", costUnit: row.unitOfMeasure, lineUnit: l.orderLine.requestedUnitCode, costDate: isoDate(row.effectiveFrom) };
         else unitCost = { status: "COSTED", unitCost: D(row.unitCost).toFixed(4), costDate: isoDate(row.effectiveFrom) };
         const recorded = dl?.dispositionRecordedAt != null;
         o.lines.push({
@@ -123,7 +124,8 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
           productName: l.orderLine.product?.itemName ?? l.orderLine.originalProductDescription,
           unit: l.orderLine.requestedUnitCode,
           quantity: qty.toFixed(4),
-          unitPrice: l.orderLine.approvedUnitPrice?.toFixed(4) ?? null,
+          // Same `approvedUnitPrice ?? customerUnitPrice` convention as the order total and the invoice: the price typed on the order is the price until a different one is approved.
+          unitPrice: (l.orderLine.approvedUnitPrice ?? l.orderLine.customerUnitPrice)?.toFixed(4) ?? null,
           delivered: dl !== null,
           rejectedQuantity: (dl?.rejectedQuantity ?? D(0)).toFixed(4),
           disposition: { recorded, writtenOffQuantity: recorded ? (dl?.writtenOffQuantity ?? D(0)).toFixed(4) : "0" },

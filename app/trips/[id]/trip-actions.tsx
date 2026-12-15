@@ -77,6 +77,7 @@ export function TripLifecycleActions({ tripId, status, requireOdometer, plannedD
   const [odometer, setOdometer] = useState("");
   const [reason, setReason] = useState("");
   const [showCancel, setShowCancel] = useState(false);
+  const [confirmDeliver, setConfirmDeliver] = useState(false);
 
   if (status === "PLANNED") {
     return (
@@ -117,6 +118,26 @@ export function TripLifecycleActions({ tripId, status, requireOdometer, plannedD
         <p className="mt-1 text-[11px] text-gray-500">
           {openDispatches.length > 0 ? `Record the delivery outcome first for: ${openDispatches.join(", ")}.` : "Every delivery outcome is recorded. Enter the reading when the truck is back."}
         </p>
+        {openDispatches.length > 0 && (
+          <div className="mt-3 rounded-md border border-[#CFE0D6] bg-white p-3">
+            <p className="text-[11px] text-gray-600">Everything on the truck was delivered and nothing came back? Record all {openDispatches.length} deliveries in one step. If any order had a rejection or a short delivery, record that order on its dispatch page first.</p>
+            {!confirmDeliver ? (
+              <Button type="button" size="sm" variant="outline" className="mt-2" disabled={busy} onClick={() => setConfirmDeliver(true)}>
+                Mark all {openDispatches.length} as delivered in full…
+              </Button>
+            ) : (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold text-[#17251E]">Record {openDispatches.join(", ")} as delivered in full, with no rejections?</span>
+                <Button type="button" size="sm" disabled={busy} className="bg-[#173D2E] hover:bg-[#122E23]" onClick={() => void run(`/api/trips/${tripId}/deliver-all`, "POST", {}, "Deliveries recorded", () => setConfirmDeliver(false))}>
+                  {busy ? <Loader2 size={14} className="animate-spin" /> : null} Yes, record
+                </Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setConfirmDeliver(false)}>
+                  Not yet
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className={label}>
             Odometer on return (km){requireOdometer ? " *" : ""}

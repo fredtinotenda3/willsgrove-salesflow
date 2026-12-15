@@ -312,7 +312,7 @@ export async function getTripDetail(tripId: string) {
           lines: {
             select: {
               dispatchedQuantity: true,
-              orderLine: { select: { approvedUnitPrice: true, requestedUnitCode: true } },
+              orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true, requestedUnitCode: true } },
               deliveryLine: { select: { acceptedQuantity: true } },
             },
           },
@@ -376,7 +376,8 @@ export async function getTripDetail(tripId: string) {
       if (!line.deliveryLine) entry.delivered = false;
       entry.qty = entry.qty.plus(qty);
       entry.units.add(line.orderLine.requestedUnitCode);
-      if (entry.value !== null) entry.value = line.orderLine.approvedUnitPrice === null ? null : entry.value.plus(qty.times(line.orderLine.approvedUnitPrice));
+      const price = line.orderLine.approvedUnitPrice ?? line.orderLine.customerUnitPrice;
+      if (entry.value !== null) entry.value = price === null ? null : entry.value.plus(qty.times(price));
     }
     byOrder.set(d.order.id, entry);
   }
