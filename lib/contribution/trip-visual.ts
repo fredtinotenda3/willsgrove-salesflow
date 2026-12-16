@@ -1,6 +1,6 @@
 /**
  * Pure figures behind the trip profit graphs, from the trip result the page already computed:
- * net profit = sales (TSP) - goods cost (TPP) - written-off goods - trip cost (fuel + tolls + allowance + other).
+ * contribution = sales (TSP) - goods cost (TPP) - written-off goods - trip cost (fuel + tolls + allowance + other).
  * Nothing here recomputes money from scratch beyond grouping the cost lines and subtracting; when the result is
  * not complete (a line has no price or cost) nothing is produced, so a graph never shows a partial figure as final.
  */
@@ -54,7 +54,7 @@ export function buildTripVisual(trip: TripContribution): TripVisual | null {
     { key: "tpp", label: "TPP", kind: "minus", amount: tpp },
     ...(writeOff > 0 ? [{ key: "writeoff", label: "Written off", kind: "minus" as const, amount: writeOff }] : []),
     ...groups.map((g) => ({ key: g.key, label: g.label, kind: "minus" as const, amount: g.amount })),
-    { key: "net", label: "Net profit", kind: "result", amount: n(trip.contribution) },
+    { key: "net", label: "Contribution", kind: "result", amount: n(trip.contribution) },
   ];
   return { steps, costGroups: groups, tsp, tpp, writeOff, tripCost, net: n(trip.contribution), hasTripCost: trip.tripCost !== null };
 }

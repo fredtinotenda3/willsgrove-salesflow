@@ -4,6 +4,8 @@ import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { dispatchableQuantity, type PlanTripInput } from "@/lib/trips/plan-core";
 import { stopKeyForOrder } from "@/lib/trips/rules";
+import { resolveEffectiveCost } from "@/lib/costs/product-cost";
+import { businessDate, pickUnitCost } from "@/lib/contribution/line-unit-cost";
 import { assertCanRecordAdvances, attachDispatchToTripTx, generateTripReference, lockTrip, lockVehicle, recordAdvancesTx, TripRuleError, validateCrew, type TripResult } from "@/lib/trips/service";
 
 /**
@@ -57,13 +59,16 @@ export type PlannableOrder = {
   currency: string;
   /** Value of what would go on the trip, at the order's prices; null when a line has no price. */
   value: string | null;
+  /** Purchase cost of the same goods (USD orders only); null when any line has no usable cost. */
+  goodsCost: string | null;
+  costMissingLines: number;
   invoiceNumbers: string[];
   lines: number;
   receivedAt: string | null;
 };
 
 /** Invoiced orders that still have goods waiting to be dispatched, oldest first. */
-export async function listPlannableOrders(includeDemo = false): Promise<{ orders: PlannableOrder[]; truncated: boolean }> {
+export async function listPlannableOrders(includeDemo = false, withCosts = false): Promise<{ orders: PlannableOrder[]; truncated: boolean }> {
   const orders = await prisma.customerOrder.findMany({
     where: { status: "READY_TO_INVOICE", ...(includeDemo ? {} : { isDemo: false }), lines: { some: { matchedSapInvoiceLines: { some: { sapInvoice: { isCancelledOrReversed: false } } } } } },
     orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
@@ -78,12 +83,19 @@ export async function listPlannableOrders(includeDemo = false): Promise<{ orders
       receivedAt: true,
       customer: { select: { name: true } },
       customerLocation: { select: { label: true, addressLine1: true, city: true } },
-      lines: { select: { id: true, approvedUnitPrice: true, customerUnitPrice: true, matchedSapInvoiceLines: { where: { sapInvoice: { isCancelledOrReversed: false } }, select: { sapInvoice: { select: { sapDocNum: true } } } } } },
+      lines: { select: { id: true, createdAt: true, productId: true, requestedUnitCode: true, unitCost: true, approvedUnitPrice: true, customerUnitPrice: true, matchedSapInvoiceLines: { where: { sapInvoice: { isCancelledOrReversed: false } }, select: { sapInvoice: { select: { sapDocNum: true } } } } } },
     },
   });
   const truncated = orders.length > MAX_CANDIDATES;
   const scoped = orders.slice(0, MAX_CANDIDATES);
   const quantities = await dispatchableLines(prisma, scoped.flatMap((o) => o.lines.map((l) => l.id)));
+  // Goods cost uses the same rule as the trip result (lib/contribution/line-unit-cost.ts), read as of today.
+  // Buying costs are management data: they are read only when the caller has the prices permission, and are otherwise never sent to the browser.
+  const productIds = !withCosts ? [] : [...new Set(scoped.flatMap((o) => o.lines.filter((l) => quantities.has(l.id)).map((l) => l.productId)).filter((v): v is string => v !== null))];
+  const costRows = productIds.length ? await prisma.productCost.findMany({ where: { productId: { in: productIds }, currency: "USD" }, select: { productId: true, currency: true, unitCost: true, unitOfMeasure: true, effectiveFrom: true, enteredAt: true } }) : [];
+  const costsByProduct = new Map<string, typeof costRows>();
+  for (const c of costRows) costsByProduct.set(c.productId, [...(costsByProduct.get(c.productId) ?? []), c]);
+  const today = businessDate(new Date());
   const out: PlannableOrder[] = [];
   for (const o of scoped) {
     const waiting = o.lines.filter((l) => quantities.has(l.id));
@@ -92,6 +104,18 @@ export async function listPlannableOrders(includeDemo = false): Promise<{ orders
     for (const l of waiting) {
       const price = l.approvedUnitPrice ?? l.customerUnitPrice;
       value = value === null || price === null ? null : value.plus(price.times(quantities.get(l.id)!));
+    }
+    let goodsCost: Prisma.Decimal | null = withCosts && o.currency === "USD" ? D(0) : null;
+    let costMissingLines = withCosts && o.currency === "USD" ? 0 : waiting.length;
+    if (withCosts && o.currency === "USD") {
+      for (const l of waiting) {
+        const row = l.productId ? resolveEffectiveCost(costsByProduct.get(l.productId) ?? [], "USD", today) : null;
+        const unitCost = pickUnitCost({ row, lineUnit: l.requestedUnitCode, frozen: l.unitCost ? { unitCost: l.unitCost, enteredOn: businessDate(l.createdAt) } : null });
+        if (unitCost.status !== "COSTED") {
+          costMissingLines += 1;
+          goodsCost = null;
+        } else if (goodsCost !== null) goodsCost = goodsCost.plus(D(unitCost.unitCost).times(quantities.get(l.id)!));
+      }
     }
     const location = o.customerLocation;
     out.push({
@@ -105,6 +129,8 @@ export async function listPlannableOrders(includeDemo = false): Promise<{ orders
       stopKey: stopKeyForOrder({ customerId: o.customerId, customerLocationId: o.customerLocationId, deliveryAddress: o.deliveryAddress }),
       currency: o.currency,
       value: value === null ? null : value.toFixed(2),
+      goodsCost: goodsCost === null ? null : goodsCost.toFixed(2),
+      costMissingLines,
       invoiceNumbers: [...new Set(o.lines.flatMap((l) => l.matchedSapInvoiceLines.map((i) => i.sapInvoice.sapDocNum)))].sort(),
       lines: waiting.length,
       receivedAt: o.receivedAt ? o.receivedAt.toISOString() : null,

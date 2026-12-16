@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormSelect } from "../../components/form-select";
 import { TRIP_EXPENSE_CATEGORIES, TRIP_EXPENSE_LABELS, type TripExpenseCategoryValue } from "@/lib/trips/constants";
-import { defaultDropNumbers, summariseCash, summarisePlan } from "@/lib/trips/plan-core";
+import { defaultDropNumbers, estimatePlanContribution, summariseCash, summarisePlan } from "@/lib/trips/plan-core";
 import { suggestCash, type AllowancePurpose, type PlaceDefault } from "@/lib/trips/defaults-core";
 import type { PlannableOrder } from "@/lib/trips/plan";
 import { OrderPicker } from "./order-picker";
@@ -25,7 +25,7 @@ const box = "rounded-xl border border-[#E8EBE6] bg-white p-5";
 const label = "text-[11px] text-gray-500";
 const money = /^\d{1,14}(\.\d{1,4})?$/;
 
-export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, initialSelected, truncated, placeDefaults, allowanceDefaults }: { orders: PlannableOrder[]; vehicles: Option[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; initialSelected: string[]; truncated: boolean; placeDefaults: PlaceDefault[]; allowanceDefaults: { purpose: AllowancePurpose; amount: string }[] }) {
+export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, canSeeCosts, initialSelected, truncated, placeDefaults, allowanceDefaults }: { orders: PlannableOrder[]; vehicles: Option[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; canSeeCosts: boolean; initialSelected: string[]; truncated: boolean; placeDefaults: PlaceDefault[]; allowanceDefaults: { purpose: AllowancePurpose; amount: string }[] }) {
   const router = useRouter();
   const [vehicleId, setVehicleId] = useState("");
   const [driverId, setDriverId] = useState("");
@@ -53,6 +53,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   );
   const filledCash = cash.filter((c) => c.amount.trim() !== "");
   const cashTotals = summariseCash(filledCash.map((c) => ({ currency: "USD", amount: c.amount.trim() })));
+  const estimate = estimatePlanContribution(chosen, cashTotals.find((c) => c.currency === "USD")?.amount ?? null);
   const crewOptions: Option[] = [...drivers.filter((d) => d.id === driverId).map((d) => ({ id: d.id, label: `${d.label} (driver)` })), ...assistants.filter((a) => a.id === assistantId || a.id === secondAssistantId).map((a) => ({ id: a.id, label: `${a.label} (assistant)` }))];
   const assistantIds = [assistantId, secondAssistantId].filter(Boolean);
 
@@ -207,6 +208,14 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
             {summary.invoices} order(s) selected · {summary.drops} drop(s) · Sales {summary.sales.length === 0 ? "—" : summary.sales.map((s) => `${s.currency} ${s.amount ?? "(a line has no price)"}`).join(" + ")}
           </p>
           <p className="mt-0.5 text-gray-500">Cash given {cashTotals.length === 0 ? "none" : cashTotals.map((c) => `${c.currency} ${c.amount}`).join(" + ")}{summary.sales.length > 1 ? " · currencies are never added together" : ""}</p>
+          {!canSeeCosts ? null : estimate.status === "ESTIMATE" ? (
+            <p className="mt-1">
+              <span className="font-semibold text-[#17251E]">Estimated contribution USD {estimate.contribution}</span>
+              <span className="text-gray-500"> = sales {estimate.sales} − goods cost {estimate.goodsCost} − cash given {estimate.cash}. Provisional: it uses the advance, not the settled spend, and write-offs are not known yet. Overheads are not included.</span>
+            </p>
+          ) : (
+            <p className="mt-1 text-gray-400">Estimated contribution not shown: {estimate.reason}</p>
+          )}
           {error && <p className="mt-1 text-[#9B3B3B]">{error}</p>}
         </div>
         <Button type="button" disabled={!ready || busy} onClick={() => void confirm()} className="bg-[#173D2E] hover:bg-[#122E23]">

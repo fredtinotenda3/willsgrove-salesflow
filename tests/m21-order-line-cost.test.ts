@@ -87,7 +87,8 @@ describe("reports and edits use the frozen cost safely", () => {
     expect(prof).toMatch(/row && costUnitMatches\(row\.unitOfMeasure, l\.orderLine\.requestedUnitCode\)/);
     expect(prof).toMatch(/l\.orderLine\.unitCost && d\.order\.currency === PRICING_CURRENCY/);
     const contrib = readFileSync("lib/contribution/queries.ts", "utf8");
-    expect(contrib).toMatch(/row && costUnitMatches\(row\.unitOfMeasure, l\.orderLine\.requestedUnitCode\)/);
+    // The contribution path uses the shared rule (lib/contribution/line-unit-cost.ts): product cost in the line's unit, else the order line's own cost.
+    expect(contrib).toMatch(/pickUnitCost\(\{ row, lineUnit: l\.orderLine\.requestedUnitCode, frozen \}\)/);
     expect(contrib).toMatch(/l\.orderLine\.unitCost && d\.order\.currency === CONTRIBUTION_CURRENCY/);
   });
   it("changing a line's product or unit looks the cost up again instead of keeping the old one", () => {

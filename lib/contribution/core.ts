@@ -38,7 +38,14 @@ const ZERO = new Prisma.Decimal(0);
 export const CONTRIBUTION_CURRENCY = "USD";
 
 export type UnitCost =
-  | { status: "COSTED"; unitCost: string; costDate: string }
+  | {
+      status: "COSTED";
+      unitCost: string;
+      /** The date of the cost used: the product cost's effective date, or the day the order line's own cost was entered. */
+      costDate: string;
+      /** Where the cost came from. Absent = a dated product cost. ORDER_LINE = the cost frozen on the order line (typed or fetched when the order was made). */
+      source?: "PRODUCT_COST" | "ORDER_LINE";
+    }
   | { status: "COST_NOT_LOADED" }
   | { status: "UNIT_MISMATCH"; costUnit: string; lineUnit: string; costDate: string };
 
@@ -80,6 +87,12 @@ export type ContribTripInput = {
   /** USD cost lines entered on the trip (standard running cost etc.). Not part of the contribution; reported as a memo. */
   excludedCostLinesUsd: string | null;
   otherCostCurrencies: string[];
+  /**
+   * USD advance issued minus cash spent minus cash returned, once the trip is settled. A figure other than zero means cash
+   * went out that nobody accounted for (or the crew spent their own money), so the settled trip cost may be wrong.
+   * Reported beside the contribution, never added to it.
+   */
+  settlementUnaccountedUsd?: string | null;
   orders: ContribOrderInput[];
 };
 
@@ -112,6 +125,8 @@ export type OrderContribution = {
   /** Rejected lines whose disposition staff have not recorded. */
   dispositionNotRecorded: number;
   rejectedValue: string;
+  /** Lines whose cost is the one frozen on the order line, because no dated product cost in the line's unit applies. */
+  orderCostLines: number;
   oldestCostDate: string | null;
   newestCostDate: string | null;
   lossMaking: boolean;
@@ -151,6 +166,10 @@ export type TripContribution = {
   excludedOrders: number;
   otherCostCurrencies: string[];
   excludedCostLinesUsd: string | null;
+  /** Lines costed from the order line's own cost (see OrderContribution.orderCostLines). */
+  orderCostLines: number;
+  /** Settled trips only: cash the settlement does not account for (USD, signed), else null. */
+  unaccountedUsd: string | null;
   oldestCostDate: string | null;
   newestCostDate: string | null;
   allocationMethod: CostAllocationMethodValue;
@@ -251,6 +270,11 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
       }
     }
 
+    // Exact (unrounded) figures per order. The trip figure is the sum of these, rounded ONCE, so it can never drift a cent
+    // away from TSP - TPP - write-offs - trip cost the way a sum of already-rounded order figures can.
+    const exactComplete = new Map<string, Prisma.Decimal>();
+    const exactPartial = new Map<string, Prisma.Decimal>();
+
     const tripOrders: OrderContribution[] = calcs.map((c, i) => {
       const share = shares.get(c.order.orderId) ?? null;
       const lineCount = c.lines.length;
@@ -279,6 +303,7 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
         missingPriceLines: missingPrice,
         dispositionNotRecorded: c.lines.filter((l) => l.calc.needsDisposition).length,
         rejectedValue: c.lines.reduce((s, l) => s.plus(l.calc.rejectedValue), ZERO).toFixed(2),
+        orderCostLines: c.lines.filter((l) => l.input.unitCost.status === "COSTED" && l.input.unitCost.source === "ORDER_LINE").length,
         oldestCostDate: minDate(costDates),
         newestCostDate: maxDate(costDates),
       };
@@ -294,6 +319,7 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
 
       if (tsp !== null && tpp !== null && writeOff !== null) {
         const contribution = tsp.minus(tpp).minus(writeOff).minus(share);
+        exactComplete.set(c.order.orderId, contribution);
         return { ...base, status: "COMPLETE", tsp: fixed(tsp), tpp: fixed(tpp), writeOff: fixed(writeOff), tripShare: fixed(share), contribution: fixed(contribution), partial: null, note: null, lossMaking: contribution.isNegative() };
       }
 
@@ -307,6 +333,7 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
       const qualifyingSales = qualifying.reduce((s, l) => s.plus(l.calc.sales!), ZERO);
       const fraction = pricedSales.isZero() ? D(qualifying.length).dividedBy(lineCount) : qualifyingSales.dividedBy(pricedSales);
       const amount = qualifying.reduce((s, l) => s.plus(l.calc.sales!).minus(l.calc.cost!).minus(l.calc.writeOff!), ZERO).minus(share.times(fraction));
+      exactPartial.set(c.order.orderId, amount);
       return {
         ...base,
         status: "PARTIAL",
@@ -354,10 +381,10 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
       note = "No USD trip cost recorded: contribution is not computed, never shown as if the trip cost nothing";
     } else if (notComputed.length === 0 && partial.length === 0) {
       status = "COMPLETE";
-      contribution = sum((o) => o.contribution).toFixed(2);
+      contribution = [...exactComplete.values()].reduce((s, v) => s.plus(v), ZERO).toFixed(2);
     } else if (complete.length + partial.length > 0 && allocationFailure === null) {
       status = "PARTIAL";
-      const amount = complete.reduce((s, o) => s.plus(o.contribution!), ZERO).plus(partial.reduce((s, o) => s.plus(o.partial!.amount), ZERO));
+      const amount = [...exactComplete.values(), ...exactPartial.values()].reduce((s, v) => s.plus(v), ZERO);
       const qualifying = complete.reduce((s, o) => s + o.lines, 0) + partial.reduce((s, o) => s + o.partial!.costedLines, 0);
       partialOut = { amount: amount.toFixed(2), costedLines: qualifying, totalLines: lines, missingCostLines: lines - qualifying };
     } else {
@@ -396,6 +423,8 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
       excludedOrders: excluded,
       otherCostCurrencies: trip.otherCostCurrencies,
       excludedCostLinesUsd: trip.excludedCostLinesUsd,
+      orderCostLines: tripOrders.reduce((s, o) => s + o.orderCostLines, 0),
+      unaccountedUsd: trip.tripCost?.basis === "ACTUAL" && trip.settlementUnaccountedUsd && !D(trip.settlementUnaccountedUsd).isZero() ? D(trip.settlementUnaccountedUsd).toFixed(2) : null,
       oldestCostDate: minDate(tripOrders.map((o) => o.oldestCostDate)),
       newestCostDate: maxDate(tripOrders.map((o) => o.newestCostDate)),
       allocationMethod: trip.allocationMethod,
@@ -423,6 +452,7 @@ export function summariseContribution(trips: readonly TripContribution[]) {
   let settled = 0;
   let missingCostLines = 0;
   let dispositionNotRecorded = 0;
+  let unaccountedTrips = 0;
   let writeOff = ZERO;
   for (const t of trips) {
     if (t.status === "COMPLETE") {
@@ -436,6 +466,7 @@ export function summariseContribution(trips: readonly TripContribution[]) {
     else if (t.basis === "PROVISIONAL") provisional += 1;
     missingCostLines += t.missingCostLines;
     dispositionNotRecorded += t.dispositionNotRecorded;
+    if (t.unaccountedUsd !== null) unaccountedTrips += 1;
     writeOff = writeOff.plus(t.writeOff);
   }
   return {
@@ -449,6 +480,7 @@ export function summariseContribution(trips: readonly TripContribution[]) {
     settledTrips: settled,
     missingCostLines,
     dispositionNotRecorded,
+    unaccountedTrips,
     writeOff: writeOff.toFixed(2),
   };
 }

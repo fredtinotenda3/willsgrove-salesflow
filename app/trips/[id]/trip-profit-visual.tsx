@@ -5,11 +5,11 @@ import type { InvoiceBundle } from "@/lib/contribution/queries";
 import { buildInvoiceRows, buildTripVisual, waterfallBars, type TripVisual } from "@/lib/contribution/trip-visual";
 
 /**
- * The trip's money story in pictures: the waterfall from sales to net profit, the trip cost pot, the trip result,
- * and one row per invoice with its drop, TSP, TPP, goods margin, trip cost share and net profit.
+ * The trip's money story in pictures: the waterfall from sales to contribution, the trip cost pot, the trip result,
+ * and one row per invoice with its drop, TSP, TPP, goods margin, trip cost share and contribution.
  * Built only from the trip result the page already computed, and drawn only when that result is complete
  * (every line priced and costed): a partial figure is never drawn as if it were final.
- * Net profit here is before overheads (depreciation, insurance, driver pay beyond the allowance, warehouse costs).
+ * Contribution here is before overheads (depreciation, insurance, driver pay beyond the allowance, warehouse costs).
  */
 
 const GREEN = "#2F8F5F";
@@ -34,7 +34,7 @@ function Waterfall({ v }: { v: TripVisual }) {
   const barW = Math.min(58, slot * 0.64);
   const color = (k: string, amount: number) => (k === "tsp" ? GREEN : k === "tpp" || k === "writeoff" ? RED : k === "net" ? (amount < 0 ? LOSS : DEEP) : AMBER);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Waterfall from sales to net profit" className="h-auto w-full">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Waterfall from sales to contribution" className="h-auto w-full">
       <defs>
         {["g", "r", "a", "d", "l"].map((id, i) => {
           const c = [GREEN, RED, AMBER, DEEP, LOSS][i];
@@ -109,7 +109,7 @@ function ResultCard({ v, basis }: { v: TripVisual; basis: string }) {
         <div className="flex justify-between"><dt className="text-[#BFD8C9]">− Trip costs</dt><dd className="tabular-nums">{money(v.tripCost)}</dd></div>
       </dl>
       <div className="mt-3 border-t border-white/20 pt-3">
-        <p className="text-[11px] text-[#9FD2B6]">Net profit</p>
+        <p className="text-[11px] text-[#9FD2B6]">Contribution</p>
         <p className={`text-3xl font-extrabold tabular-nums ${neg ? "text-[#FFB4A8]" : "text-white"}`}>USD {signed(v.net)}</p>
       </div>
     </div>
@@ -152,13 +152,13 @@ export function TripProfitVisual({ trip, orders, invoices }: { trip: TripContrib
     <section className={card}>
       <div className="px-6 py-5" style={{ background: `linear-gradient(135deg, ${DEEP}, #1F5A43)` }}>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9FD2B6]">Trip profit</p>
-        <h3 className="mt-1 text-base font-bold text-white">Net profit = TSP − TPP − (fuel + tolls + allowance)</h3>
+        <h3 className="mt-1 text-base font-bold text-white">Contribution = TSP − TPP − (fuel + tolls + allowance)</h3>
         <p className="mt-1 text-xs text-[#BFD8C9]">TSP = total selling price · TPP = total purchase price (what the goods cost us) · {basis} · before overheads</p>
       </div>
 
       <div className="grid gap-5 px-6 py-6 lg:grid-cols-5">
         <div className="lg:col-span-3">
-          <p className="mb-1 text-xs font-semibold text-[#17251E]">From sales to net profit</p>
+          <p className="mb-1 text-xs font-semibold text-[#17251E]">From sales to contribution</p>
           <Waterfall v={v} />
         </div>
         <div className="space-y-4 lg:col-span-2">
@@ -176,8 +176,8 @@ export function TripProfitVisual({ trip, orders, invoices }: { trip: TripContrib
 
       <div className="border-t border-gray-100">
         <div className="px-6 py-3">
-          <h4 className="text-xs font-bold text-[#17251E]">Each invoice: drop, TSP, TPP, goods margin, trip cost share and net profit</h4>
-          <p className="mt-0.5 text-[11px] text-gray-400">Goods margin = TSP − TPP. Net profit = goods margin{showWriteOff ? " − written off" : ""} − its share of the trip cost. Click an invoice to open its order.</p>
+          <h4 className="text-xs font-bold text-[#17251E]">Each invoice: drop, TSP, TPP, goods margin, trip cost share and contribution</h4>
+          <p className="mt-0.5 text-[11px] text-gray-400">Goods margin = TSP − TPP. Contribution = goods margin{showWriteOff ? " − written off" : ""} − its share of the trip cost. Click an invoice to open its order.</p>
         </div>
         <PagedRowsTable
           noun="invoices"
@@ -204,7 +204,7 @@ export function TripProfitVisual({ trip, orders, invoices }: { trip: TripContrib
               <th scope="col" className={th}>Goods margin</th>
               {showWriteOff && <th scope="col" className={th}>Written off</th>}
               <th scope="col" className={th}>Trip cost share</th>
-              <th scope="col" className={th}>Net profit</th>
+              <th scope="col" className={th}>Contribution</th>
               <th scope="col" className={th}>Profit bar</th>
             </tr>
           }

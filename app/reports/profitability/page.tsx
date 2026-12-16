@@ -104,6 +104,9 @@ export default async function ProfitabilityPage({ searchParams }: { searchParams
             {excl.otherCostCurrencies.length ? ` Trip cost in ${excl.otherCostCurrencies.join(", ")} is left out.` : ""}
             {r.truncated ? " Only the first 2,000 trips are included." : ""}
           </p>
+          <p className="rounded-lg border border-amber-100 bg-amber-50/60 px-3 py-2 text-xs text-amber-900">
+            This older report is not the Contribution figure. It also counts the other cost lines entered on a trip (such as the standard running cost) and values each trip its own way, so its totals will not match Contribution. For Contribution per trip and per invoice, open a trip, or use the <Link href="/reports/director" className="font-semibold underline">Director&rsquo;s Command Centre</Link>.
+          </p>
           {tab === "overview" ? <Overview r={r} curLabel={curLabel} priorLabel={priorLabel} /> : null}
           {tab === "trips" ? <Trips r={r} /> : null}
           {tab === "routes" ? <Routes r={r} depots={depots.filter((d) => d.isActive).map((d) => ({ id: d.id, name: d.name, lat: d.latitude, lng: d.longitude }))} /> : null}

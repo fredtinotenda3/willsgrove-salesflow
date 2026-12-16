@@ -57,6 +57,10 @@ export type PlanCandidate = {
   currency: string;
   /** Value of the goods that would go on the trip (invoiced, not yet dispatched) at the order's prices; null when a line has no price. */
   value: string | null;
+  /** What those goods cost us (quantity x unit cost), null when any line has no usable cost. Absent = not looked up. */
+  goodsCost?: string | null;
+  /** Lines of the goods about to go that have no usable cost. */
+  costMissingLines?: number;
 };
 
 export type PlanSummary = {
@@ -114,4 +118,27 @@ export function dispatchableQuantity(picked: Prisma.Decimal.Value, invoiced: Pri
   const covered = i.lessThan(p) ? i : p;
   const left = covered.minus(D(dispatched));
   return left.isNegative() ? D(0) : left;
+}
+
+export type PlanEstimate =
+  | { status: "ESTIMATE"; sales: string; goodsCost: string; cash: string; contribution: string }
+  | { status: "NOT_SHOWN"; reason: string };
+
+/**
+ * The contribution this plan would give, before the trip happens: sales - goods cost - the cash given (the provisional
+ * trip cost). Shown only when every figure it needs exists: a missing price, cost or cash entry is never read as zero, and
+ * orders in another currency are never mixed in. Write-offs cannot be known yet, so they are not in it. It is an estimate:
+ * delivered quantities, rejections and the settled spend will change it.
+ */
+export function estimatePlanContribution(selected: readonly PlanCandidate[], cashUsd: string | null): PlanEstimate {
+  if (selected.length === 0) return { status: "NOT_SHOWN", reason: "Tick at least one order." };
+  if (selected.some((o) => o.currency !== "USD")) return { status: "NOT_SHOWN", reason: "An order is not in USD: currencies are never added together, so no estimate is shown." };
+  if (selected.some((o) => o.value === null)) return { status: "NOT_SHOWN", reason: "A line on a ticked order has no price." };
+  const noCost = selected.filter((o) => o.goodsCost === undefined || o.goodsCost === null || (o.costMissingLines ?? 0) > 0);
+  if (noCost.length > 0) return { status: "NOT_SHOWN", reason: `${noCost.length} ticked order(s) have goods with no purchase cost, so the goods cost is incomplete.` };
+  if (cashUsd === null || !D(cashUsd).greaterThan(0)) return { status: "NOT_SHOWN", reason: "Enter the cash given for the trip (fuel at least) to see the estimate." };
+  const sales = selected.reduce((s, o) => s.plus(D(o.value as string)), D(0));
+  const goods = selected.reduce((s, o) => s.plus(D(o.goodsCost as string)), D(0));
+  const cash = D(cashUsd);
+  return { status: "ESTIMATE", sales: sales.toFixed(2), goodsCost: goods.toFixed(2), cash: cash.toFixed(2), contribution: sales.minus(goods).minus(cash).toFixed(2) };
 }

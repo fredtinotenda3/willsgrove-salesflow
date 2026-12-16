@@ -154,13 +154,13 @@ function contributionChart(trips: WindowFacts["contribution"]["trips"], scope: s
   return {
     kind: "hbars",
     title: `Where each trip's sales went (${scope})`,
-    howToRead: "Per trip with every line priced and costed: sales (TSP), what the goods cost (TPP), the trip cost (fuel, tolls, allowance) and the net profit left. Open a trip from the table below for the full breakdown and each invoice. Overheads are not included.",
+    howToRead: "Per trip with every line priced and costed: sales (TSP), what the goods cost (TPP), the trip cost (fuel, tolls, allowance) and the contribution left. Open a trip from the table below for the full breakdown and each invoice. Overheads are not included.",
     format: "usd",
     series: [
       { key: "tsp", label: "Sales (TSP)", color: COLORS.moneyIn },
       { key: "tpp", label: "Goods cost (TPP)", color: COLORS.unavailable },
       { key: "trip", label: "Trip cost", color: COLORS.tripCost },
-      { key: "net", label: "Net profit", color: COLORS.requested },
+      { key: "net", label: "Contribution", color: COLORS.requested },
     ],
     rows: done.map((t) => ({ label: t.reference, values: { tsp: num(t.tsp), tpp: num(t.tppCosted), trip: t.tripCost === null ? null : num(t.tripCost), net: num(t.contribution!) } })),
     emptyText: `No trip with every line costed left ${scope}.`,
@@ -177,6 +177,7 @@ function contributionSection(f: WindowFacts, scope: string): DSection {
     "Spoilage and shrinkage in the warehouse are not captured yet.",
   ];
   if (s.provisionalTrips > 0) notes.push(`${s.provisionalTrips} trip(s) use the cash advance as the trip cost because they are not settled yet: provisional.`);
+  if (s.unaccountedTrips > 0) notes.push(`${s.unaccountedTrips} settled trip(s) do not balance: cash was handed out that the settlement does not account for (or the crew overspent). Their trip cost is the recorded spend, so check them.`);
   if (s.partialTrips > 0) notes.push(`${s.partialTrips} trip(s) are partial: ${s.missingCostLines} line(s) have no purchase cost. Their partial figure (${money(s.partialAmount)}) is shown apart and is not in the complete total.`);
   if (s.notComputedTrips > 0) notes.push(`${s.notComputedTrips} trip(s) could not be computed (no price, no cost or no trip cost recorded).`);
   if (s.dispositionNotRecorded > 0) notes.push(`Disposition not recorded on ${s.dispositionNotRecorded} rejected line(s); that stock is treated as back in stock until staff record it.`);

@@ -6,7 +6,7 @@ const trip = (over: Partial<TripContribution> = {}) =>
   ({ status: "COMPLETE", tsp: "1000.00", tppCosted: "600.00", writeOff: "0.00", tripCost: "200.00", contribution: "200.00", costBreakdown: [{ label: "Fuel", amount: "120.00" }, { label: "Tolls", amount: "20.00" }, { label: "Driver allowance", amount: "40.00" }, { label: "Assistant allowance", amount: "20.00" }], ...over }) as TripContribution;
 
 describe("M26 trip profit visual", () => {
-  it("groups cost lines and ends at net profit = TSP - TPP - costs", () => {
+  it("groups cost lines and ends at contribution = TSP - TPP - costs", () => {
     const v = buildTripVisual(trip())!;
     expect(v.costGroups.map((g) => [g.key, g.amount])).toEqual([["fuel", 120], ["tolls", 20], ["allowance", 60]]);
     expect(v.steps.map((s) => s.key)).toEqual(["tsp", "tpp", "fuel", "tolls", "allowance", "net"]);

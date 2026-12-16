@@ -5,10 +5,9 @@ import { computeCashPosition, deriveAdvanceState } from "@/lib/trips/cash";
 import { computeTripCost } from "@/lib/trips/cost-summary";
 import { TRIP_EXPENSE_LABELS, type AdvanceState, type CostAllocationMethodValue, type TripExpenseCategoryValue } from "@/lib/trips/constants";
 import { resolveEffectiveCost } from "@/lib/costs/product-cost";
-import { costUnitMatches } from "@/lib/costs/line-cost-math";
-import { computeContribution, CONTRIBUTION_CURRENCY, type ContribOrderInput, type ContribTripInput, type CostBreakdownLine, type OrderContribution, type TripContribution, type UnitCost } from "@/lib/contribution/core";
+import { computeContribution, CONTRIBUTION_CURRENCY, type ContribOrderInput, type ContribTripInput, type CostBreakdownLine, type OrderContribution, type TripContribution } from "@/lib/contribution/core";
+import { businessDate, pickUnitCost } from "@/lib/contribution/line-unit-cost";
 import { buildInvoiceRows, type InvoiceContributionRow, type InvoiceInput } from "@/lib/contribution/invoices";
-import { dispositionState } from "@/lib/contribution/disposition";
 
 /**
  * Milestone 19 -- loads trips and builds the pure contribution input.
@@ -34,10 +33,6 @@ export type ContributionData = {
   truncated: boolean;
 };
 
-function isoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
 export async function loadContribution(tripIds: readonly string[], options: { withInvoices?: boolean } = {}): Promise<ContributionData> {
   if (tripIds.length === 0) return { trips: [], orders: [], invoices: new Map(), truncated: false };
   const trips = await prisma.trip.findMany({
@@ -58,7 +53,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
           lines: {
             select: {
               dispatchedQuantity: true,
-              orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true, unitCost: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true } } } },
+              orderLine: { select: { createdAt: true, approvedUnitPrice: true, customerUnitPrice: true, unitCost: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true } } } },
               deliveryLine: { select: { acceptedQuantity: true, rejectedQuantity: true, writtenOffQuantity: true, dispositionRecordedAt: true } },
             },
           },
@@ -82,12 +77,14 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
   for (const c of costs) costsByProduct.set(c.productId, [...(costsByProduct.get(c.productId) ?? []), c]);
 
   const inputs: ContribTripInput[] = scoped.map((t) => {
-    const date = isoDate(t.departedAt ?? new Date());
+    // The trip date is the Harare calendar day of departure (else today), so a trip leaving at 01:00 local reads that day's cost, not the previous UTC day's.
+    const date = businessDate(t.departedAt ?? new Date());
     const settled = t.status === "SETTLED";
     const advances = t.cashAdvances.map((a) => ({ currency: a.currency, amount: a.amount, purpose: a.purpose, state: deriveAdvanceState(a, a.approvalRequestId ? (approvalStatus.get(a.approvalRequestId) ?? null) : null) as AdvanceState }));
     const cash = computeCashPosition({ advances, spend: (t.settlement?.lines ?? []).map((l) => ({ currency: l.currency, amount: l.amount, paymentMethod: l.paymentMethod })), returns: t.settlement?.cashReturns ?? [] });
     const cost = computeTripCost(settled, cash, []);
     const usd = cost.find((c) => c.currency === CONTRIBUTION_CURRENCY);
+    const usdCash = cash.find((c) => c.currency === CONTRIBUTION_CURRENCY);
 
     let tripCost: ContribTripInput["tripCost"] = null;
     if (usd && usd.tripCash.basis !== "MISSING" && D(usd.tripCash.amount).greaterThan(0)) {
@@ -113,15 +110,10 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
         const qty = dl ? dl.acceptedQuantity : l.dispatchedQuantity;
         const pid = l.orderLine.productId;
         const row = pid ? resolveEffectiveCost(costsByProduct.get(pid) ?? [], CONTRIBUTION_CURRENCY, date) : null;
-        // The latest dated purchase price when it applies to this line's unit; otherwise the cost frozen on the order
-        // line itself (the one shown or typed at order creation, always in the line's own unit). A cost on the order
-        // is never thrown away because the product's cost is in a different unit or not loaded.
-        const frozen = l.orderLine.unitCost && d.order.currency === CONTRIBUTION_CURRENCY ? D(l.orderLine.unitCost).toFixed(4) : null;
-        let unitCost: UnitCost;
-        if (row && costUnitMatches(row.unitOfMeasure, l.orderLine.requestedUnitCode)) unitCost = { status: "COSTED", unitCost: D(row.unitCost).toFixed(4), costDate: isoDate(row.effectiveFrom) };
-        else if (frozen) unitCost = { status: "COSTED", unitCost: frozen, costDate: date };
-        else if (!row) unitCost = { status: "COST_NOT_LOADED" };
-        else unitCost = { status: "UNIT_MISMATCH", costUnit: row.unitOfMeasure, lineUnit: l.orderLine.requestedUnitCode, costDate: isoDate(row.effectiveFrom) };
+        // One rule for the whole app (lib/contribution/line-unit-cost.ts): the latest dated product cost in the line's unit,
+        // else the cost frozen on the order line (dated the day it was entered), else not costed. Never zero, never converted.
+        const frozen = l.orderLine.unitCost && d.order.currency === CONTRIBUTION_CURRENCY ? { unitCost: l.orderLine.unitCost, enteredOn: businessDate(l.orderLine.createdAt) } : null;
+        const unitCost = pickUnitCost({ row, lineUnit: l.orderLine.requestedUnitCode, frozen });
         const recorded = dl?.dispositionRecordedAt != null;
         o.lines.push({
           productId: pid,
@@ -135,8 +127,6 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
           disposition: { recorded, writtenOffQuantity: recorded ? (dl?.writtenOffQuantity ?? D(0)).toFixed(4) : "0" },
           unitCost,
         });
-        // Keeps dispositionState reachable for screens built on the same rule.
-        void dispositionState;
       }
       orders.set(d.order.id, o);
     }
@@ -148,6 +138,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
       date,
       allocationMethod: t.allocationMethod as CostAllocationMethodValue,
       tripCost,
+      settlementUnaccountedUsd: settled && usdCash ? usdCash.unaccounted : null,
       excludedCostLinesUsd: (() => {
         const usdLines = t.costLines.filter((l) => l.currency === CONTRIBUTION_CURRENCY);
         return usdLines.length === 0 ? null : usdLines.reduce((s, l) => s.plus(l.amount), D(0)).toFixed(2);

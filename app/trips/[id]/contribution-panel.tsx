@@ -38,7 +38,7 @@ export function ContributionPanel({ trip, orders, invoices, tripHref }: { trip: 
       <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4">
         <div>
           <h3 className="text-sm font-bold text-[#17251E]">Trip result · Contribution per trip</h3>
-          <p className="mt-1 text-xs text-gray-400">Sales − goods cost − write-offs − trip cash cost. Overheads are not included, so this is not full profit.</p>
+          <p className="mt-1 text-xs text-gray-400">Contribution = sales (TSP) − goods cost (TPP) − write-offs − trip cash cost. Overheads are not included, so this is not full profit.</p>
         </div>
         <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${badge}`}>{basisLabel(trip.basis)}</span>
       </div>
@@ -54,6 +54,11 @@ export function ContributionPanel({ trip, orders, invoices, tripHref }: { trip: 
           )}
           {trip.status === "NOT_COMPUTED" && trip.note && <p className="mt-1 text-[11px] text-gray-500">{trip.note}</p>}
           {trip.status !== "NOT_COMPUTED" && trip.note && <p className="mt-1 text-[11px] text-gray-500">{trip.note}</p>}
+          {trip.unaccountedUsd !== null && (
+            <p className="mt-2 rounded-md bg-amber-50 p-2 text-[11px] text-amber-900">
+              The settlement does not balance: USD {Math.abs(Number(trip.unaccountedUsd)).toLocaleString("en-US", { minimumFractionDigits: 2 })} of the advance is {Number(trip.unaccountedUsd) > 0 ? "not accounted for (a shortfall owed by the crew)" : "spent beyond the advance (owed to the crew)"}. This figure uses the actual spend recorded. Record the missing spend or the cash returned as a correction so the cost is right.
+            </p>
+          )}
           {trip.dispositionNotRecorded > 0 && <p className="mt-2 rounded-md bg-amber-50 p-2 text-[11px] text-amber-900">Disposition not recorded on {trip.dispositionNotRecorded} rejected line(s). Until staff record what happened, that stock is treated as back in stock (no cost).</p>}
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs md:col-span-2">
@@ -84,6 +89,9 @@ export function ContributionPanel({ trip, orders, invoices, tripHref }: { trip: 
           {trip.excludedOrders > 0 ? `${trip.excludedOrders} order(s) in a currency other than USD are counted but left out; currencies are never added together. ` : ""}
           {trip.otherCostCurrencies.length > 0 ? `Trip cash in ${trip.otherCostCurrencies.join(", ")} is not included.` : ""}
         </p>
+      )}
+      {trip.orderCostLines > 0 && (
+        <p className="border-t border-gray-100 px-6 py-3 text-[11px] text-gray-500">{trip.orderCostLines} line(s) are costed from the purchase cost entered on the order (dated the day it was entered), because no dated product cost in the same unit applies. Load that product&rsquo;s cost under Prices to use the dated cost instead.</p>
       )}
       {trip.excludedCostLinesUsd && (
         <p className="border-t border-gray-100 px-6 py-3 text-[11px] text-gray-500">Memo: other recorded cost lines (standard running cost and similar, USD {Number(trip.excludedCostLinesUsd).toLocaleString("en-US", { minimumFractionDigits: 2 })}) are shown under &ldquo;What this trip cost&rdquo; and are not part of this figure.</p>
