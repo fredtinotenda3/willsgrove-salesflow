@@ -3,11 +3,14 @@ export interface SapProductRow {
   itemName: string;
   barcode: string | null;
   category: string | null;
+  /** Optional selling unit from a UNIT column (KG, EA, PNT, ...). Null when absent or blank. */
+  unitOfMeasure: string | null;
   sourceData: {
     CODE: string;
     "ITEM DESCRIPTION": string;
     BARCODE: string;
     "ITEM GROUP": string;
+    UNIT?: string;
   };
 }
 
@@ -19,7 +22,7 @@ export interface SapCsvError {
 export interface SapCsvWarning {
   row: number;
   sapItemCode: string;
-  field: "BARCODE" | "ITEM DESCRIPTION";
+  field: "BARCODE" | "ITEM DESCRIPTION" | "UNIT";
   originalValue: string;
   message: string;
 }
@@ -49,6 +52,21 @@ const REQUIRED_HEADERS = [
   "BARCODE",
   "ITEM GROUP",
 ] as const;
+
+/** Optional column: when present, fills Product.unitOfMeasure only if currently empty. */
+const OPTIONAL_HEADERS = ["UNIT"] as const;
+
+/** Allowed unit codes (upper-cased). Keep aligned with price-admin unit picker. */
+const VALID_UNIT_PATTERN = /^[A-Z0-9/.-]{1,12}$/;
+
+function normalizeUnit(raw: string): { ok: true; unit: string } | { ok: false; message: string } {
+  const unit = raw.trim().toUpperCase();
+  if (!unit) return { ok: true, unit: "" };
+  if (!VALID_UNIT_PATTERN.test(unit)) {
+    return { ok: false, message: `Invalid UNIT "${raw}". Use codes such as KG, EA, PNT, BOX, TRAY, BAG, BUNCH, PKT, CTN.` };
+  }
+  return { ok: true, unit };
+}
 
 function parseCsvRecords(input: string): string[][] {
   const records: string[][] = [];
@@ -180,11 +198,8 @@ export function parseSapProductCsv(
     (header) => !headers.includes(header)
   );
 
-  const unexpectedHeaders = headers.filter(
-    (header) => !expectedHeaders.includes(
-      header as (typeof REQUIRED_HEADERS)[number]
-    )
-  );
+  const allowedHeaders = new Set<string>([...REQUIRED_HEADERS, ...OPTIONAL_HEADERS]);
+  const unexpectedHeaders = headers.filter((header) => !allowedHeaders.has(header));
 
   const repeatedHeaders = headers.filter(
     (header, index) => headers.indexOf(header) !== index
@@ -230,6 +245,7 @@ export function parseSapProductCsv(
     description: headers.indexOf("ITEM DESCRIPTION"),
     barcode: headers.indexOf("BARCODE"),
     group: headers.indexOf("ITEM GROUP"),
+    unit: headers.indexOf("UNIT"),
   };
 
   for (let index = 1; index < records.length; index++) {
@@ -298,16 +314,35 @@ export function parseSapProductCsv(
       }
     }
 
+    let unitOfMeasure: string | null = null;
+    if (columnIndexes.unit >= 0) {
+      const unitRaw = record[columnIndexes.unit].trim();
+      const normalized = normalizeUnit(unitRaw);
+      if (!normalized.ok) {
+        warnings.push({
+          row: rowNumber,
+          sapItemCode,
+          field: "UNIT",
+          originalValue: unitRaw,
+          message: `Product ${sapItemCode}: ${normalized.message} Unit left blank for this row.`,
+        });
+      } else if (normalized.unit) {
+        unitOfMeasure = normalized.unit;
+      }
+    }
+
     products.push({
       sapItemCode,
       itemName,
       barcode: validBarcode,
       category: category || null,
+      unitOfMeasure,
       sourceData: {
         CODE: sapItemCode,
         "ITEM DESCRIPTION": itemName,
         BARCODE: barcode,
         "ITEM GROUP": category,
+        ...(unitOfMeasure ? { UNIT: unitOfMeasure } : {}),
       },
     });
   }

@@ -59,6 +59,7 @@ export type ExistingProductSnapshot = {
   itemName: string;
   barcode: string | null;
   category: string | null;
+  unitOfMeasure: string | null;
 };
 
 export interface ChangedProduct {
@@ -90,6 +91,7 @@ export async function planProductImport(
         itemName: true,
         barcode: true,
         category: true,
+        unitOfMeasure: true,
       },
     });
 
@@ -110,10 +112,16 @@ export async function planProductImport(
       continue;
     }
 
+    const existingUnit = (existing.unitOfMeasure ?? "").trim();
+    const incomingUnit = (product.unitOfMeasure ?? "").trim();
+    // Only fill an empty unit — never overwrite a unit that is already set.
+    const unitWillBeSet = !existingUnit && !!incomingUnit;
+
     const hasChanges =
       existing.itemName !== product.itemName ||
       existing.barcode !== product.barcode ||
-      existing.category !== product.category;
+      existing.category !== product.category ||
+      unitWillBeSet;
 
     if (hasChanges) {
       changedProducts.push({
@@ -194,6 +202,7 @@ export async function executeProductImport(
           itemName: product.itemName,
           barcode: product.barcode,
           category: product.category,
+          unitOfMeasure: product.unitOfMeasure || null,
           sourceData: product.sourceData,
           importedAt,
         })),
@@ -208,12 +217,16 @@ export async function executeProductImport(
       await prisma.$transaction(
         async (tx) => {
           for (const change of batch) {
+            const currentUnit = (change.current.unitOfMeasure ?? "").trim();
+            const incomingUnit = (change.incoming.unitOfMeasure ?? "").trim();
             await tx.product.update({
               where: { sapItemCode: change.sapItemCode },
               data: {
                 itemName: change.incoming.itemName,
                 barcode: change.incoming.barcode,
                 category: change.incoming.category,
+                // Fill empty unit only; never overwrite an existing unit from this import.
+                ...(!currentUnit && incomingUnit ? { unitOfMeasure: incomingUnit } : {}),
                 sourceData: change.incoming.sourceData,
                 importedAt,
               },
@@ -242,6 +255,10 @@ export async function executeProductImport(
         itemName: change.incoming.itemName,
         barcode: change.incoming.barcode,
         category: change.incoming.category,
+        unitOfMeasure:
+          !(change.current.unitOfMeasure ?? "").trim() && (change.incoming.unitOfMeasure ?? "").trim()
+            ? change.incoming.unitOfMeasure
+            : change.current.unitOfMeasure,
       },
     }));
 

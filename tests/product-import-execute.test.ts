@@ -22,10 +22,10 @@ vi.mock("@/lib/prisma", () => ({ prisma: db }));
 import { executeProductImport, type ProductImportPlan } from "@/lib/product-import";
 import type { SapProductRow } from "@/lib/sap-product-csv";
 
-const row = (n: number, name = `Item ${n}`): SapProductRow => ({ sapItemCode: String(n), itemName: name, barcode: null, category: "Veg", sourceData: { CODE: String(n) } } as SapProductRow);
+const row = (n: number, name = `Item ${n}`): SapProductRow => ({ sapItemCode: String(n), itemName: name, barcode: null, category: "Veg", unitOfMeasure: null, sourceData: { CODE: String(n), "ITEM DESCRIPTION": name, BARCODE: "", "ITEM GROUP": "Veg" } });
 const plan = (nNew: number, nChanged = 0): ProductImportPlan => ({
   newProducts: Array.from({ length: nNew }, (_, i) => row(i + 1)),
-  changedProducts: Array.from({ length: nChanged }, (_, i) => ({ sapItemCode: `c${i}`, current: { sapItemCode: `c${i}`, itemName: "old", barcode: null, category: null }, incoming: row(100000 + i, "new name") })),
+  changedProducts: Array.from({ length: nChanged }, (_, i) => ({ sapItemCode: `c${i}`, current: { sapItemCode: `c${i}`, itemName: "old", barcode: null, category: null, unitOfMeasure: null }, incoming: row(100000 + i, "new name") })),
   unchangedProducts: [],
 });
 

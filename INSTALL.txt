@@ -1,0 +1,30 @@
+INSTALL — Product unit CSV import (M30)
+
+1. From your project root, copy these files over the existing ones:
+
+   lib/sap-product-csv.ts
+   lib/product-import.ts
+
+2. (Optional but recommended) If TypeScript complains in tests about missing
+   unitOfMeasure on SapProductRow, add `unitOfMeasure: null` to any test
+   factory that builds a SapProductRow (e.g. tests/product-import-execute.test.ts).
+
+3. Upload the included products_with_units.csv:
+
+   Products → Import (SAP product import screen)
+   → choose products_with_units.csv
+   → Preview
+   → Confirm import
+
+4. Verify:
+
+   npx tsc --noEmit
+   (use NODE_OPTIONS=--max-old-space-size=8192 if needed)
+
+   Then in the app:
+   - Products list / product detail shows units
+   - Prices → Selling prices and Buying costs: no more "no unit set" for filled products
+   - Contribution on a recent trip: fewer partial / unit-mismatch warnings
+
+5. products_with_units.csv is included in this zip for convenience.
+   Columns: CODE, ITEM DESCRIPTION, BARCODE, ITEM GROUP, UNIT
