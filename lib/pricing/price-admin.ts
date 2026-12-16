@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { currentBusinessDateInHarare } from "@/lib/reporting/customer-recency";
-import { normalizePrice, validateUnitPrice } from "@/lib/pricing/price-core";
+import { normalizePrice, pickShownEntry, sellingStateOf, validateUnitPrice, type SellingState } from "@/lib/pricing/price-core";
 import { aliasKey, buildProductIndex, matchSheetName, rankCandidates, unitFromName, type Candidate, type MatchStatus, type ProductIndex, type SheetMatch } from "@/lib/pricing/sheet-match-core";
 import type { SheetRow } from "@/lib/pricing/sheet-match-core";
 
@@ -60,15 +60,20 @@ export async function searchProducts(query: string, limit = 12): Promise<Product
 // Selling prices
 // ---------------------------------------------------------------------------
 
-export type SellingState = "CURRENT" | "FUTURE" | "ENDED";
-export type SellingRow = { id: string; productId: string | null; code: string; name: string | null; unit: string | null; unitPrice: string; validFrom: string; validTo: string | null; state: SellingState };
-export type SellingFilter = "current" | "ended" | "all";
+export type { SellingState };
+/**
+ * One row of the Selling tab. In the product view (the default) every product
+ * is listed; one with no price on the chosen list has `id`, `unitPrice` and
+ * `validFrom` null and state "NONE". In the history views each row is a real
+ * price entry and those three are always set.
+ */
+export type SellingRow = { id: string | null; productId: string | null; code: string; name: string | null; unit: string | null; unitPrice: string | null; validFrom: string | null; validTo: string | null; state: SellingState };
+export type PricedSellingRow = SellingRow & { id: string; unitPrice: string; validFrom: string };
+export type SellingFilter = "products" | "current" | "ended" | "all";
+export const SELLING_FILTERS: readonly SellingFilter[] = ["products", "current", "ended", "all"];
 
-function stateOf(validFrom: Date, validTo: Date | null, now: Date): SellingState {
-  if (validFrom.getTime() > now.getTime()) return "FUTURE";
-  if (validTo && validTo.getTime() < now.getTime()) return "ENDED";
-  return "CURRENT";
-}
+
+const stateOf = sellingStateOf;
 
 export async function listSellingLists() {
   const lists = await prisma.priceList.findMany({
@@ -83,6 +88,7 @@ export async function listSellingPrices(args: { priceListId: string; q?: string;
   const now = new Date();
   const page = Math.max(1, args.page ?? 1);
   const q = args.q?.trim();
+  if (!args.filter || args.filter === "products") return listSellingProducts({ priceListId: args.priceListId, q, page, now });
   const base: Prisma.PriceListEntryWhereInput = {
     priceListId: args.priceListId,
     ...(q ? { OR: [{ sapItemCodeSnapshot: { contains: q, mode: "insensitive" } }, { product: { itemName: { contains: q, mode: "insensitive" } } }] } : {}),
@@ -108,6 +114,52 @@ export async function listSellingPrices(args: { priceListId: string; q?: string;
     pageSize: PRICES_PAGE_SIZE,
     currentCount,
   };
+}
+
+/**
+ * Product view: the same product catalogue the Buying tab lists (active, real
+ * products, searchable by name or code), each with its price on this list and
+ * its own unit. Only the price columns differ between the two tabs.
+ */
+async function listSellingProducts(args: { priceListId: string; q?: string; page: number; now: Date }) {
+  const { priceListId, q, page, now } = args;
+  const where: Prisma.ProductWhereInput = {
+    status: "ACTIVE",
+    isDemo: false,
+    ...(q ? { OR: [{ itemName: { contains: q, mode: "insensitive" } }, { sapItemCode: { contains: q, mode: "insensitive" } }] } : {}),
+  };
+  const [products, total, currentCount] = await Promise.all([
+    prisma.product.findMany({
+      where,
+      orderBy: [{ itemName: "asc" }, { sapItemCode: "asc" }],
+      skip: (page - 1) * PRICES_PAGE_SIZE,
+      take: PRICES_PAGE_SIZE,
+      select: {
+        id: true,
+        sapItemCode: true,
+        itemName: true,
+        unitOfMeasure: true,
+        priceListEntries: { where: { priceListId }, select: { id: true, unitPrice: true, validFrom: true, validTo: true } },
+      },
+    }),
+    prisma.product.count({ where }),
+    prisma.priceListEntry.count({ where: { priceListId, validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gte: now } }] } }),
+  ]);
+  const rows: SellingRow[] = products.map((p) => {
+    const shown = pickShownEntry(p.priceListEntries, now);
+    return {
+      id: shown?.entry.id ?? null,
+      productId: p.id,
+      code: p.sapItemCode,
+      name: p.itemName,
+      unit: p.unitOfMeasure,
+      unitPrice: shown ? shown.entry.unitPrice.toString() : null,
+      validFrom: shown ? isoDay(shown.entry.validFrom) : null,
+      validTo: shown?.entry.validTo ? isoDay(shown.entry.validTo) : null,
+      state: shown?.state ?? "NONE",
+    };
+  });
+  return { rows, total, page, pageSize: PRICES_PAGE_SIZE, currentCount };
 }
 
 type TxClient = PrismaTransactionClient;
@@ -210,8 +262,8 @@ export async function listBuyingCosts(args: { q?: string; filter?: BuyingFilter;
   const page = Math.max(1, args.page ?? 1);
   const q = args.q?.trim();
   const searchWhere: Prisma.ProductWhereInput = q ? { OR: [{ itemName: { contains: q, mode: "insensitive" } }, { sapItemCode: { contains: q, mode: "insensitive" } }] } : {};
-  // The screen shows products people actually sell: those that have a cost, or have been on an order line, or that the person searched for.
-  const scope: Prisma.ProductWhereInput = q ? searchWhere : args.filter === "missing" ? { status: "ACTIVE", isDemo: false, orderLines: { some: {} }, costs: { none: { currency: COST_CURRENCY } } } : { OR: [{ costs: { some: { currency: COST_CURRENCY } } }, { orderLines: { some: {} } }], status: "ACTIVE", isDemo: false };
+  // Same product catalogue as the Selling tab: every active, real product. "Sold before, no cost yet" narrows it to what needs a cost.
+  const scope: Prisma.ProductWhereInput = q ? searchWhere : args.filter === "missing" ? { status: "ACTIVE", isDemo: false, orderLines: { some: {} }, costs: { none: { currency: COST_CURRENCY } } } : { status: "ACTIVE", isDemo: false };
   const where: Prisma.ProductWhereInput = args.filter === "missing" && q ? { AND: [searchWhere, { status: "ACTIVE", isDemo: false, costs: { none: { currency: COST_CURRENCY } } }] } : q ? { AND: [searchWhere, { status: "ACTIVE", isDemo: false }] } : scope;
   const [products, total, withCost, productCount] = await Promise.all([
     prisma.product.findMany({

@@ -169,3 +169,34 @@ export function parseCustomerPriceCsv(text: string): { rows: CustomerPriceCsvRow
 
   return { rows, errors };
 }
+
+
+export type SellingState = "CURRENT" | "FUTURE" | "ENDED" | "NONE";
+
+/** Where a price entry stands today: not started yet, in force, or ended. */
+export function sellingStateOf(validFrom: Date, validTo: Date | null, now: Date): Exclude<SellingState, "NONE"> {
+  if (validFrom.getTime() > now.getTime()) return "FUTURE";
+  if (validTo && validTo.getTime() < now.getTime()) return "ENDED";
+  return "CURRENT";
+}
+
+type EntryDates = { validFrom: Date; validTo: Date | null };
+
+/** The price to show for a product on a list: the one in force now, else the next to start, else the latest ended one, else none. */
+export function pickShownEntry<E extends EntryDates>(entries: readonly E[], now: Date): { entry: E; state: Exclude<SellingState, "NONE"> } | null {
+  let current: E | null = null;
+  let future: E | null = null;
+  let ended: E | null = null;
+  for (const e of entries) {
+    const st = sellingStateOf(e.validFrom, e.validTo, now);
+    if (st === "CURRENT") {
+      if (!current || e.validFrom > current.validFrom) current = e;
+    } else if (st === "FUTURE") {
+      if (!future || e.validFrom < future.validFrom) future = e;
+    } else if (!ended || e.validFrom > ended.validFrom) ended = e;
+  }
+  if (current) return { entry: current, state: "CURRENT" };
+  if (future) return { entry: future, state: "FUTURE" };
+  if (ended) return { entry: ended, state: "ENDED" };
+  return null;
+}

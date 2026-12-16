@@ -14,14 +14,16 @@ import { unitFromName } from "@/lib/pricing/sheet-match-core";
 
 export type PriceListOption = { id: string; code: string; name: string; currencyCode: string; entries: number; customers: number };
 
-type SellingRow = { id: string; productId: string | null; code: string; name: string | null; unit: string | null; unitPrice: string; validFrom: string; validTo: string | null; state: "CURRENT" | "FUTURE" | "ENDED" };
+type SellingRow = { id: string | null; productId: string | null; code: string; name: string | null; unit: string | null; unitPrice: string | null; validFrom: string | null; validTo: string | null; state: "CURRENT" | "FUTURE" | "ENDED" | "NONE" };
+type PricedSellingRow = SellingRow & { id: string; unitPrice: string; validFrom: string };
+type SellingFilter = "products" | "current" | "ended" | "all";
 type SellingPage = { rows: SellingRow[]; total: number; page: number; pageSize: number; currentCount: number };
 type BuyingRow = { productId: string; code: string; name: string; unit: string | null; unitCost: string | null; costUnit: string | null; effectiveFrom: string | null; enteredBy: string | null; history: number; unitProblem: boolean };
 type BuyingPage = { rows: BuyingRow[]; total: number; page: number; pageSize: number; withCost: number; products: number };
 type HistoryRow = { id: string; unitCost: string; unit: string; effectiveFrom: string; source: string; note: string | null; enteredAt: string; enteredBy: string };
 
 /** Units offered when a product has none. SAP unit codes are stored as typed, so the list is only a convenience. */
-const UNIT_CHOICES = ["KG", "EA", "PNT", "BOX", "TRAY", "BAG", "BUNCH", "PKT", "CTN", "G", "L"] as const;
+const UNIT_CHOICES = ["KG", "EA", "PNT", "BOX", "TRAY", "BAG", "BUNCH", "PKT", "POC", "NET", "SATCHET", "HEAD", "CTN", "G", "L"] as const;
 
 const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Harare" });
 const label = "text-xs font-medium text-gray-600";
@@ -55,8 +57,8 @@ function useFetched<T>(url: string | null, version: number) {
 }
 
 function StatusPill({ state }: { state: SellingRow["state"] }) {
-  const style = state === "CURRENT" ? "bg-emerald-50 text-emerald-700" : state === "FUTURE" ? "bg-blue-50 text-blue-700" : "bg-gray-100 text-gray-500";
-  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${style}`}>{state === "CURRENT" ? "Current" : state === "FUTURE" ? "Starts later" : "Ended"}</span>;
+  const style = state === "CURRENT" ? "bg-emerald-50 text-emerald-700" : state === "FUTURE" ? "bg-blue-50 text-blue-700" : state === "NONE" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500";
+  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${style}`}>{state === "CURRENT" ? "Current" : state === "FUTURE" ? "Starts later" : state === "NONE" ? "No price yet" : "Ended"}</span>;
 }
 
 export function PricesClient({ lists, canEdit }: { lists: PriceListOption[]; canEdit: boolean }) {
@@ -88,12 +90,12 @@ export function PricesClient({ lists, canEdit }: { lists: PriceListOption[]; can
 function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOption[]; canEdit: boolean; version: number; onChanged: () => void }) {
   const [listId, setListId] = useState(lists[0]?.id ?? "");
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<"current" | "ended" | "all">("current");
+  const [filter, setFilter] = useState<SellingFilter>("products");
   const [page, setPage] = useState(1);
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<SellingRow | null>(null);
-  const [ending, setEnding] = useState<SellingRow | null>(null);
-  const [removing, setRemoving] = useState<SellingRow | null>(null);
+  const [adding, setAdding] = useState<{ product: PickedProduct | null } | null>(null);
+  const [editing, setEditing] = useState<PricedSellingRow | null>(null);
+  const [ending, setEnding] = useState<PricedSellingRow | null>(null);
+  const [removing, setRemoving] = useState<PricedSellingRow | null>(null);
   const [unitFor, setUnitFor] = useState<UnitTarget | null>(null);
   const dq = useDebounced(q);
   const list = lists.find((l) => l.id === listId);
@@ -121,20 +123,21 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
           <span className={label}>Search</span>
           <span className="relative block">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Product name or code" className={`${field} w-64 pl-8`} aria-label="Search prices" />
+            <input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Product name or code" className={`${field} w-64 pl-8`} aria-label="Search products" />
           </span>
         </label>
         <label className="space-y-1">
           <span className={label}>Show</span>
           <select value={filter} onChange={(e) => { setFilter(e.target.value as typeof filter); setPage(1); }} className={`${field} block`} aria-label="Show prices">
-            <option value="current">Current prices</option>
+            <option value="products">All products</option>
+            <option value="current">Current prices only</option>
             <option value="ended">Ended prices</option>
             <option value="all">Everything</option>
           </select>
         </label>
         <div className="ml-auto flex items-center gap-4">
           <p className="text-xs text-gray-500">{data ? <><strong className="text-[#17251E]">{data.currentCount}</strong> current prices · {list?.customers ?? 0} customers use this list · {list?.currencyCode}</> : null}</p>
-          {canEdit ? <Button size="sm" onClick={() => setAdding(true)}><Plus size={14} /> Add price</Button> : null}
+          {canEdit ? <Button size="sm" onClick={() => setAdding({ product: null })}><Plus size={14} /> Add price</Button> : null}
         </div>
       </div>
       {error ? <p role="alert" className="px-5 py-3 text-sm text-red-700">{error}</p> : null}
@@ -142,32 +145,39 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
         <table className="w-full text-sm">
           <thead className="bg-gray-50"><tr><th className={th}>Product</th><th className={th}>Unit</th><th className={`${th} text-right`}>Price ({list?.currencyCode ?? "USD"})</th><th className={th}>From</th><th className={th}>Until</th><th className={th}>Status</th>{canEdit ? <th className={`${th} text-right`}>Actions</th> : null}</tr></thead>
           <tbody className="divide-y divide-gray-100">
-            {data?.rows.map((r) => (
-              <tr key={r.id} className="hover:bg-gray-50/60">
+            {data?.rows.map((r) => {
+              const priced = r.id !== null && r.unitPrice !== null && r.validFrom !== null ? (r as PricedSellingRow) : null;
+              return (
+              <tr key={r.id ?? `p-${r.productId ?? r.code}`} className="hover:bg-gray-50/60">
                 <td className="px-4 py-2.5"><div className="font-medium text-[#17251E]">{r.name ?? r.code}</div><div className="text-xs text-gray-400">{r.code}</div></td>
                 <td className="px-4 py-2.5 text-gray-600"><UnitCell unit={r.unit} canEdit={canEdit && !!r.productId} onSet={() => r.productId && setUnitFor({ productId: r.productId, code: r.code, name: r.name ?? r.code, suggestion: r.name ? unitFromName(r.name) : null })} /></td>
-                <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-[#17251E]">{money(r.unitPrice)}</td>
-                <td className="px-4 py-2.5 tabular-nums text-gray-600">{r.validFrom}</td>
+                <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-[#17251E]">{r.unitPrice !== null ? money(r.unitPrice) : <span className="font-normal text-gray-400">—</span>}</td>
+                <td className="px-4 py-2.5 tabular-nums text-gray-600">{r.validFrom ?? "—"}</td>
                 <td className="px-4 py-2.5 tabular-nums text-gray-600">{r.validTo ?? "—"}</td>
                 <td className="px-4 py-2.5"><StatusPill state={r.state} /></td>
                 {canEdit ? (
                   <td className="px-4 py-2.5 text-right">
-                    <div className="inline-flex gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(r)} aria-label={`Change price of ${r.name ?? r.code}`}><Pencil size={13} /> Change</Button>
-                      {r.state !== "ENDED" ? <Button size="sm" variant="ghost" onClick={() => setEnding(r)} aria-label={`End price of ${r.name ?? r.code}`}>End</Button> : null}
-                      <Button size="sm" variant="ghost" className="text-red-700 hover:text-red-800" onClick={() => setRemoving(r)} aria-label={`Remove price of ${r.name ?? r.code}`}><Trash2 size={13} /></Button>
-                    </div>
+                    {priced ? (
+                      <div className="inline-flex gap-1">
+                        <Button size="sm" variant="ghost" onClick={() => setEditing(priced)} aria-label={`Change price of ${r.name ?? r.code}`}><Pencil size={13} /> Change</Button>
+                        {r.state !== "ENDED" ? <Button size="sm" variant="ghost" onClick={() => setEnding(priced)} aria-label={`End price of ${r.name ?? r.code}`}>End</Button> : null}
+                        <Button size="sm" variant="ghost" className="text-red-700 hover:text-red-800" onClick={() => setRemoving(priced)} aria-label={`Remove price of ${r.name ?? r.code}`}><Trash2 size={13} /></Button>
+                      </div>
+                    ) : r.productId ? (
+                      <Button size="sm" variant="ghost" onClick={() => setAdding({ product: { id: r.productId as string, code: r.code, name: r.name ?? r.code, unit: r.unit } })} aria-label={`Add price for ${r.name ?? r.code}`}><Plus size={13} /> Add price</Button>
+                    ) : null}
                   </td>
                 ) : null}
               </tr>
-            ))}
-            {data && data.rows.length === 0 && !loading ? <tr><td colSpan={canEdit ? 7 : 6} className="px-4 py-10 text-center text-sm text-gray-500">{dq ? "No price matches that search." : filter === "current" ? "This list has no current prices yet. Use Add price or Import a price sheet." : "Nothing to show."}</td></tr> : null}
+              );
+            })}
+            {data && data.rows.length === 0 && !loading ? <tr><td colSpan={canEdit ? 7 : 6} className="px-4 py-10 text-center text-sm text-gray-500">{dq ? "No product matches that search." : filter === "products" ? "There are no products yet. Import the SAP product list under Admin → Products." : filter === "current" ? "This list has no current prices yet. Use Add price or Import a price sheet." : "Nothing to show."}</td></tr> : null}
             {!data && loading ? <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-gray-400"><Loader2 size={16} className="mr-2 inline animate-spin" />Loading prices…</td></tr> : null}
           </tbody>
         </table>
       </div>
-      {data ? <PaginationButtons info={{ page: data.page, pageSize: data.pageSize, totalItems: data.total, totalPages: pages }} onPage={setPage} noun="prices" disabled={loading} /> : null}
-      {adding && list ? <AddSellingDialog list={list} onClose={() => setAdding(false)} onDone={onChanged} /> : null}
+      {data ? <PaginationButtons info={{ page: data.page, pageSize: data.pageSize, totalItems: data.total, totalPages: pages }} onPage={setPage} noun={filter === "products" ? "products" : "prices"} disabled={loading} /> : null}
+      {adding && list ? <AddSellingDialog list={list} start={adding.product} onClose={() => setAdding(null)} onDone={onChanged} /> : null}
       {editing ? <ChangeSellingDialog row={editing} onClose={() => setEditing(null)} onDone={onChanged} /> : null}
       {ending ? <EndSellingDialog row={ending} onClose={() => setEnding(null)} onDone={onChanged} /> : null}
       {removing ? <RemoveSellingDialog row={removing} onClose={() => setRemoving(null)} onDone={onChanged} /> : null}
@@ -215,15 +225,15 @@ function Footer({ busy, error, onClose, action, disabled, danger }: { busy: bool
   );
 }
 
-function AddSellingDialog({ list, onClose, onDone }: { list: PriceListOption; onClose: () => void; onDone: () => void }) {
-  const [product, setProduct] = useState<PickedProduct | null>(null);
+function AddSellingDialog({ list, start, onClose, onDone }: { list: PriceListOption; start: PickedProduct | null; onClose: () => void; onDone: () => void }) {
+  const [product, setProduct] = useState<PickedProduct | null>(start);
   const [price, setPrice] = useState("");
   const [from, setFrom] = useState(todayIso());
   const { busy, error, submit } = useSubmit(onDone, onClose);
   return (
     <Shell title="Add a price" description={`Adds a ${list.currencyCode} selling price to ${list.name}. It applies to new orders from the date below.`} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (product) void submit(() => api("/api/prices/selling", "POST", { priceListId: list.id, productId: product.id, unitPrice: price, validFrom: from }), "Price added"); }}>
-        <ProductPicker value={product} onChange={setProduct} autoFocus />
+        <ProductPicker value={product} onChange={setProduct} autoFocus={!start} />
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1"><span className={label}>Price ({list.currencyCode}){product?.unit ? ` per ${product.unit}` : ""}</span><Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required aria-label="Price" /></label>
           <label className="space-y-1"><span className={label}>Applies from</span><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} required aria-label="Applies from" /></label>
@@ -234,7 +244,7 @@ function AddSellingDialog({ list, onClose, onDone }: { list: PriceListOption; on
   );
 }
 
-function ChangeSellingDialog({ row, onClose, onDone }: { row: SellingRow; onClose: () => void; onDone: () => void }) {
+function ChangeSellingDialog({ row, onClose, onDone }: { row: PricedSellingRow; onClose: () => void; onDone: () => void }) {
   const [mode, setMode] = useState<"change" | "fix">("change");
   const [price, setPrice] = useState(row.unitPrice);
   const [from, setFrom] = useState(todayIso());
@@ -257,7 +267,7 @@ function ChangeSellingDialog({ row, onClose, onDone }: { row: SellingRow; onClos
   );
 }
 
-function EndSellingDialog({ row, onClose, onDone }: { row: SellingRow; onClose: () => void; onDone: () => void }) {
+function EndSellingDialog({ row, onClose, onDone }: { row: PricedSellingRow; onClose: () => void; onDone: () => void }) {
   const [day, setDay] = useState(todayIso());
   const { busy, error, submit } = useSubmit(onDone, onClose);
   return (
@@ -270,7 +280,7 @@ function EndSellingDialog({ row, onClose, onDone }: { row: SellingRow; onClose: 
   );
 }
 
-function RemoveSellingDialog({ row, onClose, onDone }: { row: SellingRow; onClose: () => void; onDone: () => void }) {
+function RemoveSellingDialog({ row, onClose, onDone }: { row: PricedSellingRow; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState("");
   const { busy, error, submit } = useSubmit(onDone, onClose);
   return (
@@ -304,7 +314,7 @@ function BuyingTab({ canEdit, version, onChanged }: { canEdit: boolean; version:
     <section className={box}>
       <div className="flex flex-wrap items-end gap-3 border-b border-gray-100 px-5 py-4">
         <label className="space-y-1"><span className={label}>Search</span><span className="relative block"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Product name or code" className={`${field} w-64 pl-8`} aria-label="Search costs" /></span></label>
-        <label className="space-y-1"><span className={label}>Show</span><select value={filter} onChange={(e) => { setFilter(e.target.value as typeof filter); setPage(1); }} className={`${field} block`} aria-label="Show costs"><option value="all">Products with a cost or sold before</option><option value="missing">Sold before, no cost yet</option></select></label>
+        <label className="space-y-1"><span className={label}>Show</span><select value={filter} onChange={(e) => { setFilter(e.target.value as typeof filter); setPage(1); }} className={`${field} block`} aria-label="Show costs"><option value="all">All products</option><option value="missing">Sold before, no cost yet</option></select></label>
         <div className="ml-auto flex items-center gap-4">
           <p className="text-xs text-gray-500">{data ? <><strong className="text-[#17251E]">{data.withCost}</strong> of {data.products} products have a cost</> : null}</p>
           <Button size="sm" onClick={() => setAdding({ product: null })}><Plus size={14} /> Add cost</Button>

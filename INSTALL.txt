@@ -1,30 +1,32 @@
-INSTALL — Product unit CSV import (M30)
+FIX for Vercel TS2741 — unitOfMeasure on SapProductRow
 
-1. From your project root, copy these files over the existing ones:
+What went wrong
+---------------
+The first M30 patch made unitOfMeasure a required field on SapProductRow.
+SAP mock/real adapters still built objects without that field, so
+`next build` failed type-check on Vercel.
 
-   lib/sap-product-csv.ts
-   lib/product-import.ts
+What this zip fixes
+-------------------
+1. unitOfMeasure is OPTIONAL on SapProductRow (unitOfMeasure?: string | null)
+2. mock-adapter + real-adapter set unitOfMeasure: null explicitly
+3. Product CSV import still accepts optional UNIT column and only fills empty product units
 
-2. (Optional but recommended) If TypeScript complains in tests about missing
-   unitOfMeasure on SapProductRow, add `unitOfMeasure: null` to any test
-   factory that builds a SapProductRow (e.g. tests/product-import-execute.test.ts).
+Files to copy (overwrite)
+-------------------------
+lib/sap-product-csv.ts
+lib/product-import.ts
+lib/integrations/sap/mock-adapter.ts
+lib/integrations/sap/real-adapter.ts
+tests/product-import-execute.test.ts   (optional, keeps tests compiling)
 
-3. Upload the included products_with_units.csv:
+Then
+----
+git add the files above
+git commit -m "fix: optional unitOfMeasure on SapProductRow for build"
+git push
 
-   Products → Import (SAP product import screen)
-   → choose products_with_units.csv
-   → Preview
-   → Confirm import
+After deploy succeeds:
+Products → Import → upload products_with_units.csv → Preview → Confirm
 
-4. Verify:
-
-   npx tsc --noEmit
-   (use NODE_OPTIONS=--max-old-space-size=8192 if needed)
-
-   Then in the app:
-   - Products list / product detail shows units
-   - Prices → Selling prices and Buying costs: no more "no unit set" for filled products
-   - Contribution on a recent trip: fewer partial / unit-mismatch warnings
-
-5. products_with_units.csv is included in this zip for convenience.
-   Columns: CODE, ITEM DESCRIPTION, BARCODE, ITEM GROUP, UNIT
+Verify Prices tabs no longer show "no unit set" for those products.
