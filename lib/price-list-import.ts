@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { PriceListEntryRow } from "@/lib/sap-price-list-csv";
 import { dateOnlyStringToUtcDate } from "@/lib/dates";
+import { syncLinkedPrices } from "@/lib/pricing/price-links";
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const LOOKUP_CHUNK_SIZE = 1000;
@@ -416,6 +417,12 @@ export async function executePriceListImport(
       );
       appliedEntryChanges.push(...batch);
       entriesUpdated += batch.length;
+    }
+
+    // "Same price as" links: an imported file may have changed a leader's price (or written a
+    // price straight onto a follower), so re-copy every link on the lists this file touched.
+    for (const priceListId of new Set(listIdByCode.values())) {
+      await prisma.$transaction((tx) => syncLinkedPrices(tx, priceListId), { maxWait: 10000, timeout: 60000 });
     }
   } catch (error) {
     // A chunk failed partway through. Everything counted in

@@ -416,6 +416,7 @@ model User {
   // Milestone 17B -- product cost, pins, fleet rates.
   enteredProductCosts     ProductCost[]            @relation("ProductCostEnterer")
   priceSheetAliases       PriceSheetAlias[]        @relation("PriceSheetAliasCreator")
+  priceLinksCreated       PriceLink[]              @relation("PriceLinkCreator")
   productCostImports      ProductCostImportBatch[] @relation("ProductCostImporter")
   pinnedCustomerLocations CustomerLocation[]       @relation("CustomerLocationPinner")
   enteredVehicleCostRates VehicleCostRate[]        @relation("VehicleCostRateEnterer")
@@ -652,6 +653,8 @@ model Product {
   stockLines       StockSnapshotLine[]
   priceListEntries PriceListEntry[]
   priceSheetAliases PriceSheetAlias[]
+  priceLinks       PriceLink[] @relation("PriceLinkFollower")
+  priceLinkFollowers PriceLink[] @relation("PriceLinkLeader")
   customerPrices   CustomerProductPrice[]
 
   // Milestone 2B.
@@ -728,6 +731,7 @@ model PriceList {
 
   entries   PriceListEntry[]
   customers Customer[]
+  links     PriceLink[]
 
   @@index([isDemo])
 }
@@ -792,6 +796,29 @@ model CustomerProductPrice {
 /// matched to that product automatically. The key is the case- and
 /// punctuation-insensitive form of the name (lib/pricing/sheet-match-core.ts
 /// aliasKey), so one name points to exactly one product.
+// "Same price as": on one price list, a product (the follower) always sells at
+// the price of another product (the leader), e.g. Apples R/Gala 1Kg follows
+// Apples R/Gala C1 Per Kg. The follower holds real copies of the leader's
+// price entries, re-copied in the same transaction as every selling-price
+// write, so orders and reports read prices the ordinary way. One level only:
+// a leader never follows, and a follower is never followed.
+model PriceLink {
+  id              String   @id @default(cuid())
+  priceListId     String
+  productId       String
+  leaderProductId String
+  createdById     String
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  priceList PriceList @relation(fields: [priceListId], references: [id], onDelete: Cascade)
+  product   Product   @relation("PriceLinkFollower", fields: [productId], references: [id], onDelete: Cascade)
+  leader    Product   @relation("PriceLinkLeader", fields: [leaderProductId], references: [id], onDelete: Cascade)
+  createdBy User      @relation("PriceLinkCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([priceListId, productId])
+  @@index([priceListId, leaderProductId])
+}
+
 model PriceSheetAlias {
   id          String   @id @default(cuid())
   aliasKey    String   @unique

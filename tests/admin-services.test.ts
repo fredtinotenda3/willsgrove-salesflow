@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 const { tx, prismaMock, revokeAll } = vi.hoisted(() => {
   const model = () => ({ findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn(), create: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn(), createMany: vi.fn(), findUniqueOrThrow: vi.fn(), delete: vi.fn() });
-  const tx = { user: model(), customerOrder: model(), quotation: model(), customer: model(), invoiceClaim: model(), managementAction: model(), product: model(), priceList: model(), priceListEntry: model(), approvalRequest: model(), orderStatusHistory: model(), systemSetting: model(), auditEvent: model() };
+  const tx = { user: model(), customerOrder: model(), quotation: model(), customer: model(), invoiceClaim: model(), managementAction: model(), product: model(), priceList: model(), priceListEntry: model(), priceLink: model(), approvalRequest: model(), orderStatusHistory: model(), systemSetting: model(), auditEvent: model() };
   const prismaMock = { ...tx, $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx) };
   return { tx, prismaMock, revokeAll: vi.fn() };
 });
@@ -27,6 +27,9 @@ beforeEach(() => {
   revokeAll.mockReset();
   tx.auditEvent.create.mockResolvedValue({});
   tx.auditEvent.createMany.mockResolvedValue({});
+  // No "Same price as" links unless a test sets them up.
+  tx.priceLink.findUnique.mockResolvedValue(null);
+  tx.priceLink.findMany.mockResolvedValue([]);
 });
 
 const audit = () => tx.auditEvent.create.mock.calls.map((c) => c[0].data);

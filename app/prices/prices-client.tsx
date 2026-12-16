@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { History, Loader2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { History, Link2, Loader2, Pencil, Plus, Search, Trash2, Unlink, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,10 @@ import { unitFromName } from "@/lib/pricing/sheet-match-core";
 
 export type PriceListOption = { id: string; code: string; name: string; currencyCode: string; entries: number; customers: number };
 
-type SellingRow = { id: string | null; productId: string | null; code: string; name: string | null; unit: string | null; unitPrice: string | null; validFrom: string | null; validTo: string | null; state: "CURRENT" | "FUTURE" | "ENDED" | "NONE" };
+type LinkInfo = { productId: string; name: string; code: string };
+type SellingRow = { id: string | null; productId: string | null; code: string; name: string | null; unit: string | null; unitPrice: string | null; validFrom: string | null; validTo: string | null; state: "CURRENT" | "FUTURE" | "ENDED" | "NONE"; follows: LinkInfo | null; followers: number };
+/** A row that can be linked or unlinked: it is a real product. */
+type LinkTarget = { productId: string; code: string; name: string; unit: string | null; unitPrice: string | null; follows: LinkInfo | null };
 type PricedSellingRow = SellingRow & { id: string; unitPrice: string; validFrom: string };
 type SellingFilter = "products" | "current" | "ended" | "all";
 type SellingPage = { rows: SellingRow[]; total: number; page: number; pageSize: number; currentCount: number };
@@ -97,6 +100,8 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
   const [ending, setEnding] = useState<PricedSellingRow | null>(null);
   const [removing, setRemoving] = useState<PricedSellingRow | null>(null);
   const [unitFor, setUnitFor] = useState<UnitTarget | null>(null);
+  const [linking, setLinking] = useState<LinkTarget | null>(null);
+  const [unlinking, setUnlinking] = useState<LinkTarget | null>(null);
   const dq = useDebounced(q);
   const list = lists.find((l) => l.id === listId);
 
@@ -149,7 +154,12 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
               const priced = r.id !== null && r.unitPrice !== null && r.validFrom !== null ? (r as PricedSellingRow) : null;
               return (
               <tr key={r.id ?? `p-${r.productId ?? r.code}`} className="hover:bg-gray-50/60">
-                <td className="px-4 py-2.5"><div className="font-medium text-[#17251E]">{r.name ?? r.code}</div><div className="text-xs text-gray-400">{r.code}</div></td>
+                <td className="px-4 py-2.5">
+                  <div className="font-medium text-[#17251E]">{r.name ?? r.code}</div>
+                  <div className="text-xs text-gray-400">{r.code}</div>
+                  {r.follows ? <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800"><Link2 size={11} aria-hidden /> Same price as {r.follows.name} · {r.follows.code}</div> : null}
+                  {r.followers > 0 ? <div className="mt-1 text-[11px] text-sky-800">{r.followers} other product{r.followers === 1 ? " uses" : "s use"} this price</div> : null}
+                </td>
                 <td className="px-4 py-2.5 text-gray-600"><UnitCell unit={r.unit} canEdit={canEdit && !!r.productId} onSet={() => r.productId && setUnitFor({ productId: r.productId, code: r.code, name: r.name ?? r.code, suggestion: r.name ? unitFromName(r.name) : null })} /></td>
                 <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-[#17251E]">{r.unitPrice !== null ? money(r.unitPrice) : <span className="font-normal text-gray-400">—</span>}</td>
                 <td className="px-4 py-2.5 tabular-nums text-gray-600">{r.validFrom ?? "—"}</td>
@@ -157,6 +167,10 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
                 <td className="px-4 py-2.5"><StatusPill state={r.state} /></td>
                 {canEdit ? (
                   <td className="px-4 py-2.5 text-right">
+                    {r.follows && r.productId ? (
+                      <Button size="sm" variant="ghost" onClick={() => setUnlinking({ productId: r.productId as string, code: r.code, name: r.name ?? r.code, unit: r.unit, unitPrice: r.unitPrice, follows: r.follows })} aria-label={`Remove the same-price link of ${r.name ?? r.code}`}><Unlink size={13} /> Remove link</Button>
+                    ) : (
+                    <div className="inline-flex items-center gap-1">
                     {priced ? (
                       <div className="inline-flex gap-1">
                         <Button size="sm" variant="ghost" onClick={() => setEditing(priced)} aria-label={`Change price of ${r.name ?? r.code}`}><Pencil size={13} /> Change</Button>
@@ -166,6 +180,9 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
                     ) : r.productId ? (
                       <Button size="sm" variant="ghost" onClick={() => setAdding({ product: { id: r.productId as string, code: r.code, name: r.name ?? r.code, unit: r.unit } })} aria-label={`Add price for ${r.name ?? r.code}`}><Plus size={13} /> Add price</Button>
                     ) : null}
+                    {r.productId && r.followers === 0 ? <Button size="sm" variant="ghost" onClick={() => setLinking({ productId: r.productId as string, code: r.code, name: r.name ?? r.code, unit: r.unit, unitPrice: r.unitPrice, follows: null })} aria-label={`Give ${r.name ?? r.code} the same price as another product`} title="Always sell at the same price as another product"><Link2 size={13} /> Same as…</Button> : null}
+                    </div>
+                    )}
                   </td>
                 ) : null}
               </tr>
@@ -182,7 +199,36 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
       {ending ? <EndSellingDialog row={ending} onClose={() => setEnding(null)} onDone={onChanged} /> : null}
       {removing ? <RemoveSellingDialog row={removing} onClose={() => setRemoving(null)} onDone={onChanged} /> : null}
       {unitFor ? <SetUnitDialog target={unitFor} onClose={() => setUnitFor(null)} onDone={onChanged} /> : null}
+      {linking && list ? <LinkPriceDialog list={list} row={linking} onClose={() => setLinking(null)} onDone={onChanged} /> : null}
+      {unlinking && list ? <UnlinkPriceDialog list={list} row={unlinking} onClose={() => setUnlinking(null)} onDone={onChanged} /> : null}
     </section>
+  );
+}
+
+function LinkPriceDialog({ list, row, onClose, onDone }: { list: PriceListOption; row: LinkTarget; onClose: () => void; onDone: () => void }) {
+  const [leader, setLeader] = useState<PickedProduct | null>(null);
+  const { busy, error, submit } = useSubmit(onDone, onClose);
+  const unitClash = !!leader && !!leader.unit && !!row.unit && leader.unit.toUpperCase() !== row.unit.toUpperCase();
+  return (
+    <Shell title={`Same price as…: ${row.name}`} description={`${row.name} will always sell at the price of the product you choose, on ${list.name}. When that price changes (by hand or from a price sheet), this one changes with it.`} onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (leader) void submit(() => api("/api/prices/links", "POST", { priceListId: list.id, productId: row.productId, leaderProductId: leader.id }), `${row.name} now has the same price as ${leader.name}`); }}>
+        <ProductPicker value={leader} onChange={setLeader} label="Same price as" autoFocus />
+        {row.unitPrice ? <p className="text-xs text-amber-800">Its own price here ({money(row.unitPrice)}{row.unit ? ` per ${row.unit}` : ""}) is replaced; the old price stays in the history.</p> : null}
+        {unitClash ? <p className="text-xs text-red-700">{row.name} is sold per {row.unit} but {leader?.name} per {leader?.unit}. They cannot share one price.</p> : null}
+        <Footer busy={busy} error={error} onClose={onClose} action="Link prices" disabled={!leader || leader.id === row.productId || unitClash} />
+      </form>
+    </Shell>
+  );
+}
+
+function UnlinkPriceDialog({ list, row, onClose, onDone }: { list: PriceListOption; row: LinkTarget; onClose: () => void; onDone: () => void }) {
+  const { busy, error, submit } = useSubmit(onDone, onClose);
+  return (
+    <Shell title={`Remove link: ${row.name}`} description={`${row.name} stops following ${row.follows?.name ?? "the other product"} on ${list.name}. It keeps ${row.unitPrice ? `its current price (${money(row.unitPrice)})` : "the prices it has now"} as its own, and from now on is priced separately.`} onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(() => api("/api/prices/links", "DELETE", { priceListId: list.id, productId: row.productId }), "Link removed"); }}>
+        <Footer busy={busy} error={error} onClose={onClose} action="Remove link" />
+      </form>
+    </Shell>
   );
 }
 

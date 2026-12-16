@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
+import { followerMessage, leaderOf, syncLinkedPrices } from "@/lib/pricing/price-links";
 
 /**
  * Real Business Data Onboarding round (spec PART A, Phase 4b). A plain,
@@ -150,10 +151,14 @@ export async function updatePriceListEntryPrice(
 
   const existing = await prisma.priceListEntry.findUnique({
     where: { id: entryId },
-    select: { id: true, unitPrice: true, sapItemCodeSnapshot: true, priceListId: true },
+    select: { id: true, unitPrice: true, sapItemCodeSnapshot: true, priceListId: true, productId: true },
   });
   if (!existing) {
     return { ok: false, status: 404, message: "Price-list entry not found." };
+  }
+  const leader = await leaderOf(prisma, existing.priceListId, existing.productId);
+  if (leader) {
+    return { ok: false, status: 409, message: followerMessage(existing.sapItemCodeSnapshot, leader) };
   }
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -174,6 +179,7 @@ export async function updatePriceListEntryPrice(
       },
     });
 
+    await syncLinkedPrices(tx, existing.priceListId, [existing.productId]);
     return row;
   });
 

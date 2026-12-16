@@ -42,6 +42,7 @@ import { validateUnitPrice } from "@/lib/pricing/price-core";
 import { readPriceSheet } from "@/lib/pricing/sheet-file";
 import { parseCsvRecords, stripBom } from "@/lib/csv-parser";
 import { parseMapRecords, selectResetRows, type ResetLoadRow } from "@/lib/pricing/selling-reset-core";
+import { syncLinkedPrices } from "@/lib/pricing/price-links";
 
 const PRICES_DIR = "business-data/prices";
 
@@ -164,6 +165,8 @@ async function main() {
     const created = await tx.priceListEntry.createMany({
       data: load.map((r) => ({ priceListId: list.id, productId: r.productId, sapItemCodeSnapshot: productById.get(r.productId)!.sapItemCode, unitPrice: r.value, validFrom, isDemo: false })),
     });
+    // "Same price as" links on this list: followers take their leader's new price.
+    await syncLinkedPrices(tx, list.id);
     const moved = await tx.customer.updateMany({ where: { isDemo: false }, data: { priceListId: list.id } });
     const deactivated = await tx.priceList.updateMany({ where: { isDemo: false, id: { not: list.id }, status: "ACTIVE" }, data: { status: "INACTIVE" } });
 

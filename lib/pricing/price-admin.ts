@@ -5,6 +5,7 @@ import { currentBusinessDateInHarare } from "@/lib/reporting/customer-recency";
 import { normalizePrice, pickShownEntry, sellingStateOf, validateUnitPrice, type SellingState } from "@/lib/pricing/price-core";
 import { aliasKey, buildProductIndex, matchSheetName, rankCandidates, unitFromName, type Candidate, type MatchStatus, type ProductIndex, type SheetMatch } from "@/lib/pricing/sheet-match-core";
 import type { SheetRow } from "@/lib/pricing/sheet-match-core";
+import { followerMessage, leaderOf, linksForProducts, syncLinkedPrices, type LinkInfo } from "@/lib/pricing/price-links";
 
 /**
  * Milestone 20 -- the Prices workspace: selling prices (price list entries)
@@ -67,7 +68,7 @@ export type { SellingState };
  * `validFrom` null and state "NONE". In the history views each row is a real
  * price entry and those three are always set.
  */
-export type SellingRow = { id: string | null; productId: string | null; code: string; name: string | null; unit: string | null; unitPrice: string | null; validFrom: string | null; validTo: string | null; state: SellingState };
+export type SellingRow = { id: string | null; productId: string | null; code: string; name: string | null; unit: string | null; unitPrice: string | null; validFrom: string | null; validTo: string | null; state: SellingState; follows: LinkInfo | null; followers: number };
 export type PricedSellingRow = SellingRow & { id: string; unitPrice: string; validFrom: string };
 export type SellingFilter = "products" | "current" | "ended" | "all";
 export const SELLING_FILTERS: readonly SellingFilter[] = ["products", "current", "ended", "all"];
@@ -107,8 +108,9 @@ export async function listSellingPrices(args: { priceListId: string; q?: string;
     prisma.priceListEntry.count({ where }),
     prisma.priceListEntry.count({ where: { priceListId: args.priceListId, validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gte: now } }] } }),
   ]);
+  const links = await linksForProducts(args.priceListId, [...new Set(entries.map((e) => e.productId).filter((x): x is string => !!x))]);
   return {
-    rows: entries.map((e) => ({ id: e.id, productId: e.productId, code: e.sapItemCodeSnapshot, name: e.product?.itemName ?? null, unit: e.product?.unitOfMeasure ?? null, unitPrice: e.unitPrice.toString(), validFrom: isoDay(e.validFrom), validTo: e.validTo ? isoDay(e.validTo) : null, state: stateOf(e.validFrom, e.validTo, now) })),
+    rows: entries.map((e) => ({ id: e.id, productId: e.productId, code: e.sapItemCodeSnapshot, name: e.product?.itemName ?? null, unit: e.product?.unitOfMeasure ?? null, unitPrice: e.unitPrice.toString(), validFrom: isoDay(e.validFrom), validTo: e.validTo ? isoDay(e.validTo) : null, state: stateOf(e.validFrom, e.validTo, now), follows: e.productId ? (links.follows.get(e.productId) ?? null) : null, followers: e.productId ? (links.followers.get(e.productId) ?? 0) : 0 })),
     total,
     page,
     pageSize: PRICES_PAGE_SIZE,
@@ -145,6 +147,7 @@ async function listSellingProducts(args: { priceListId: string; q?: string; page
     prisma.product.count({ where }),
     prisma.priceListEntry.count({ where: { priceListId, validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gte: now } }] } }),
   ]);
+  const links = await linksForProducts(priceListId, products.map((p) => p.id));
   const rows: SellingRow[] = products.map((p) => {
     const shown = pickShownEntry(p.priceListEntries, now);
     return {
@@ -157,6 +160,8 @@ async function listSellingProducts(args: { priceListId: string; q?: string; page
       validFrom: shown ? isoDay(shown.entry.validFrom) : null,
       validTo: shown?.entry.validTo ? isoDay(shown.entry.validTo) : null,
       state: shown?.state ?? "NONE",
+      follows: links.follows.get(p.id) ?? null,
+      followers: links.followers.get(p.id) ?? 0,
     };
   });
   return { rows, total, page, pageSize: PRICES_PAGE_SIZE, currentCount };
@@ -185,11 +190,14 @@ export async function addSellingPrice(input: { priceListId: string; productId: s
   if (!list) return fail(404, "Price list not found.");
   if (list.status !== "ACTIVE") return fail(409, "This price list is inactive. Activate it before adding prices.");
   if (!product) return fail(404, "Product not found.");
+  const leader = await leaderOf(prisma, list.id, product.id);
+  if (leader) return fail(409, followerMessage(product.itemName, leader));
   return prisma.$transaction(async (tx) => {
     const clash = await openEntryFor(tx, list.id, product.id, product.sapItemCode, dayStart(from));
     if (clash) return fail(409, `${product.itemName} already has a price on this list (${clash.unitPrice.toString()}). Change that price instead of adding a second one.`);
     const row = await tx.priceListEntry.create({ data: { priceListId: list.id, productId: product.id, sapItemCodeSnapshot: product.sapItemCode, unitPrice: price.value, validFrom: dayStart(from) }, select: { id: true } });
     await tx.auditEvent.create({ data: { actorId, action: "PRICE_LIST_ENTRY_ADDED", entityType: "PriceListEntry", entityId: row.id, afterData: { priceListId: list.id, priceListCode: list.code, sapItemCode: product.sapItemCode, unitPrice: price.value, validFrom: from } } });
+    await syncLinkedPrices(tx, list.id, [product.id]);
     return { ok: true as const, id: row.id };
   });
 }
@@ -204,11 +212,14 @@ export async function changeSellingPrice(entryId: string, input: { unitPrice: st
   if (!price.ok) return fail(400, price.message);
   const entry = await prisma.priceListEntry.findUnique({ where: { id: entryId }, select: { id: true, priceListId: true, productId: true, sapItemCodeSnapshot: true, unitPrice: true, validFrom: true, validTo: true, priceList: { select: { code: true, status: true } } } });
   if (!entry) return fail(404, "Price not found.");
+  const leader = await leaderOf(prisma, entry.priceListId, entry.productId);
+  if (leader) return fail(409, followerMessage(entry.sapItemCodeSnapshot, leader));
   if (normalizePrice(entry.unitPrice.toString()) === normalizePrice(price.value)) return fail(400, "That is already the price. Nothing to change.");
   if (input.mode === "fix") {
     return prisma.$transaction(async (tx) => {
       await tx.priceListEntry.update({ where: { id: entryId }, data: { unitPrice: price.value } });
       await tx.auditEvent.create({ data: { actorId, action: "PRICE_LIST_ENTRY_PRICE_UPDATED", entityType: "PriceListEntry", entityId: entryId, beforeData: { unitPrice: entry.unitPrice.toString(), sapItemCodeSnapshot: entry.sapItemCodeSnapshot, priceListId: entry.priceListId }, afterData: { unitPrice: price.value, sapItemCodeSnapshot: entry.sapItemCodeSnapshot, priceListId: entry.priceListId, mode: "FIX" } } });
+      await syncLinkedPrices(tx, entry.priceListId, [entry.productId]);
       return { ok: true as const, id: entryId };
     });
   }
@@ -221,6 +232,7 @@ export async function changeSellingPrice(entryId: string, input: { unitPrice: st
     await tx.priceListEntry.update({ where: { id: entryId }, data: { validTo: dayEnd(dayBefore(from)) } });
     const created = await tx.priceListEntry.create({ data: { priceListId: entry.priceListId, productId: entry.productId, sapItemCodeSnapshot: entry.sapItemCodeSnapshot, unitPrice: price.value, validFrom: dayStart(from), validTo: entry.validTo }, select: { id: true } });
     await tx.auditEvent.create({ data: { actorId, action: "PRICE_LIST_ENTRY_PRICE_CHANGED", entityType: "PriceListEntry", entityId: created.id, beforeData: { entryId, unitPrice: entry.unitPrice.toString(), validFrom: isoDay(entry.validFrom) }, afterData: { unitPrice: price.value, validFrom: from, priceListId: entry.priceListId, priceListCode: entry.priceList.code, sapItemCodeSnapshot: entry.sapItemCodeSnapshot } } });
+    await syncLinkedPrices(tx, entry.priceListId, [entry.productId]);
     return { ok: true as const, id: created.id };
   });
 }
@@ -228,12 +240,15 @@ export async function changeSellingPrice(entryId: string, input: { unitPrice: st
 /** Stops a price from `lastDay` (inclusive). The product then has no price on this list until a new one is added. */
 export async function endSellingPrice(entryId: string, lastDay: string, actorId: string): Promise<Result> {
   if (!isRealDate(lastDay)) return fail(400, "Use a date such as 2026-12-14.");
-  const entry = await prisma.priceListEntry.findUnique({ where: { id: entryId }, select: { id: true, validFrom: true, validTo: true, unitPrice: true, sapItemCodeSnapshot: true, priceListId: true } });
+  const entry = await prisma.priceListEntry.findUnique({ where: { id: entryId }, select: { id: true, productId: true, validFrom: true, validTo: true, unitPrice: true, sapItemCodeSnapshot: true, priceListId: true } });
   if (!entry) return fail(404, "Price not found.");
+  const leader = await leaderOf(prisma, entry.priceListId, entry.productId);
+  if (leader) return fail(409, followerMessage(entry.sapItemCodeSnapshot, leader));
   if (dayEnd(lastDay).getTime() < entry.validFrom.getTime()) return fail(400, `The last day cannot be before the price started (${isoDay(entry.validFrom)}).`);
   return prisma.$transaction(async (tx) => {
     await tx.priceListEntry.update({ where: { id: entryId }, data: { validTo: dayEnd(lastDay) } });
     await tx.auditEvent.create({ data: { actorId, action: "PRICE_LIST_ENTRY_ENDED", entityType: "PriceListEntry", entityId: entryId, beforeData: { validTo: entry.validTo ? isoDay(entry.validTo) : null, unitPrice: entry.unitPrice.toString() }, afterData: { validTo: lastDay, sapItemCodeSnapshot: entry.sapItemCodeSnapshot, priceListId: entry.priceListId } } });
+    await syncLinkedPrices(tx, entry.priceListId, [entry.productId]);
     return { ok: true as const };
   });
 }
@@ -241,11 +256,14 @@ export async function endSellingPrice(entryId: string, lastDay: string, actorId:
 /** Removes a price entered by mistake. Orders already made keep their own copy of the price. */
 export async function deleteSellingPrice(entryId: string, reason: string, actorId: string): Promise<Result> {
   if (reason.trim().length < 3) return fail(400, "Give a short reason.");
-  const entry = await prisma.priceListEntry.findUnique({ where: { id: entryId }, select: { id: true, unitPrice: true, validFrom: true, validTo: true, sapItemCodeSnapshot: true, priceListId: true } });
+  const entry = await prisma.priceListEntry.findUnique({ where: { id: entryId }, select: { id: true, productId: true, unitPrice: true, validFrom: true, validTo: true, sapItemCodeSnapshot: true, priceListId: true } });
   if (!entry) return fail(404, "Price not found.");
+  const leader = await leaderOf(prisma, entry.priceListId, entry.productId);
+  if (leader) return fail(409, followerMessage(entry.sapItemCodeSnapshot, leader));
   return prisma.$transaction(async (tx) => {
     await tx.priceListEntry.delete({ where: { id: entryId } });
     await tx.auditEvent.create({ data: { actorId, action: "PRICE_LIST_ENTRY_DELETED", entityType: "PriceListEntry", entityId: entryId, beforeData: { unitPrice: entry.unitPrice.toString(), validFrom: isoDay(entry.validFrom), validTo: entry.validTo ? isoDay(entry.validTo) : null, sapItemCodeSnapshot: entry.sapItemCodeSnapshot, priceListId: entry.priceListId }, afterData: { reason: reason.trim() } } });
+    await syncLinkedPrices(tx, entry.priceListId, [entry.productId]);
     return { ok: true as const };
   });
 }

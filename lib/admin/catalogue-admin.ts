@@ -6,6 +6,7 @@ import { windowsOverlap } from "./order-policy";
 import { fail, type AdminFailure } from "./types";
 import { orderByFor, type SortDir, type SortState } from "./list-query";
 import { getProductDeletionImpact } from "./record-deletion";
+import { followerMessage, leaderOf, syncLinkedPrices } from "@/lib/pricing/price-links";
 
 const TX = { maxWait: 15000, timeout: 15000 };
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
@@ -186,12 +187,15 @@ export async function createPriceEntry(priceListId: string, input: { sapItemCode
     if (list.status !== "ACTIVE") return fail(409, "This price list is inactive. Activate it before adding prices.");
     const product = await tx.product.findFirst({ where: { sapItemCode: { equals: input.sapItemCode, mode: "insensitive" } }, select: { id: true, sapItemCode: true } });
     if (!product) return fail(404, `No product with SAP item code ${input.sapItemCode}.`, { sapItemCode: "Unknown SAP item code." });
+    const leader = await leaderOf(tx, priceListId, product.id);
+    if (leader) return fail(409, followerMessage(product.sapItemCode, leader));
     const validFrom = new Date(`${input.validFrom}T00:00:00.000Z`);
     const validTo = input.validTo ? new Date(`${input.validTo}T00:00:00.000Z`) : null;
     const others = await tx.priceListEntry.findMany({ where: { priceListId, sapItemCodeSnapshot: product.sapItemCode }, select: { validFrom: true, validTo: true } });
     if (others.some((o) => windowsOverlap({ validFrom, validTo }, o))) return fail(409, "Another price for this item overlaps these dates. Adjust the dates or end the other price first.", { validFrom: "Overlaps an existing price." });
     const created = await tx.priceListEntry.create({ data: { priceListId, productId: product.id, sapItemCodeSnapshot: product.sapItemCode, unitPrice: input.unitPrice, validFrom, validTo, isDemo: false }, select: { id: true } });
     await tx.auditEvent.create({ data: { actorId, action: "PRICE_ENTRY_CREATE", entityType: "PriceListEntry", entityId: created.id, beforeData: Prisma.JsonNull, afterData: { priceList: list.code, currency: list.currencyCode, sapItemCode: product.sapItemCode, unitPrice: input.unitPrice, validFrom: input.validFrom, validTo: input.validTo ?? null, reason: input.reason } } });
+    await syncLinkedPrices(tx, priceListId, [product.id]);
     return { ok: true as const, id: created.id };
   }, TX);
 }
@@ -202,10 +206,13 @@ export async function createPriceEntry(priceListId: string, input: { sapItemCode
  */
 export async function deletePriceEntry(entryId: string, reason: string, actorId: string): Promise<{ ok: true } | AdminFailure> {
   return prisma.$transaction(async (tx) => {
-    const e = await tx.priceListEntry.findUnique({ where: { id: entryId }, select: { id: true, priceListId: true, sapItemCodeSnapshot: true, unitPrice: true, validFrom: true, validTo: true } });
+    const e = await tx.priceListEntry.findUnique({ where: { id: entryId }, select: { id: true, priceListId: true, productId: true, sapItemCodeSnapshot: true, unitPrice: true, validFrom: true, validTo: true } });
     if (!e) return fail(404, "Price entry not found.");
+    const leader = await leaderOf(tx, e.priceListId, e.productId);
+    if (leader) return fail(409, followerMessage(e.sapItemCodeSnapshot, leader));
     await tx.priceListEntry.delete({ where: { id: entryId } });
     await tx.auditEvent.create({ data: { actorId, action: "PRICE_ENTRY_DELETE", entityType: "PriceListEntry", entityId: entryId, beforeData: { priceListId: e.priceListId, sapItemCode: e.sapItemCodeSnapshot, unitPrice: e.unitPrice.toString(), validFrom: e.validFrom.toISOString(), validTo: e.validTo?.toISOString() ?? null }, afterData: { reason } } });
+    await syncLinkedPrices(tx, e.priceListId, [e.productId]);
     return { ok: true as const };
   }, TX);
 }
