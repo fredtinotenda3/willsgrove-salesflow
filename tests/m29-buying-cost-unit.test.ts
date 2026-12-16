@@ -1,0 +1,39 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { addBuyingSchema } from "@/lib/pricing/validation";
+
+const base = { productId: "ckabc123456789012345678", unitCost: "1.80" };
+
+describe("add a buying cost with a unit", () => {
+  it("accepts a unit and keeps it optional", () => {
+    expect(addBuyingSchema.safeParse(base).success).toBe(true);
+    const r = addBuyingSchema.safeParse({ ...base, unit: " kg " });
+    expect(r.success).toBe(true);
+  });
+  it("refuses an empty, over-long or odd unit", () => {
+    expect(addBuyingSchema.safeParse({ ...base, unit: "" }).success).toBe(false);
+    expect(addBuyingSchema.safeParse({ ...base, unit: "A".repeat(13) }).success).toBe(false);
+    expect(addBuyingSchema.safeParse({ ...base, unit: "K G;" }).success).toBe(false);
+  });
+  it("still refuses unknown fields", () => {
+    expect(addBuyingSchema.safeParse({ ...base, setProductUnit: true }).success).toBe(false);
+  });
+});
+
+describe("where the unit is saved", () => {
+  const svc = readFileSync("lib/pricing/price-admin.ts", "utf8");
+  it("the screen's request sets the product's unit; imports do not", () => {
+    expect(readFileSync("app/api/prices/buying/route.ts", "utf8")).toMatch(/setProductUnit: true/);
+    expect(svc).toMatch(/note: "From price sheet\.", unitHint: r\.name \}/);
+  });
+  it("only fills a product that has no unit, inside the transaction, and audits it", () => {
+    expect(svc).toMatch(/OR: \[\{ unitOfMeasure: null \}, \{ unitOfMeasure: "" \}\]/);
+    expect(svc).toMatch(/PRODUCT_UNIT_SET/);
+    expect(svc).toMatch(/input\.setProductUnit === true && !productUnit && stated !== null/);
+  });
+  it("the dialog makes the unit required for a product without one", () => {
+    const ui = readFileSync("app/prices/prices-client.tsx", "utf8");
+    expect(ui).toMatch(/Unit \(required\)/);
+    expect(ui).toMatch(/\(needsUnit && !unit\)/);
+  });
+});

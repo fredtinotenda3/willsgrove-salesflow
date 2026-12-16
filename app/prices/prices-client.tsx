@@ -10,6 +10,7 @@ import { PaginationButtons } from "@/app/components/pagination";
 import { api, money } from "./api";
 import { ProductPicker, type PickedProduct } from "./product-picker";
 import { ImportSheet } from "./import-sheet";
+import { unitFromName } from "@/lib/pricing/sheet-match-core";
 
 export type PriceListOption = { id: string; code: string; name: string; currencyCode: string; entries: number; customers: number };
 
@@ -18,6 +19,9 @@ type SellingPage = { rows: SellingRow[]; total: number; page: number; pageSize: 
 type BuyingRow = { productId: string; code: string; name: string; unit: string | null; unitCost: string | null; costUnit: string | null; effectiveFrom: string | null; enteredBy: string | null; history: number; unitProblem: boolean };
 type BuyingPage = { rows: BuyingRow[]; total: number; page: number; pageSize: number; withCost: number; products: number };
 type HistoryRow = { id: string; unitCost: string; unit: string; effectiveFrom: string; source: string; note: string | null; enteredAt: string; enteredBy: string };
+
+/** Units offered when a product has none. SAP unit codes are stored as typed, so the list is only a convenience. */
+const UNIT_CHOICES = ["KG", "EA", "PNT", "BOX", "TRAY", "BAG", "BUNCH", "PKT", "CTN", "G", "L"] as const;
 
 const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Harare" });
 const label = "text-xs font-medium text-gray-600";
@@ -341,18 +345,36 @@ function AddCostDialog({ start, onClose, onDone }: { start: PickedProduct | null
   const [cost, setCost] = useState("");
   const [from, setFrom] = useState(todayIso());
   const [note, setNote] = useState("");
+  // Only used when the product has no unit: null = not chosen yet, so the suggestion read from the name is shown but never saved unseen.
+  const [chosenUnit, setChosenUnit] = useState<string | null>(null);
   const { busy, error, submit } = useSubmit(onDone, onClose);
+  const needsUnit = !!product && !product.unit;
+  const suggested = product && !product.unit ? unitFromName(product.name) : null;
+  const unit = needsUnit ? (chosenUnit ?? suggested ?? "") : "";
   return (
     <Shell title="Add a buying cost" description="Records what Willsgrove pays, from the date below. The previous cost stays on record." onClose={onClose}>
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (product) void submit(() => api("/api/prices/buying", "POST", { productId: product.id, unitCost: cost, effectiveFrom: from, note: note || undefined }), "Cost saved"); }}>
-        <ProductPicker value={product} onChange={setProduct} autoFocus={!start} />
-        {product && !product.unit ? <p className="text-xs text-amber-700">This product has no selling unit yet. The cost is saved with a unit read from its name, and can be corrected later by adding a newer cost.</p> : null}
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (product) void submit(() => api("/api/prices/buying", "POST", { productId: product.id, unitCost: cost, effectiveFrom: from, note: note || undefined, unit: needsUnit ? unit : undefined }), "Cost saved"); }}>
+        <ProductPicker value={product} onChange={(p) => { setProduct(p); setChosenUnit(null); }} autoFocus={!start} />
+        {needsUnit ? (
+          <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3">
+            <p className="text-xs text-amber-900">This product has no selling unit yet. Choose the unit this cost is per. It is saved on the product as well, so orders, trips and reports all use it.{suggested ? ` Read from the name: ${suggested}.` : ""}</p>
+            <label className="block space-y-1">
+              <span className={label}>Unit (required)</span>
+              <select value={unit} onChange={(e) => setChosenUnit(e.target.value)} required aria-label="Unit" className={`${field} w-full`}>
+                <option value="">Choose a unit…</option>
+                {UNIT_CHOICES.map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </label>
+          </div>
+        ) : product ? (
+          <p className="text-xs text-gray-500">Unit: {product.unit}. To change a product&rsquo;s unit, an administrator edits it under Admin &rarr; Products.</p>
+        ) : null}
         <div className="grid grid-cols-2 gap-3">
-          <label className="space-y-1"><span className={label}>Cost (USD){product?.unit ? ` per ${product.unit}` : ""}</span><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} required aria-label="Cost" /></label>
+          <label className="space-y-1"><span className={label}>Cost (USD){product?.unit ? ` per ${product.unit}` : unit ? ` per ${unit}` : ""}</span><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} required aria-label="Cost" /></label>
           <label className="space-y-1"><span className={label}>Effective from</span><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} required aria-label="Effective from" /></label>
         </div>
         <label className="space-y-1"><span className={label}>Note (optional)</span><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} aria-label="Note" /></label>
-        <Footer busy={busy} error={error} onClose={onClose} action="Save cost" disabled={!product || !cost} />
+        <Footer busy={busy} error={error} onClose={onClose} action="Save cost" disabled={!product || !cost || (needsUnit && !unit)} />
       </form>
     </Shell>
   );

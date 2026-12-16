@@ -14,5 +14,5 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return priceMutation(request, addBuyingSchema, async (input, actorId) => resultResponse(await addBuyingCost(input, actorId)));
+  return priceMutation(request, addBuyingSchema, async (input, actorId) => resultResponse(await addBuyingCost({ ...input, setProductUnit: true }, actorId)));
 }
