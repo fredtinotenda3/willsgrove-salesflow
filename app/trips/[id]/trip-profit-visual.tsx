@@ -24,7 +24,8 @@ const signed = (v: number) => `${v < 0 ? "-" : ""}${money(Math.abs(v))}`;
 
 function Waterfall({ v }: { v: TripVisual }) {
   const bars = waterfallBars(v.steps);
-  const W = 600, H = 400, left = 12, right = 12, top = 40, bottom = 60;
+  // bottom leaves room under the baseline for a negative result bar, its value label, and the category names (which sit at the very bottom, clear of both).
+  const W = 600, H = 420, left = 12, right = 12, top = 40, bottom = 84;
   const plotH = H - top - bottom;
   const hi = Math.max(0, ...bars.flatMap((b) => [b.from, b.to]));
   const lo = Math.min(0, ...bars.flatMap((b) => [b.from, b.to]));
@@ -50,19 +51,21 @@ function Waterfall({ v }: { v: TripVisual }) {
       {bars.map((b, i) => {
         const x = left + i * slot + (slot - barW) / 2;
         const top1 = y(Math.max(b.from, b.to));
-        const h = Math.max(2, Math.abs(y(b.from) - y(b.to)));
+        const h = Math.max(5, Math.abs(y(b.from) - y(b.to)));
         const c = color(b.step.key, b.step.amount);
         const grad = c === GREEN ? "g" : c === RED ? "r" : c === AMBER ? "a" : c === LOSS ? "l" : "d";
         const next = bars[i + 1];
         const level = b.step.kind === "result" ? null : b.to;
         const label = b.step.kind === "minus" ? `-${money(b.step.amount)}` : signed(b.step.amount);
-        const labelY = b.step.kind === "result" && b.step.amount < 0 ? top1 + h + 15 : top1 - 8;
+        const isLoss = b.step.kind === "result" && b.step.amount < 0;
+        const labelY = isLoss ? top1 + h + 16 : top1 - 8;
         return (
           <g key={b.step.key}>
             {next && level !== null && <line x1={x + barW} x2={left + (i + 1) * slot + (slot - barW) / 2} y1={y(level)} y2={y(level)} stroke="#98A79B" strokeWidth="1" strokeDasharray="3 3" />}
             <rect x={x} y={top1} width={barW} height={h} rx="5" fill={`url(#wf-${grad})`} />
             <text x={x + barW / 2} y={labelY} textAnchor="middle" fontSize="12" fontWeight="700" fill={INK}>{label}</text>
-            <text x={x + barW / 2} y={H - bottom + 20} textAnchor="middle" fontSize="11.5" fontWeight="600" fill="#4B5A50">{b.step.label}</text>
+            <text x={x + barW / 2} y={H - 40} textAnchor="middle" fontSize="11.5" fontWeight="600" fill="#4B5A50">{b.step.label}</text>
+            {isLoss && <text x={x + barW / 2} y={H - 24} textAnchor="middle" fontSize="11" fontWeight="700" fill={LOSS}>loss</text>}
           </g>
         );
       })}
