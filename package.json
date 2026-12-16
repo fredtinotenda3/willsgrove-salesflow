@@ -17,6 +17,7 @@
     "db:backfill-delivery-claims": "tsx --conditions=react-server scripts/backfill-delivery-claims.ts",
     "db:setup-crew": "tsx --conditions=react-server scripts/setup-crew.ts",
     "db:load-price-sheets": "tsx --conditions=react-server scripts/load-price-sheets.ts",
+    "db:reset-selling-prices": "tsx --conditions=react-server scripts/reset-selling-prices.ts",
     "db:apply-price-list-assignments": "tsx --conditions=react-server scripts/apply-reviewed-price-list-assignments.ts",
     "db:backfill-lost-sale-estimates": "tsx --conditions=react-server scripts/backfill-lost-sale-estimates.ts",
     "quotations:expire": "tsx --conditions=react-server scripts/expire-quotations.ts",

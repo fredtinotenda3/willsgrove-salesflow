@@ -14,6 +14,10 @@
  *     --map <file.csv>             a reviewed list SHEET_NAME,PRODUCT_CODE for rows that were not certain
  *     --use-sold-products          also accept the one close product that has been sold before or already has a cost
  *
+ * Saved rows (certain + --map) are remembered as confirmed names, so the Prices
+ * screen's "Import a price sheet" shows them as Matched next time. Guesses from
+ * --use-sold-products are never remembered.
+ *
  * Only rows whose product is certain are loaded: a name identical to a
  * product's name, or a name confirmed earlier on the Prices screen. Suggested
  * and unmatched rows are NOT loaded; they are written to *-needs-review.csv
@@ -88,7 +92,7 @@ async function load(kind: "selling" | "buying", file: string, target: SheetTarge
     if (!list) throw new Error("Price list missing.");
   }
   if (confirm && sure.length > 0) {
-    const applied = await applySheet({ target, effectiveFrom: from, saveAliases: false, rows: sure }, actorId);
+    const applied = await applySheet({ target, effectiveFrom: from, saveAliases: !process.argv.includes("--use-sold-products"), rows: sure }, actorId);
     if (!applied.ok) throw new Error(applied.message);
     result = { created: applied.created, changed: applied.changed, unchanged: applied.unchanged, failed: applied.failed, failures: applied.outcomes.filter((o) => o.status === "FAILED").map((o) => `${o.name}: ${o.message ?? "not saved"}`) };
     console.log(`  saved: added ${result.created}, changed ${result.changed}, already the same ${result.unchanged}, not saved ${result.failed}`);
