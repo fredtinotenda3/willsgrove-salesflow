@@ -1,6 +1,20 @@
-# buying sheet: consolidated-buying-costs.csv
-Rows loaded from sheet: 177
-Left out of the sheet (zero or missing price, duplicates): 0
-Matched for certain: 120
-Suggested (needs a person to accept): 0
-Needs a choice: 57
+# selling sheet: willsgroove_price_book.xlsx
+Rows loaded from sheet: 221
+Left out of the sheet (zero or missing price, duplicates): 14
+  - row 27: BABY CABBAGE-RED PNT: price 0 is a placeholder, not a real price. Left out.
+  - row 36: BABY SPINACH 150G: price 0.001 is a placeholder, not a real price. Left out.
+  - row 37: BANANA 1: price 0.001 is a placeholder, not a real price. Left out.
+  - row 54: BROCCOLI & CARROTS 300G: price 0.001 is a placeholder, not a real price. Left out.
+  - row 56: BROCCOLI TENDERSTOM 150G: price 0.001 is a placeholder, not a real price. Left out.
+  - row 72: CAULIFLOWER FLORETS 300G: price 0.001 is a placeholder, not a real price. Left out.
+  - row 143: MARROW BABY /KG: price 0.001 is a placeholder, not a real price. Left out.
+  - row 169: PAPRIKA KG: price 0 is a placeholder, not a real price. Left out.
+  - row 170: PAPRIKA PNT 250G: price 0 is a placeholder, not a real price. Left out.
+  - row 185: PEELED CARROTS /KG: price 0 is a placeholder, not a real price. Left out.
+  - row 186: PEELED CARROTS 500G: price 0 is a placeholder, not a real price. Left out.
+  - row 204: POTATOES KG (1): price 0 is a placeholder, not a real price. Left out.
+  - row 208: PURPLE FINE BEANS 250G: price 0 is a placeholder, not a real price. Left out.
+  - row 235: VARIETY SALAD PACK 100G: price 0.001 is a placeholder, not a real price. Left out.
+Matched for certain: 125
+Suggested (needs a person to accept): 1
+Needs a choice: 95

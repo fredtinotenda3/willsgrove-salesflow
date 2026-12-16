@@ -60,19 +60,6 @@ async function load(kind: "selling" | "buying", file: string, target: SheetTarge
   }
   console.log(`\n${kind.toUpperCase()}  ${basename(file)}`);
   console.log(`  rows read ${sheet.rows.length} | left out ${sheet.problems.length} | matched ${plan.counts.MATCHED} | suggested ${plan.counts.SUGGESTED} | need a choice ${plan.counts.CHOOSE}`);
-  let result: { created: number; changed: number; unchanged: number; failed: number; failures: string[] } = { created: 0, changed: 0, unchanged: 0, failed: 0, failures: [] };
-  if (confirm && sure.length > 0 && target.kind === "SELLING") {
-    const list = await prisma.priceList.findUnique({ where: { id: target.priceListId }, select: { id: true } });
-    if (!list) throw new Error("Price list missing.");
-  }
-  if (confirm && sure.length > 0) {
-    const applied = await applySheet({ target, effectiveFrom: from, saveAliases: false, rows: sure }, actorId);
-    if (!applied.ok) throw new Error(applied.message);
-    result = { created: applied.created, changed: applied.changed, unchanged: applied.unchanged, failed: applied.failed, failures: applied.outcomes.filter((o) => o.status === "FAILED").map((o) => `${o.name}: ${o.message ?? "not saved"}`) };
-    console.log(`  saved: added ${result.created}, changed ${result.changed}, already the same ${result.unchanged}, not saved ${result.failed}`);
-  } else {
-    console.log(`  ${confirm ? "nothing certain to save" : `would save ${sure.length} certain rows (dry run)`}`);
-  }
   const mapFile = arg("map");
   if (mapFile) {
     // A reviewed list: SHEET_NAME,PRODUCT_CODE. Applies only to rows that were not certain.
@@ -94,6 +81,19 @@ async function load(kind: "selling" | "buying", file: string, target: SheetTarge
     if (keeper === undefined) { firstFor.set(row.productId, row.name); i += 1; continue; }
     console.log(`  duplicate product: "${row.name}" ${row.price} points to the same product as "${keeper}"; kept "${keeper}" only - choose for "${row.name}" on the Prices screen`);
     sure.splice(i, 1);
+  }
+  let result: { created: number; changed: number; unchanged: number; failed: number; failures: string[] } = { created: 0, changed: 0, unchanged: 0, failed: 0, failures: [] };
+  if (confirm && sure.length > 0 && target.kind === "SELLING") {
+    const list = await prisma.priceList.findUnique({ where: { id: target.priceListId }, select: { id: true } });
+    if (!list) throw new Error("Price list missing.");
+  }
+  if (confirm && sure.length > 0) {
+    const applied = await applySheet({ target, effectiveFrom: from, saveAliases: false, rows: sure }, actorId);
+    if (!applied.ok) throw new Error(applied.message);
+    result = { created: applied.created, changed: applied.changed, unchanged: applied.unchanged, failed: applied.failed, failures: applied.outcomes.filter((o) => o.status === "FAILED").map((o) => `${o.name}: ${o.message ?? "not saved"}`) };
+    console.log(`  saved: added ${result.created}, changed ${result.changed}, already the same ${result.unchanged}, not saved ${result.failed}`);
+  } else {
+    console.log(`  ${confirm ? "nothing certain to save" : `would save ${sure.length} rows (dry run)`}`);
   }
   const taken = new Set(sure.map((r) => r.name));
   const review = plan.rows.filter((r) => r.status !== "MATCHED" && !taken.has(r.name));
