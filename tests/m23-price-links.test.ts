@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { linkProblem, mirroredEntries, type LinkSide } from "@/lib/pricing/price-link-core";
 
 const side = (over: Partial<LinkSide> & { id: string; name: string }): LinkSide => ({ unit: "KG", active: true, follows: null, followers: 0, ...over });
@@ -76,7 +76,15 @@ describe("Same price as -- every selling-price write path keeps links in step", 
   it("no other file writes selling prices without being in the list above", () => {
     // Writers known to keep links in step, plus the demo/reset tools that wipe whole tables.
     const allowed = new Set([...files, "lib/pricing/price-links.ts", "lib/db-reset-operations.ts", "scripts/remove-demo-data.ts", "scripts/fresh-start.ts"]);
-    const hits = execSync(`grep -rlE "priceListEntry\\.(create|createMany|update|updateMany|delete|deleteMany|upsert)\\(" lib app scripts --include=*.ts --include=*.tsx || true`, { encoding: "utf8" }).split("\n").filter(Boolean);
+    // Plain Node walk (no grep), so it runs the same on Windows and Linux.
+    const write = /priceListEntry\.(create|createMany|update|updateMany|delete|deleteMany|upsert)\(/;
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
+        const path = join(dir, d.name);
+        if (d.isDirectory()) return d.name === "node_modules" || d.name.startsWith(".") ? [] : walk(path);
+        return /\.(ts|tsx)$/.test(d.name) ? [path.split("\\").join("/")] : [];
+      });
+    const hits = ["lib", "app", "scripts"].flatMap(walk).filter((f) => write.test(readFileSync(f, "utf8")));
     const unexpected = hits.filter((f) => !allowed.has(f) && !f.startsWith("lib/demo") && !f.includes("seed"));
     expect(unexpected).toEqual([]);
   });
