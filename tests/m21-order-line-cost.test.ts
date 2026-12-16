@@ -82,11 +82,13 @@ describe("costs stay private", () => {
 });
 
 describe("reports and edits use the frozen cost safely", () => {
-  it("profitability and contribution fall back to the order-line cost only when no Buying cost applies, in USD", () => {
+  it("profitability and contribution fall back to the order-line cost when no Buying cost applies to the line (missing or another unit), in USD", () => {
     const prof = readFileSync("lib/profitability/queries.ts", "utf8");
-    expect(prof).toMatch(/row \?\? \(l\.orderLine\.unitCost && d\.order\.currency === PRICING_CURRENCY/);
+    expect(prof).toMatch(/row && costUnitMatches\(row\.unitOfMeasure, l\.orderLine\.requestedUnitCode\)/);
+    expect(prof).toMatch(/l\.orderLine\.unitCost && d\.order\.currency === PRICING_CURRENCY/);
     const contrib = readFileSync("lib/contribution/queries.ts", "utf8");
-    expect(contrib).toMatch(/!row && l\.orderLine\.unitCost && d\.order\.currency === CONTRIBUTION_CURRENCY/);
+    expect(contrib).toMatch(/row && costUnitMatches\(row\.unitOfMeasure, l\.orderLine\.requestedUnitCode\)/);
+    expect(contrib).toMatch(/l\.orderLine\.unitCost && d\.order\.currency === CONTRIBUTION_CURRENCY/);
   });
   it("changing a line's product or unit looks the cost up again instead of keeping the old one", () => {
     const src = readFileSync("lib/order-editing.ts", "utf8");

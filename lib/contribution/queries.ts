@@ -113,11 +113,15 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
         const qty = dl ? dl.acceptedQuantity : l.dispatchedQuantity;
         const pid = l.orderLine.productId;
         const row = pid ? resolveEffectiveCost(costsByProduct.get(pid) ?? [], CONTRIBUTION_CURRENCY, date) : null;
+        // The latest dated purchase price when it applies to this line's unit; otherwise the cost frozen on the order
+        // line itself (the one shown or typed at order creation, always in the line's own unit). A cost on the order
+        // is never thrown away because the product's cost is in a different unit or not loaded.
+        const frozen = l.orderLine.unitCost && d.order.currency === CONTRIBUTION_CURRENCY ? D(l.orderLine.unitCost).toFixed(4) : null;
         let unitCost: UnitCost;
-        if (!row && l.orderLine.unitCost && d.order.currency === CONTRIBUTION_CURRENCY) unitCost = { status: "COSTED", unitCost: D(l.orderLine.unitCost).toFixed(4), costDate: date };
+        if (row && costUnitMatches(row.unitOfMeasure, l.orderLine.requestedUnitCode)) unitCost = { status: "COSTED", unitCost: D(row.unitCost).toFixed(4), costDate: isoDate(row.effectiveFrom) };
+        else if (frozen) unitCost = { status: "COSTED", unitCost: frozen, costDate: date };
         else if (!row) unitCost = { status: "COST_NOT_LOADED" };
-        else if (!costUnitMatches(row.unitOfMeasure, l.orderLine.requestedUnitCode)) unitCost = { status: "UNIT_MISMATCH", costUnit: row.unitOfMeasure, lineUnit: l.orderLine.requestedUnitCode, costDate: isoDate(row.effectiveFrom) };
-        else unitCost = { status: "COSTED", unitCost: D(row.unitCost).toFixed(4), costDate: isoDate(row.effectiveFrom) };
+        else unitCost = { status: "UNIT_MISMATCH", costUnit: row.unitOfMeasure, lineUnit: l.orderLine.requestedUnitCode, costDate: isoDate(row.effectiveFrom) };
         const recorded = dl?.dispositionRecordedAt != null;
         o.lines.push({
           productId: pid,

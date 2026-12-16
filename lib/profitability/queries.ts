@@ -6,6 +6,7 @@ import { computeTripCost } from "@/lib/trips/cost-summary";
 import { odometerDistance } from "@/lib/trips/rules";
 import { TRIP_COST_CATEGORY_LABELS, TRIP_EXPENSE_LABELS, type AdvanceState, type CostAllocationMethodValue, type TripCostCategoryValue, type TripExpenseCategoryValue } from "@/lib/trips/constants";
 import { costLine, resolveEffectiveCost } from "@/lib/costs/product-cost";
+import { costUnitMatches } from "@/lib/costs/line-cost-math";
 import { computeEconomics, PRICING_CURRENCY, type EconTripInput } from "@/lib/profitability/economics";
 
 /**
@@ -125,7 +126,16 @@ async function loadEconomicsWhere(where: Prisma.TripWhereInput) {
           delivered: l.deliveryLine !== null,
           rejectedQuantity: (l.deliveryLine?.rejectedQuantity ?? D(0)).toFixed(4),
           // No Buying cost on file: use the cost frozen on the order line when it was created or typed (USD orders only, in the line's own unit).
-          cost: costLine(row ?? (l.orderLine.unitCost && d.order.currency === PRICING_CURRENCY ? { currency: PRICING_CURRENCY, unitCost: l.orderLine.unitCost, unitOfMeasure: l.orderLine.requestedUnitCode, effectiveFrom: date, enteredAt: date } : null), qty, l.orderLine.requestedUnitCode),
+          cost: costLine(
+            // The product's dated cost when it fits this line's unit; else the cost frozen on the order line (always in the line's unit).
+            row && costUnitMatches(row.unitOfMeasure, l.orderLine.requestedUnitCode)
+              ? row
+              : l.orderLine.unitCost && d.order.currency === PRICING_CURRENCY
+                ? { currency: PRICING_CURRENCY, unitCost: l.orderLine.unitCost, unitOfMeasure: l.orderLine.requestedUnitCode, effectiveFrom: date, enteredAt: date }
+                : row,
+            qty,
+            l.orderLine.requestedUnitCode
+          ),
         });
       }
       orders.set(d.order.id, o);
