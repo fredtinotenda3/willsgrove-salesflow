@@ -54,6 +54,18 @@ describe("matching a sheet name to a product", () => {
     expect(m.status).not.toBe("MATCHED");
     expect(m.status === "SUGGESTED" && m.productId === "p5").toBe(false);
   });
+  it("a product whose name states no size is still offered (with a Use button) for a sheet name that does", () => {
+    const idx = buildProductIndex([{ id: "r1", code: "90383", name: "BABY RADISH RED PNT", unit: "PNT" }]);
+    const m = matchSheetName(idx, new Map(), "BABY RADISH RED PNT 250G");
+    expect(m.candidates.map((c) => c.productId)).toContain("r1");
+    // Offered, never pre-selected: a person confirms it.
+    expect(m.status).toBe("CHOOSE");
+    expect(m.productId).toBeNull();
+  });
+  it("two stated sizes that differ are still kept apart", () => {
+    const idx = buildProductIndex([{ id: "r2", code: "1", name: "Baby Radish Red 500G Pnt", unit: "PNT" }]);
+    expect(matchSheetName(idx, new Map(), "BABY RADISH RED PNT 250G").candidates).toHaveLength(0);
+  });
   it("an unknown name needs a choice and offers no guess", () => {
     const m = matchSheetName(index, new Map(), "DRAGON FRUIT /KG");
     expect(m.status).toBe("CHOOSE");
@@ -148,8 +160,8 @@ describe("pre-selecting a close product", () => {
   ]);
   const m = (name: string) => matchSheetName(idx, new Map(), name);
 
-  it("reads abbreviations: G/S is Granny Smith and not Golden Delicious", () => {
-    expect(m("APPLES G/S P/KG")).toMatchObject({ status: "SUGGESTED", productId: "a1" });
+  it("reads abbreviations: G/S is Granny Smith and not Golden Delicious (same meaning, so matched outright)", () => {
+    expect(m("APPLES G/S P/KG")).toMatchObject({ status: "MATCHED", source: "SAME_MEANING", productId: "a1" });
   });
   it("suggests a name with one extra word", () => {
     expect(m("BABY POTATOES 1KG")).toMatchObject({ status: "SUGGESTED", productId: "b1" });
@@ -166,10 +178,16 @@ describe("pre-selecting a close product", () => {
   it("does not turn a single pack into a case", () => {
     expect(m("GRAPES WHITE 500G").status).toBe("CHOOSE");
   });
-  it("breaks a tie between duplicate products and says so", () => {
+  it("duplicate products with the same description: matched to one, and the other gets the same price", () => {
     const r = m("BROCCOLI P/KG");
-    expect(r.status).toBe("SUGGESTED");
+    expect(r).toMatchObject({ status: "MATCHED", source: "SAME_MEANING" });
     expect(["g1", "g2"]).toContain(r.productId);
+    const extras = sameMeaningExtras(idx, [{ name: "BROCCOLI P/KG", productId: r.productId }])[0].map((p) => p.id);
+    expect(extras).toEqual([r.productId === "g1" ? "g2" : "g1"]);
+  });
+  it("still breaks a tie between close (not identical) products and says so", () => {
+    const r = m("BROCCOLI LOOSE P/KG");
+    expect(r.status).toBe("SUGGESTED");
     expect(r.reason).toMatch(/equally well/);
   });
   it("PTN and PNP mean a punnet", () => {
@@ -199,5 +217,63 @@ describe("heading detection with underscores", () => {
     const { detectSheetColumns } = await import("@/lib/pricing/sheet-match-core");
     expect(detectSheetColumns(["PRODUCT_NAME", "UNIT_PRICE"])).toEqual({ name: 0, price: 1, code: null });
     expect(detectSheetColumns(["Product", "Buying Cost ($)"])).toEqual({ name: 0, price: 1, code: null });
+  });
+});
+
+import { meaningKey, sameMeaningExtras, unitsAgree } from "@/lib/pricing/sheet-match-core";
+
+describe("same meaning: one item written two ways", () => {
+  it.each([
+    ["APPLES R/G P/KG", "Apple Royal Gala Per Kg"],
+    ["1/2  CABBAGE", "Cabbage - Half"],
+    ["1/4 CABBAGE", "Cabbage Quarter"],
+    ["APPLES G/D P/KG", "Apples Golden Delicious Per Kg"],
+    ["APPLES G/S P/KG", "Apples Granny Smith Kg"],
+    ["LETTUCE PNT", "Lettuce Punnet"],
+    ["KIWI FRUIT P/KG", "Kiwi Fruits Kg"],
+  ])("%s = %s", (a, b) => {
+    expect(meaningKey(a)).toBe(meaningKey(b));
+  });
+
+  it.each([
+    ["APPLES R/G P/KG", "Apples R/Gala C1 Per Kg", "a grade (C1) is a different item"],
+    ["APPLES R/G P/KG", "Apples R/Gala 1Kg", "a 1Kg pack is not a per-kilo price"],
+    ["ONION LOCAL P/KG", "Onion 1Kg Net", "a 1Kg net is not a per-kilo price"],
+    ["ONION LOCAL P/KG", "Onions Kg", "LOCAL is kept: local and imported can differ"],
+    ["APPLES G/D P/KG", "Apples G/Del Lse - Kg", "LOOSE is kept"],
+    ["LETTUCE", "Lettuce Pnt", "a punnet is a pack, not the head"],
+    ["1/2 CABBAGE", "1/4 Cabbage", "half is not a quarter"],
+    ["APPLE R/G 1.5KG PACK", "Apples R/Gala 1.5Kg", "a PACK word is kept"],
+  ])("%s is not %s (%s)", (a, b) => {
+    expect(meaningKey(a)).not.toBe(meaningKey(b));
+  });
+
+  it("units must not contradict: a per-KG sheet name never prices a product sold per BOX", () => {
+    expect(unitsAgree("APPLES R/G P/KG", "BOX")).toBe(false);
+    expect(unitsAgree("APPLES R/G P/KG", "kg")).toBe(true);
+    expect(unitsAgree("APPLES R/G P/KG", null)).toBe(true);
+  });
+
+  const idx = buildProductIndex([
+    { id: "c1", code: "0654", name: "Apples R/Gala C1 Per Kg", unit: "KG" },
+    { id: "rg", code: "0005", name: "Apple Royal Gala Per Kg", unit: "KG" },
+    { id: "k1", code: "0651", name: "Apples R/Gala 1Kg", unit: "KG" },
+    { id: "half", code: "0166", name: "Cabbage - Half", unit: "KG" },
+  ]);
+
+  it("a sheet name that means one product's description is matched to it", () => {
+    const m = matchSheetName(idx, new Map(), "1/2  CABBAGE");
+    expect(m).toMatchObject({ status: "MATCHED", source: "SAME_MEANING", productId: "half" });
+  });
+
+  it("a row confirmed onto one product also prices the products that mean the same as the sheet name", () => {
+    // R/G P/KG was confirmed onto C1 earlier; Royal Gala Per Kg means exactly R/G P/KG, so it gets the price too. The 1Kg pack does not.
+    expect(sameMeaningExtras(idx, [{ name: "APPLES R/G P/KG", productId: "c1" }]).map((l) => l.map((p) => p.code))).toEqual([["0005"]]);
+  });
+
+  it("never adds a product another row of the sheet prices, and nothing when two rows mean the same", () => {
+    expect(sameMeaningExtras(idx, [{ name: "APPLES R/G P/KG", productId: "c1" }, { name: "ROYAL GALA PER KG", productId: "rg" }])).toEqual([[], []]);
+    expect(sameMeaningExtras(idx, [{ name: "APPLES R/G P/KG", productId: "c1" }, { name: "APPLE ROYAL GALA KG", productId: null }])).toEqual([[], []]);
+    expect(sameMeaningExtras(idx, [{ name: "APPLES R/G P/KG", productId: "c1" }, { name: "Something else", productId: "rg" }])).toEqual([[], []]);
   });
 });

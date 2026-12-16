@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { currentBusinessDateInHarare } from "@/lib/reporting/customer-recency";
 import { normalizePrice, pickShownEntry, sellingStateOf, validateUnitPrice, type SellingState } from "@/lib/pricing/price-core";
-import { aliasKey, buildProductIndex, matchSheetName, rankCandidates, unitFromName, type Candidate, type MatchStatus, type ProductIndex, type SheetMatch } from "@/lib/pricing/sheet-match-core";
+import { aliasKey, buildProductIndex, matchSheetName, rankCandidates, sameMeaningExtras, unitFromName, type Candidate, type MatchProduct, type MatchStatus, type ProductIndex, type SheetMatch } from "@/lib/pricing/sheet-match-core";
 import type { SheetRow } from "@/lib/pricing/sheet-match-core";
 import { followerMessage, leaderOf, linksForProducts, syncLinkedPrices, type LinkInfo } from "@/lib/pricing/price-links";
 
@@ -418,6 +418,8 @@ export type PlannedRow = {
   reason: string | null;
   /** What applying this row would do, when a product is chosen. */
   current: { price: string; from: string } | null;
+  /** Other products whose description means the same thing: they get this row's price too. */
+  alsoProducts: { id: string; code: string; name: string; unit: string | null }[];
 };
 
 async function loadIndex(): Promise<{ index: ProductIndex; aliases: Map<string, string> }> {
@@ -452,13 +454,21 @@ export async function planSheet(rows: readonly SheetRow[], target: SheetTarget):
     prisma.product.findMany({ where: { id: { in: matchedIds } }, select: { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true } }),
   ]);
   const productById = new Map(products.map((p) => [p.id, { id: p.id, code: p.sapItemCode, name: p.itemName, unit: p.unitOfMeasure }]));
-  const planned: PlannedRow[] = rows.map((r, i) => ({ rowNumber: r.rowNumber, name: r.name, code: r.code, price: r.price, status: matches[i].status, productId: matches[i].productId, product: matches[i].productId ? (productById.get(matches[i].productId!) ?? null) : null, candidates: matches[i].candidates, reason: matches[i].reason, current: matches[i].productId ? (current.get(matches[i].productId!) ?? null) : null }));
+  const followers = target.kind === "SELLING" ? await linkedFollowers(target.priceListId) : new Set<string>();
+  const extras = sameMeaningExtras(index, rows.map((r, i) => ({ name: r.name, productId: matches[i].productId })));
+  const planned: PlannedRow[] = rows.map((r, i) => ({ rowNumber: r.rowNumber, name: r.name, code: r.code, price: r.price, status: matches[i].status, productId: matches[i].productId, product: matches[i].productId ? (productById.get(matches[i].productId!) ?? null) : null, candidates: matches[i].candidates, reason: matches[i].reason, current: matches[i].productId ? (current.get(matches[i].productId!) ?? null) : null, alsoProducts: extras[i].filter((p) => !followers.has(p.id)).map((p) => ({ id: p.id, code: p.code, name: p.name, unit: p.unit })) }));
   const counts: Record<MatchStatus, number> = { MATCHED: 0, SUGGESTED: 0, CHOOSE: 0 };
   for (const p of planned) counts[p.status] += 1;
   return { rows: planned, counts };
 }
 
 export type ApplyRow = { name: string; price: string; productId: string };
+
+/** Products that follow another product's price on this list ("Same price as"): a sheet never prices them directly. */
+async function linkedFollowers(priceListId: string): Promise<Set<string>> {
+  const links = await prisma.priceLink.findMany({ where: { priceListId }, select: { productId: true } });
+  return new Set(links.map((l) => l.productId));
+}
 export type ApplyOutcome = { name: string; status: "CREATED" | "CHANGED" | "UNCHANGED" | "FAILED"; message?: string };
 
 /**
@@ -481,9 +491,16 @@ export async function applySheet(args: { target: SheetTarget; rows: readonly App
     if (!list) return fail(404, "Price list not found.");
     if (list.status !== "ACTIVE") return fail(409, "This price list is inactive.");
   }
-  const existing = await currentPrices(args.target, args.rows.map((r) => r.productId));
+  // Same meaning, other product: worked out here from the confirmed rows, never taken from the browser.
+  const { index } = await loadIndex();
+  const followers = args.target.kind === "SELLING" ? await linkedFollowers(args.target.priceListId) : new Set<string>();
+  const extraRows: (ApplyRow & { extraOf: string })[] = sameMeaningExtras(index, args.rows).flatMap((list, i) =>
+    list.filter((p: MatchProduct) => !followers.has(p.id)).map((p) => ({ name: `${args.rows[i].name} → ${p.name} (${p.code})`, price: args.rows[i].price, productId: p.id, extraOf: args.rows[i].name })),
+  );
+  const allRows: (ApplyRow & { extraOf?: string })[] = [...args.rows, ...extraRows];
+  const existing = await currentPrices(args.target, allRows.map((r) => r.productId));
   const outcomes: ApplyOutcome[] = [];
-  for (const r of args.rows) {
+  for (const r of allRows) {
     try {
       const was = existing.get(r.productId);
       const valid = validateUnitPrice(r.price);
@@ -505,7 +522,8 @@ export async function applySheet(args: { target: SheetTarget; rows: readonly App
         const result = await addBuyingCost({ productId: r.productId, unitCost: valid.value, effectiveFrom: from, note: "From price sheet.", unitHint: r.name }, actorId);
         outcomes.push(result.ok ? { name: r.name, status: was ? "CHANGED" : "CREATED" } : { name: r.name, status: "FAILED", message: result.message });
       }
-      if (args.saveAliases) await rememberAlias(r.name, r.productId, actorId);
+      // A same-meaning product is found by meaning every time; only rows a person confirmed are remembered.
+      if (args.saveAliases && !r.extraOf) await rememberAlias(r.name, r.productId, actorId);
     } catch (error) {
       console.error("[prices] sheet row failed", error instanceof Error ? error.message : "unknown error");
       outcomes.push({ name: r.name, status: "FAILED", message: "This row could not be saved." });

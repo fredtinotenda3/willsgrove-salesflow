@@ -14,7 +14,7 @@
 export type MatchProduct = { id: string; code: string; name: string; unit: string | null };
 
 export type MatchStatus = "MATCHED" | "SUGGESTED" | "CHOOSE";
-export type MatchSource = "ALIAS" | "EXACT_NAME" | "SIMILAR_NAME";
+export type MatchSource = "ALIAS" | "EXACT_NAME" | "SAME_MEANING" | "SIMILAR_NAME";
 export type Candidate = { productId: string; code: string; name: string; unit: string | null; score: number };
 export type SheetMatch = {
   status: MatchStatus;
@@ -45,6 +45,12 @@ const MULTIPACK = /\b\d+\s*X\s*\d/i;
 /** Abbreviations and common misspellings the two systems use for the same thing (applied to both sides). */
 const PHRASES: Array<[RegExp, string]> = [
   [/\bG S\b/g, "G SMITH"],
+  [/\bGRANNY SMITH\b/g, "G SMITH"],
+  [/\bGOLDEN DELICIOUS\b/g, "G DEL"],
+  [/\bROYAL GALA\b/g, "R GALA"],
+  // "1/2 CABBAGE" is "Cabbage - Half" ("/" is already a space here, so 1/2 reads "1 2").
+  [/(^| )1 2( |$)/g, "$1HALF$2"],
+  [/(^| )1 4( |$)/g, "$1QUARTER$2"],
   [/\bG D\b/g, "G DEL"],
   [/\bT RED\b|\bT R\b/g, "TOP RED"],
   [/\bR G\b/g, "R GALA"],
@@ -77,6 +83,75 @@ export function nameTokens(name: string): string[] {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Same meaning: two descriptions of ONE item, written differently
+// ---------------------------------------------------------------------------
+
+/**
+ * Only filler words are dropped here. Everything that can make two items
+ * different is kept: pack words (PNT, PKT, BOX), sizes (1KG is a pack, KG is
+ * per kilo), grades (C1), LOCAL / IMPORTED, LOOSE, ECON.
+ */
+const MEANING_FILLER = new Set(["THE", "OF", "AND", "A", "P", "PER", "EACH", "EA"]);
+const MEANING_FOLD: Record<string, string> = {
+  PUNNET: "PNT", PUNNETS: "PNT", PNTS: "PNT", PTN: "PNT", PNP: "PNT",
+  PACK: "PKT", PACKS: "PKT", PKTS: "PKT", PAC: "PKT", PKG: "PKT",
+  ECONO: "ECON", LSE: "LOOSE", IMP: "IMPORTED",
+  KILO: "KG", KILOS: "KG", KGS: "KG", KILOGRAM: "KG", GRAM: "G", GRAMS: "G", GR: "G",
+};
+
+/**
+ * One key per meaning: "APPLES R/G P/KG" and "Apple Royal Gala Per Kg" give
+ * the same key; "Apples R/Gala 1Kg" and "Apples R/Gala C1 Per Kg" do not.
+ * Word order, case, punctuation, plurals and the abbreviations in PHRASES
+ * do not matter.
+ */
+export function meaningKey(name: string): string {
+  let key = aliasKey(name);
+  for (const [re, to] of PHRASES) key = key.replace(re, to);
+  const spaced = key.replace(/(\d)\s+(KG|G|ML|L)\b/g, "$1$2");
+  const out = new Set<string>();
+  for (const raw of spaced.split(" ")) {
+    if (!raw) continue;
+    let t = MEANING_FOLD[raw] ?? raw;
+    if (MEANING_FILLER.has(t)) continue;
+    if (!/^\d/.test(t) && t.length > 3 && t.endsWith("S") && !t.endsWith("SS")) t = t.slice(0, -1);
+    out.add(MEANING_FOLD[t] ?? t);
+  }
+  return [...out].sort().join(" ");
+}
+
+/** A sheet name's unit (from its wording) and a product's own unit must not contradict each other. */
+export function unitsAgree(sheetName: string, productUnit: string | null): boolean {
+  const a = unitFromName(sheetName);
+  const b = (productUnit ?? "").trim().toUpperCase();
+  return !a || !b || a === b;
+}
+
+/** Every product whose description means exactly what this sheet name means (and whose unit does not contradict it). */
+export function sameMeaningProducts(index: ProductIndex, sheetName: string): MatchProduct[] {
+  const key = meaningKey(sheetName);
+  if (!key) return [];
+  return (index.byMeaning.get(key) ?? []).filter((p) => unitsAgree(sheetName, p.unit));
+}
+
+/**
+ * For each sheet row that has a product, the OTHER products that mean the
+ * same thing and so get the same price. Left empty when two sheet rows mean
+ * the same thing (the sheet itself is ambiguous), and never includes a
+ * product another row of the sheet prices.
+ */
+export function sameMeaningExtras(index: ProductIndex, rows: readonly { name: string; productId: string | null }[]): MatchProduct[][] {
+  const keys = rows.map((r) => meaningKey(r.name));
+  const perKey = new Map<string, number>();
+  for (const k of keys) perKey.set(k, (perKey.get(k) ?? 0) + 1);
+  const claimed = new Set(rows.map((r) => r.productId).filter((id): id is string => !!id));
+  return rows.map((r, i) => {
+    if (!r.productId || !keys[i] || (perKey.get(keys[i]) ?? 0) > 1) return [];
+    return sameMeaningProducts(index, r.name).filter((p) => p.id !== r.productId && !claimed.has(p.id));
+  });
+}
+
 const isSize = (t: string) => /^\d+(\.\d+)?(KG|G|ML|L)$/.test(t);
 
 function similarity(a: readonly string[], b: readonly string[]): number {
@@ -91,30 +166,37 @@ function similarity(a: readonly string[], b: readonly string[]): number {
   const blended = (jaccard + contained) / 2;
   const sizesA = [...A].filter(isSize).sort().join(",");
   const sizesB = [...B].filter(isSize).sort().join(",");
-  // Two names for different pack sizes are different items: never rank them as a good match.
-  if (sizesA !== sizesB) return blended * 0.5;
+  // Two names that BOTH state a pack size and differ are different items: never rank them as a good match.
+  if (sizesA && sizesB && sizesA !== sizesB) return blended * 0.5;
+  // Only one name states a size ("BABY RADISH RED PNT 250G" vs product "BABY RADISH RED PNT"): not a contradiction,
+  // so the product is still offered, but slightly lower so it is never pre-selected on wording alone -- a person presses Use.
+  if (sizesA !== sizesB) return Math.min(blended * 0.9, BEST_GUESS_SCORE - 0.01);
   return blended;
 }
 
 export type ProductIndex = {
   products: readonly MatchProduct[];
   byKey: Map<string, MatchProduct[]>;
+  byMeaning: Map<string, MatchProduct[]>;
   byToken: Map<string, number[]>;
   tokens: string[][];
 };
 
 export function buildProductIndex(products: readonly MatchProduct[]): ProductIndex {
   const byKey = new Map<string, MatchProduct[]>();
+  const byMeaning = new Map<string, MatchProduct[]>();
   const byToken = new Map<string, number[]>();
   const tokens: string[][] = [];
   products.forEach((p, i) => {
     const key = aliasKey(p.name);
     byKey.set(key, [...(byKey.get(key) ?? []), p]);
+    const meaning = meaningKey(p.name);
+    if (meaning) byMeaning.set(meaning, [...(byMeaning.get(meaning) ?? []), p]);
     const t = nameTokens(p.name);
     tokens.push(t);
     for (const token of new Set(t)) byToken.set(token, [...(byToken.get(token) ?? []), i]);
   });
-  return { products, byKey, byToken, tokens };
+  return { products, byKey, byMeaning, byToken, tokens };
 }
 
 export const MAX_CANDIDATES = 4;
@@ -161,6 +243,14 @@ export function matchSheetName(index: ProductIndex, aliases: ReadonlyMap<string,
   if (identical.length === 1) {
     const p = identical[0];
     return { status: "MATCHED", source: "EXACT_NAME", productId: p.id, candidates: [{ productId: p.id, code: p.code, name: p.name, unit: p.unit, score: 1 }], reason: null };
+  }
+  // The same description written another way ("APPLES R/G P/KG" = "Apple Royal Gala Per Kg", "1/2 CABBAGE" = "Cabbage - Half").
+  if (identical.length === 0) {
+    const same = [...sameMeaningProducts(index, sheetName)].sort((a, b) => a.name.length - b.name.length || a.code.localeCompare(b.code));
+    if (same.length > 0) {
+      const p = same[0];
+      return { status: "MATCHED", source: "SAME_MEANING", productId: p.id, candidates: same.map((x) => ({ productId: x.id, code: x.code, name: x.name, unit: x.unit, score: 1 })), reason: null };
+    }
   }
   const candidates = rankCandidates(index, sheetName);
   if (identical.length > 1) {

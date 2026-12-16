@@ -23,6 +23,7 @@ type Planned = {
   candidates: Candidate[];
   reason: string | null;
   current: { price: string; from: string } | null;
+  alsoProducts: { id: string; code: string; name: string; unit: string | null }[];
 };
 type Plan = { fileName: string; rows: Planned[]; counts: Record<Planned["status"], number>; problems: { rowNumber: number; message: string }[] };
 type Outcome = { name: string; status: "CREATED" | "CHANGED" | "UNCHANGED" | "FAILED"; message?: string };
@@ -174,7 +175,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
               {viewButton("all", "All rows", rows.length)}
               <Button size="sm" variant="outline" className="ml-auto" onClick={() => acceptSuggestions(rows)} disabled={plan.counts.SUGGESTED === 0}>Accept every suggestion</Button>
             </div>
-            <p className="text-xs text-gray-500"><strong>Matched</strong> rows have the same name as a product, or a name you confirmed before. <strong>Suggested</strong> rows are the closest product and start accepted: look them over and press Change on any that is wrong. Everything else needs you to choose a product or skip the row; rows left unchosen are not saved.</p>
+            <p className="text-xs text-gray-500"><strong>Matched</strong> rows have the same name as a product, the same description written another way (R/G = Royal Gala, P/KG = Per Kg, 1/2 = Half), or a name you confirmed before. Every product whose description means the same gets the price too; it is listed under the row. <strong>Suggested</strong> rows are the closest product and start accepted: look them over and press Change on any that is wrong. Everything else needs you to choose a product or skip the row; rows left unchosen are not saved.</p>
             {plan.problems.length > 0 ? (
               <details className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"><summary className="cursor-pointer font-semibold">{plan.problems.length} rows were left out of the sheet</summary>
                 <ul className="mt-2 max-h-32 list-disc space-y-0.5 overflow-auto pl-5">{plan.problems.map((p) => <li key={p.rowNumber}>Row {p.rowNumber}: {p.message}</li>)}</ul></details>
@@ -195,7 +196,11 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
                             <div className="flex items-center gap-2 text-xs text-gray-500">Skipped <button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Undo</button></div>
                           ) : c ? (
                             <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{c.name}</span><span className="shrink-0 text-xs text-gray-400">{c.unit ?? ""}</span>{dupeRows.has(r.rowNumber) ? <span className="shrink-0 text-xs font-semibold text-amber-700">same product as an earlier row: not saved</span> : isBuying && !c.unit ? <span className="shrink-0 text-xs text-amber-700">unit from name</span> : null}</span><button type="button" className="shrink-0 text-xs font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Change</button></div>
-                          ) : searching === r.rowNumber ? (
+                          ) : null}
+                          {c && c !== "skip" && r.product && c.id === r.product.id && r.alsoProducts.length > 0 ? (
+                            <div className="mt-1 text-[11px] text-sky-800">Same description, also gets this price: {r.alsoProducts.map((p) => `${p.name} (${p.code})`).join(", ")}</div>
+                          ) : null}
+                          {c === "skip" || c ? null : searching === r.rowNumber ? (
                             <div className="space-y-1"><ProductPicker value={null} onChange={(p) => { if (p) { choose(r.rowNumber, p); setSearching(null); } }} label="Search products" autoFocus /><button type="button" className="text-xs text-gray-500 underline" onClick={() => setSearching(null)}>Back to suggestions</button></div>
                           ) : (
                             <div className="space-y-1.5">
