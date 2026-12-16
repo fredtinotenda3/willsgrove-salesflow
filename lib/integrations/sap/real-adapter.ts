@@ -202,6 +202,7 @@ export class ServiceLayerAdapter implements SapAdapter {
       itemName: item.ItemName ?? "",
       barcode: isPlausibleBarcode(item.BarCode) ? item.BarCode! : null,
       category: (item.ItemsGroupCode !== undefined ? groupNameByCode.get(item.ItemsGroupCode) : undefined) ?? null,
+      unitOfMeasure: null,
       sourceData: {
         CODE: item.ItemCode,
         "ITEM DESCRIPTION": item.ItemName ?? "",

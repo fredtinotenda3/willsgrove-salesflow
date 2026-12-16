@@ -3,8 +3,8 @@ export interface SapProductRow {
   itemName: string;
   barcode: string | null;
   category: string | null;
-  /** Optional selling unit from a UNIT column (KG, EA, PNT, ...). Null when absent or blank. */
-  unitOfMeasure: string | null;
+  /** Optional selling unit from a UNIT column (KG, EA, PNT, ...). Absent/null when not provided. */
+  unitOfMeasure?: string | null;
   sourceData: {
     CODE: string;
     "ITEM DESCRIPTION": string;
@@ -56,7 +56,7 @@ const REQUIRED_HEADERS = [
 /** Optional column: when present, fills Product.unitOfMeasure only if currently empty. */
 const OPTIONAL_HEADERS = ["UNIT"] as const;
 
-/** Allowed unit codes (upper-cased). Keep aligned with price-admin unit picker. */
+/** Allowed unit codes (upper-cased). */
 const VALID_UNIT_PATTERN = /^[A-Z0-9/.-]{1,12}$/;
 
 function normalizeUnit(raw: string): { ok: true; unit: string } | { ok: false; message: string } {

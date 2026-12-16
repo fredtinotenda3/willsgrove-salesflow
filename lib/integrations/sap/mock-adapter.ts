@@ -79,6 +79,7 @@ export const MOCK_PRODUCTS: SapProductRow[] = [
     itemName: "Maize Meal 10kg",
     barcode: "6001234500019",
     category: "Groceries",
+    unitOfMeasure: null,
     sourceData: { CODE: "ITM-0001", "ITEM DESCRIPTION": "Maize Meal 10kg", BARCODE: "6001234500019", "ITEM GROUP": "Groceries" },
   },
   {
@@ -86,6 +87,7 @@ export const MOCK_PRODUCTS: SapProductRow[] = [
     itemName: "Cooking Oil 2L",
     barcode: "6001234500026",
     category: "Groceries",
+    unitOfMeasure: null,
     sourceData: { CODE: "ITM-0002", "ITEM DESCRIPTION": "Cooking Oil 2L", BARCODE: "6001234500026", "ITEM GROUP": "Groceries" },
   },
   {
@@ -93,6 +95,7 @@ export const MOCK_PRODUCTS: SapProductRow[] = [
     itemName: "Sugar 2kg",
     barcode: "6001234500033",
     category: "Groceries",
+    unitOfMeasure: null,
     sourceData: { CODE: "ITM-0003", "ITEM DESCRIPTION": "Sugar 2kg", BARCODE: "6001234500033", "ITEM GROUP": "Groceries" },
   },
   {
@@ -100,6 +103,7 @@ export const MOCK_PRODUCTS: SapProductRow[] = [
     itemName: "Dish Soap 750ml",
     barcode: "6001234500040",
     category: "Household",
+    unitOfMeasure: null,
     sourceData: { CODE: "ITM-0004", "ITEM DESCRIPTION": "Dish Soap 750ml", BARCODE: "6001234500040", "ITEM GROUP": "Household" },
   },
 ];
