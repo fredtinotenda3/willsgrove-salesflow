@@ -309,6 +309,26 @@ export async function addBuyingCost(input: { productId: string; unitCost: string
   });
 }
 
+/**
+ * Sets the unit of a product that has none, from the Prices screen (either tab). It never changes an existing unit
+ * (that stays an administrator job in the catalogue) and is audited. One unit per product, so selling prices, buying
+ * costs, orders and trips all read the same one.
+ */
+export async function setProductUnit(input: { productId: string; unit: string }, actorId: string): Promise<Result<{ unit: string }>> {
+  const unit = input.unit.trim().toUpperCase().slice(0, 12);
+  if (!unit) return fail(400, "Choose a unit.");
+  const product = await prisma.product.findUnique({ where: { id: input.productId }, select: { id: true, sapItemCode: true, unitOfMeasure: true } });
+  if (!product) return fail(404, "Product not found.");
+  const existing = product.unitOfMeasure?.trim().toUpperCase();
+  if (existing) return existing === unit ? { ok: true as const, unit } : fail(409, `This product already has the unit ${existing}. An administrator can change it under Admin > Products.`);
+  return prisma.$transaction(async (tx) => {
+    const set = await tx.product.updateMany({ where: { id: product.id, OR: [{ unitOfMeasure: null }, { unitOfMeasure: "" }] }, data: { unitOfMeasure: unit } });
+    if (set.count !== 1) return fail(409, "Someone set this product's unit just now. Refresh to see it.");
+    await tx.auditEvent.create({ data: { actorId, action: "PRODUCT_UNIT_SET", entityType: "Product", entityId: product.id, afterData: { sapItemCode: product.sapItemCode, unitOfMeasure: unit, via: "prices screen" } } });
+    return { ok: true as const, unit };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Price sheets: match, then apply
 // ---------------------------------------------------------------------------

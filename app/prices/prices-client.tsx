@@ -14,7 +14,7 @@ import { unitFromName } from "@/lib/pricing/sheet-match-core";
 
 export type PriceListOption = { id: string; code: string; name: string; currencyCode: string; entries: number; customers: number };
 
-type SellingRow = { id: string; code: string; name: string | null; unit: string | null; unitPrice: string; validFrom: string; validTo: string | null; state: "CURRENT" | "FUTURE" | "ENDED" };
+type SellingRow = { id: string; productId: string | null; code: string; name: string | null; unit: string | null; unitPrice: string; validFrom: string; validTo: string | null; state: "CURRENT" | "FUTURE" | "ENDED" };
 type SellingPage = { rows: SellingRow[]; total: number; page: number; pageSize: number; currentCount: number };
 type BuyingRow = { productId: string; code: string; name: string; unit: string | null; unitCost: string | null; costUnit: string | null; effectiveFrom: string | null; enteredBy: string | null; history: number; unitProblem: boolean };
 type BuyingPage = { rows: BuyingRow[]; total: number; page: number; pageSize: number; withCost: number; products: number };
@@ -94,6 +94,7 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
   const [editing, setEditing] = useState<SellingRow | null>(null);
   const [ending, setEnding] = useState<SellingRow | null>(null);
   const [removing, setRemoving] = useState<SellingRow | null>(null);
+  const [unitFor, setUnitFor] = useState<UnitTarget | null>(null);
   const dq = useDebounced(q);
   const list = lists.find((l) => l.id === listId);
 
@@ -144,7 +145,7 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
             {data?.rows.map((r) => (
               <tr key={r.id} className="hover:bg-gray-50/60">
                 <td className="px-4 py-2.5"><div className="font-medium text-[#17251E]">{r.name ?? r.code}</div><div className="text-xs text-gray-400">{r.code}</div></td>
-                <td className="px-4 py-2.5 text-gray-600">{r.unit ?? "—"}</td>
+                <td className="px-4 py-2.5 text-gray-600"><UnitCell unit={r.unit} canEdit={canEdit && !!r.productId} onSet={() => r.productId && setUnitFor({ productId: r.productId, code: r.code, name: r.name ?? r.code, suggestion: r.name ? unitFromName(r.name) : null })} /></td>
                 <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-[#17251E]">{money(r.unitPrice)}</td>
                 <td className="px-4 py-2.5 tabular-nums text-gray-600">{r.validFrom}</td>
                 <td className="px-4 py-2.5 tabular-nums text-gray-600">{r.validTo ?? "—"}</td>
@@ -170,6 +171,7 @@ function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOp
       {editing ? <ChangeSellingDialog row={editing} onClose={() => setEditing(null)} onDone={onChanged} /> : null}
       {ending ? <EndSellingDialog row={ending} onClose={() => setEnding(null)} onDone={onChanged} /> : null}
       {removing ? <RemoveSellingDialog row={removing} onClose={() => setRemoving(null)} onDone={onChanged} /> : null}
+      {unitFor ? <SetUnitDialog target={unitFor} onClose={() => setUnitFor(null)} onDone={onChanged} /> : null}
     </section>
   );
 }
@@ -291,6 +293,7 @@ function BuyingTab({ canEdit, version, onChanged }: { canEdit: boolean; version:
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState<{ product: PickedProduct | null } | null>(null);
   const [history, setHistory] = useState<BuyingRow | null>(null);
+  const [unitFor, setUnitFor] = useState<UnitTarget | null>(null);
   const dq = useDebounced(q);
 
   const { data, error, loading } = useFetched<BuyingPage>(canEdit ? `/api/prices/buying?q=${encodeURIComponent(dq)}&filter=${filter}&page=${page}` : null, version);
@@ -316,7 +319,7 @@ function BuyingTab({ canEdit, version, onChanged }: { canEdit: boolean; version:
             {data?.rows.map((r) => (
               <tr key={r.productId} className="hover:bg-gray-50/60">
                 <td className="px-4 py-2.5"><div className="font-medium text-[#17251E]">{r.name}</div><div className="text-xs text-gray-400">{r.code}</div></td>
-                <td className="px-4 py-2.5 text-gray-600">{r.unit ?? r.costUnit ?? <span className="text-amber-700">no unit set</span>}</td>
+                <td className="px-4 py-2.5 text-gray-600"><UnitCell unit={r.unit} costUnit={r.costUnit} canEdit onSet={() => setUnitFor({ productId: r.productId, code: r.code, name: r.name, suggestion: r.costUnit ?? unitFromName(r.name) })} /></td>
                 <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{r.unitCost ? money(r.unitCost) : <span className="font-normal text-gray-400">cost not loaded</span>}</td>
                 <td className="px-4 py-2.5 tabular-nums text-gray-600">{r.effectiveFrom ?? "—"}</td>
                 <td className="px-4 py-2.5 text-gray-600">{r.enteredBy ?? "—"}</td>
@@ -336,7 +339,40 @@ function BuyingTab({ canEdit, version, onChanged }: { canEdit: boolean; version:
       {data ? <PaginationButtons info={{ page: data.page, pageSize: data.pageSize, totalItems: data.total, totalPages: pages }} onPage={setPage} noun="products" disabled={loading} /> : null}
       {adding ? <AddCostDialog start={adding.product} onClose={() => setAdding(null)} onDone={onChanged} /> : null}
       {history ? <HistoryDialog row={history} onClose={() => setHistory(null)} /> : null}
+      {unitFor ? <SetUnitDialog target={unitFor} onClose={() => setUnitFor(null)} onDone={onChanged} /> : null}
     </section>
+  );
+}
+
+type UnitTarget = { productId: string; code: string; name: string; suggestion: string | null };
+
+/** The product's own unit, the same on both tabs. A product with none says so and, for people who may edit prices, offers to set it. */
+function UnitCell({ unit, costUnit, canEdit, onSet }: { unit: string | null; costUnit?: string | null; canEdit: boolean; onSet: () => void }) {
+  if (unit) return <>{unit}</>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2">
+      <span className="text-amber-700">no unit set{costUnit ? ` (cost is per ${costUnit})` : ""}</span>
+      {canEdit ? <button type="button" onClick={onSet} className="text-xs font-semibold text-[#1F6B4A] underline underline-offset-2 hover:text-[#17251E]">Set unit</button> : null}
+    </span>
+  );
+}
+
+function SetUnitDialog({ target, onClose, onDone }: { target: UnitTarget; onClose: () => void; onDone: () => void }) {
+  const [unit, setUnit] = useState<string>(target.suggestion && (UNIT_CHOICES as readonly string[]).includes(target.suggestion) ? target.suggestion : "");
+  const { busy, error, submit } = useSubmit(onDone, onClose);
+  return (
+    <Shell title={`Set the unit: ${target.name}`} description={`${target.code} has no unit yet. Once set, selling prices, buying costs, orders and trips all use it.`} onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(() => api("/api/prices/product-unit", "POST", { productId: target.productId, unit }), "Unit saved"); }}>
+        <label className="block space-y-1">
+          <span className={label}>Unit (required){target.suggestion ? ` · suggested: ${target.suggestion}` : ""}</span>
+          <select value={unit} onChange={(e) => setUnit(e.target.value)} required aria-label="Unit" className={`${field} w-full`}>
+            <option value="">Choose a unit…</option>
+            {UNIT_CHOICES.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </label>
+        <Footer busy={busy} error={error} onClose={onClose} action="Save unit" disabled={!unit} />
+      </form>
+    </Shell>
   );
 }
 
