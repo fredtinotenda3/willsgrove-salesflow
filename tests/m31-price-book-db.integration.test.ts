@@ -174,6 +174,29 @@ describe.skipIf(!RUN)("M31 price books against the database", () => {
     await prisma.priceSheetAlias.delete({ where: { id: old.id } });
   });
 
+  it("a person choosing a product another row only reached as a 'same product' copy wins; two direct claims are refused", async () => {
+    const svc = await import("@/lib/pricing/price-admin");
+    const { prisma } = await import("@/lib/prisma");
+    const book = await read(await sellingBook({ perKg: 2, pnt: 1.25, half: 0.43, brix: 0.77 }), "selling.xlsx");
+    const plan = await svc.planPriceBook(book, { kind: "SELLING", priceListId: listId });
+    if (!plan.ok) throw new Error(plan.message);
+    const row3 = plan.plan.rows.find((r) => r.rowNumber === 3)!;
+    const copy = row3.equivalents[0]; // A or C, whichever is the automatic copy
+    const r = await svc.applyPriceBook({ book, target: { kind: "SELLING", priceListId: listId }, effectiveFrom: "2026-12-01", decisions: [{ rowNumber: 6, productId: copy.id }], saveAliases: false, via: "SCRIPT" }, adminId);
+    expect(r.ok).toBe(true);
+    const e = await prisma.priceListEntry.findFirst({ where: { priceListId: listId, productId: copy.id }, orderBy: { validFrom: "desc" }, select: { unitPrice: true, provenance: true } });
+    expect(e?.unitPrice.toFixed(4)).toBe("0.7700"); // row 6's price, chosen by a person
+    expect(e?.provenance).toMatchObject({ decidedBy: "PERSON", row: 6 });
+    // Two rows setting the same product directly: refused, nothing saved.
+    const clash = await svc.applyPriceBook({ book, target: { kind: "SELLING", priceListId: listId }, effectiveFrom: "2026-12-01", decisions: [{ rowNumber: 6, productId: row3.product!.id }], saveAliases: false, via: "SCRIPT" }, adminId);
+    expect(clash.ok).toBe(false);
+    if (!clash.ok) expect(clash.message).toMatch(/would both set/);
+    // Put the copy back on row 3's price for the tests that follow.
+    await svc.applyPriceBook({ book, target: { kind: "SELLING", priceListId: listId }, effectiveFrom: "2026-12-01", decisions: [{ rowNumber: 6, productId: ids.E }], saveAliases: false, via: "SCRIPT" }, adminId);
+    const back = await prisma.priceListEntry.findFirst({ where: { priceListId: listId, productId: copy.id }, orderBy: { validFrom: "desc" }, select: { unitPrice: true } });
+    expect(back?.unitPrice.toFixed(4)).toBe("2.0000");
+  });
+
   it("buying book: costs by SAP code only, never from Avg_Selling_Price, never copied to look-alikes; selling prices untouched", async () => {
     const svc = await import("@/lib/pricing/price-admin");
     const { prisma } = await import("@/lib/prisma");

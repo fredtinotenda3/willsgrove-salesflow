@@ -38,7 +38,7 @@ type ApplyOutcome = { rowNumber: number; name: string; productCode: string | nul
 type Applied = { outcomes: ApplyOutcome[]; created: number; changed: number; unchanged: number; skipped: number };
 /** A person's decision: a product, or "skip" (leave the row out). No decision on a matched row = save as matched. */
 type Choice = PickedProduct | "skip";
-type View = "attention" | "save" | "unusable" | "all";
+type View = "attention" | "clash" | "save" | "unusable" | "all";
 
 const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Harare" });
 const label = "text-xs font-medium text-gray-600";
@@ -111,33 +111,50 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
     if (c) return c;
     return r.outcome === "APPLY" ? r.product : null;
   };
+  // A product may be set by ONE row. A product a row reaches only as a "same product" duplicate is dropped from
+  // that row when another row sets it directly (your choice, or another row's own match, wins). Two rows that both
+  // set the same product directly are a clash: you keep one and change or leave out the other.
+  const { clashRows, clashWith, droppedEquivalents } = useMemo(() => {
+    const direct = new Map<string, number[]>();
+    for (const r of rows) {
+      const p = productFor(r);
+      if (p) direct.set(p.id, [...(direct.get(p.id) ?? []), r.rowNumber]);
+    }
+    const clashRows = new Set<number>();
+    const clashWith = new Map<number, number[]>();
+    for (const list of direct.values()) {
+      if (list.length < 2) continue;
+      for (const n of list) {
+        clashRows.add(n);
+        clashWith.set(n, list.filter((x) => x !== n));
+      }
+    }
+    const droppedEquivalents = new Map<number, Product[]>();
+    for (const r of rows) {
+      if (choices[r.rowNumber] !== undefined || r.outcome !== "APPLY") continue;
+      const dropped = r.equivalents.filter((e) => direct.has(e.id));
+      if (dropped.length) droppedEquivalents.set(r.rowNumber, dropped);
+    }
+    return { clashRows, clashWith, droppedEquivalents };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, choices]);
+  const dupeRows = clashRows;
   const visible = useMemo(() => {
     if (view === "all") return rows;
     if (view === "unusable") return rows.filter(unusable);
+    if (view === "clash") return rows.filter((r) => clashRows.has(r.rowNumber));
     if (view === "save") return rows.filter((r) => productFor(r) !== null);
     return rows.filter((r) => needsPerson(r) && choices[r.rowNumber] === undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, view, choices]);
+  }, [rows, view, choices, clashRows]);
 
-  // A product may be set by one row only (equivalents included). The first row in the file keeps it.
-  const dupeRows = new Set<number>();
-  {
-    const seen = new Set<string>();
-    for (const r of rows) {
-      const p = productFor(r);
-      if (!p) continue;
-      const ids = [p.id, ...(choices[r.rowNumber] === undefined ? r.equivalents.map((e) => e.id) : [])];
-      if (ids.some((id) => seen.has(id))) dupeRows.add(r.rowNumber);
-      else ids.forEach((id) => seen.add(id));
-    }
-  }
   const toSave = rows.filter((r) => productFor(r) !== null && !dupeRows.has(r.rowNumber));
   const waiting = rows.filter((r) => needsPerson(r) && choices[r.rowNumber] === undefined).length;
   const choose = (rowNumber: number, c: Choice | null) => setChoices((prev) => { const next = { ...prev }; if (c === null) delete next[rowNumber]; else next[rowNumber] = c; return next; });
 
   async function apply() {
     if (!plan || !file) return;
-    if (dupeRows.size > 0) return setError("Two rows set the same product. Change or leave out the marked rows first.");
+    if (dupeRows.size > 0) return setError(`${dupeRows.size} rows set the same product as another row. Open "Same product twice", keep one row and change or leave out the other.`);
     const decisions = rows.flatMap((r): { rowNumber: number; productId: string | null }[] => {
       const c = choices[r.rowNumber];
       if (c === undefined) return [];
@@ -202,12 +219,19 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {viewButton("attention", "Needs you", waiting)}
+              {clashRows.size > 0 ? viewButton("clash", "Same product twice", clashRows.size) : null}
               {viewButton("save", "Will be saved", toSave.length)}
               {viewButton("unusable", "Not usable", rows.filter(unusable).length)}
               {viewButton("all", "All rows", rows.length)}
             </div>
             <p className="text-xs text-gray-500"><strong>Matched</strong> rows are certain: the SAP code, a name you confirmed before, or the same product written another way (R/G = Royal Gala, P/KG = per kg, 1/2 = Half) with a unit that fits. Everything else waits for you: <strong>Confirm</strong> the proposed product, choose another, or leave the row out. Rows you do not decide are not saved.</p>
             {plan.ignoredColumns.length > 0 ? <p className="text-xs text-gray-500">Not read: {plan.ignoredColumns.map((c) => `${c.header} (${c.why})`).join("; ")}.</p> : null}
+            {clashRows.size > 0 ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <span><strong>{clashRows.size} rows</strong> set the same product as another row, so nothing can be saved yet. For each pair, keep the right row and press <strong>Change</strong> or <strong>Leave out</strong> on the other.</span>
+                {view !== "clash" ? <button type="button" className="font-semibold underline" onClick={() => { setView("clash"); setPage(1); }}>Show them</button> : null}
+              </div>
+            ) : null}
             <div className="overflow-x-auto rounded-lg border border-gray-200">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50"><tr><th className={th}>Book row</th><th className={`${th} text-right`}>Book {isBuying ? "cost" : "price"}</th><th className={`${th} text-right`}>Now</th><th className={th}>Product</th></tr></thead>
@@ -233,9 +257,18 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
                             <div className="flex items-center gap-2 text-xs text-gray-500">Left out <button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Undo</button></div>
                           ) : product ? (
                             <div>
-                              <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{product.name}</span><span className="shrink-0 text-xs text-gray-400">{product.code}{product.unit ? ` · ${product.unit}` : ""}</span>{dupeRows.has(r.rowNumber) ? <span className="shrink-0 text-xs font-semibold text-amber-700">same product as an earlier row</span> : null}</span>
+                              <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{product.name}</span><span className="shrink-0 text-xs text-gray-400">{product.code}{product.unit ? ` · ${product.unit}` : ""}</span>{dupeRows.has(r.rowNumber) ? <span className="shrink-0 text-xs font-semibold text-amber-700">also set by row {(clashWith.get(r.rowNumber) ?? []).join(", ")}</span> : null}</span>
                                 <span className="flex shrink-0 gap-2 text-xs"><button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, c ? null : "skip")}>{c ? "Change" : "Leave out"}</button></span></div>
-                              {c === undefined && r.equivalents.length > 0 ? <div className="mt-1 text-[11px] text-sky-800">Same product under other SAP codes, also gets this price: {r.equivalents.map((p) => `${p.name} (${p.code})`).join(", ")}</div> : null}
+                              {c === undefined && r.equivalents.length > 0 ? (() => {
+                                const dropped = new Set((droppedEquivalents.get(r.rowNumber) ?? []).map((p) => p.id));
+                                const kept = r.equivalents.filter((p) => !dropped.has(p.id));
+                                return (
+                                  <>
+                                    {kept.length > 0 ? <div className="mt-1 text-[11px] text-sky-800">Same product under other SAP codes, also gets this price: {kept.map((p) => `${p.name} (${p.code})`).join(", ")}</div> : null}
+                                    {dropped.size > 0 ? <div className="mt-1 text-[11px] text-gray-500">Not given this price (another row sets it): {r.equivalents.filter((p) => dropped.has(p.id)).map((p) => `${p.name} (${p.code})`).join(", ")}</div> : null}
+                                  </>
+                                );
+                              })() : null}
                             </div>
                           ) : searching === r.rowNumber ? (
                             <div className="space-y-1"><ProductPicker value={null} onChange={(p) => { if (p) { choose(r.rowNumber, p); setSearching(null); } }} label="Search products" autoFocus /><button type="button" className="text-xs text-gray-500 underline" onClick={() => setSearching(null)}>Back</button></div>
@@ -263,7 +296,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
             <label className="flex items-center gap-2 text-xs text-gray-600"><input type="checkbox" checked={saveAliases} onChange={(e) => setSaveAliases(e.target.checked)} /> Remember the products I choose here, so the next book with the same names matches by itself</label>
             {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
-              <p className="text-sm text-gray-600"><strong className="text-[#17251E]">{toSave.length}</strong> rows will be saved{toSave.some((r) => choices[r.rowNumber] === undefined && r.equivalents.length > 0) ? " (plus same-product SAP codes)" : ""} · {waiting} still need you (they will not be saved) · saved all together, or not at all</p>
+              <p className="text-sm text-gray-600"><strong className="text-[#17251E]">{toSave.length}</strong> rows will be saved{clashRows.size > 0 ? <span className="font-semibold text-amber-800"> (blocked: {clashRows.size} rows set the same product)</span> : null}{toSave.some((r) => choices[r.rowNumber] === undefined && r.equivalents.length > 0) ? " (plus same-product SAP codes)" : ""} · {waiting} still need you (they will not be saved) · saved all together, or not at all</p>
               <div className="flex gap-2"><Button variant="ghost" onClick={() => { setPlan(null); setChoices({}); }}>Start over</Button><Button onClick={() => void apply()} disabled={busy || toSave.length === 0 || dupeRows.size > 0}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Save {toSave.length} {isBuying ? "costs" : "prices"}</Button></div>
             </div>
           </div>

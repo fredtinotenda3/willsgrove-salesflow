@@ -600,6 +600,10 @@ export async function applyPriceBook(
     writes.push({ rowNumber: r.rowNumber, name: r.name, productId: r.product.id, productCode: r.product.code, productUnit: r.product.unit, price: r.price, provenance: { ...base, decidedBy: "ENGINE" } });
     for (const e of r.equivalents) writes.push({ rowNumber: r.rowNumber, name: `${r.name} (same product: ${e.name})`, productId: e.id, productCode: e.code, productUnit: e.unit, price: r.price, provenance: { ...base, decidedBy: "ENGINE", equivalentOf: r.product.code } });
   }
+  // A product a row reaches only as a catalogue duplicate ("same product") is dropped from that row when another row
+  // sets it directly: a person's choice, or another row's own match, wins over an automatic copy.
+  const directIds = new Set(writes.filter((w) => !w.provenance.equivalentOf).map((w) => w.productId));
+  for (let i = writes.length - 1; i >= 0; i -= 1) if (writes[i].provenance.equivalentOf && directIds.has(writes[i].productId)) writes.splice(i, 1);
   const seen = new Map<string, Write>();
   for (const w of writes) {
     const first = seen.get(w.productId);
