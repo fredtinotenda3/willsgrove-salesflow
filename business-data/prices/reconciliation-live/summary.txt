@@ -1,0 +1,43 @@
+PRICE BOOK RECONCILIATION
+Generated 2026-12-17T08:49:17.413Z (database, 227 confirmed names)
+
+Catalogue products (active) ................... 7544
+  of which fresh-produce groups ............... 948
+
+SELLING PRICES BOOK -> Selling Price tab -> Unit Price: willsgroove_price_book.xlsx [sheet RetailManager, sha256 7a0734b3c6d4b974...]
+  Source records ............................. 235
+  Usable price ............................... 219
+  Matched with HIGH confidence (to apply) .... 153   (by SAP code 0, confirmed alias 153, exact identity 0)
+    catalogue products that receive a price .. 153   (incl. catalogue duplicates of the same product)
+  Awaiting a person's confirmation (MEDIUM) .. 53   (of these, unit problems: 19)
+  Unresolved (LOW, no safe product) .......... 13
+  Conflicting rows (held) .................... 0
+  Duplicate rows (same price, counted once) .. 0
+  Invalid (missing/zero/placeholder price) ... 16
+  Rows with review flags ..................... 12
+  Check: every row has one outcome ........... yes
+
+BUYING COSTS BOOK -> Buying Cost tab -> Unit Cost: Willsgrove_Buying_costs_price_book.xlsx [sheet Sheet1, sha256 66075cb944edf1c1...]
+  Source records ............................. 350
+  Usable price ............................... 312
+  Matched with HIGH confidence (to apply) .... 288   (by SAP code 288, confirmed alias 0, exact identity 0)
+    catalogue products that receive a price .. 288   (incl. catalogue duplicates of the same product)
+  Awaiting a person's confirmation (MEDIUM) .. 21   (of these, unit problems: 20)
+  Unresolved (LOW, no safe product) .......... 3
+  Conflicting rows (held) .................... 0
+  Duplicate rows (same price, counted once) .. 0
+  Invalid (missing/zero/placeholder price) ... 38
+  Rows with review flags ..................... 0
+  Check: every row has one outcome ........... yes
+
+Columns deliberately not read: Avg_Selling_Price (an average selling price is not a buying cost and is never used for either price)
+
+CATALOGUE COVERAGE (HIGH-confidence prices only)
+  Products with BOTH a verified selling price and a verified buying cost .. 107
+  Selling price only (no verified cost) ................................... 46
+  Buying cost only (no verified selling price) ............................ 181
+  Produce products with neither ........................................... 676 of 948
+  Produce products missing either price ................................... 841 of 948
+  (non-produce products priced by a book: selling 3, buying 59)
+
+RESULT: NOT complete. 90 row(s) still need a person (confirm, choose a product, or resolve a conflict). Nothing uncertain is priced.
