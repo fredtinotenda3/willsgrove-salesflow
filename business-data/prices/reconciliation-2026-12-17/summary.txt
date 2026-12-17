@@ -1,5 +1,5 @@
 PRICE BOOK RECONCILIATION
-Generated 2026-12-17T08:50:13.585Z (database, 227 confirmed names)
+Generated 2026-12-17T09:19:00.294Z (database, 0 names confirmed in M31, 246 older names (proposals only))
 
 Catalogue products (active) ................... 7544
   of which fresh-produce groups ............... 948
@@ -7,9 +7,9 @@ Catalogue products (active) ................... 7544
 SELLING PRICES BOOK -> Selling Price tab -> Unit Price: willsgroove_price_book.xlsx [sheet RetailManager, sha256 7a0734b3c6d4b974...]
   Source records ............................. 235
   Usable price ............................... 219
-  Matched with HIGH confidence (to apply) .... 153   (by SAP code 0, confirmed alias 153, exact identity 0)
-    catalogue products that receive a price .. 153   (incl. catalogue duplicates of the same product)
-  Awaiting a person's confirmation (MEDIUM) .. 53   (of these, unit problems: 19)
+  Matched with HIGH confidence (to apply) .... 122   (by SAP code 0, confirmed alias 0, exact identity 122)
+    catalogue products that receive a price .. 143   (incl. catalogue duplicates of the same product)
+  Awaiting a person's confirmation (MEDIUM) .. 84   (of these, unit problems: 19)
   Unresolved (LOW, no safe product) .......... 13
   Conflicting rows (held) .................... 0
   Duplicate rows (same price, counted once) .. 0
@@ -33,11 +33,11 @@ BUYING COSTS BOOK -> Buying Cost tab -> Unit Cost: Willsgrove_Buying_costs_price
 Columns deliberately not read: Avg_Selling_Price (an average selling price is not a buying cost and is never used for either price)
 
 CATALOGUE COVERAGE (HIGH-confidence prices only)
-  Products with BOTH a verified selling price and a verified buying cost .. 107
-  Selling price only (no verified cost) ................................... 46
-  Buying cost only (no verified selling price) ............................ 181
-  Produce products with neither ........................................... 676 of 948
-  Produce products missing either price ................................... 841 of 948
-  (non-produce products priced by a book: selling 3, buying 59)
+  Products with BOTH a verified selling price and a verified buying cost .. 105
+  Selling price only (no verified cost) ................................... 38
+  Buying cost only (no verified selling price) ............................ 183
+  Produce products with neither ........................................... 683 of 948
+  Produce products missing either price ................................... 843 of 948
+  (non-produce products priced by a book: selling 2, buying 59)
 
-RESULT: NOT complete. 90 row(s) still need a person (confirm, choose a product, or resolve a conflict). Nothing uncertain is priced.
+RESULT: NOT complete. 121 row(s) still need a person (confirm, choose a product, or resolve a conflict). Nothing uncertain is priced.

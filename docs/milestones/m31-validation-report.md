@@ -74,3 +74,25 @@ PostgreSQL. Nothing was run against your Neon database.
   `migrate deploy` on an empty database fails there (your live database is past it).
 - `.env.example` in the supplied project contains real credentials (Neon password, AUTH_SECRET, R2 keys, admin password). Rotate them.
 - `scripts/invoice-costs.ts` still uses the M20 matcher (review output only, writes nothing).
+
+## M31b fix (after the first live run, 2026-12-17)
+
+**Symptom.** `--apply --confirm` on the live database: `Transaction not found ... productCost.create()`; BUYING rolled back, nothing saved.
+
+**Cause.** The save made several database round trips per row (about 900 for the buying book). Between Harare and Neon (us-east-2)
+that exceeded the 55-second transaction limit, so Prisma expired the transaction. The rollback itself worked as designed.
+Reproduced in the sandbox with a proxy adding 300 ms of round-trip latency: the first M31 version expired at 55.7 s on both books, and the
+database held 0 costs, 0 batches and 0 prices afterwards.
+
+**Fix.** Each book is now written in a fixed handful of queries (one read, one `updateMany`, one `createManyAndReturn`, one audit
+`createMany`); "Same price as" links are re-synced in two queries; the command line allows 300 s. The same 300 ms-latency test:
+buying 288 costs in 4.1 s, selling 145 prices in 5.2 s; re-run: all unchanged.
+
+**Second finding from the live report** (`confirmed alias 153, exact identity 0`). The 227 remembered names were saved by the M20 import
+for every row it applied, including pre-ticked fuzzy suggestions, so they are not proof of review. Migration
+`20261217120000_m31b_alias_confirmed` adds `PriceSheetAlias.confirmedAt`; only names a person confirms in the M31 import get it.
+Older names now only propose a product (MEDIUM); a row is still applied automatically when its own description matches exactly.
+Expect fewer automatic selling rows and more rows to confirm on the next live report: that is the correction.
+
+Tests after the fix: unit suite 1,952 passed (only the old `admin-nav` failure); M31 database suite 8/8 (new: an old name never writes
+a price); `prices-db`, `price-list-customer-pricing-db`, `standalone-pricing-lostsales-db`, `orders-db`, `order-workflow-db` 21/21; `tsc` clean.

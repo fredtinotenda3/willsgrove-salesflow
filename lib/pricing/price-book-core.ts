@@ -698,8 +698,15 @@ export type MatchOptions = {
   codeIsSap: boolean;
   /** Selling: catalogue duplicates of the same product get the price too. Buying: never (each SAP item has its own cost). */
   allowEquivalents: boolean;
-  /** Confirmed names: simpleKey(sheet name) -> product id. */
+  /** Names a person confirmed in the M31 import (verified): simpleKey(sheet name) -> product id. */
   aliases?: ReadonlyMap<string, string>;
+  /**
+   * Names remembered before M31. The M20 import saved a name for EVERY row it
+   * applied, including fuzzy suggestions it had pre-ticked, so these are not
+   * evidence of a person's review: they may only PROPOSE a product (MEDIUM),
+   * never apply one.
+   */
+  legacyAliases?: ReadonlyMap<string, string>;
 };
 
 /**
@@ -735,6 +742,34 @@ export function matchRow(index: CatalogueIndex, row: { code: string | null; name
       return { confidence: "HIGH", method: "ALIAS", product: plain(p), equivalents: [], suggestions: [], reasons: ["confirmed by a person earlier", ...(unit.note ? [unit.note] : [])], unit };
     }
   }
+  const legacyId = opts.legacyAliases?.get(simpleKey(row.name));
+  const legacy = legacyId ? (index.products.find((x) => x.id === legacyId) ?? null) : null;
+  const result = matchByDescription(index, book, opts);
+  if (!legacy || result.product?.id === legacy.id || result.equivalents.some((e) => e.id === legacy.id)) {
+    if (legacy && result.confidence === "HIGH") result.reasons.push("also remembered from an earlier import");
+    return result;
+  }
+  // An unverified earlier name points somewhere else (or the description alone found nothing): a person decides.
+  const c = compare(book, legacy.attrs);
+  const unit = checkUnit(book, legacy.attrs, legacy.unit);
+  return {
+    confidence: "MEDIUM",
+    method: "ALIAS",
+    product: plain(legacy),
+    equivalents: [],
+    suggestions: [...(result.product ? [suggestion(index.products.find((x) => x.id === result.product!.id)!, `matched by description (${result.confidence.toLowerCase()})`)] : []), ...result.suggestions].slice(0, 5),
+    reasons: [
+      "remembered from an import before M31, which saved unreviewed suggestions too: confirm it",
+      ...(c.level === "DIFFERENT" ? [`the descriptions contradict each other (${c.conflicts.join("; ")})`] : c.level === "NEAR" ? [`not identical: ${c.differences.join("; ")}`] : []),
+      ...(result.product ? [`the description matches ${result.product.name} (${result.product.code}) instead`] : []),
+      ...(unit.ok ? [] : [`unit check: ${unit.reason}`]),
+    ],
+    unit,
+  };
+}
+
+/** Tiers 3-5: matching by the description alone. */
+function matchByDescription(index: CatalogueIndex, book: Attrs, opts: MatchOptions): RowMatch {
   // 3. Exact canonical identity.
   const same = (index.byKey.get(book.key) ?? []).filter((p) => compare(book, p.attrs).level === "SAME");
   if (same.length > 0) {

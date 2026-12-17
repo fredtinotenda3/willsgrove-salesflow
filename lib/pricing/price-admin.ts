@@ -439,12 +439,16 @@ export type BookPlan = {
   summary: BookSummary;
 };
 
-async function loadCatalogue(): Promise<{ index: CatalogueIndex; aliases: Map<string, string> }> {
+async function loadCatalogue(): Promise<{ index: CatalogueIndex; aliases: Map<string, string>; legacyAliases: Map<string, string> }> {
   const [products, aliases] = await Promise.all([
     prisma.product.findMany({ where: { status: "ACTIVE", isDemo: false }, select: { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true } }),
-    prisma.priceSheetAlias.findMany({ select: { aliasKey: true, productId: true } }),
+    prisma.priceSheetAlias.findMany({ select: { aliasKey: true, productId: true, confirmedAt: true } }),
   ]);
-  return { index: indexCatalogue(products.map((p) => ({ id: p.id, code: p.sapItemCode, name: p.itemName, unit: p.unitOfMeasure }))), aliases: new Map(aliases.map((a) => [a.aliasKey, a.productId])) };
+  return {
+    index: indexCatalogue(products.map((p) => ({ id: p.id, code: p.sapItemCode, name: p.itemName, unit: p.unitOfMeasure }))),
+    aliases: new Map(aliases.filter((a) => a.confirmedAt).map((a) => [a.aliasKey, a.productId])),
+    legacyAliases: new Map(aliases.filter((a) => !a.confirmedAt).map((a) => [a.aliasKey, a.productId])),
+  };
 }
 
 type Current = { price: string; from: string; source: string | null; entryId: string | null; validFrom: Date | null; unit: string | null };
@@ -476,9 +480,9 @@ export async function planPriceBook(book: Extract<PriceBookFile, { ok: true }>, 
     const list = await prisma.priceList.findUnique({ where: { id: target.priceListId }, select: { status: true } });
     if (!list) return fail(404, "Price list not found.");
   }
-  const { index, aliases } = await loadCatalogue();
+  const { index, aliases, legacyAliases } = await loadCatalogue();
   // Each SAP item has its own buying cost: a cost is never copied to another item that merely has the same description.
-  const rows = reconcileBook(book.rows, index, { codeIsSap: book.layout.codeIsSap, allowEquivalents: target.kind === "SELLING", aliases });
+  const rows = reconcileBook(book.rows, index, { codeIsSap: book.layout.codeIsSap, allowEquivalents: target.kind === "SELLING", aliases, legacyAliases });
   const followers = target.kind === "SELLING" ? await linkedFollowers(target.priceListId) : new Set<string>();
   for (const r of rows) {
     // A "Same price as" follower is priced through its leader, never directly.
@@ -553,7 +557,7 @@ export const PRICE_BOOK_TX_TIMEOUT_MS = 55_000;
  * same book changes nothing (unchanged prices are left alone).
  */
 export async function applyPriceBook(
-  args: { book: Extract<PriceBookFile, { ok: true }>; target: SheetTarget; effectiveFrom?: string; decisions: readonly BookDecision[]; saveAliases: boolean; via: "SCREEN" | "SCRIPT" },
+  args: { book: Extract<PriceBookFile, { ok: true }>; target: SheetTarget; effectiveFrom?: string; decisions: readonly BookDecision[]; saveAliases: boolean; via: "SCREEN" | "SCRIPT"; timeoutMs?: number },
   actorId: string,
 ): Promise<Result<BookApplyResult>> {
   const from = args.effectiveFrom ?? businessToday();
@@ -632,16 +636,9 @@ export async function applyPriceBook(
           });
           batchId = batch.id;
         }
-        const current = await currentFor(tx, args.target, writes.map((w) => w.productId));
-        const done: BookApplyOutcome[] = [];
-        for (const w of writes) {
-          const now = current.get(w.productId) ?? null;
-          if (args.target.kind === "SELLING") {
-            done.push({ rowNumber: w.rowNumber, name: w.name, productCode: w.productCode, status: await putSellingPrice(tx, { priceListId: args.target.priceListId, listCode: listCode!, write: w, from, now, actorId }) });
-          } else {
-            done.push({ rowNumber: w.rowNumber, name: w.name, productCode: w.productCode, status: await putBuyingCost(tx, { write: w, from, now, actorId, batchId: batchId! }) });
-          }
-        }
+        // A fixed, small number of queries whatever the book's size: the database may be far away (Harare -> Neon us-east-2).
+        const statuses = args.target.kind === "SELLING" ? await putSellingPrices(tx, { priceListId: args.target.priceListId, listCode: listCode!, writes, from, actorId }) : await putBuyingCosts(tx, { writes, from, actorId, batchId: batchId! });
+        const done: BookApplyOutcome[] = writes.map((w, i) => ({ rowNumber: w.rowNumber, name: w.name, productCode: w.productCode, status: statuses[i] }));
         if (args.target.kind === "SELLING") await syncLinkedPrices(tx, args.target.priceListId, writes.map((w) => w.productId));
         if (args.saveAliases) {
           // Only names a person confirmed are remembered; engine matches are found again by the engine.
@@ -659,7 +656,7 @@ export async function applyPriceBook(
         });
         return { done, batchId };
       },
-      { maxWait: 20_000, timeout: PRICE_BOOK_TX_TIMEOUT_MS },
+      { maxWait: 20_000, timeout: args.timeoutMs ?? PRICE_BOOK_TX_TIMEOUT_MS },
     );
     const all = [...result.done, ...outcomes].sort((a, b) => a.rowNumber - b.rowNumber);
     const count = (s: BookApplyOutcome["status"]) => all.filter((o) => o.status === s).length;
@@ -671,36 +668,93 @@ export async function applyPriceBook(
   }
 }
 
-/** Selling price for one product on one list, from a book row. Returns what happened. */
-async function putSellingPrice(tx: TxClient, a: { priceListId: string; listCode: string; write: Write; from: string; now: Current | null; actorId: string }): Promise<BookApplyOutcome["status"]> {
-  const { write: w } = a;
-  const provenance = w.provenance as Prisma.InputJsonValue;
-  if (a.now && normalizePrice(a.now.price) === normalizePrice(w.price)) return "UNCHANGED";
+/**
+ * Selling prices for all rows of a book on one list, in a fixed number of
+ * queries: one read of the existing entries, then one update to end the
+ * replaced prices, one insert for the new ones and one insert for the audit
+ * (plus one update per same-day correction, which only happens when a book is
+ * re-loaded on the same day with a changed price). Returns one status per write.
+ */
+async function putSellingPrices(tx: TxClient, a: { priceListId: string; listCode: string; writes: readonly Write[]; from: string; actorId: string }): Promise<BookApplyOutcome["status"][]> {
   const start = dayStart(a.from);
-  // Nothing may start after the new price on this list for this product: a future-dated price would be silently overtaken.
-  const later = await tx.priceListEntry.findFirst({ where: { priceListId: a.priceListId, OR: [{ productId: w.productId }, { sapItemCodeSnapshot: w.productCode }], validFrom: { gt: start } }, select: { validFrom: true } });
-  if (later) throw new RowRefused(w.rowNumber, `${w.productCode} already has a price starting ${isoDay(later.validFrom)}, after ${a.from}. Choose a later "apply from" date or remove that price.`);
-  const open = await openEntryFor(tx, a.priceListId, w.productId, w.productCode, start);
-  if (open && open.validFrom.getTime() >= start.getTime()) {
-    // Same start day: the earlier value was today's mistake or an earlier load of this book; corrected in place, audited with before/after.
-    await tx.priceListEntry.update({ where: { id: open.id }, data: { unitPrice: w.price, source: "PRICE_BOOK", provenance } });
-    await tx.auditEvent.create({ data: { actorId: a.actorId, action: "PRICE_LIST_ENTRY_PRICE_UPDATED", entityType: "PriceListEntry", entityId: open.id, beforeData: { unitPrice: open.unitPrice.toString() }, afterData: { unitPrice: w.price, priceListCode: a.listCode, sapItemCode: w.productCode, mode: "PRICE_BOOK_SAME_DAY", row: w.rowNumber } } });
-    return "CHANGED";
+  const now = new Date();
+  const existing = await tx.priceListEntry.findMany({
+    where: { priceListId: a.priceListId, OR: [{ productId: { in: a.writes.map((w) => w.productId) } }, { sapItemCodeSnapshot: { in: a.writes.map((w) => w.productCode) } }] },
+    orderBy: { validFrom: "desc" },
+    select: { id: true, productId: true, sapItemCodeSnapshot: true, unitPrice: true, validFrom: true, validTo: true },
+  });
+  const statuses: BookApplyOutcome["status"][] = [];
+  const toEnd: string[] = [];
+  const fixes: { id: string; write: Write; before: string }[] = [];
+  const creates: { write: Write; replaced: (typeof existing)[number] | null }[] = [];
+  for (const w of a.writes) {
+    const mine = existing.filter((e) => e.productId === w.productId || e.sapItemCodeSnapshot === w.productCode);
+    const inForce = mine.find((e) => e.validFrom <= now && (e.validTo === null || e.validTo >= now));
+    if (inForce && normalizePrice(inForce.unitPrice.toFixed(4)) === normalizePrice(w.price)) {
+      statuses.push("UNCHANGED");
+      continue;
+    }
+    // Nothing may start after the new price for this product: a future-dated price would be silently overtaken.
+    const later = mine.find((e) => e.validFrom > start);
+    if (later) throw new RowRefused(w.rowNumber, `${w.productCode} already has a price starting ${isoDay(later.validFrom)}, after ${a.from}. Choose a later "apply from" date or remove that price.`);
+    const open = mine.find((e) => e.validTo === null || e.validTo >= start) ?? null;
+    if (open && open.validFrom.getTime() >= start.getTime()) {
+      // Same start day: corrected in place, audited with before/after.
+      fixes.push({ id: open.id, write: w, before: open.unitPrice.toString() });
+      statuses.push("CHANGED");
+      continue;
+    }
+    if (open) toEnd.push(open.id);
+    creates.push({ write: w, replaced: open });
+    statuses.push(open ? "CHANGED" : "CREATED");
   }
-  if (open) await tx.priceListEntry.update({ where: { id: open.id }, data: { validTo: dayEnd(dayBefore(a.from)) } });
-  const row = await tx.priceListEntry.create({ data: { priceListId: a.priceListId, productId: w.productId, sapItemCodeSnapshot: w.productCode, unitPrice: w.price, validFrom: start, validTo: open?.validTo ?? null, source: "PRICE_BOOK", provenance }, select: { id: true } });
-  await tx.auditEvent.create({ data: { actorId: a.actorId, action: open ? "PRICE_LIST_ENTRY_PRICE_CHANGED" : "PRICE_LIST_ENTRY_ADDED", entityType: "PriceListEntry", entityId: row.id, beforeData: open ? { entryId: open.id, unitPrice: open.unitPrice.toString(), validFrom: isoDay(open.validFrom) } : undefined, afterData: { priceListId: a.priceListId, priceListCode: a.listCode, sapItemCode: w.productCode, unitPrice: w.price, validFrom: a.from, source: "PRICE_BOOK", row: w.rowNumber } } });
-  return open ? "CHANGED" : "CREATED";
+  if (toEnd.length > 0) await tx.priceListEntry.updateMany({ where: { id: { in: toEnd } }, data: { validTo: dayEnd(dayBefore(a.from)) } });
+  for (const f of fixes) await tx.priceListEntry.update({ where: { id: f.id }, data: { unitPrice: f.write.price, source: "PRICE_BOOK", provenance: f.write.provenance as Prisma.InputJsonValue } });
+  const created = creates.length
+    ? await tx.priceListEntry.createManyAndReturn({
+        data: creates.map(({ write: w, replaced }) => ({ priceListId: a.priceListId, productId: w.productId, sapItemCodeSnapshot: w.productCode, unitPrice: w.price, validFrom: start, validTo: replaced?.validTo ?? null, source: "PRICE_BOOK" as const, provenance: w.provenance as Prisma.InputJsonValue })),
+        select: { id: true, productId: true },
+      })
+    : [];
+  const idFor = new Map(created.map((c) => [c.productId, c.id]));
+  const audits = [
+    ...fixes.map((f) => ({ actorId: a.actorId, action: "PRICE_LIST_ENTRY_PRICE_UPDATED", entityType: "PriceListEntry", entityId: f.id, beforeData: { unitPrice: f.before }, afterData: { unitPrice: f.write.price, priceListCode: a.listCode, sapItemCode: f.write.productCode, mode: "PRICE_BOOK_SAME_DAY", row: f.write.rowNumber } })),
+    ...creates.map(({ write: w, replaced }) => ({
+      actorId: a.actorId,
+      action: replaced ? "PRICE_LIST_ENTRY_PRICE_CHANGED" : "PRICE_LIST_ENTRY_ADDED",
+      entityType: "PriceListEntry",
+      entityId: idFor.get(w.productId) ?? w.productId,
+      beforeData: replaced ? { entryId: replaced.id, unitPrice: replaced.unitPrice.toString(), validFrom: isoDay(replaced.validFrom) } : undefined,
+      afterData: { priceListId: a.priceListId, priceListCode: a.listCode, sapItemCode: w.productCode, unitPrice: w.price, validFrom: a.from, source: "PRICE_BOOK", row: w.rowNumber },
+    })),
+  ];
+  if (audits.length > 0) await tx.auditEvent.createMany({ data: audits });
+  return statuses;
 }
 
-/** Buying cost for one product from a book row: append-only, in the product's own unit. */
-async function putBuyingCost(tx: TxClient, a: { write: Write; from: string; now: Current | null; actorId: string; batchId: string }): Promise<BookApplyOutcome["status"]> {
-  const { write: w } = a;
-  const unit = w.productUnit!.trim().toUpperCase();
-  if (a.now && normalizePrice(a.now.price) === normalizePrice(w.price) && (a.now.unit ?? "").toUpperCase() === unit) return "UNCHANGED";
-  const row = await tx.productCost.create({ data: { productId: w.productId, currency: COST_CURRENCY, unitCost: w.price, unitOfMeasure: unit, effectiveFrom: dayStart(a.from), source: "IMPORT", importBatchId: a.batchId, note: `Buying Costs book row ${w.rowNumber}`, provenance: w.provenance as Prisma.InputJsonValue, enteredById: a.actorId }, select: { id: true } });
-  await tx.auditEvent.create({ data: { actorId: a.actorId, action: "PRODUCT_COST_ADDED", entityType: "Product", entityId: w.productId, afterData: { costId: row.id, currency: COST_CURRENCY, unitCost: w.price, unitOfMeasure: unit, effectiveFrom: a.from, source: "PRICE_BOOK", row: w.rowNumber, batchId: a.batchId } } });
-  return a.now ? "CHANGED" : "CREATED";
+/** Buying costs for all rows of a book: append-only, in each product's own unit, in a fixed number of queries. */
+async function putBuyingCosts(tx: TxClient, a: { writes: readonly Write[]; from: string; actorId: string; batchId: string }): Promise<BookApplyOutcome["status"][]> {
+  const current = await currentFor(tx, { kind: "BUYING" }, a.writes.map((w) => w.productId));
+  const statuses: BookApplyOutcome["status"][] = [];
+  const creates: { write: Write; unit: string; had: boolean }[] = [];
+  for (const w of a.writes) {
+    const unit = w.productUnit!.trim().toUpperCase();
+    const now = current.get(w.productId) ?? null;
+    if (now && normalizePrice(now.price) === normalizePrice(w.price) && (now.unit ?? "").toUpperCase() === unit) {
+      statuses.push("UNCHANGED");
+      continue;
+    }
+    creates.push({ write: w, unit, had: now !== null });
+    statuses.push(now ? "CHANGED" : "CREATED");
+  }
+  if (creates.length === 0) return statuses;
+  const rows = await tx.productCost.createManyAndReturn({
+    data: creates.map(({ write: w, unit }) => ({ productId: w.productId, currency: COST_CURRENCY, unitCost: w.price, unitOfMeasure: unit, effectiveFrom: dayStart(a.from), source: "IMPORT" as const, importBatchId: a.batchId, note: `Buying Costs book row ${w.rowNumber}`, provenance: w.provenance as Prisma.InputJsonValue, enteredById: a.actorId })),
+    select: { id: true, productId: true },
+  });
+  const idFor = new Map(rows.map((r) => [r.productId, r.id]));
+  await tx.auditEvent.createMany({ data: creates.map(({ write: w, unit }) => ({ actorId: a.actorId, action: "PRODUCT_COST_ADDED", entityType: "Product", entityId: w.productId, afterData: { costId: idFor.get(w.productId) ?? null, currency: COST_CURRENCY, unitCost: w.price, unitOfMeasure: unit, effectiveFrom: a.from, source: "PRICE_BOOK", row: w.rowNumber, batchId: a.batchId } })) });
+  return statuses;
 }
 
 /** Products that follow another product's price on this list ("Same price as"): a book never prices them directly. */
@@ -712,7 +766,8 @@ async function linkedFollowers(priceListId: string): Promise<Set<string>> {
 async function rememberAlias(tx: TxClient, sheetName: string, productId: string, actorId: string): Promise<void> {
   const key = aliasKey(sheetName);
   if (!key) return;
-  await tx.priceSheetAlias.upsert({ where: { aliasKey: key }, update: { productId, sheetName: sheetName.slice(0, 200) }, create: { aliasKey: key, sheetName: sheetName.slice(0, 200), productId, createdById: actorId } });
+  const confirmedAt = new Date();
+  await tx.priceSheetAlias.upsert({ where: { aliasKey: key }, update: { productId, sheetName: sheetName.slice(0, 200), confirmedAt }, create: { aliasKey: key, sheetName: sheetName.slice(0, 200), productId, createdById: actorId, confirmedAt } });
 }
 
 /** Candidate products for one sheet name (used when a person asks for more suggestions). */
@@ -733,9 +788,9 @@ export type PlannedRow = { rowNumber: number; name: string; code: string | null;
  * CHOOSE. `rows` are a GENERIC sheet's rows (name + price), so no SAP code is used.
  */
 export async function planSheet(rows: readonly SheetRow[], target: SheetTarget): Promise<{ rows: PlannedRow[]; counts: Record<MatchStatus, number> }> {
-  const { index, aliases } = await loadCatalogue();
+  const { index, aliases, legacyAliases } = await loadCatalogue();
   const bookRows: BookRow[] = rows.map((r) => ({ rowNumber: r.rowNumber, code: r.code, name: r.name, rawPrice: r.price, price: normalizePrice(r.price), status: "VALID", problem: null, rounded: false }));
-  const reconciled = reconcileBook(bookRows, index, { codeIsSap: false, allowEquivalents: target.kind === "SELLING", aliases });
+  const reconciled = reconcileBook(bookRows, index, { codeIsSap: false, allowEquivalents: target.kind === "SELLING", aliases, legacyAliases });
   const planned: PlannedRow[] = reconciled.map((r) => {
     const m = r.match;
     const status: MatchStatus = r.outcome === "APPLY" ? "MATCHED" : r.outcome === "CONFIRM" && m?.product ? "SUGGESTED" : "CHOOSE";

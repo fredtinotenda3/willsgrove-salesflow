@@ -269,6 +269,23 @@ describe("confirmed names (aliases) are re-checked, never trusted blindly", () =
   });
 });
 
+describe("names remembered before M31 only propose (the M20 import also saved unreviewed suggestions)", () => {
+  it("an old name that agrees with the description changes nothing: the row is HIGH by its description", () => {
+    const r = matchRow(index, row("APPLES R/G P/KG"), { ...SELL, legacyAliases: new Map([["APPLES R G P KG", "id-0005"]]) });
+    expect(r).toMatchObject({ confidence: "HIGH", method: "EXACT_IDENTITY", product: { code: "0005" } });
+  });
+  it("an old name pointing elsewhere is held for a person, with both products shown", () => {
+    const r = matchRow(index, row("APPLES R/G P/KG"), { ...SELL, legacyAliases: new Map([["APPLES R G P KG", "id-0651"]]) });
+    expect(r).toMatchObject({ confidence: "MEDIUM", method: "ALIAS", product: { code: "0651" } });
+    expect(r.suggestions[0].code).toBe("0005");
+  });
+  it("an old name for a row the description cannot match is a proposal, never applied (TSUNGA BUNCH -> Cater Bunch)", () => {
+    const r = matchRow(index, row("TSUNGA BUNCH"), { ...SELL, legacyAliases: new Map([["TSUNGA BUNCH", "id-0182"]]) });
+    expect(r).toMatchObject({ confidence: "MEDIUM", method: "ALIAS", product: { code: "0182" } });
+    expect(r.reasons.join(" ")).toMatch(/contradict/);
+  });
+});
+
 describe("selling and buying stay separate", () => {
   const sellRows: BookRow[] = [
     { rowNumber: 3, code: "100119", name: "APPLES T/R P/KG", rawPrice: "2.3", price: "2.3000", status: "VALID", problem: null, rounded: false },

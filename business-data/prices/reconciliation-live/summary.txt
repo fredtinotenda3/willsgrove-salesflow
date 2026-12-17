@@ -1,5 +1,5 @@
 PRICE BOOK RECONCILIATION
-Generated 2026-12-17T08:49:17.413Z (database, 227 confirmed names)
+Generated 2026-12-17T09:00:35.475Z (database, 227 confirmed names)
 
 Catalogue products (active) ................... 7544
   of which fresh-produce groups ............... 948

@@ -157,10 +157,21 @@ describe.skipIf(!RUN)("M31 price books against the database", () => {
     const e = await prisma.priceListEntry.findFirst({ where: { priceListId: listId, productId: ids.E }, select: { unitPrice: true, provenance: true } });
     expect(e?.unitPrice.toFixed(4)).toBe("0.5000"); // the book's value for row 6
     expect(e?.provenance).toMatchObject({ decidedBy: "PERSON", row: 6, confirmedProductCode: code("E") });
-    expect(await prisma.priceSheetAlias.count({ where: { productId: ids.E } })).toBe(1);
+    const alias = await prisma.priceSheetAlias.findFirst({ where: { productId: ids.E }, select: { confirmedAt: true } });
+    expect(alias?.confirmedAt).not.toBeNull(); // confirmed by a person in M31: trusted next time
     // A decision for an unusable row is refused outright.
     const bad = await svc.applyPriceBook({ book, target: { kind: "SELLING", priceListId: listId }, decisions: [{ rowNumber: 7, productId: ids.B }], saveAliases: false, via: "SCRIPT" }, adminId);
     expect(bad.ok).toBe(false);
+  });
+
+  it("a name remembered before M31 (no confirmedAt) only proposes; it never writes a price", async () => {
+    const svc = await import("@/lib/pricing/price-admin");
+    const { prisma } = await import("@/lib/prisma");
+    const old = await prisma.priceSheetAlias.create({ data: { aliasKey: "ZYLOFRUIT PNT 500G", sheetName: "ZYLOFRUIT PNT 500G", productId: ids.D, createdById: adminId } });
+    const book = await read(await sellingBook({ perKg: 2, pnt: 1.25, half: 0.43 }), "selling.xlsx");
+    const plan = await svc.planPriceBook(book, { kind: "SELLING", priceListId: listId });
+    expect(plan.ok && plan.plan.rows.find((r) => r.rowNumber === 4)).toMatchObject({ outcome: "CONFIRM", method: "ALIAS", product: { code: code("D") } });
+    await prisma.priceSheetAlias.delete({ where: { id: old.id } });
   });
 
   it("buying book: costs by SAP code only, never from Avg_Selling_Price, never copied to look-alikes; selling prices untouched", async () => {

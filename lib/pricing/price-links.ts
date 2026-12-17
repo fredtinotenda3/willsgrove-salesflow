@@ -36,12 +36,11 @@ export async function syncLinkedPrices(tx: PrismaTransactionClient, priceListId:
     orderBy: { validFrom: "asc" },
     select: { productId: true, unitPrice: true, validFrom: true, validTo: true },
   });
-  for (const link of links) {
-    // Remove whatever the follower held on this list (by product or by its SAP code), then copy the leader's entries.
-    await tx.priceListEntry.deleteMany({ where: { priceListId, OR: [{ productId: link.productId }, { sapItemCodeSnapshot: link.product.sapItemCode }] } });
-    const copies = mirroredEntries(leaderEntries.filter((e) => e.productId === link.leaderProductId), { priceListId, productId: link.productId, sapItemCode: link.product.sapItemCode });
-    if (copies.length > 0) await tx.priceListEntry.createMany({ data: copies });
-  }
+  // Remove whatever the followers held on this list (by product or by SAP code), then copy their leaders' entries.
+  // Two queries for all followers together (M31: a price book can touch many links, and the database may be far away).
+  await tx.priceListEntry.deleteMany({ where: { priceListId, OR: links.flatMap((link) => [{ productId: link.productId }, { sapItemCodeSnapshot: link.product.sapItemCode }]) } });
+  const copies = links.flatMap((link) => mirroredEntries(leaderEntries.filter((e) => e.productId === link.leaderProductId), { priceListId, productId: link.productId, sapItemCode: link.product.sapItemCode }));
+  if (copies.length > 0) await tx.priceListEntry.createMany({ data: copies });
   return links.length;
 }
 

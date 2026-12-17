@@ -97,6 +97,7 @@ async function main() {
 
   let products: ReportProduct[];
   let aliases = new Map<string, string>();
+  let legacyAliases = new Map<string, string>();
   let disconnect: () => Promise<void> = async () => {};
   if (catalogueFile) {
     products = catalogueFromCsv(catalogueFile);
@@ -105,15 +106,16 @@ async function main() {
     disconnect = () => prisma.$disconnect();
     const [rows, alias] = await Promise.all([
       prisma.product.findMany({ where: { status: "ACTIVE", isDemo: false }, select: { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true, category: true } }),
-      prisma.priceSheetAlias.findMany({ select: { aliasKey: true, productId: true } }),
+      prisma.priceSheetAlias.findMany({ select: { aliasKey: true, productId: true, confirmedAt: true } }),
     ]);
     products = rows.map((p) => ({ id: p.id, code: p.sapItemCode, name: p.itemName, unit: p.unitOfMeasure?.trim().toUpperCase() || null, group: p.category }));
-    aliases = new Map(alias.map((a) => [a.aliasKey, a.productId]));
+    aliases = new Map(alias.filter((a) => a.confirmedAt).map((a) => [a.aliasKey, a.productId]));
+    legacyAliases = new Map(alias.filter((a) => !a.confirmedAt).map((a) => [a.aliasKey, a.productId]));
   }
   try {
     const index: CatalogueIndex = indexCatalogue(products);
-    const sellRows: ReconciledRow[] | null = selling ? reconcileBook(selling.rows, index, { codeIsSap: selling.layout.codeIsSap, allowEquivalents: true, aliases }) : null;
-    const buyRows: ReconciledRow[] | null = buying ? reconcileBook(buying.rows, index, { codeIsSap: buying.layout.codeIsSap, allowEquivalents: false, aliases }) : null;
+    const sellRows: ReconciledRow[] | null = selling ? reconcileBook(selling.rows, index, { codeIsSap: selling.layout.codeIsSap, allowEquivalents: true, aliases, legacyAliases }) : null;
+    const buyRows: ReconciledRow[] | null = buying ? reconcileBook(buying.rows, index, { codeIsSap: buying.layout.codeIsSap, allowEquivalents: false, aliases, legacyAliases }) : null;
     if (sellRows && buyRows) {
       const cost = new Map<string, string>();
       for (const r of buyRows) if (r.outcome === "APPLY" && r.match?.product && r.price) cost.set(r.match.product.id, r.price);
@@ -131,7 +133,7 @@ async function main() {
     if (sellRows) writeFileSync(join(out, "selling-decisions-template.csv"), template(sellRows));
     if (buyRows) writeFileSync(join(out, "buying-decisions-template.csv"), template(buyRows));
     const ignored = [...(selling?.layout.ignoredColumns ?? []), ...(buying?.layout.ignoredColumns ?? [])].map((c) => `${c.header} (${c.why})`);
-    const summary = summaryText({ generatedAt: now, mode: catalogueFile ? `offline, catalogue ${basename(catalogueFile)}` : `database, ${aliases.size} confirmed names`, sellingFile: selling ? `${selling.fileName} [sheet ${selling.sheetName}, sha256 ${selling.sha256.slice(0, 16)}...]` : null, buyingFile: buying ? `${buying.fileName} [sheet ${buying.sheetName}, sha256 ${buying.sha256.slice(0, 16)}...]` : null, products, selling: sellRows, buying: buyRows, ignoredColumns: ignored });
+    const summary = summaryText({ generatedAt: now, mode: catalogueFile ? `offline, catalogue ${basename(catalogueFile)}` : `database, ${aliases.size} names confirmed in M31, ${legacyAliases.size} older names (proposals only)`, sellingFile: selling ? `${selling.fileName} [sheet ${selling.sheetName}, sha256 ${selling.sha256.slice(0, 16)}...]` : null, buyingFile: buying ? `${buying.fileName} [sheet ${buying.sheetName}, sha256 ${buying.sha256.slice(0, 16)}...]` : null, products, selling: sellRows, buying: buyRows, ignoredColumns: ignored });
     writeFileSync(join(out, "summary.txt"), summary.text);
     console.log(summary.text);
     console.log(`Report written to ${out}`);
@@ -153,7 +155,7 @@ async function main() {
         console.log(`  ${target.kind}: would write ${s.apply} high-confidence rows (${s.productsPriced} products) + ${decisions.filter((d) => d.productId).length} person decisions; ${s.confirm + s.unresolved + s.conflicts} rows left for a person`);
         return;
       }
-      const r = await applyPriceBook({ book, target, effectiveFrom: from, decisions, saveAliases: true, via: "SCRIPT" }, actor.id);
+      const r = await applyPriceBook({ book, target, effectiveFrom: from, decisions, saveAliases: true, via: "SCRIPT", timeoutMs: 300_000 }, actor.id);
       if (!r.ok) throw new Error(`${target.kind}: ${r.message}`);
       console.log(`  ${target.kind}: added ${r.created}, changed ${r.changed}, already right ${r.unchanged}, left for a person ${r.skipped}${r.batchId ? ` (batch ${r.batchId})` : ""}`);
       writeFileSync(join(out, `${target.kind.toLowerCase()}-apply-result.csv`), toCsv([["ROW", "NAME", "PRODUCT_CODE", "STATUS", "MESSAGE"], ...r.outcomes.map((o) => [o.rowNumber, o.name, o.productCode ?? "", o.status, o.message ?? ""])]));

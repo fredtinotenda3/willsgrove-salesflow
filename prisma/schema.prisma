@@ -844,6 +844,10 @@ model PriceSheetAlias {
   productId   String
   createdById String
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  /// Milestone 31: set when a person chose this product for this name in the
+  /// M31 import. Null = remembered by the M20 import, which also saved
+  /// unreviewed suggestions: such a name may only propose a product.
+  confirmedAt DateTime? @db.Timestamptz(6)
 
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   createdBy User    @relation("PriceSheetAliasCreator", fields: [createdById], references: [id], onDelete: Restrict)
