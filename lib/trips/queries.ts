@@ -1,4 +1,6 @@
 import "server-only";
+import type { TripExpenseCategoryValue } from "@/lib/trips/constants";
+import { standardVariance, type VarianceRow } from "@/lib/trips/rates-core";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSettingValues } from "@/lib/admin/settings-store";
@@ -351,9 +353,16 @@ export async function getTripDetail(tripId: string) {
     voidedAt: a.voidedAt?.toISOString() ?? null,
     voidedBy: a.voidedBy?.name ?? null,
     voidReason: a.voidReason,
+    standardAmount: a.standardAmount?.toFixed(2) ?? null,
+    varianceReason: a.varianceReason,
   }));
 
   const settled = trip.status === "SETTLED";
+  // Milestone 32: standard vs given vs spent, for purposes filled from approved standard rates.
+  const standards: VarianceRow[] = standardVariance(
+    advances.map((a) => ({ purpose: a.purpose as TripExpenseCategoryValue, currency: a.currency, amount: a.amount, state: a.state, standardAmount: a.standardAmount, varianceReason: a.varianceReason })),
+    settled ? (trip.settlement?.lines ?? []).map((l) => ({ category: l.category as TripExpenseCategoryValue, currency: l.currency, amount: l.amount })) : null
+  );
   const cash: CashPositionRow[] = computeCashPosition({
     advances: advances.map((a) => ({ currency: a.currency, amount: a.amount, state: a.state })),
     spend: (trip.settlement?.lines ?? []).map((l) => ({ currency: l.currency, amount: l.amount, paymentMethod: l.paymentMethod })),
@@ -455,6 +464,8 @@ export async function getTripDetail(tripId: string) {
     })),
     orderValues,
     advances,
+    standards,
+    nightsAway: trip.nightsAway,
     cash,
     cost,
     allocation,

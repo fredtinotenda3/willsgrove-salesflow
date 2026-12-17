@@ -28,11 +28,17 @@ export const planTripSchema = z
     /** Drop number per order, when the person merged or split drops by hand; absent = the default rule. */
     drops: z.record(z.string().min(1), z.number().int().min(1).max(MAX_ORDERS_PER_PLAN)).optional(),
     advances: z.array(advanceLineSchema).max(20).optional(),
+    /** Milestone 32: nights the crew will be away (for the accommodation standard). */
+    nightsAway: z.number().int().min(0).max(60).optional(),
     advanceReason: z.string().trim().max(1000).optional(),
     notes: z.string().trim().max(1000).optional(),
   })
   .superRefine((v, ctx) => {
     if (new Set(v.orderIds).size !== v.orderIds.length) ctx.addIssue({ code: "custom", path: ["orderIds"], message: "An order can be ticked only once." });
+    for (const [i, a] of (v.advances ?? []).entries()) {
+      if (a.purpose === "ACCOMMODATION" && a.standardRateId && Number(a.standardQuantity ?? "1") !== (v.nightsAway ?? 0)) ctx.addIssue({ code: "custom", path: ["advances", i, "standardQuantity"], message: "The accommodation standard must be for the nights away on this trip. Fill the standard cash again." });
+      if (a.varianceReason && !a.standardRateId) ctx.addIssue({ code: "custom", path: ["advances", i, "varianceReason"], message: "A reason for a difference is kept only on a line filled from a standard." });
+    }
     if (v.secondAssistantId && v.secondAssistantId === v.assistantId) ctx.addIssue({ code: "custom", path: ["secondAssistantId"], message: "The second assistant must be a different person from the first." });
     if (v.drops) {
       const ids = new Set(v.orderIds);

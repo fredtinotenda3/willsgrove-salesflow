@@ -18,6 +18,8 @@ import {
   type TripAction,
 } from "@/lib/trips/rules";
 import type { TripStatusValue } from "@/lib/trips/constants";
+import { rateDateFor } from "@/lib/trips/rates-core";
+import { resolveLineStandards, StandardRateError } from "@/lib/trips/rates";
 import type {
   CostLineInput,
   DispatchTripChoice,
@@ -245,11 +247,20 @@ type AdvanceTrip = { id: string; reference: string; driverId: string; assistantI
  * policies; when one fires, an M8 ApprovalRequest is raised and the new lines
  * count as cash only once it is approved.
  */
-export async function recordAdvancesTx(tx: PrismaTransactionClient, trip: AdvanceTrip, input: RecordAdvanceInput, actorId: string) {
+export async function recordAdvancesTx(tx: PrismaTransactionClient, trip: AdvanceTrip, input: RecordAdvanceInput, actorId: string, options: { standardsOn?: Date } = {}) {
   const crew = new Set(tripCrewIds(trip));
   for (const line of input.lines) {
     if (!crew.has(line.receivedById)) throw new TripRuleError(400, "Cash can only be handed to this trip's driver or assistants.");
     if (!normaliseCurrency(line.currency)) throw new TripRuleError(400, `"${line.currency}" is not a three-letter currency code.`);
+  }
+
+  // Milestone 32: a line filled from a standard rate is re-checked here, and its standard amount worked out from the stored rate.
+  let standards;
+  try {
+    standards = await resolveLineStandards(tx, input.lines, rateDateFor(options.standardsOn ?? new Date()));
+  } catch (error) {
+    if (error instanceof StandardRateError) throw new TripRuleError(error.status, error.message);
+    throw error;
   }
 
   const existing = await tx.tripCashAdvance.findMany({ where: { tripId: trip.id }, select: { currency: true, amount: true, voidedAt: true, approvalRequestId: true } });
@@ -304,10 +315,15 @@ export async function recordAdvancesTx(tx: PrismaTransactionClient, trip: Advanc
   }
 
   const created = [];
-  for (const line of input.lines) {
+  for (const [index, line] of input.lines.entries()) {
+    const standard = standards[index];
     created.push(
       await tx.tripCashAdvance.create({
         data: {
+          standardRateId: standard?.standardRateId ?? null,
+          standardQuantity: standard?.standardQuantity ?? null,
+          standardAmount: standard?.standardAmount ?? null,
+          varianceReason: standard && line.varianceReason ? line.varianceReason : null,
           tripId: trip.id,
           currency: line.currency,
           amount: D(line.amount),
@@ -318,7 +334,7 @@ export async function recordAdvancesTx(tx: PrismaTransactionClient, trip: Advanc
           notes: line.notes ?? null,
           isDemo: trip.isDemo,
         },
-        select: { id: true, currency: true, amount: true, approvalRequestId: true },
+        select: { id: true, currency: true, amount: true, purpose: true, approvalRequestId: true, standardRateId: true, standardAmount: true, varianceReason: true },
       })
     );
   }
@@ -329,7 +345,7 @@ export async function recordAdvancesTx(tx: PrismaTransactionClient, trip: Advanc
       entityType: "Trip",
       entityId: trip.id,
       afterData: {
-        lines: created.map((c) => ({ id: c.id, currency: c.currency, amount: c.amount.toFixed(2), approvalRequestId: c.approvalRequestId })),
+        lines: created.map((c) => ({ id: c.id, currency: c.currency, amount: c.amount.toFixed(2), purpose: c.purpose, approvalRequestId: c.approvalRequestId, standardRateId: c.standardRateId, standardAmount: c.standardAmount?.toFixed(2) ?? null, varianceReason: c.varianceReason })),
         approvalRequests: Object.fromEntries(requestByCurrency),
       },
     },

@@ -9,6 +9,7 @@ import { hasTripCashPermission } from "@/lib/trips/rules";
 import { MAX_ORDERS_PER_PLAN } from "@/lib/trips/plan-core";
 import Sidebar from "../../components/sidebar";
 import { loadPlanDefaults } from "@/lib/trips/defaults";
+import { loadPlanRates } from "@/lib/trips/rates";
 import { loadPriceActor } from "@/lib/pricing/guard";
 import { hasPricePermission } from "@/lib/pricing/access";
 import { PlanTripForm } from "./plan-trip-form";
@@ -28,13 +29,14 @@ export default async function PlanTripPage({ searchParams }: { searchParams: Pro
 
   const priceActor = await loadPriceActor(user.id);
   const canSeeCosts = priceActor ? hasPricePermission(priceActor) : false;
-  const [plannable, actor, vehicles, drivers, assistants, defaults] = await Promise.all([
+  const [plannable, actor, vehicles, drivers, assistants, defaults, planRates] = await Promise.all([
     listPlannableOrders(false, canSeeCosts),
     loadTripCashActor(user.id),
     prisma.vehicle.findMany({ where: { status: "ACTIVE", isDemo: false }, orderBy: { registrationNumber: "asc" }, select: { id: true, registrationNumber: true, description: true } }),
     prisma.personnel.findMany({ where: { status: "ACTIVE", role: "DRIVER", isDemo: false }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.personnel.findMany({ where: { status: "ACTIVE", role: "DRIVER_ASSISTANT", isDemo: false }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     loadPlanDefaults(),
+    loadPlanRates(),
   ]);
 
   return (
@@ -62,6 +64,7 @@ export default async function PlanTripPage({ searchParams }: { searchParams: Pro
             initialSelected={preselected}
             placeDefaults={defaults.places}
             allowanceDefaults={defaults.allowances}
+            planRates={planRates}
           />
         </div>
       </main>

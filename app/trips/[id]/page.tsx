@@ -233,6 +233,35 @@ export default async function TripPage({ params }: Params) {
                 </tbody>
               </table>
             )}
+            {trip.standards.length > 0 && (
+              <div className="border-t border-gray-100 px-6 py-4">
+                <h4 className="text-xs font-semibold text-[#17251E]">Against the standard (USD){trip.nightsAway ? ` · ${trip.nightsAway} night(s) away` : ""}</h4>
+                <table className="mt-2 w-full text-left text-xs">
+                  <thead className="text-[10px] uppercase tracking-wider text-gray-400">
+                    <tr><th className="py-1.5 pr-3 font-semibold">For</th><th className="py-1.5 pr-3 font-semibold">Standard</th><th className="py-1.5 pr-3 font-semibold">Given</th><th className="py-1.5 pr-3 font-semibold">Spent</th><th className="py-1.5 font-semibold">Spent vs standard</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {trip.standards.map((v) => {
+                      const off = v.actualVsStandard !== null && Number(v.actualVsStandard) !== 0;
+                      return (
+                        <tr key={v.category} className="align-top">
+                          <td className="py-1.5 pr-3">{TRIP_EXPENSE_LABELS[v.category]}</td>
+                          <td className="py-1.5 pr-3 tabular-nums">{v.standard}</td>
+                          <td className="py-1.5 pr-3 tabular-nums">
+                            {v.given}
+                            {Number(v.givenVsStandard) !== 0 ? <span className="ml-1 text-amber-800">({Number(v.givenVsStandard) > 0 ? "+" : ""}{v.givenVsStandard})</span> : null}
+                            {v.reasons.length > 0 ? <span className="block text-[10px] text-gray-500">{v.reasons.join("; ")}</span> : null}
+                          </td>
+                          <td className="py-1.5 pr-3 tabular-nums">{v.actual ?? <span className="text-gray-400">after settlement</span>}</td>
+                          <td className={`py-1.5 tabular-nums ${off ? "font-semibold text-amber-800" : "text-gray-500"}`}>{v.actualVsStandard === null ? "—" : `${Number(v.actualVsStandard) > 0 ? "+" : ""}${v.actualVsStandard}${off ? (Number(v.actualVsStandard) > 0 ? " over" : " under") : " on standard"}`}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <p className="mt-1 text-[10px] text-gray-400">Standards come from approved rates at the time the cash was given. Only issued cash counts; spend is every settlement line of that purpose, whoever paid.</p>
+              </div>
+            )}
             {canCash && (trip.status === "PLANNED" || trip.status === "DEPARTED") && (
               <div className="border-t border-gray-100 p-6">
                 <AddAdvance tripId={trip.id} crew={crew} defaultCurrency={defaultCurrency} />

@@ -648,14 +648,14 @@ model Product {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  costs            ProductCost[]
-  orderLines       OrderLine[]
-  stockLines       StockSnapshotLine[]
-  priceListEntries PriceListEntry[]
-  priceSheetAliases PriceSheetAlias[]
-  priceLinks       PriceLink[] @relation("PriceLinkFollower")
-  priceLinkFollowers PriceLink[] @relation("PriceLinkLeader")
-  customerPrices   CustomerProductPrice[]
+  costs              ProductCost[]
+  orderLines         OrderLine[]
+  stockLines         StockSnapshotLine[]
+  priceListEntries   PriceListEntry[]
+  priceSheetAliases  PriceSheetAlias[]
+  priceLinks         PriceLink[]            @relation("PriceLinkFollower")
+  priceLinkFollowers PriceLink[]            @relation("PriceLinkLeader")
+  customerPrices     CustomerProductPrice[]
 
   // Milestone 2B.
   aliases                 ProductAlias[]
@@ -838,12 +838,12 @@ enum PriceEntrySource {
 }
 
 model PriceSheetAlias {
-  id          String   @id @default(cuid())
-  aliasKey    String   @unique
+  id          String    @id @default(cuid())
+  aliasKey    String    @unique
   sheetName   String
   productId   String
   createdById String
-  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
   /// Milestone 31: set when a person chose this product for this name in the
   /// M31 import. Null = remembered by the M20 import, which also saved
   /// unreviewed suggestions: such a name may only propose a product.
@@ -4470,10 +4470,10 @@ model DispatchRecord {
   departedBy  User? @relation("DispatchRecordDeparter", fields: [departedById], references: [id], onDelete: Restrict)
   cancelledBy User? @relation("DispatchRecordCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
 
-  driver    Personnel? @relation("DispatchDriver", fields: [driverId], references: [id], onDelete: Restrict)
-  assistant Personnel? @relation("DispatchAssistant", fields: [assistantId], references: [id], onDelete: Restrict)
+  driver          Personnel? @relation("DispatchDriver", fields: [driverId], references: [id], onDelete: Restrict)
+  assistant       Personnel? @relation("DispatchAssistant", fields: [assistantId], references: [id], onDelete: Restrict)
   secondAssistant Personnel? @relation("DispatchSecondAssistant", fields: [secondAssistantId], references: [id], onDelete: Restrict)
-  vehicle   Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  vehicle         Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
 
   trip     Trip?     @relation(fields: [tripId], references: [id], onDelete: Restrict)
   tripStop TripStop? @relation(fields: [tripStopId], references: [id], onDelete: Restrict)
@@ -4980,13 +4980,13 @@ model Personnel {
   createdBy       User  @relation("PersonnelCreator", fields: [createdById], references: [id], onDelete: Restrict)
   statusChangedBy User? @relation("PersonnelStatusChanger", fields: [statusChangedById], references: [id], onDelete: Restrict)
 
-  dispatchesAsDriver    DispatchRecord[]  @relation("DispatchDriver")
-  dispatchesAsAssistant DispatchRecord[]  @relation("DispatchAssistant")
-  dispatchesAsSecondAssistant DispatchRecord[] @relation("DispatchSecondAssistant")
-  tripsAsDriver         Trip[]            @relation("TripDriver")
-  tripsAsAssistant      Trip[]            @relation("TripAssistant")
-  tripsAsSecondAssistant Trip[]           @relation("TripSecondAssistant")
-  receivedTripAdvances  TripCashAdvance[] @relation("TripAdvanceReceiver")
+  dispatchesAsDriver          DispatchRecord[]  @relation("DispatchDriver")
+  dispatchesAsAssistant       DispatchRecord[]  @relation("DispatchAssistant")
+  dispatchesAsSecondAssistant DispatchRecord[]  @relation("DispatchSecondAssistant")
+  tripsAsDriver               Trip[]            @relation("TripDriver")
+  tripsAsAssistant            Trip[]            @relation("TripAssistant")
+  tripsAsSecondAssistant      Trip[]            @relation("TripSecondAssistant")
+  receivedTripAdvances        TripCashAdvance[] @relation("TripAdvanceReceiver")
 
   @@index([role])
   @@index([status])
@@ -5126,6 +5126,10 @@ enum TripExpenseCategory {
   DRIVER_ALLOWANCE
   ASSISTANT_ALLOWANCE
   OTHER
+  /// Milestone 32: crew meals (the cash book's "meals" allowance).
+  MEALS
+  /// Milestone 32: overnight accommodation.
+  ACCOMMODATION
 }
 
 /// How an actual trip expense was paid. Only CASH draws on the advance.
@@ -5161,13 +5165,15 @@ model Trip {
   reference String     @unique // TRP-YYYYMMDD-8HEX
   status    TripStatus @default(PLANNED)
 
-  vehicleId   String
-  driverId    String
-  assistantId String
+  vehicleId         String
+  driverId          String
+  assistantId       String
   // Milestone 20: optional second assistant (a run carries one or two).
   secondAssistantId String?
 
   plannedDepartureAt DateTime? @db.Timestamptz(6)
+  /// Milestone 32: nights the crew will be away, as planned (for the accommodation standard). Null = not given.
+  nightsAway         Int?
 
   departedAt      DateTime? @db.Timestamptz(6)
   departedById    String?
@@ -5201,11 +5207,11 @@ model Trip {
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @db.Timestamptz(6)
 
-  vehicle   Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  corridor  Corridor? @relation(fields: [corridorId], references: [id], onDelete: Restrict)
-  depot     Depot?    @relation(fields: [depotId], references: [id], onDelete: Restrict)
-  driver    Personnel @relation("TripDriver", fields: [driverId], references: [id], onDelete: Restrict)
-  assistant Personnel @relation("TripAssistant", fields: [assistantId], references: [id], onDelete: Restrict)
+  vehicle         Vehicle    @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  corridor        Corridor?  @relation(fields: [corridorId], references: [id], onDelete: Restrict)
+  depot           Depot?     @relation(fields: [depotId], references: [id], onDelete: Restrict)
+  driver          Personnel  @relation("TripDriver", fields: [driverId], references: [id], onDelete: Restrict)
+  assistant       Personnel  @relation("TripAssistant", fields: [assistantId], references: [id], onDelete: Restrict)
   secondAssistant Personnel? @relation("TripSecondAssistant", fields: [secondAssistantId], references: [id], onDelete: Restrict)
 
   createdBy   User  @relation("TripCreator", fields: [createdById], references: [id], onDelete: Restrict)
@@ -5287,17 +5293,28 @@ model TripCashAdvance {
 
   notes String?
 
+  /// Milestone 32: the approved standard rate this line was filled from, and
+  /// what the standard came to (rate x quantity, worked out on the server at
+  /// the time). Null = typed by hand. The amount given may differ; the reason
+  /// says why.
+  standardRateId   String?
+  standardQuantity Decimal? @db.Decimal(12, 3)
+  standardAmount   Decimal? @db.Decimal(18, 4)
+  varianceReason   String?
+
   isDemo    Boolean  @default(false)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
-  trip       Trip      @relation(fields: [tripId], references: [id], onDelete: Restrict)
-  issuedBy   User      @relation("TripAdvanceIssuer", fields: [issuedById], references: [id], onDelete: Restrict)
-  receivedBy Personnel @relation("TripAdvanceReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
-  voidedBy   User?     @relation("TripAdvanceVoider", fields: [voidedById], references: [id], onDelete: Restrict)
+  standardRate TripCashRate? @relation(fields: [standardRateId], references: [id], onDelete: Restrict)
+  trip         Trip          @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  issuedBy     User          @relation("TripAdvanceIssuer", fields: [issuedById], references: [id], onDelete: Restrict)
+  receivedBy   Personnel     @relation("TripAdvanceReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
+  voidedBy     User?         @relation("TripAdvanceVoider", fields: [voidedById], references: [id], onDelete: Restrict)
 
   @@index([tripId])
   @@index([receivedById])
   @@index([approvalRequestId])
+  @@index([standardRateId])
   @@index([isDemo])
 }
 
@@ -5613,4 +5630,68 @@ model TripCashDefault {
   amountUsd   Decimal             @db.Decimal(12, 2)
   updatedById String
   updatedAt   DateTime            @updatedAt @db.Timestamptz(6)
+}
+
+/// Milestone 32 -- a delivery route for standard trip cash (e.g. Marondera,
+/// Honde). Match terms are words looked for in a delivery place's name and
+/// address to suggest the route on Plan trip; the person can change it.
+model TripRoute {
+  id          String   @id @default(cuid())
+  name        String   @unique @db.VarChar(80)
+  matchTerms  String[] @default([])
+  isActive    Boolean  @default(true)
+  createdById String
+  updatedById String
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  rates TripCashRate[]
+}
+
+enum TripCashRateKind {
+  TOLLS // per route, per trip (return)
+  TEAM_MEALS // per trip, driver with assistant(s)
+  TEAM_MEALS_TRANSPORT // per trip, meals plus local crew transport
+  ONE_PERSON_MEALS // per trip, one person
+  ACCOMMODATION // per night away
+}
+
+enum TripCashRateStatus {
+  DRAFT // proposed; never fills anything
+  APPROVED // fills Plan trip while in date
+  RETIRED // withdrawn; kept for history
+}
+
+/// Milestone 32 -- a dated standard amount for trip cash. Only APPROVED rates
+/// fill Plan trip. An approved rate is never edited: a new rate with a later
+/// start replaces it (the old one is closed the day before). Approved rates
+/// of the same kind and route never overlap (checked under a lock on approve).
+model TripCashRate {
+  id        String             @id @default(cuid())
+  kind      TripCashRateKind
+  /// Null = applies on any route (meals, accommodation). Tolls always name a route.
+  routeId   String?
+  amountUsd Decimal            @db.Decimal(12, 2)
+  validFrom DateTime           @db.Date
+  validTo   DateTime?          @db.Date
+  status    TripCashRateStatus @default(DRAFT)
+  note      String?            @db.VarChar(500)
+  /// Where the figure came from, e.g. "Cash book 2025-26: 14 of 15 trips".
+  evidence  String?            @db.VarChar(500)
+
+  createdById  String
+  updatedById  String
+  approvedById String?
+  approvedAt   DateTime? @db.Timestamptz(6)
+  retiredById  String?
+  retiredAt    DateTime? @db.Timestamptz(6)
+  retireReason String?   @db.VarChar(500)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(6)
+
+  route    TripRoute?        @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  advances TripCashAdvance[]
+
+  @@index([kind, status, routeId])
+  @@index([routeId])
 }

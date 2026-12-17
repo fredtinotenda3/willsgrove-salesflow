@@ -29,6 +29,12 @@ export const advanceLineSchema = z.object({
   purpose: z.enum(TRIP_EXPENSE_CATEGORIES).default("OTHER"),
   receivedById: z.string().min(1, "Choose who received the cash."),
   notes: optionalText,
+  /** Milestone 32: the approved standard rate this line was filled from. The server re-checks it and works out the standard amount itself. */
+  standardRateId: z.string().min(1).max(64).optional(),
+  /** Nights for accommodation; 1 for every other standard. */
+  standardQuantity: z.string().trim().regex(/^\d{1,2}$/, "Use a whole number of nights.").optional(),
+  /** Why the amount given differs from the standard (optional, shown at settlement). */
+  varianceReason: z.string().trim().max(500).optional(),
 });
 
 export const recordAdvanceSchema = z.object({

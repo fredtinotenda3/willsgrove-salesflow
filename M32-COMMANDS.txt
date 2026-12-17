@@ -1,0 +1,30 @@
+Willsgrove SalesFlow - Milestone 32: standard trip cash rates
+=============================================================
+Windows CMD, in C:\Users\Accounts\Desktop\willsgrove-salesflow
+Stop "npm run dev" first (prisma generate cannot replace the engine while it runs).
+
+1) Copy the files in (paths match your project)
+   tar -xf "%USERPROFILE%\Downloads\willsgrove-salesflow-m32.zip"
+   xcopy /E /Y /I willsgrove-salesflow-m32\* .
+   rmdir /S /Q willsgrove-salesflow-m32
+
+2) Database (additive migration: new tables/columns only)
+   npx prisma migrate deploy
+   npx prisma generate
+
+3) Checks
+   npx tsc --noEmit
+   npx vitest run tests/m32-trip-cash-rates.test.ts tests/m19-plan-trip.test.ts tests/m19-trip-defaults.test.ts tests/trip-validation.test.ts tests/trip-cash.test.ts tests/trip-second-assistant.test.ts
+
+4) Load the cash-book standards as DRAFTS (dry run first, then apply)
+   npm run db:seed-trip-cash-rates
+   npm run db:seed-trip-cash-rates -- --apply
+   (optional: --actor your@email to record who loaded them; default is the first administrator)
+
+5) Approve (administrator): Routes & costs -> Trip cash rates -> Drafts.
+   Check Eskbank tolls ($6 vs $8) and Honde meals ($20) first - both carry a note.
+
+6) Commit and deploy
+   git add -A
+   git commit -m "M32: standard trip cash rates (dated, approved) with Plan trip fill and settlement variance"
+   git push

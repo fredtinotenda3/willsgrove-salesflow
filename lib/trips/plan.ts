@@ -259,7 +259,7 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
       if (open) throw new TripRuleError(409, `Trip ${open.reference} is still open for this vehicle and driver. Add these invoices to it with "Add invoice" on that trip, or depart or cancel it before planning another.`);
 
       const trip = await tx.trip.create({
-        data: { reference: generateTripReference(), vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, plannedDepartureAt, notes: input.notes ?? null, createdById: actorId, isDemo: tripIsDemo },
+        data: { reference: generateTripReference(), vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, plannedDepartureAt, nightsAway: input.nightsAway ?? null, notes: input.notes ?? null, createdById: actorId, isDemo: tripIsDemo },
         select: { id: true, reference: true, driverId: true, assistantId: true, secondAssistantId: true, isDemo: true },
       });
       await tx.auditEvent.create({ data: { actorId, action: "TRIP_CREATED", entityType: "Trip", entityId: trip.id, afterData: { reference: trip.reference, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, createdFrom: "PLAN_TRIP" } } });
@@ -272,7 +272,8 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
 
       let approvalRequests: { currency: string; requestId: string }[] = [];
       if (input.advances && input.advances.length > 0) {
-        const advance = await recordAdvancesTx(tx, trip, { lines: input.advances, reason: input.advanceReason }, actorId);
+        // Standards are checked against the trip date: the planned departure, else today.
+        const advance = await recordAdvancesTx(tx, trip, { lines: input.advances, reason: input.advanceReason }, actorId, { standardsOn: plannedDepartureAt ?? new Date() });
         approvalRequests = advance.approvalRequests;
       }
       await tx.auditEvent.create({ data: { actorId, action: "TRIP_PLANNED", entityType: "Trip", entityId: trip.id, afterData: { orders: dispatched, cashLines: input.advances?.length ?? 0 } } });

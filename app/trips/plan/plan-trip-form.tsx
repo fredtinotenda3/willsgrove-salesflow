@@ -10,6 +10,7 @@ import { FormSelect } from "../../components/form-select";
 import { TRIP_EXPENSE_CATEGORIES, TRIP_EXPENSE_LABELS, type TripExpenseCategoryValue } from "@/lib/trips/constants";
 import { defaultDropNumbers, estimatePlanContribution, summariseCash, summarisePlan } from "@/lib/trips/plan-core";
 import { suggestCash, type AllowancePurpose, type PlaceDefault } from "@/lib/trips/defaults-core";
+import { MAX_NIGHTS, MEAL_KINDS, RATE_KIND_LABELS, buildStandardCash, rateDateFor, suggestRoutes, type MealKind, type RateView, type RouteView } from "@/lib/trips/rates-core";
 import type { PlannableOrder } from "@/lib/trips/plan";
 import { OrderPicker } from "./order-picker";
 
@@ -19,13 +20,17 @@ import { OrderPicker } from "./order-picker";
  */
 
 type Option = { id: string; label: string };
-type CashLine = { purpose: TripExpenseCategoryValue; amount: string; receivedById: string };
+/** Milestone 32: `standard` is set when the line was filled from an approved rate; the amount stays editable. */
+type CashLine = { purpose: TripExpenseCategoryValue; amount: string; receivedById: string; standard?: { rateId: string; quantity: number; amount: string; source: string }; reason?: string };
+export type PlanRates = { routes: RouteView[]; rates: RateView[]; today: string };
+const STANDARD_PURPOSES: TripExpenseCategoryValue[] = ["TOLLS", "MEALS", "ACCOMMODATION"];
+const sameMoney = (a: string, b: string) => money.test(a.trim()) && Number(a) === Number(b);
 
 const box = "rounded-xl border border-[#E8EBE6] bg-white p-5";
 const label = "text-[11px] text-gray-500";
 const money = /^\d{1,14}(\.\d{1,4})?$/;
 
-export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, canSeeCosts, initialSelected, truncated, placeDefaults, allowanceDefaults }: { orders: PlannableOrder[]; vehicles: Option[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; canSeeCosts: boolean; initialSelected: string[]; truncated: boolean; placeDefaults: PlaceDefault[]; allowanceDefaults: { purpose: AllowancePurpose; amount: string }[] }) {
+export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, canSeeCosts, initialSelected, truncated, placeDefaults, allowanceDefaults, planRates }: { orders: PlannableOrder[]; vehicles: Option[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; canSeeCosts: boolean; initialSelected: string[]; truncated: boolean; placeDefaults: PlaceDefault[]; allowanceDefaults: { purpose: AllowancePurpose; amount: string }[]; planRates: PlanRates }) {
   const router = useRouter();
   const [vehicleId, setVehicleId] = useState("");
   const [driverId, setDriverId] = useState("");
@@ -40,6 +45,10 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
     { purpose: "DRIVER_ALLOWANCE", amount: "", receivedById: "" },
   ]);
   const [dropOverride, setDropOverride] = useState<Record<string, number> | null>(null);
+  // Milestone 32: routes (null = follow the suggestion from the drops), meals basis and nights away.
+  const [routeChoice, setRouteChoice] = useState<string[] | null>(null);
+  const [mealKind, setMealKind] = useState<MealKind | "">("TEAM_MEALS");
+  const [nights, setNights] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +60,28 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
     () => suggestCash(chosen.map((o) => ({ customerLocationId: o.customerLocationId, label: o.locationLabel ?? o.customerName })), new Map(placeDefaults.map((p) => [p.customerLocationId, p])), new Map(allowanceDefaults.map((a) => [a.purpose, a.amount]))),
     [chosen, placeDefaults, allowanceDefaults]
   );
+  const hasRates = planRates.rates.length > 0;
+  const rateDay = departure && !Number.isNaN(new Date(departure).getTime()) ? rateDateFor(new Date(departure)) : planRates.today;
+  const routeSuggestion = useMemo(() => suggestRoutes(planRates.routes, chosen.map((o) => o.locationLabel ?? o.customerName)), [planRates.routes, chosen]);
+  const routeIds = routeChoice ?? routeSuggestion.routeIds;
+  const nightsNumber = /^\d{1,2}$/.test(nights.trim()) ? Number(nights.trim()) : 0;
+  const nightsValid = nights.trim() === "" || (/^\d{1,2}$/.test(nights.trim()) && nightsNumber <= MAX_NIGHTS);
+  const standard = useMemo(
+    () => buildStandardCash({ routeIds, routes: planRates.routes, rates: planRates.rates, day: rateDay, meals: mealKind || null, nights: nightsNumber }),
+    [routeIds, planRates.routes, planRates.rates, rateDay, mealKind, nightsNumber]
+  );
+  // A standard line goes stale when the date, routes, meals basis or nights change after it was filled.
+  const staleStandard = cash.some((c) => c.standard && !standard.lines.some((l) => l.rateId === c.standard!.rateId && l.quantity === c.standard!.quantity && l.category === c.purpose));
+  const routeName = new Map(planRates.routes.map((r) => [r.id, r.name]));
+
+  function applyStandard() {
+    setCash((prev) => {
+      // Keep fuel, allowances and any amount typed by hand; replace empty or standard-filled tolls, meals and accommodation lines.
+      const kept = prev.filter((l) => !(STANDARD_PURPOSES.includes(l.purpose) && (l.standard || l.amount.trim() === "")));
+      return [...kept, ...standard.lines.map((l) => ({ purpose: l.category, amount: l.amount, receivedById: "", standard: { rateId: l.rateId, quantity: l.quantity, amount: l.amount, source: l.source }, reason: "" }))];
+    });
+  }
+
   const filledCash = cash.filter((c) => c.amount.trim() !== "");
   const cashTotals = summariseCash(filledCash.map((c) => ({ currency: "USD", amount: c.amount.trim() })));
   const estimate = estimatePlanContribution(chosen, cashTotals.find((c) => c.currency === "USD")?.amount ?? null);
@@ -66,7 +97,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
       const set = (lines: CashLine[], purpose: TripExpenseCategoryValue, amount: string | null) => {
         if (amount === null) return lines;
         const i = lines.findIndex((l) => l.purpose === purpose);
-        return i >= 0 ? lines.map((l, j) => (j === i ? { ...l, amount } : l)) : [...lines, { purpose, amount, receivedById: "" }];
+        return i >= 0 ? lines.map((l, j) => (j === i ? { ...l, amount, standard: undefined, reason: "" } : l)) : [...lines, { purpose, amount, receivedById: "" }];
       };
       let next = set(prev, "TOLLS", suggestion.tolls);
       next = set(next, "DRIVER_ALLOWANCE", suggestion.allowances.find((a) => a.purpose === "DRIVER_ALLOWANCE")?.amount ?? null);
@@ -84,6 +115,8 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
 
   async function confirm() {
     setError(null);
+    if (!nightsValid) return setError(`Nights away is a whole number from 0 to ${MAX_NIGHTS}.`);
+    if (staleStandard) return setError('The standard cash is out of date for this trip. Press "Fill standard cash" again.');
     for (const c of filledCash) {
       if (!money.test(c.amount.trim()) || Number(c.amount) <= 0) return setError("Cash amounts must be numbers above zero, e.g. 120 or 120.50.");
       if (!c.receivedById && !driverId) return setError("Choose who received the cash.");
@@ -101,7 +134,17 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
           plannedDepartureAt: departure ? new Date(departure).toISOString() : undefined,
           orderIds: [...selected],
           drops: dropOverride ?? undefined,
-          advances: filledCash.length > 0 ? filledCash.map((c) => ({ currency: "USD", amount: c.amount.trim(), purpose: c.purpose, receivedById: c.receivedById || driverId })) : undefined,
+          nightsAway: nights.trim() !== "" ? nightsNumber : undefined,
+          advances:
+            filledCash.length > 0
+              ? filledCash.map((c) => ({
+                  currency: "USD",
+                  amount: c.amount.trim(),
+                  purpose: c.purpose,
+                  receivedById: c.receivedById || driverId,
+                  ...(c.standard ? { standardRateId: c.standard.rateId, standardQuantity: String(c.standard.quantity), ...(c.reason?.trim() && !sameMoney(c.amount, c.standard.amount) ? { varianceReason: c.reason.trim() } : {}) } : {}),
+                }))
+              : undefined,
         }),
       });
       let data: Record<string, unknown> = {};
@@ -144,15 +187,60 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
             <div className="mt-3 space-y-2">
               {cash.map((c, i) => (
                 <div key={i} className="flex flex-wrap items-end gap-2">
-                  <label className={label}>For<FormSelect value={c.purpose} onValueChange={(v) => setCash((p) => p.map((x, j) => (j === i ? { ...x, purpose: v as TripExpenseCategoryValue } : x)))} options={TRIP_EXPENSE_CATEGORIES.map((k) => ({ value: k, label: TRIP_EXPENSE_LABELS[k] }))} className="mt-1 h-8 w-44 text-xs" aria-label="Cash purpose" /></label>
+                  <label className={label}>For<FormSelect value={c.purpose} onValueChange={(v) => setCash((p) => p.map((x, j) => (j === i ? { ...x, purpose: v as TripExpenseCategoryValue, standard: v === x.purpose ? x.standard : undefined, reason: v === x.purpose ? x.reason : "" } : x)))} options={TRIP_EXPENSE_CATEGORIES.map((k) => ({ value: k, label: TRIP_EXPENSE_LABELS[k] }))} className="mt-1 h-8 w-44 text-xs" aria-label="Cash purpose" /></label>
                   <label className={label}>Amount (USD)<Input value={c.amount} inputMode="decimal" onChange={(e) => setCash((p) => p.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} className="mt-1 h-8 w-32 text-xs" placeholder="0.00" /></label>
                   <label className={label}>Received by<FormSelect value={c.receivedById} onValueChange={(v) => setCash((p) => p.map((x, j) => (j === i ? { ...x, receivedById: v } : x)))} options={[{ value: "", label: "Driver" }, ...crewOptions.map((o) => ({ value: o.id, label: o.label }))]} className="mt-1 h-8 w-44 text-xs" aria-label="Received by" /></label>
                   <Button type="button" size="sm" variant="outline" aria-label="Remove cash line" onClick={() => setCash((p) => p.filter((_, j) => j !== i))}><Trash2 size={13} /></Button>
+                  {c.standard && (
+                    <div className="basis-full pl-1 text-[11px]">
+                      <span className="text-gray-500">{c.standard.source}</span>
+                      {!sameMoney(c.amount, c.standard.amount) && (
+                        <span className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-amber-800">Differs from the standard USD {c.standard.amount}{money.test(c.amount.trim()) ? ` by ${(Number(c.amount) - Number(c.standard.amount)).toFixed(2)}` : ""}.</span>
+                          <Input value={c.reason ?? ""} onChange={(e) => setCash((p) => p.map((x, j) => (j === i ? { ...x, reason: e.target.value } : x)))} className="h-7 w-72 text-xs" maxLength={500} placeholder="Why (optional, shown at settlement)" aria-label="Reason the amount differs from the standard" />
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
+              {chosen.length > 0 && hasRates && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-[11px] text-gray-700">
+                  <p className="font-semibold text-[#17251E]">Standard cash (approved rates for {rateDay}) · every amount stays editable</p>
+                  <div className="mt-2 flex flex-wrap items-end gap-3">
+                    <fieldset className="min-w-0">
+                      <legend className={label}>Routes{routeChoice ? " (chosen by hand)" : " (suggested from the drops)"}</legend>
+                      <div className="mt-1 flex max-w-xl flex-wrap gap-x-3 gap-y-1">
+                        {planRates.routes.map((r) => (
+                          <label key={r.id} className="flex items-center gap-1">
+                            <input type="checkbox" checked={routeIds.includes(r.id)} onChange={(e) => setRouteChoice(e.target.checked ? [...routeIds, r.id] : routeIds.filter((id) => id !== r.id))} />
+                            {r.name}
+                          </label>
+                        ))}
+                        {planRates.routes.length === 0 && <span className="text-gray-400">No routes set up yet (Routes &amp; costs → Trip cash rates).</span>}
+                      </div>
+                    </fieldset>
+                    {routeChoice && <Button type="button" size="xs" variant="outline" onClick={() => setRouteChoice(null)}>Use suggested routes</Button>}
+                    <label className={label}>Meals<FormSelect value={mealKind} onValueChange={(v) => setMealKind(v as MealKind | "")} options={[...MEAL_KINDS.map((k) => ({ value: k, label: RATE_KIND_LABELS[k] })), { value: "", label: "No meals" }]} className="mt-1 h-8 w-48 text-xs" aria-label="Meals basis" /></label>
+                    <label className={label}>Nights away<Input value={nights} inputMode="numeric" onChange={(e) => setNights(e.target.value)} className="mt-1 h-8 w-20 text-xs" placeholder="0" aria-label="Nights away" /></label>
+                  </div>
+                  {!nightsValid && <p className="mt-1 text-[#9B3B3B]">Nights away is a whole number from 0 to {MAX_NIGHTS}.</p>}
+                  {routeSuggestion.unmatched.length > 0 && <p className="mt-1 text-amber-800">No route found for: {routeSuggestion.unmatched.join("; ")}. Tick its route by hand if it has one.</p>}
+                  {standard.lines.length > 0 && (
+                    <ul className="mt-2 space-y-0.5">
+                      {standard.lines.map((l) => <li key={`${l.rateId}-${l.routeId ?? "any"}`}>{TRIP_EXPENSE_LABELS[l.category]}{l.routeId ? ` · ${routeName.get(l.routeId)}` : ""}: USD {l.amount}{l.quantity > 1 ? ` (${l.quantity} x ${l.unitAmount})` : ""}</li>)}
+                    </ul>
+                  )}
+                  {standard.missing.map((m) => <p key={m} className="mt-1 text-amber-800">{m}</p>)}
+                  {standard.notes.map((m) => <p key={m} className="mt-1 text-gray-500">{m}</p>)}
+                  <p className="mt-1 text-gray-500">Fuel has no standard: enter it for this trip. Lines you typed by hand are kept.</p>
+                  <Button type="button" size="sm" variant="outline" className="mt-2" disabled={standard.lines.length === 0 || !nightsValid} onClick={applyStandard}>Fill standard cash</Button>
+                  {staleStandard && <p className="mt-1 font-semibold text-[#9B3B3B]">The date, routes, meals or nights changed after the standard was filled. Press &quot;Fill standard cash&quot; again.</p>}
+                </div>
+              )}
               {chosen.length > 0 && (
                 <div className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3 text-[11px] text-gray-700">
-                  <p className="font-semibold text-[#17251E]">Suggested from your defaults (you can still change every amount)</p>
+                  <p className="font-semibold text-[#17251E]">{hasRates ? "Older per-place defaults (from Trip defaults). Prefer the standard cash above." : "Suggested from your defaults (you can still change every amount)"}</p>
                   <p className="mt-1">
                     Tolls {suggestion.tolls === null ? "not set for these places" : `USD ${suggestion.tolls}`}
                     {suggestion.allowances.map((a) => a.purpose === "DRIVER_ALLOWANCE" ? ` · Driver allowance USD ${a.amount}` : ` · Assistant allowance USD ${a.amount} per assistant${assistantIds.length > 1 ? " (two lines, one each)" : ""}`).join("")}

@@ -12,6 +12,9 @@ import { CostImport } from "./_components/cost-import";
 import { AllowanceDefaults, LocationDefaultsTable } from "./_components/trip-defaults";
 import { listLocationDefaults, loadPlanDefaults, DEFAULTS_PAGE_SIZE } from "@/lib/trips/defaults";
 import { LocationPins } from "./_components/location-pins";
+import { NewRateForm, RatesTable, RoutesPanel } from "./_components/trip-cash-rates";
+import { listRates, listRoutes, RATES_PAGE_SIZE } from "@/lib/trips/rates";
+import { rateDateFor, type RateStatus } from "@/lib/trips/rates-core";
 import { CorridorEditor, DepotEditor } from "./_components/network-forms";
 
 /**
@@ -27,6 +30,7 @@ const TABS = [
   { id: "import", label: "Import costs" },
   { id: "fuel", label: "Fuel prices" },
   { id: "vehicles", label: "Vehicle rates" },
+  { id: "triprates", label: "Trip cash rates" },
   { id: "tripdefaults", label: "Trip defaults" },
   { id: "locations", label: "Customer locations" },
   { id: "network", label: "Depots & corridors" },
@@ -75,6 +79,7 @@ export default async function RoutesCostsPage({ searchParams }: { searchParams: 
           </nav>
           {tab === "products" ? <ProductsTab page={page} q={q} filter={(["all", "missing", "loaded"].includes(sp.filter ?? "") ? sp.filter : "all") as CostFilter} href={href} /> : null}
           {tab === "coverage" ? <CoverageTab page={page} days={sp.days} href={href} /> : null}
+          {tab === "triprates" ? <TripRatesTab page={page} filter={sp.filter} href={href} isAdmin={user.role === "ADMINISTRATOR"} /> : null}
           {tab === "tripdefaults" ? <TripDefaultsTab page={page} q={q} href={href} /> : null}
           {tab === "import" ? <ImportTab /> : null}
           {tab === "fuel" ? <FuelTab page={page} href={href} /> : null}
@@ -192,6 +197,53 @@ async function CoverageTab({ page, days, href }: { page: number; days: string | 
       )}
       <PaginationLinks info={{ page: current, pageSize: COVERAGE_PAGE, totalItems: coverage.rows.length, totalPages }} hrefFor={(p) => href({ page: String(p), days: String(window) })} noun="products" />
     </section>
+  );
+}
+
+const RATE_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Drafts" },
+  { value: "approved", label: "Approved" },
+  { value: "retired", label: "Retired" },
+] as const;
+
+/** Milestone 32 -- standard trip cash: routes, and dated rates that fill Plan trip once approved. */
+async function TripRatesTab({ page, filter, href, isAdmin }: { page: number; filter: string | undefined; href: (e: Record<string, string>) => string; isAdmin: boolean }) {
+  const f = RATE_FILTERS.some((x) => x.value === filter) ? (filter as (typeof RATE_FILTERS)[number]["value"]) : "all";
+  const status = (f === "all" ? "ALL" : f.toUpperCase()) as RateStatus | "ALL";
+  const [routes, { rows, total, counts }] = await Promise.all([listRoutes(), listRates({ status, page })]);
+  const totalPages = Math.max(1, Math.ceil(total / RATES_PAGE_SIZE));
+  const current = Math.min(page, totalPages);
+  return (
+    <>
+      <section className={box}>
+        <div className="px-6 py-4">
+          <h3 className="text-sm font-bold text-[#17251E]">Standard trip cash</h3>
+          <p className="mt-1 max-w-3xl text-xs text-gray-500">
+            Dated standard amounts for tolls, meals and accommodation. Only <strong>approved</strong> rates fill Plan trip, and the person planning can still change every amount; the standard is kept beside what was given, and settlement shows the difference.
+            Managers add drafts; {isAdmin ? "you, as an administrator, approve them." : "an administrator approves them."} An approved rate is never edited: to change it, add a new rate with the date the change starts, and approving it closes the old one the day before. Fuel has no standard.
+          </p>
+          {counts.DRAFT > 0 ? <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">{counts.DRAFT} draft rate(s) waiting for approval. Drafts are never used on trips.</p> : null}
+        </div>
+        <div className="border-t border-gray-100 px-6 py-4"><NewRateForm routes={routes} today={rateDateFor(new Date())} /></div>
+        <nav className="flex gap-4 border-t border-gray-100 px-6 pt-3 text-xs" aria-label="Show rates">
+          {RATE_FILTERS.map((x) => (
+            <Link key={x.value} href={href({ filter: x.value, page: "1" })} aria-current={f === x.value ? "page" : undefined} className={f === x.value ? "font-semibold text-[#28583F]" : "text-gray-400 hover:text-gray-700"}>
+              {x.label}{x.value !== "all" ? ` (${counts[x.value.toUpperCase() as RateStatus]})` : ""}
+            </Link>
+          ))}
+        </nav>
+        <div className="pt-3"><RatesTable rows={rows} routes={routes} isAdmin={isAdmin} /></div>
+        <PaginationLinks info={{ page: current, pageSize: RATES_PAGE_SIZE, totalItems: total, totalPages }} hrefFor={(p) => href({ filter: f, page: String(p) })} noun="rates" />
+      </section>
+      <section className={box}>
+        <div className="px-6 py-4">
+          <h3 className="text-sm font-bold text-[#17251E]">Routes</h3>
+          <p className="mt-1 max-w-3xl text-xs text-gray-500">Plan trip suggests the route from the delivery places on the trip: a route is suggested when its name, or one of its other words, appears in a place&apos;s name or address. The person planning can change the routes.</p>
+        </div>
+        <RoutesPanel routes={routes} />
+      </section>
+    </>
   );
 }
 

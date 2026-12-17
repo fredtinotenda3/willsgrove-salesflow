@@ -22,7 +22,7 @@ export const TRIP_STATUS_STYLES: Record<TripStatusValue, string> = {
   CANCELLED: "bg-gray-100 text-gray-500",
 };
 
-export const TRIP_EXPENSE_CATEGORIES = ["FUEL", "TOLLS", "DRIVER_ALLOWANCE", "ASSISTANT_ALLOWANCE", "OTHER"] as const;
+export const TRIP_EXPENSE_CATEGORIES = ["FUEL", "TOLLS", "MEALS", "ACCOMMODATION", "DRIVER_ALLOWANCE", "ASSISTANT_ALLOWANCE", "OTHER"] as const;
 export type TripExpenseCategoryValue = (typeof TRIP_EXPENSE_CATEGORIES)[number];
 
 export const TRIP_EXPENSE_LABELS: Record<TripExpenseCategoryValue, string> = {
@@ -31,6 +31,8 @@ export const TRIP_EXPENSE_LABELS: Record<TripExpenseCategoryValue, string> = {
   DRIVER_ALLOWANCE: "Driver allowance",
   ASSISTANT_ALLOWANCE: "Assistant allowance",
   OTHER: "Other",
+  MEALS: "Meals",
+  ACCOMMODATION: "Accommodation",
 };
 
 export const TRIP_PAYMENT_METHODS = ["CASH", "FUEL_CARD"] as const;
