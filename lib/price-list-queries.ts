@@ -164,7 +164,7 @@ export async function updatePriceListEntryPrice(
   const updated = await prisma.$transaction(async (tx) => {
     const row = await tx.priceListEntry.update({
       where: { id: entryId },
-      data: { unitPrice: newUnitPrice },
+      data: { unitPrice: newUnitPrice, source: "MANUAL" },
       select: { unitPrice: true },
     });
 

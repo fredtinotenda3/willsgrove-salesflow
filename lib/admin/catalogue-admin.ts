@@ -193,7 +193,7 @@ export async function createPriceEntry(priceListId: string, input: { sapItemCode
     const validTo = input.validTo ? new Date(`${input.validTo}T00:00:00.000Z`) : null;
     const others = await tx.priceListEntry.findMany({ where: { priceListId, sapItemCodeSnapshot: product.sapItemCode }, select: { validFrom: true, validTo: true } });
     if (others.some((o) => windowsOverlap({ validFrom, validTo }, o))) return fail(409, "Another price for this item overlaps these dates. Adjust the dates or end the other price first.", { validFrom: "Overlaps an existing price." });
-    const created = await tx.priceListEntry.create({ data: { priceListId, productId: product.id, sapItemCodeSnapshot: product.sapItemCode, unitPrice: input.unitPrice, validFrom, validTo, isDemo: false }, select: { id: true } });
+    const created = await tx.priceListEntry.create({ data: { priceListId, productId: product.id, sapItemCodeSnapshot: product.sapItemCode, unitPrice: input.unitPrice, validFrom, validTo, isDemo: false, source: "MANUAL" }, select: { id: true } });
     await tx.auditEvent.create({ data: { actorId, action: "PRICE_ENTRY_CREATE", entityType: "PriceListEntry", entityId: created.id, beforeData: Prisma.JsonNull, afterData: { priceList: list.code, currency: list.currencyCode, sapItemCode: product.sapItemCode, unitPrice: input.unitPrice, validFrom: input.validFrom, validTo: input.validTo ?? null, reason: input.reason } } });
     await syncLinkedPrices(tx, priceListId, [product.id]);
     return { ok: true as const, id: created.id };

@@ -751,6 +751,12 @@ model PriceListEntry {
   validFrom           DateTime  @db.Timestamptz(6)
   validTo             DateTime? @db.Timestamptz(6)
 
+  /// Milestone 31: where this price came from. Null = entered before M31 (see the audit trail).
+  source     PriceEntrySource?
+  /// Milestone 31: for PRICE_BOOK, the source workbook, sheet, row, original
+  /// description and price, the matching method and confidence, and who decided.
+  provenance Json?
+
   isDemo Boolean @default(false)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -817,6 +823,18 @@ model PriceLink {
 
   @@unique([priceListId, productId])
   @@index([priceListId, leaderProductId])
+}
+
+/// Milestone 31: origin of a selling price entry.
+enum PriceEntrySource {
+  /// Typed on the Prices screen or in the catalogue admin.
+  MANUAL
+  /// Loaded from the Selling Prices book (provenance holds the row).
+  PRICE_BOOK
+  /// Copied from the leader of a "Same price as" link.
+  LINKED
+  /// Loaded by the SAP price-list import.
+  SAP_IMPORT
 }
 
 model PriceSheetAlias {
@@ -5443,6 +5461,9 @@ model ProductCost {
   source        ProductCostSource
   importBatchId String?
   note          String?
+  /// Milestone 31: for a cost loaded from the Buying Costs book, the workbook,
+  /// sheet, row, SAP code, original description and cost, and the matching method.
+  provenance    Json?
 
   enteredById String
   enteredAt   DateTime @default(now()) @db.Timestamptz(6)

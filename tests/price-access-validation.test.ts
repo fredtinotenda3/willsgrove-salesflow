@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hasPricePermission } from "@/lib/pricing/access";
-import { addBuyingSchema, addSellingSchema, applySheetSchema, changeSellingSchema, deleteSellingSchema } from "@/lib/pricing/validation";
+import { addBuyingSchema, addSellingSchema, applyBookSchema, changeSellingSchema, deleteSellingSchema } from "@/lib/pricing/validation";
 import { validateUnitPrice } from "@/lib/pricing/price-core";
 import { updateUserSchema } from "@/lib/admin/validation";
 
@@ -31,12 +31,14 @@ describe("price request shapes", () => {
     expect(deleteSellingSchema.safeParse({ reason: "x" }).success).toBe(false);
     expect(addBuyingSchema.safeParse({ productId: "p", unitCost: "1", effectiveFrom: "14/12/2026" }).success).toBe(false);
   });
-  it("limits a sheet apply to 2000 rows and needs a product on each", () => {
-    const row = { name: "A", price: "1", productId: "p" };
-    expect(applySheetSchema.safeParse({ target: { kind: "BUYING" }, rows: [row] }).success).toBe(true);
-    expect(applySheetSchema.safeParse({ target: { kind: "BUYING" }, rows: [] }).success).toBe(false);
-    expect(applySheetSchema.safeParse({ target: { kind: "BUYING" }, rows: Array.from({ length: 2001 }, () => row) }).success).toBe(false);
-    expect(applySheetSchema.safeParse({ target: { kind: "SELLING" }, rows: [row] }).success).toBe(false);
+  it("a price-book save carries decisions only, never prices from the browser (M31)", () => {
+    expect(applyBookSchema.safeParse({ target: { kind: "BUYING" }, decisions: [{ rowNumber: 3, productId: "p" }, { rowNumber: 4, productId: null }] }).success).toBe(true);
+    expect(applyBookSchema.safeParse({ target: { kind: "BUYING" }, decisions: [] }).success).toBe(true);
+    // A price smuggled into a decision is rejected outright.
+    expect(applyBookSchema.safeParse({ target: { kind: "BUYING" }, decisions: [{ rowNumber: 3, productId: "p", price: "9.99" }] }).success).toBe(false);
+    expect(applyBookSchema.safeParse({ target: { kind: "BUYING" }, rows: [{ name: "A", price: "1", productId: "p" }], decisions: [] }).success).toBe(false);
+    expect(applyBookSchema.safeParse({ target: { kind: "SELLING" }, decisions: [] }).success).toBe(false);
+    expect(applyBookSchema.safeParse({ target: { kind: "BUYING" }, sha256: "not-a-hash", decisions: [] }).success).toBe(false);
   });
   it("never accepts a zero or malformed price", () => {
     expect(validateUnitPrice("0").ok).toBe(false);

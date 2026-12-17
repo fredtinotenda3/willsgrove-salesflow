@@ -24,7 +24,11 @@ describe("where the unit is saved", () => {
   const svc = readFileSync("lib/pricing/price-admin.ts", "utf8");
   it("the screen's request sets the product's unit; imports do not", () => {
     expect(readFileSync("app/api/prices/buying/route.ts", "utf8")).toMatch(/setProductUnit: true/);
-    expect(svc).toMatch(/note: "From price sheet\.", unitHint: r\.name \}/);
+    // M31: a price-book cost is stored in the product's own unit; a product with no unit is refused, never given one.
+    const bookWrite = svc.slice(svc.indexOf("async function putBuyingCost"), svc.indexOf("async function linkedFollowers"));
+    expect(bookWrite).toMatch(/unitOfMeasure: unit/);
+    expect(bookWrite).not.toMatch(/product\.update/);
+    expect(svc).toMatch(/has no unit of measure; set it before loading its cost/);
   });
   it("only fills a product that has no unit, inside the transaction, and audits it", () => {
     expect(svc).toMatch(/OR: \[\{ unitOfMeasure: null \}, \{ unitOfMeasure: "" \}\]/);

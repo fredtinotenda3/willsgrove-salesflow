@@ -43,6 +43,6 @@ const normUnit = (u: string | null): string | null => {
 export function mirroredEntries<E extends { unitPrice: unknown; validFrom: Date; validTo: Date | null }>(
   leaderEntries: readonly E[],
   follower: { priceListId: string; productId: string; sapItemCode: string },
-): { priceListId: string; productId: string; sapItemCodeSnapshot: string; unitPrice: E["unitPrice"]; validFrom: Date; validTo: Date | null; isDemo: false }[] {
-  return leaderEntries.map((e) => ({ priceListId: follower.priceListId, productId: follower.productId, sapItemCodeSnapshot: follower.sapItemCode, unitPrice: e.unitPrice, validFrom: e.validFrom, validTo: e.validTo, isDemo: false as const }));
+): { priceListId: string; productId: string; sapItemCodeSnapshot: string; unitPrice: E["unitPrice"]; validFrom: Date; validTo: Date | null; isDemo: false; source: "LINKED" }[] {
+  return leaderEntries.map((e) => ({ priceListId: follower.priceListId, productId: follower.productId, sapItemCodeSnapshot: follower.sapItemCode, unitPrice: e.unitPrice, validFrom: e.validFrom, validTo: e.validTo, isDemo: false as const, source: "LINKED" as const }));
 }

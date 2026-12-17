@@ -1,47 +1,62 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckCircle2, FileSpreadsheet, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PaginationButtons } from "@/app/components/pagination";
-import { api, money } from "./api";
+import { money } from "./api";
 import { ProductPicker, type PickedProduct } from "./product-picker";
 import type { PriceListOption } from "./prices-client";
 
-type Candidate = { productId: string; code: string; name: string; unit: string | null; score: number };
+type Product = { id: string; code: string; name: string; unit: string | null };
+type Suggestion = { productId: string; code: string; name: string; unit: string | null; why: string };
+type Outcome = "APPLY" | "CONFIRM" | "UNRESOLVED" | "INVALID" | "DUPLICATE" | "CONFLICT";
 type Planned = {
   rowNumber: number;
-  name: string;
   code: string | null;
-  price: string;
-  status: "MATCHED" | "SUGGESTED" | "CHOOSE";
-  productId: string | null;
-  product: { id: string; code: string; name: string; unit: string | null } | null;
-  candidates: Candidate[];
-  reason: string | null;
-  current: { price: string; from: string } | null;
-  alsoProducts: { id: string; code: string; name: string; unit: string | null }[];
+  name: string;
+  rawPrice: string;
+  price: string | null;
+  outcome: Outcome;
+  confidence: "HIGH" | "MEDIUM" | "LOW" | null;
+  method: "SAP_CODE" | "ALIAS" | "EXACT_IDENTITY" | "NEAR_IDENTITY" | "NONE" | null;
+  product: Product | null;
+  equivalents: Product[];
+  suggestions: Suggestion[];
+  reasons: string[];
+  flags: string[];
+  problem: string | null;
+  unitOk: boolean | null;
+  current: { price: string; from: string; source: string | null } | null;
 };
-type Plan = { fileName: string; rows: Planned[]; counts: Record<Planned["status"], number>; problems: { rowNumber: number; message: string }[] };
-type Outcome = { name: string; status: "CREATED" | "CHANGED" | "UNCHANGED" | "FAILED"; message?: string };
-type Applied = { outcomes: Outcome[]; created: number; changed: number; unchanged: number; failed: number };
+type Summary = { records: number; apply: number; confirm: number; unresolved: number; invalid: number; duplicates: number; conflicts: number; productsPriced: number; unitProblems: number; flagged: number };
+type Plan = { fileName: string; sheetName: string; sha256: string; signature: "SELLING_BOOK" | "BUYING_BOOK" | "GENERIC"; ignoredColumns: { header: string; why: string }[]; rows: Planned[]; summary: Summary };
+type ApplyOutcome = { rowNumber: number; name: string; productCode: string | null; status: "CREATED" | "CHANGED" | "UNCHANGED" | "SKIPPED"; message?: string };
+type Applied = { outcomes: ApplyOutcome[]; created: number; changed: number; unchanged: number; skipped: number };
+/** A person's decision: a product, or "skip" (leave the row out). No decision on a matched row = save as matched. */
 type Choice = PickedProduct | "skip";
-type View = "attention" | "suggested" | "matched" | "all";
+type View = "attention" | "save" | "unusable" | "all";
 
 const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Harare" });
 const label = "text-xs font-medium text-gray-600";
 const field = "h-9 rounded-md border border-gray-200 bg-white px-3 text-sm";
 const th = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500";
 const PAGE = 10;
+const METHOD_TEXT: Record<NonNullable<Planned["method"]>, string> = { SAP_CODE: "SAP code", ALIAS: "name you confirmed before", EXACT_IDENTITY: "same product", NEAR_IDENTITY: "close, not identical", NONE: "no safe match" };
+const needsPerson = (r: Planned) => r.outcome === "CONFIRM" || r.outcome === "UNRESOLVED" || r.outcome === "CONFLICT";
+const unusable = (r: Planned) => r.outcome === "INVALID" || r.outcome === "DUPLICATE";
 
 /**
- * Import a price sheet in three steps: choose the file and where it goes,
- * review the matches, see the result. Nothing is saved until Apply, and only
- * rows with a confirmed product are saved. A suggestion is never applied
- * until a person accepts it.
+ * Milestone 31 -- import a price book in three steps: choose the file and the
+ * tab it belongs to, review, save. Rows matched with HIGH confidence (SAP code,
+ * a name you confirmed, or the same product written another way, with a unit
+ * that fits) are saved as matched. Every other row is saved only when you
+ * confirm or choose its product here; nothing uncertain is pre-accepted.
+ * Saving sends the file again: the server re-reads it and takes every price
+ * from the file itself, and writes the whole book in one go or not at all.
  */
 export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOption[]; onClose: () => void; onApplied: () => void }) {
   const [target, setTarget] = useState<string>(lists[0]?.id ?? "BUYING");
@@ -58,7 +73,18 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
   const [searching, setSearching] = useState<number | null>(null);
 
   const isBuying = target === "BUYING";
-  const targetName = isBuying ? "Buying costs" : (lists.find((l) => l.id === target)?.name ?? "price list");
+  const targetName = isBuying ? "Buying costs (Unit Cost on orders)" : `Selling prices: ${lists.find((l) => l.id === target)?.name ?? "price list"} (Unit Price on orders)`;
+  const targetBody = () => (isBuying ? { kind: "BUYING" as const } : { kind: "SELLING" as const, priceListId: target });
+
+  async function post(url: string, form: FormData): Promise<{ ok: boolean; message: string; data: Record<string, unknown> }> {
+    try {
+      const response = await fetch(url, { method: "POST", body: form });
+      const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+      return { ok: response.ok && data.success === true, message: typeof data.message === "string" ? data.message : "The request failed.", data };
+    } catch {
+      return { ok: false, message: "Could not reach the server.", data: {} };
+    }
+  }
 
   async function readSheet() {
     if (!file) return;
@@ -66,70 +92,71 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
     setError(null);
     const form = new FormData();
     form.set("file", file);
-    form.set("target", JSON.stringify(isBuying ? { kind: "BUYING" } : { kind: "SELLING", priceListId: target }));
-    let r: { ok: boolean; message: string; data: Partial<Plan> };
-    try {
-      const response = await fetch("/api/prices/sheet/plan", { method: "POST", body: form });
-      const data = (await response.json()) as Partial<Plan> & { success?: boolean; message?: string };
-      r = { ok: response.ok && data.success === true, message: data.message ?? "The sheet could not be read.", data };
-    } catch {
-      r = { ok: false, message: "Could not reach the server.", data: {} };
-    }
+    form.set("target", JSON.stringify(targetBody()));
+    const r = await post("/api/prices/sheet/plan", form);
     setBusy(false);
-    if (!r.ok || !r.data.rows) return setError(r.message);
-    const loaded = r.data as Plan;
+    if (!r.ok || !Array.isArray(r.data.rows)) return setError(r.message);
+    const loaded = r.data as unknown as Plan;
     setPlan(loaded);
-    const initial: Record<number, Choice> = {};
-    // Matched rows, and the closest-product suggestions, start accepted (ticked, and changeable) so one click saves them; rows with no clear product wait for a choice.
-    for (const row of loaded.rows) {
-      const c = row.candidates.find((x) => x.productId === row.productId);
-      if (row.status === "MATCHED" && row.product) initial[row.rowNumber] = { id: row.product.id, code: row.product.code, name: row.product.name, unit: row.product.unit };
-      else if (row.status === "SUGGESTED" && c) initial[row.rowNumber] = { id: c.productId, code: c.code, name: c.name, unit: c.unit };
-    }
-    setChoices(initial);
-    setView(loaded.counts.CHOOSE > 0 ? "attention" : "suggested");
+    setChoices({});
+    setView(loaded.rows.some(needsPerson) ? "attention" : "save");
     setPage(1);
   }
 
   const rows = useMemo(() => plan?.rows ?? [], [plan]);
+  /** The product a row will be saved against, or null when it will not be saved. */
+  const productFor = (r: Planned): Product | null => {
+    const c = choices[r.rowNumber];
+    if (c === "skip") return null;
+    if (c) return c;
+    return r.outcome === "APPLY" ? r.product : null;
+  };
   const visible = useMemo(() => {
     if (view === "all") return rows;
-    if (view === "matched") return rows.filter((r) => r.status === "MATCHED");
-    if (view === "suggested") return rows.filter((r) => r.status === "SUGGESTED");
-    // "Needs you": everything not yet confirmed and not skipped.
-    return rows.filter((r) => choices[r.rowNumber] === undefined);
+    if (view === "unusable") return rows.filter(unusable);
+    if (view === "save") return rows.filter((r) => productFor(r) !== null);
+    return rows.filter((r) => needsPerson(r) && choices[r.rowNumber] === undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, view, choices]);
-  // Two sheet rows can point to the same product. The first row (sheet order) keeps it; later ones are not saved and are marked.
+
+  // A product may be set by one row only (equivalents included). The first row in the file keeps it.
   const dupeRows = new Set<number>();
   {
     const seen = new Set<string>();
     for (const r of rows) {
-      const c = choices[r.rowNumber];
-      if (!c || c === "skip") continue;
-      if (seen.has(c.id)) dupeRows.add(r.rowNumber);
-      else seen.add(c.id);
+      const p = productFor(r);
+      if (!p) continue;
+      const ids = [p.id, ...(choices[r.rowNumber] === undefined ? r.equivalents.map((e) => e.id) : [])];
+      if (ids.some((id) => seen.has(id))) dupeRows.add(r.rowNumber);
+      else ids.forEach((id) => seen.add(id));
     }
   }
-
-  const savable = (c: Choice | undefined): c is PickedProduct => c !== undefined && c !== "skip";
-  const chosenCount = Object.entries(choices).filter(([n, c]) => savable(c) && !dupeRows.has(Number(n))).length;
-  // A product with no selling unit still gets its cost; the unit is read from the name (or left UNSET) and can be corrected later.
-  const noUnit = isBuying ? Object.values(choices).filter((c) => c !== "skip" && !c.unit).length : 0;
-  const skipped = Object.values(choices).filter((c) => c === "skip").length;
-  const waiting = rows.length - Object.keys(choices).length;
+  const toSave = rows.filter((r) => productFor(r) !== null && !dupeRows.has(r.rowNumber));
+  const waiting = rows.filter((r) => needsPerson(r) && choices[r.rowNumber] === undefined).length;
   const choose = (rowNumber: number, c: Choice | null) => setChoices((prev) => { const next = { ...prev }; if (c === null) delete next[rowNumber]; else next[rowNumber] = c; return next; });
-  const acceptSuggestions = (only: Planned[]) => setChoices((prev) => { const next = { ...prev }; for (const r of only) { if (r.status !== "SUGGESTED" || next[r.rowNumber] !== undefined) continue; const c = r.candidates.find((x) => x.productId === r.productId) ?? r.candidates[0]; if (c) next[r.rowNumber] = { id: c.productId, code: c.code, name: c.name, unit: c.unit }; } return next; });
 
   async function apply() {
-    if (!plan) return;
-    const payload = plan.rows.flatMap((r) => { const c = choices[r.rowNumber]; return savable(c) && !dupeRows.has(r.rowNumber) ? [{ name: r.name, price: r.price, productId: c.id }] : []; });
+    if (!plan || !file) return;
+    if (dupeRows.size > 0) return setError("Two rows set the same product. Change or leave out the marked rows first.");
+    const decisions = rows.flatMap((r): { rowNumber: number; productId: string | null }[] => {
+      const c = choices[r.rowNumber];
+      if (c === undefined) return [];
+      if (c === "skip") return [{ rowNumber: r.rowNumber, productId: null }];
+      // Choosing the product the engine already matched with HIGH confidence is not a decision.
+      if (r.outcome === "APPLY" && r.product && c.id === r.product.id) return [];
+      return [{ rowNumber: r.rowNumber, productId: c.id }];
+    });
     setBusy(true);
     setError(null);
-    const r = await api<Applied>("/api/prices/sheet/apply", "POST", { target: isBuying ? { kind: "BUYING" } : { kind: "SELLING", priceListId: target }, effectiveFrom: from, saveAliases, rows: payload });
+    const form = new FormData();
+    form.set("file", file);
+    form.set("options", JSON.stringify({ target: targetBody(), effectiveFrom: from, saveAliases, sha256: plan.sha256, decisions }));
+    const r = await post("/api/prices/sheet/apply", form);
     setBusy(false);
     if (!r.ok) return setError(r.message);
-    setApplied(r.data);
-    toast.success(`${r.data.created + r.data.changed} prices saved`);
+    const result = r.data as unknown as Applied;
+    setApplied(result);
+    toast.success(`${result.created + result.changed} ${isBuying ? "costs" : "prices"} saved`);
     onApplied();
   }
 
@@ -143,8 +170,8 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>Import a price sheet</DialogTitle>
-          <DialogDescription>{applied ? "Done." : plan ? `${plan.fileName} → ${targetName}. Check the matches, then save.` : "Upload a .csv or .xlsx with a product name column and a price column."}</DialogDescription>
+          <DialogTitle>Import a price book</DialogTitle>
+          <DialogDescription>{applied ? "Done." : plan ? `${plan.fileName} → ${targetName}. Check the matches, then save.` : "Selling Prices book → a selling price list. Buying Costs book → Buying costs. The two are never mixed."}</DialogDescription>
         </DialogHeader>
 
         {!plan && !applied ? (
@@ -152,82 +179,92 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1"><span className={label}>Where do these prices go?</span>
                 <select value={target} onChange={(e) => setTarget(e.target.value)} className={`${field} block w-full`} aria-label="Destination">
-                  {lists.map((l) => <option key={l.id} value={l.id}>Selling prices: {l.name} ({l.code})</option>)}
-                  <option value="BUYING">Buying costs (what Willsgrove pays)</option>
+                  {lists.map((l) => <option key={l.id} value={l.id}>Selling prices: {l.name} ({l.code}) → Unit Price</option>)}
+                  <option value="BUYING">Buying costs (what Willsgrove pays) → Unit Cost</option>
                 </select></label>
               <label className="space-y-1"><span className={label}>Prices apply from</span><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} required aria-label="Prices apply from" /></label>
             </div>
-            <label className="block space-y-1"><span className={label}>Price sheet</span>
+            <label className="block space-y-1"><span className={label}>Price book</span>
               <span className="flex items-center gap-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-sm text-gray-600"><FileSpreadsheet size={20} className="text-gray-400" />
-                <input type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label="Price sheet file" /></span></label>
-            <p className="text-xs text-gray-500">Columns are found by their headings: a name (Product, Name, Item) and a price (Price, Cost, Buying Cost, Nett Cost). A code column is optional. Rows with a price of zero, or with no price, are skipped and listed. Prices are taken as written, in USD, with no VAT change.</p>
+                <input type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label="Price book file" /></span></label>
+            <p className="text-xs text-gray-500">The Buying Costs book (ItemCode, Description, Avg_Cost) is matched by SAP code; its Avg_Selling_Price column is never used. The Selling Prices book (Order Code, Name, Supplier, Nett Cost) is matched by description. A book loaded into the wrong tab is refused. Prices of zero, missing or below 0.05 are listed and never saved. Prices are in USD, as written, with no VAT change.</p>
             {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
-            <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!file || busy}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Read sheet</Button></div>
+            <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!file || busy}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Read book</Button></div>
           </form>
         ) : null}
 
         {plan && !applied ? (
           <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {[["Rows", plan.summary.records], ["Matched (high confidence)", plan.summary.apply], ["Need confirmation", plan.summary.confirm + plan.summary.conflicts], ["No safe product", plan.summary.unresolved], ["Not usable", plan.summary.invalid + plan.summary.duplicates]].map(([t, n]) => (
+                <div key={String(t)} className="rounded-lg border border-gray-200 px-3 py-2"><div className="text-lg font-bold tabular-nums text-[#17251E]">{n}</div><div className="text-[11px] text-gray-500">{t}</div></div>
+              ))}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               {viewButton("attention", "Needs you", waiting)}
-              {viewButton("suggested", "Suggested", plan.counts.SUGGESTED)}
-              {viewButton("matched", "Matched", plan.counts.MATCHED)}
+              {viewButton("save", "Will be saved", toSave.length)}
+              {viewButton("unusable", "Not usable", rows.filter(unusable).length)}
               {viewButton("all", "All rows", rows.length)}
-              <Button size="sm" variant="outline" className="ml-auto" onClick={() => acceptSuggestions(rows)} disabled={plan.counts.SUGGESTED === 0}>Accept every suggestion</Button>
             </div>
-            <p className="text-xs text-gray-500"><strong>Matched</strong> rows have the same name as a product, the same description written another way (R/G = Royal Gala, P/KG = Per Kg, 1/2 = Half), or a name you confirmed before. Every product whose description means the same gets the price too; it is listed under the row. <strong>Suggested</strong> rows are the closest product and start accepted: look them over and press Change on any that is wrong. Everything else needs you to choose a product or skip the row; rows left unchosen are not saved.</p>
-            {plan.problems.length > 0 ? (
-              <details className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"><summary className="cursor-pointer font-semibold">{plan.problems.length} rows were left out of the sheet</summary>
-                <ul className="mt-2 max-h-32 list-disc space-y-0.5 overflow-auto pl-5">{plan.problems.map((p) => <li key={p.rowNumber}>Row {p.rowNumber}: {p.message}</li>)}</ul></details>
-            ) : null}
+            <p className="text-xs text-gray-500"><strong>Matched</strong> rows are certain: the SAP code, a name you confirmed before, or the same product written another way (R/G = Royal Gala, P/KG = per kg, 1/2 = Half) with a unit that fits. Everything else waits for you: <strong>Confirm</strong> the proposed product, choose another, or leave the row out. Rows you do not decide are not saved.</p>
+            {plan.ignoredColumns.length > 0 ? <p className="text-xs text-gray-500">Not read: {plan.ignoredColumns.map((c) => `${c.header} (${c.why})`).join("; ")}.</p> : null}
             <div className="overflow-x-auto rounded-lg border border-gray-200">
               <table className="w-full text-sm">
-                <thead className="bg-gray-50"><tr><th className={th}>Sheet name</th><th className={`${th} text-right`}>New price</th><th className={`${th} text-right`}>Now</th><th className={th}>Product</th></tr></thead>
+                <thead className="bg-gray-50"><tr><th className={th}>Book row</th><th className={`${th} text-right`}>Book {isBuying ? "cost" : "price"}</th><th className={`${th} text-right`}>Now</th><th className={th}>Product</th></tr></thead>
                 <tbody className="divide-y divide-gray-100">
                   {shown.map((r) => {
                     const c = choices[r.rowNumber];
+                    const product = productFor(r);
                     return (
                       <tr key={r.rowNumber} className="align-top">
-                        <td className="px-3 py-2"><div className="font-medium text-[#17251E]">{r.name}</div>{r.code ? <div className="text-xs text-gray-400">{r.code}</div> : null}{r.status === "CHOOSE" && r.reason ? <div className="mt-0.5 text-xs text-gray-400">{r.reason}</div> : null}</td>
-                        <td className="px-3 py-2 text-right font-semibold tabular-nums">{money(r.price)}</td>
-                        <td className="px-3 py-2 text-right tabular-nums text-gray-500">{c && c !== "skip" && r.product && c.id === r.product.id && r.current ? money(r.current.price) : "—"}</td>
+                        <td className="px-3 py-2">
+                          <div className="font-medium text-[#17251E]">{r.name}</div>
+                          <div className="text-xs text-gray-400">Row {r.rowNumber}{r.code ? ` · ${isBuying ? "SAP" : "order"} code ${r.code}` : ""}{r.method ? ` · ${METHOD_TEXT[r.method]}` : ""}{r.confidence ? ` · ${r.confidence.toLowerCase()} confidence` : ""}</div>
+                          {r.problem ? <div className="mt-0.5 text-xs text-red-700">{r.problem}</div> : null}
+                          {r.outcome !== "APPLY" && r.reasons.length > 0 ? <ul className="mt-0.5 list-disc pl-4 text-xs text-gray-500">{r.reasons.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul> : null}
+                          {r.flags.length > 0 ? <div className="mt-0.5 flex items-start gap-1 text-xs text-amber-800"><AlertTriangle size={12} className="mt-0.5 shrink-0" />{r.flags.join("; ")}</div> : null}
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums">{r.price ? money(r.price) : <span className="text-red-700">{r.rawPrice || "—"}</span>}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-gray-500">{product && r.product && product.id === r.product.id && r.current ? <>{money(r.current.price)}{r.current.source === "MANUAL" ? <div className="text-[10px] text-amber-700">entered by hand</div> : null}</> : "—"}</td>
                         <td className="min-w-72 px-3 py-2">
-                          {c === "skip" ? (
-                            <div className="flex items-center gap-2 text-xs text-gray-500">Skipped <button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Undo</button></div>
-                          ) : c ? (
-                            <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{c.name}</span><span className="shrink-0 text-xs text-gray-400">{c.unit ?? ""}</span>{dupeRows.has(r.rowNumber) ? <span className="shrink-0 text-xs font-semibold text-amber-700">same product as an earlier row: not saved</span> : isBuying && !c.unit ? <span className="shrink-0 text-xs text-amber-700">unit from name</span> : null}</span><button type="button" className="shrink-0 text-xs font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Change</button></div>
-                          ) : null}
-                          {c && c !== "skip" && r.product && c.id === r.product.id && r.alsoProducts.length > 0 ? (
-                            <div className="mt-1 text-[11px] text-sky-800">Same description, also gets this price: {r.alsoProducts.map((p) => `${p.name} (${p.code})`).join(", ")}</div>
-                          ) : null}
-                          {c === "skip" || c ? null : searching === r.rowNumber ? (
-                            <div className="space-y-1"><ProductPicker value={null} onChange={(p) => { if (p) { choose(r.rowNumber, p); setSearching(null); } }} label="Search products" autoFocus /><button type="button" className="text-xs text-gray-500 underline" onClick={() => setSearching(null)}>Back to suggestions</button></div>
+                          {unusable(r) ? (
+                            <span className="text-xs text-gray-500">Not saved.</span>
+                          ) : c === "skip" ? (
+                            <div className="flex items-center gap-2 text-xs text-gray-500">Left out <button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Undo</button></div>
+                          ) : product ? (
+                            <div>
+                              <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{product.name}</span><span className="shrink-0 text-xs text-gray-400">{product.code}{product.unit ? ` · ${product.unit}` : ""}</span>{dupeRows.has(r.rowNumber) ? <span className="shrink-0 text-xs font-semibold text-amber-700">same product as an earlier row</span> : null}</span>
+                                <span className="flex shrink-0 gap-2 text-xs"><button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, c ? null : "skip")}>{c ? "Change" : "Leave out"}</button></span></div>
+                              {c === undefined && r.equivalents.length > 0 ? <div className="mt-1 text-[11px] text-sky-800">Same product under other SAP codes, also gets this price: {r.equivalents.map((p) => `${p.name} (${p.code})`).join(", ")}</div> : null}
+                            </div>
+                          ) : searching === r.rowNumber ? (
+                            <div className="space-y-1"><ProductPicker value={null} onChange={(p) => { if (p) { choose(r.rowNumber, p); setSearching(null); } }} label="Search products" autoFocus /><button type="button" className="text-xs text-gray-500 underline" onClick={() => setSearching(null)}>Back</button></div>
                           ) : (
                             <div className="space-y-1.5">
-                              {r.candidates.slice(0, 3).map((cand, i) => (
+                              {[...(r.product ? [{ productId: r.product.id, code: r.product.code, name: r.product.name, unit: r.product.unit, why: "proposed" }] : []), ...r.suggestions.filter((s) => s.productId !== r.product?.id)].slice(0, 4).map((cand, i) => (
                                 <button key={cand.productId} type="button" onClick={() => choose(r.rowNumber, { id: cand.productId, code: cand.code, name: cand.name, unit: cand.unit })} className="flex w-full items-center justify-between gap-2 rounded-md border border-gray-200 px-2.5 py-1.5 text-left text-xs hover:border-[#28583F] hover:bg-emerald-50/40">
-                                  <span className="truncate">{cand.name}{cand.unit ? <span className="text-gray-400"> · {cand.unit}</span> : null}</span>
-                                  <span className="shrink-0 font-semibold text-[#28583F]">{i === 0 && r.status === "SUGGESTED" ? "Accept" : "Use"}</span>
+                                  <span className="min-w-0"><span className="block truncate">{cand.name}<span className="text-gray-400"> · {cand.code}{cand.unit ? ` · ${cand.unit}` : ""}</span></span>{cand.why !== "proposed" ? <span className="block truncate text-[10px] text-gray-400">{cand.why}</span> : null}</span>
+                                  <span className="shrink-0 font-semibold text-[#28583F]">{i === 0 && r.product ? "Confirm" : "Use"}</span>
                                 </button>
                               ))}
-                              <div className="flex gap-3 text-xs"><button type="button" className="font-semibold text-[#28583F] underline" onClick={() => setSearching(r.rowNumber)}>Search another product</button><button type="button" className="text-gray-500 underline" onClick={() => choose(r.rowNumber, "skip")}>Skip this row</button></div>
+                              <div className="flex gap-3 text-xs"><button type="button" className="font-semibold text-[#28583F] underline" onClick={() => setSearching(r.rowNumber)}>Search another product</button><button type="button" className="text-gray-500 underline" onClick={() => choose(r.rowNumber, "skip")}>Leave out</button></div>
+                              {r.unitOk === false ? <p className="text-[11px] text-amber-800">The product&apos;s unit does not fit what this {isBuying ? "cost" : "price"} is per. Correct the product&apos;s unit first if it is wrong.</p> : null}
                             </div>
                           )}
                         </td>
                       </tr>
                     );
                   })}
-                  {shown.length === 0 ? <tr><td colSpan={4} className="px-3 py-8 text-center text-sm text-gray-500">{view === "attention" ? "Nothing needs you. Every row is matched, accepted or skipped." : "No rows here."}</td></tr> : null}
+                  {shown.length === 0 ? <tr><td colSpan={4} className="px-3 py-8 text-center text-sm text-gray-500">{view === "attention" ? "Nothing needs you. Every row is matched, decided or not usable." : "No rows here."}</td></tr> : null}
                 </tbody>
               </table>
               <PaginationButtons info={{ page, pageSize: PAGE, totalItems: visible.length, totalPages: pages }} onPage={setPage} noun="rows" />
             </div>
-            <label className="flex items-center gap-2 text-xs text-gray-600"><input type="checkbox" checked={saveAliases} onChange={(e) => setSaveAliases(e.target.checked)} /> Remember these matches, so the next sheet with the same names matches by itself</label>
-            {dupeRows.size > 0 ? <p className="text-sm text-amber-700">{dupeRows.size} sheet row(s) point to a product that an earlier row already uses. Only the first is saved; the marked ones are left out (change or skip them if the earlier row is the wrong one).</p> : null}
+            <label className="flex items-center gap-2 text-xs text-gray-600"><input type="checkbox" checked={saveAliases} onChange={(e) => setSaveAliases(e.target.checked)} /> Remember the products I choose here, so the next book with the same names matches by itself</label>
             {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
-              <p className="text-sm text-gray-600"><strong className="text-[#17251E]">{chosenCount}</strong> will be saved · {skipped} skipped · {waiting} still need a choice (they will not be saved){noUnit > 0 ? ` · ${noUnit} products have no selling unit yet; their cost is saved with the best unit read from the name (EA if it does not say)` : ""}</p>
-              <div className="flex gap-2"><Button variant="ghost" onClick={() => { setPlan(null); setChoices({}); }}>Start over</Button><Button onClick={() => void apply()} disabled={busy || chosenCount === 0}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Save {chosenCount} {isBuying ? "costs" : "prices"}</Button></div>
+              <p className="text-sm text-gray-600"><strong className="text-[#17251E]">{toSave.length}</strong> rows will be saved{toSave.some((r) => choices[r.rowNumber] === undefined && r.equivalents.length > 0) ? " (plus same-product SAP codes)" : ""} · {waiting} still need you (they will not be saved) · saved all together, or not at all</p>
+              <div className="flex gap-2"><Button variant="ghost" onClick={() => { setPlan(null); setChoices({}); }}>Start over</Button><Button onClick={() => void apply()} disabled={busy || toSave.length === 0 || dupeRows.size > 0}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Save {toSave.length} {isBuying ? "costs" : "prices"}</Button></div>
             </div>
           </div>
         ) : null}
@@ -240,22 +277,22 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
 
 function Result({ applied, onClose }: { applied: Applied; onClose: () => void }) {
   const [page, setPage] = useState(1);
-  const problems = applied.outcomes.filter((o) => o.status === "FAILED");
-  const slice = problems.slice((page - 1) * PAGE, page * PAGE);
+  const skipped = applied.outcomes.filter((o) => o.status === "SKIPPED");
+  const slice = skipped.slice((page - 1) * PAGE, page * PAGE);
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[["Added", applied.created], ["Changed", applied.changed], ["Already the same", applied.unchanged], ["Not saved", applied.failed]].map(([t, n]) => (
+        {[["Added", applied.created], ["Changed", applied.changed], ["Already the same", applied.unchanged], ["Left for a person", applied.skipped]].map(([t, n]) => (
           <div key={String(t)} className="rounded-lg border border-gray-200 px-4 py-3"><div className="text-2xl font-bold tabular-nums text-[#17251E]">{n}</div><div className="text-xs text-gray-500">{t}</div></div>
         ))}
       </div>
-      {problems.length > 0 ? (
-        <div className="overflow-hidden rounded-lg border border-red-200">
-          <table className="w-full text-sm"><thead className="bg-red-50"><tr><th className={th}>Sheet name</th><th className={th}>Why it was not saved</th></tr></thead>
-            <tbody className="divide-y divide-red-100">{slice.map((p, i) => <tr key={`${p.name}-${i}`}><td className="px-3 py-2">{p.name}</td><td className="px-3 py-2 text-red-800">{p.message}</td></tr>)}</tbody></table>
-          <PaginationButtons info={{ page, pageSize: PAGE, totalItems: problems.length, totalPages: Math.max(1, Math.ceil(problems.length / PAGE)) }} onPage={setPage} noun="rows" />
+      {skipped.length > 0 ? (
+        <div className="overflow-hidden rounded-lg border border-amber-200">
+          <table className="w-full text-sm"><thead className="bg-amber-50"><tr><th className={th}>Book row</th><th className={th}>Why it was not saved</th></tr></thead>
+            <tbody className="divide-y divide-amber-100">{slice.map((p) => <tr key={p.rowNumber}><td className="px-3 py-2">{p.rowNumber}. {p.name}</td><td className="px-3 py-2 text-amber-900">{p.message}</td></tr>)}</tbody></table>
+          <PaginationButtons info={{ page, pageSize: PAGE, totalItems: skipped.length, totalPages: Math.max(1, Math.ceil(skipped.length / PAGE)) }} onPage={setPage} noun="rows" />
         </div>
-      ) : <p className="text-sm text-emerald-700">Every confirmed row was saved.</p>}
+      ) : <p className="text-sm text-emerald-700">Every row with a usable price was saved.</p>}
       <div className="flex justify-end"><Button onClick={onClose}>Close</Button></div>
     </div>
   );

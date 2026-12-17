@@ -387,6 +387,7 @@ export async function executePriceListImport(
             unitPrice: row.unitPrice,
             validFrom: dateOnlyStringToUtcDate(row.validFrom)!,
             validTo: dateOnlyStringToUtcDate(row.validTo),
+            source: "SAP_IMPORT" as const,
           };
         })
         .filter((d): d is NonNullable<typeof d> => d !== null);
@@ -409,6 +410,7 @@ export async function executePriceListImport(
               data: {
                 unitPrice: change.incoming.unitPrice,
                 validTo: dateOnlyStringToUtcDate(change.incoming.validTo),
+                source: "SAP_IMPORT",
               },
             });
           }

@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { costUnitMatches, totalCost, unitCostFromTotal } from "@/lib/costs/line-cost-math";
+import { orderFinancials, lineFinancials } from "@/lib/pricing/line-financials";
 import Link from "next/link";
 import { toast } from "sonner";
 import { AnchoredDropdown } from "@/app/components/anchored-dropdown";
@@ -206,36 +207,20 @@ function newLine(key?: string): LineDraft {
 // (quantity x unit price) -- purely a client-side display convenience,
 // NEVER sent to the server and with no bearing on OrderLine.lineTotal,
 // which remains the APPROVED amount set later by the price-decision
-// workflow (see createOrderCore's own comment in lib/orders.ts). Showing
-// staff the arithmetic as they type is not the same as treating it as
-// approved. Uses the same scaled-bigint decimal-string arithmetic this
-// codebase always uses for money (never floats) -- mirrors lib/picking/
-// validation.ts's parseScaledDecimal/lib/fulfilment/decimal.ts's
-// formatScaledDecimal locally rather than importing across domains, this
-// codebase's own established convention (see lib/customers.ts's
-// isUniqueViolation).
-const LINE_PREVIEW_DECIMAL_PATTERN = /^\d+(\.\d{1,4})?$/;
-
-function parsePreviewScaledDecimal(value: string): bigint | null {
-  const trimmed = value.trim();
-  if (!LINE_PREVIEW_DECIMAL_PATTERN.test(trimmed)) return null;
-  const [intPart, fracPartRaw = ""] = trimmed.split(".");
-  return BigInt(intPart) * BigInt(10_000) + BigInt(fracPartRaw.padEnd(4, "0"));
-}
-
-function formatPreviewScaledDecimal(scaled: bigint): string {
-  const intPart = scaled / BigInt(10_000);
-  const fracPart = scaled % BigInt(10_000);
-  const fracText = fracPart.toString().padStart(4, "0").replace(/0+$/, "");
-  return fracText.length > 0 ? `${intPart}.${fracText}` : `${intPart}`;
-}
-
+// workflow (see createOrderCore's own comment in lib/orders.ts).
+// Milestone 31: computed by lib/pricing/line-financials.ts, which rounds
+// half-up to 4 decimals exactly as lib/order-pricing.ts does for the order
+// pages (the old local copy truncated, so a fractional quantity could
+// preview 0.0001 below what the order then showed).
 function computeLinePreviewTotal(quantityRaw: string, unitPriceRaw: string): string | null {
-  const quantity = parsePreviewScaledDecimal(quantityRaw);
-  const unitPrice = parsePreviewScaledDecimal(unitPriceRaw);
-  if (quantity === null || unitPrice === null) return null;
-  const product = (quantity * unitPrice) / BigInt(10_000);
-  return formatPreviewScaledDecimal(product);
+  const total = lineFinancials(quantityRaw, unitPriceRaw, null).sellingTotal;
+  return total === null ? null : total.replace(/\.?0+$/, "");
+}
+
+/** Money for the contribution summary: 2 decimals, up to 4 when needed. */
+function moneyText(value: string): string {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : value;
 }
 
 // A line counts as "started" only once the staff member has typed or
@@ -2057,6 +2042,23 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                 </TableFooter>
               </Table>
             </div>
+
+            {/* Milestone 31: gross contribution on goods (selling total - buying total), for people allowed to see costs.
+                A line without a price or a cost is left out of the contribution and counted, never treated as zero. */}
+            {canSeeCosts && getStartedLines(lines).length > 0 && (() => {
+              const f = orderFinancials(getStartedLines(lines).map((line) => ({ quantity: line.requestedQuantity, unitPrice: line.customerUnitPrice, unitCost: effectiveUnitCost(line).value || null })));
+              return (
+                <div className="mt-4 grid gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 text-xs sm:grid-cols-4" aria-label="Order contribution">
+                  <div><div className="text-gray-500">Selling total</div><div className="text-sm font-semibold tabular-nums text-[#17251E]">{moneyText(f.sellingTotal)}</div></div>
+                  <div><div className="text-gray-500">Buying total</div><div className="text-sm font-semibold tabular-nums text-[#17251E]">{moneyText(f.buyingTotal)}</div></div>
+                  <div><div className="text-gray-500">Gross contribution</div><div className={`text-sm font-semibold tabular-nums ${f.grossContribution?.startsWith("-") ? "text-red-700" : "text-[#17251E]"}`}>{f.grossContribution === null ? "--" : moneyText(f.grossContribution)}</div></div>
+                  <div><div className="text-gray-500">Gross contribution %</div><div className="text-sm font-semibold tabular-nums text-[#17251E]">{f.grossContributionPercent === null ? "--" : `${Number(f.grossContributionPercent).toFixed(2)}%`}</div></div>
+                  <p className="text-[11px] text-gray-500 sm:col-span-4">
+                    {f.complete ? "All lines have a unit price and a unit cost." : `Partial: ${[f.linesWithoutPrice ? `${f.linesWithoutPrice} line(s) without a unit price` : "", f.linesWithoutCost ? `${f.linesWithoutCost} line(s) without a unit cost` : ""].filter(Boolean).join(", ")}; the contribution covers only lines with both.`} Goods only: trip cash (fuel, tolls, allowances) is taken off later, per trip.
+                  </p>
+                </div>
+              );
+            })()}
 
             {/* Real-world fix ("Do not show outdated development-milestone
                 messages to users"): the underlying point -- a customer's

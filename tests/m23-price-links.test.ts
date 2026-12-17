@@ -43,8 +43,8 @@ describe("Same price as -- copies", () => {
     const c = new Date("2026-12-16T00:00:00Z");
     const copies = mirroredEntries([{ unitPrice: "1.8000", validFrom: a, validTo: b }, { unitPrice: "2.0000", validFrom: c, validTo: null }], { priceListId: "pl", productId: "k1", sapItemCode: "0651" });
     expect(copies).toEqual([
-      { priceListId: "pl", productId: "k1", sapItemCodeSnapshot: "0651", unitPrice: "1.8000", validFrom: a, validTo: b, isDemo: false },
-      { priceListId: "pl", productId: "k1", sapItemCodeSnapshot: "0651", unitPrice: "2.0000", validFrom: c, validTo: null, isDemo: false },
+      { priceListId: "pl", productId: "k1", sapItemCodeSnapshot: "0651", unitPrice: "1.8000", validFrom: a, validTo: b, isDemo: false, source: "LINKED" },
+      { priceListId: "pl", productId: "k1", sapItemCodeSnapshot: "0651", unitPrice: "2.0000", validFrom: c, validTo: null, isDemo: false, source: "LINKED" },
     ]);
   });
   it("a leader with no price leaves the follower with no price", () => {
@@ -68,9 +68,9 @@ describe("Same price as -- every selling-price write path keeps links in step", 
       expect(syncs).toBeGreaterThan(0);
     });
   }
-  it("price-admin re-syncs once per write function (add, fix, change, end, remove)", () => {
+  it("price-admin re-syncs once per write function (add, fix, change, end, remove, and the M31 price-book import)", () => {
     const src = readFileSync("lib/pricing/price-admin.ts", "utf8");
-    expect((src.match(/await syncLinkedPrices\(/g) ?? []).length).toBe(5);
+    expect((src.match(/await syncLinkedPrices\(/g) ?? []).length).toBe(6);
     expect((src.match(/followerMessage\(/g) ?? []).length).toBe(4);
   });
   it("no other file writes selling prices without being in the list above", () => {

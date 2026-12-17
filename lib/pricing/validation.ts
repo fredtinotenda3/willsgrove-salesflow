@@ -18,11 +18,14 @@ export const setProductUnitSchema = z.object({ productId: id, unit: unitCode }).
 export const addBuyingSchema = z.object({ productId: id, unitCost: money, effectiveFrom: day.optional(), note: z.string().trim().max(300).optional(), unit: unitCode.optional() }).strict();
 
 export const sheetTargetSchema = z.discriminatedUnion("kind", [z.object({ kind: z.literal("SELLING"), priceListId: id }), z.object({ kind: z.literal("BUYING") })]);
-export const applySheetSchema = z
+/** Milestone 31: saving a price book. Prices are NOT accepted from the browser; only a person's product decisions. */
+export const applyBookSchema = z
   .object({
     target: sheetTargetSchema,
     effectiveFrom: day.optional(),
     saveAliases: z.boolean().default(true),
-    rows: z.array(z.object({ name: z.string().trim().min(1).max(200), price: money, productId: id }).strict()).min(1).max(2000),
+    /** SHA-256 of the file that was reviewed; the saved file must be the same one. */
+    sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    decisions: z.array(z.object({ rowNumber: z.number().int().min(1).max(100_000), productId: id.nullable() }).strict()).max(5000),
   })
   .strict();
