@@ -1,0 +1,21 @@
+M35 - correct the Unit Cost on ALL orders (buying cost only)
+Run from: C:\Users\Accounts\Desktop\willsgrove-salesflow>
+
+1) Copy scripts\audit-order-line-prices.ts into the project (replaces the current one).
+
+2) Report (nothing saved):
+   npm run db:audit-line-prices -- --all --costs-only --selling "business-data\prices\willsgroove_price_book.xlsx" --buying "business-data\prices\Willsgrove_Buying_costs_price_book.xlsx"
+
+3) Show what would be written:
+   npm run db:audit-line-prices -- --all --costs-only --selling "business-data\prices\willsgroove_price_book.xlsx" --buying "business-data\prices\Willsgrove_Buying_costs_price_book.xlsx" --apply
+
+4) Save:
+   npm run db:audit-line-prices -- --all --costs-only --selling "business-data\prices\willsgroove_price_book.xlsx" --buying "business-data\prices\Willsgrove_Buying_costs_price_book.xlsx" --apply --confirm
+
+5) Check (expect 0 lines to correct):
+   repeat step 2
+
+6) Commit:
+   git add scripts/audit-order-line-prices.ts
+   git commit -m "feat(M35): audit-line-prices --all for buying costs"
+   git push

@@ -89,6 +89,10 @@ export const orderLineInputSchema = z.object({
   // see costs (the route drops it for everyone else).
   unitCost: optionalDecimalString,
 
+  // The typed unit cost is also saved as the product's new Buying cost (prices permission only; the route drops it
+  // for everyone else and saves only when the line's unit is the product's unit).
+  saveCostToBook: z.boolean().optional(),
+
   salesNotes: z.string().trim().max(1000).nullable().optional(),
 });
 

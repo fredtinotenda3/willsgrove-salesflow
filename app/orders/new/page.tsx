@@ -142,6 +142,11 @@ type LineDraft = {
   unitCost: string;
   totalCostTyped: string;
   costOnFile: CostOnFile | null;
+  // True once a person has typed in the cost (or total cost) box: from then on the box shows exactly what they typed,
+  // even while it is empty, instead of falling back to the cost on file. "Use Buying costs" turns it off again.
+  costOverridden: boolean;
+  // A typed cost is also saved as the product's new Buying cost (prices permission, same unit as the product).
+  saveCostToBook: boolean;
   // Why there is no cost to show (no product matched, or the product has no cost), set by the batch lookup.
   costNote: string | null;
   suggestions: ProductSuggestion[];
@@ -192,6 +197,8 @@ function newLine(key?: string): LineDraft {
     unitCost: "",
     totalCostTyped: "",
     costOnFile: null,
+    costOverridden: false,
+    saveCostToBook: false,
     costNote: null,
     suggestions: [],
     showSuggestions: false,
@@ -248,9 +255,23 @@ function getStartedLines(lines: LineDraft[]): LineDraft[] {
 
 /** The unit cost shown for a line: what was typed, else the buying cost on file when it is in the line's own unit, else empty. */
 function effectiveUnitCost(line: LineDraft): { value: string; auto: boolean } {
-  if (line.unitCost.trim() !== "") return { value: line.unitCost, auto: false };
+  if (line.costOverridden || line.unitCost.trim() !== "") return { value: line.unitCost, auto: false };
   if (line.costOnFile && costUnitMatches(line.costOnFile.unitOfMeasure, line.requestedUnitCode)) return { value: line.costOnFile.unitCost, auto: true };
   return { value: "", auto: false };
+}
+
+/**
+ * Whether a typed cost can also be saved as the product's Buying cost: "OFFER" (show the tick box), "HIDE" (nothing to
+ * offer), or a short reason. Buying costs are kept per the product's own unit, so a cost typed for another kind of
+ * unit (a per-KG line on a box product) stays on the order only. The server checks this again before saving.
+ */
+function costBookOffer(line: LineDraft): "OFFER" | "HIDE" | string {
+  const typed = line.unitCost.trim();
+  if (!line.costOverridden || !line.productId || !/^\d{1,14}(\.\d{1,4})?$/.test(typed) || Number(typed) <= 0) return "HIDE";
+  const unit = line.requestedUnitCode.trim();
+  if (line.costOnFile && !costUnitMatches(line.costOnFile.unitOfMeasure, unit)) return `Buying costs for this product are per ${line.costOnFile.unitOfMeasure}; this cost per ${unit || "?"} stays on this order only.`;
+  if (line.costOnFile && Number(line.costOnFile.unitCost) === Number(typed)) return "HIDE";
+  return "OFFER";
 }
 
 function blankToUndefined(value: string): string | undefined {
@@ -264,6 +285,7 @@ type CreateOrderResponse = {
   fieldErrors?: Record<string, string>;
   order?: { id: string; reference: string };
   idempotentReplay?: boolean;
+  costBookUpdates?: { lineNumber: number; saved: boolean; message: string }[];
 };
 
 type DocumentUploadState = {
@@ -510,7 +532,7 @@ export default function NewOrderPage() {
       .map((line) => {
         const code = line.sapItemCodeSnapshot ?? (/^\d{2,10}$/.test(line.productQuery.trim()) ? line.productQuery.trim() : null);
         const description = line.originalProductDescription.trim() || (line.productId ? "" : line.productQuery.trim());
-        const sig = line.unitCost.trim() !== "" || (!line.productId && !code && description.length < 3) ? "" : `${line.productId ?? ""}|${code ?? ""}|${description.toLowerCase()}`;
+        const sig = line.costOverridden || line.unitCost.trim() !== "" || (!line.productId && !code && description.length < 3) ? "" : `${line.productId ?? ""}|${code ?? ""}|${description.toLowerCase()}`;
         return { key: line.key, productId: line.productId, code, description, sig };
       })
       .filter((l) => l.sig !== "" && costAsked.current.get(l.key) !== l.sig);
@@ -1195,6 +1217,7 @@ export default function NewOrderPage() {
         // A line with no catalogue product cannot be costed by the server from an id, so the cost found from its
         // code or description (shown in the box) is sent with it.
         ...(canSeeCosts ? { unitCost: blankToUndefined(line.unitCost) ?? (line.productId ? undefined : blankToUndefined(effectiveUnitCost(line).value)) } : {}),
+        ...(canSeeCosts && costBookOffer(line) === "OFFER" && line.saveCostToBook ? { saveCostToBook: true } : {}),
       })),
     };
 
@@ -1254,6 +1277,10 @@ export default function NewOrderPage() {
 
       setCreatedOrder(data.order);
       toast.success("Order created", { description: data.order.reference });
+      const bookSaved = (data.costBookUpdates ?? []).filter((u) => u.saved);
+      const bookNotSaved = (data.costBookUpdates ?? []).filter((u) => !u.saved);
+      if (bookSaved.length > 0) toast.success(`Buying costs updated for ${bookSaved.length} product(s)`, { description: bookSaved.map((u) => `line ${u.lineNumber}: ${u.message}`).join(" · ") });
+      if (bookNotSaved.length > 0) toast.warning(`${bookNotSaved.length} cost(s) kept on the order only, not saved to Buying costs`, { description: bookNotSaved.map((u) => `line ${u.lineNumber}: ${u.message}`).join(" · ") });
       learnFromConfirmedOrder(selectedCustomer.id, startedLines);
 
       if (selectedFiles.length > 0) {
@@ -1997,7 +2024,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               type="text"
                               inputMode="decimal"
                               value={effectiveUnitCost(line).value}
-                              onChange={(event) => updateLine(line.key, { unitCost: event.target.value, totalCostTyped: "" })}
+                              onChange={(event) => updateLine(line.key, { unitCost: event.target.value, totalCostTyped: "", costOverridden: true, saveCostToBook: line.costOverridden ? line.saveCostToBook : true })}
                               placeholder="Required"
                               required
                               aria-required="true"
@@ -2014,8 +2041,33 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             )}
                             {!line.costOnFile && line.unitCost.trim() === "" && line.costNote && <p className="truncate px-2 pb-1 text-[9px] text-gray-400" title={line.costNote}>{line.costNote}</p>}
                             {costAbovePrice(line.customerUnitPrice, effectiveUnitCost(line).value) && (
-                              <p role="alert" className="px-2 pb-1 text-[9px] font-semibold text-red-700">Cost is above the selling price: this line loses money.</p>
+                              <p role="alert" className="px-2 pb-1 text-[9px] font-semibold text-red-700">Cost is above the selling price: this line loses money. Check the unit price and the unit cost; both can be corrected here.</p>
                             )}
+                            {line.costOverridden && line.costOnFile && (
+                              <button
+                                type="button"
+                                className="block px-2 pb-1 text-left text-[9px] text-blue-700 underline"
+                                onClick={() => updateLine(line.key, { unitCost: "", totalCostTyped: "", costOverridden: false, saveCostToBook: false })}
+                              >
+                                Use Buying costs ({line.costOnFile.unitCost} per {line.costOnFile.unitOfMeasure})
+                              </button>
+                            )}
+                            {(() => {
+                              const offer = costBookOffer(line);
+                              if (offer === "HIDE") return null;
+                              if (offer !== "OFFER") return <p className="px-2 pb-1 text-[9px] text-amber-700">{offer}</p>;
+                              return (
+                                <label className="flex items-center gap-1 px-2 pb-1 text-[9px] text-gray-700">
+                                  <input
+                                    type="checkbox"
+                                    checked={line.saveCostToBook}
+                                    onChange={(event) => updateLine(line.key, { saveCostToBook: event.target.checked })}
+                                    aria-label={`Also save as the Buying cost, line ${index + 1}`}
+                                  />
+                                  Also save as the Buying cost for this product
+                                </label>
+                              );
+                            })()}
                           </TableCell>
                         )}
                         {canSeeCosts && (
@@ -2028,7 +2080,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               onChange={(event) => {
                                 const typed = event.target.value;
                                 const unit = unitCostFromTotal(line.requestedQuantity, typed);
-                                updateLine(line.key, { totalCostTyped: typed, unitCost: unit ?? "" });
+                                updateLine(line.key, { totalCostTyped: typed, unitCost: unit ?? "", costOverridden: true, saveCostToBook: line.costOverridden ? line.saveCostToBook : true });
                               }}
                               placeholder="Total"
                               aria-label={`Total cost, line ${index + 1}`}

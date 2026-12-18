@@ -24,7 +24,11 @@
  *   re-link -> productId / sapItemCodeSnapshot to the product that IS the PO item, and requestedUnitCode to its unit
  *            when the line was in another kind of unit (the quantity is the PO's and is kept)
  * Every change is an AuditEvent with the value before, the value after, the book file, its SHA-256 and row.
- * Safe to run again: a corrected line reports OK. Scope is required (--trip or --order): it never touches every order.
+ * Safe to run again: a corrected line reports OK.
+ * Scope is required: --trip / --order, or --all for every order that is not CANCELLED or REJECTED. --all corrects
+ * buying costs only (--costs-only is required with it): a customer's selling price is that customer's, and the Selling
+ * Prices book is not every customer's price list. With --all, each order is saved in its own transaction, so one order
+ * that changed while checking does not hold back the others; it is reported and left as it was.
  */
 import "dotenv/config";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -53,7 +57,10 @@ async function readBook(file: string | undefined, expect: "SELLING_BOOK" | "BUYI
 async function main() {
   const trips = many("trip").map((v) => v.toUpperCase());
   const orders = many("order").map((v) => v.toUpperCase());
-  if (trips.length === 0 && orders.length === 0) throw new Error("Say which orders to check: --trip TRP-... and/or --order ORD-... (repeatable). It never checks every order at once.");
+  const all = flag("all");
+  if (all && (trips.length || orders.length)) throw new Error("Use --all on its own, or name --trip / --order; not both.");
+  if (!all && trips.length === 0 && orders.length === 0) throw new Error("Say which orders to check: --trip TRP-... and/or --order ORD-... (repeatable), or --all --costs-only for every order.");
+  if (all && !flag("costs-only")) throw new Error("--all corrects buying costs only: add --costs-only. Selling prices differ per customer, so they are checked per trip or order.");
   const apply = flag("apply");
   const confirm = flag("confirm");
   const doPrices = !flag("costs-only");
@@ -79,7 +86,9 @@ async function main() {
     const dateByOrder = new Map<string, string>();
     for (const t of tripRows) for (const d of t.dispatchRecords) dateByOrder.set(d.orderId, businessDate(t.departedAt ?? t.createdAt));
     const orderRows = await prisma.customerOrder.findMany({
-      where: { OR: [{ id: { in: [...dateByOrder.keys()] } }, ...(orders.length ? [{ reference: { in: orders } }] : [])] },
+      where: all
+        ? { status: { notIn: ["CANCELLED", "REJECTED"] } }
+        : { OR: [{ id: { in: [...dateByOrder.keys()] } }, ...(orders.length ? [{ reference: { in: orders } }] : [])] },
       orderBy: { reference: "asc" },
       select: {
         id: true,
@@ -183,7 +192,7 @@ async function main() {
       `Generated ${new Date().toISOString()} -- ${apply ? (confirm ? "APPLY (the corrections below are written in one transaction)" : "APPLY DRY RUN (nothing written)") : "REPORT ONLY (nothing written)"}`,
       `Selling Prices book: ${selling.fileName} [sheet ${selling.sheetName}, sha256 ${selling.sha256.slice(0, 16)}...]`,
       `Buying Costs book:   ${buying.fileName} [sheet ${buying.sheetName}, sha256 ${buying.sha256.slice(0, 16)}...]`,
-      `Scope: ${[...trips, ...orders].join(", ")} -> ${scoped.length} USD order(s)${skipped.length ? `, ${skipped.length} non-USD order(s) skipped (${skipped.map((o) => o.reference).join(", ")})` : ""}`,
+      `Scope: ${all ? "ALL orders (not cancelled or rejected)" : [...trips, ...orders].join(", ")} -> ${scoped.length} USD order(s)${skipped.length ? `, ${skipped.length} non-USD order(s) skipped (${skipped.map((o) => o.reference).join(", ")})` : ""}`,
       "",
       `Lines checked ............................. ${s.lines}`,
       `Selling price: ${v(s.price)}`,
@@ -224,9 +233,9 @@ async function main() {
       console.log("\nNothing to correct.");
       return;
     }
-    await prisma.$transaction(
+    const saveBatch = (batch: LineAudit[]) => prisma.$transaction(
       async (tx) => {
-        for (const a of toWrite) {
+        for (const a of batch) {
           // Re-read under a row lock: write only if the line is still as it was when checked.
           const now = await tx.$queryRaw<{ approvedUnitPrice: Prisma.Decimal | null; customerUnitPrice: Prisma.Decimal | null; unitCost: Prisma.Decimal | null; unitCostSource: string | null; productId: string | null; requestedUnitCode: string }[]>`SELECT "approvedUnitPrice", "customerUnitPrice", "unitCost", "unitCostSource", "productId", "requestedUnitCode" FROM "OrderLine" WHERE "id" = ${a.line.orderLineId} FOR UPDATE`;
           const row = now[0];
@@ -291,6 +300,30 @@ async function main() {
       },
       { timeout: 120_000, maxWait: 15_000 }
     );
+    if (!all) {
+      await saveBatch(toWrite);
+    } else {
+      const byOrder = new Map<string, LineAudit[]>();
+      for (const a of toWrite) byOrder.set(a.line.orderReference, [...(byOrder.get(a.line.orderReference) ?? []), a]);
+      let saved = 0;
+      const failed: string[] = [];
+      for (const [ref, batch] of byOrder) {
+        try {
+          await saveBatch(batch);
+          saved += batch.length;
+          console.log(`  saved ${ref}: ${batch.length} line(s)`);
+        } catch (error) {
+          failed.push(`${ref}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      if (failed.length) {
+        console.log(`\nSAVED ${saved} line(s); ${failed.length} order(s) NOT saved (left exactly as they were):`);
+        for (const f of failed) console.log(`  ${f}`);
+        console.log("Run the same command again to pick them up.");
+        process.exitCode = 1;
+        return;
+      }
+    }
     console.log(`\nSAVED: ${toWrite.length} line(s) corrected under ${actor.email}. Run the same command without --apply to see them reported as OK.`);
   } finally {
     await prisma.$disconnect();

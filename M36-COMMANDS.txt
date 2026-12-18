@@ -1,0 +1,21 @@
+M36 - Unit Cost on a new order can be corrected, and saved to Buying costs
+Run from: C:\Users\Accounts\Desktop\willsgrove-salesflow>
+No database migration in this round.
+
+1) Copy the files into the project (same paths).
+
+2) Check:
+   npx tsc --noEmit
+   npx vitest run tests/order-validation.test.ts
+
+3) Try it (npm run dev, then /orders/new):
+   - pick a product whose Buying cost is above the Unit Price (the red "loses money" note shows)
+   - select the Unit Cost box, delete it and type the correct cost: the box keeps what you type
+   - leave "Also save as the Buying cost for this product" ticked and create the order
+   - a toast says "Buying costs updated"; the Prices page > Buying tab shows the new cost from today
+   - "Use Buying costs (...)" under the box puts the cost on file back
+
+4) Commit and push:
+   git add app/api/orders/route.ts app/orders/new/page.tsx lib/order-validation.ts lib/costs/save-typed-cost.ts tests/m36-typed-cost-db.integration.test.ts
+   git commit -m "feat(M36): correct unit cost on orders and save it to Buying costs"
+   git push

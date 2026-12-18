@@ -11,6 +11,7 @@ import { costForLine, resolveProductCosts } from "@/lib/order-cost-resolution";
 import { lookupLineCosts } from "@/lib/costs/line-cost-lookup";
 import { costUnitMatches } from "@/lib/costs/line-cost-math";
 import { prisma } from "@/lib/prisma";
+import { saveTypedCostsToBook } from "@/lib/costs/save-typed-cost";
 
 export async function GET(request: NextRequest) {
   const auth = await requireUserOrResponse();
@@ -85,7 +86,10 @@ export async function POST(request: NextRequest) {
     // itself), whatever the browser sent.
     const actor = await loadPriceActor(user.id);
     if (!actor || !hasPricePermission(actor)) {
-      for (const line of parsed.data.lines) delete line.unitCost;
+      for (const line of parsed.data.lines) {
+        delete line.unitCost;
+        delete line.saveCostToBook;
+      }
     } else {
       // For people who can see costs the unit cost is required on every line,
       // like the unit price: typed, or found in Buying costs in the line's unit.
@@ -125,8 +129,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Typed costs the person asked to keep become the products' new Buying costs. This runs after the order is saved and
+    // never undoes it: a cost that cannot be saved (another unit, not a valid cost) stays on the order and is reported.
+    const costBookUpdates =
+      actor && hasPricePermission(actor) && !result.idempotentReplay && result.order
+        ? await saveTypedCostsToBook(parsed.data.lines, { orderReference: result.order.reference, actorId: actor.id })
+        : [];
+
     return NextResponse.json(
-      { success: true, order: result.order, idempotentReplay: result.idempotentReplay },
+      { success: true, order: result.order, idempotentReplay: result.idempotentReplay, costBookUpdates },
       { status: result.idempotentReplay ? 200 : 201, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
