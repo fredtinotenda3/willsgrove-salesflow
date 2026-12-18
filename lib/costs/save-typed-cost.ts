@@ -28,7 +28,7 @@ export type CostBookUpdate = { lineNumber: number; saved: boolean; message: stri
 
 const COST_PATTERN = /^\d{1,14}(\.\d{1,4})?$/;
 
-export async function saveTypedCostsToBook(lines: TypedCostLine[], ctx: { orderReference: string; actorId: string }): Promise<CostBookUpdate[]> {
+export async function saveTypedCostsToBook(lines: TypedCostLine[], ctx: { orderReference: string; actorId: string; lineNumber?: number }): Promise<CostBookUpdate[]> {
   const wanted = lines
     .map((line, index) => ({ line, lineNumber: index + 1 }))
     .filter(({ line }) => line.saveCostToBook === true && line.productId && line.unitCost != null && String(line.unitCost).trim() !== "");
@@ -70,10 +70,10 @@ export async function saveTypedCostsToBook(lines: TypedCostLine[], ctx: { orderR
       continue;
     }
     try {
-      const result = await addBuyingCost({ productId: product.id, unitCost: typed, note: `Corrected on order ${ctx.orderReference}, line ${lineNumber}.` }, ctx.actorId);
+      const result = await addBuyingCost({ productId: product.id, unitCost: typed, note: `Corrected on order ${ctx.orderReference}, line ${ctx.lineNumber ?? lineNumber}.` }, ctx.actorId);
       if (result.ok) {
         savedForProduct.set(product.id, typed);
-        out.push({ lineNumber, saved: true, message: `${product.sapItemCode} ${product.itemName} now ${typed} per ${unit}` });
+        out.push({ lineNumber: ctx.lineNumber ?? lineNumber, saved: true, message: `${product.sapItemCode} ${product.itemName} now ${typed} per ${unit}` });
       } else {
         out.push({ lineNumber, saved: false, message: `${product.sapItemCode}: ${result.message}` });
       }

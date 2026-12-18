@@ -438,6 +438,47 @@ export default function NewOrderPage() {
 
   // Milestone 33: lines whose unit cost is above the unit price. Warned per line, in a banner, and by a toast when one
   // appears; saving is not blocked (a loss-making line can be a deliberate decision), but it cannot go unnoticed.
+  // "Update Buying cost to X": saves the typed cost as the product's Buying cost now (audited, product's own unit
+  // only), then the line shows it as "From Buying costs" like any other cost on file.
+  const [savingCostKey, setSavingCostKey] = useState<string | null>(null);
+  async function updateBuyingCostNow(line: LineDraft, lineNumber: number) {
+    if (!line.productId) return;
+    const cost = line.unitCost.trim();
+    const unit = line.requestedUnitCode.trim().toUpperCase();
+    setSavingCostKey(line.key);
+    try {
+      const res = await fetch("/api/orders/buying-cost", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ productId: line.productId, unitCost: cost, unit, lineNumber }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string };
+      if (!res.ok || !data.success) {
+        toast.error("Buying cost not updated", { description: data.message ?? "Try again." });
+        return;
+      }
+      setLines((prev) =>
+        prev.map((l) =>
+          l.productId === line.productId && costUnitMatches(unit, l.requestedUnitCode)
+            ? {
+                ...l,
+                costOnFile: { unitCost: cost, unitOfMeasure: unit },
+                costNote: null,
+                // the line whose cost was saved now simply uses the Buying cost
+                ...(l.key === line.key ? { unitCost: "", totalCostTyped: "", costOverridden: false, saveCostToBook: false } : {}),
+              }
+            : l
+        )
+      );
+      toast.success("Buying cost updated", { description: data.message });
+    } catch {
+      toast.error("Buying cost not updated", { description: "Check your connection and try again." });
+    } finally {
+      setSavingCostKey(null);
+    }
+  }
+
   const lossLines = canSeeCosts ? getStartedLines(lines).filter((line) => costAbovePrice(line.customerUnitPrice, effectiveUnitCost(line).value)) : [];
   const lossCount = lossLines.length;
   const lastLossCount = useRef(0);
@@ -1217,7 +1258,6 @@ export default function NewOrderPage() {
         // A line with no catalogue product cannot be costed by the server from an id, so the cost found from its
         // code or description (shown in the box) is sent with it.
         ...(canSeeCosts ? { unitCost: blankToUndefined(line.unitCost) ?? (line.productId ? undefined : blankToUndefined(effectiveUnitCost(line).value)) } : {}),
-        ...(canSeeCosts && costBookOffer(line) === "OFFER" && line.saveCostToBook ? { saveCostToBook: true } : {}),
       })),
     };
 
@@ -1390,7 +1430,7 @@ export default function NewOrderPage() {
           </div>
         </header>
 
-        <form onSubmit={handleSubmit} className="space-y-6 p-8">
+        <form onSubmit={handleSubmit} noValidate className="space-y-6 p-8">
           <div className="flex items-center justify-between">
 <Button asChild variant="ghost" size="sm" className="text-xs font-semibold text-gray-500">
               <Link href="/orders">
@@ -2049,25 +2089,20 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               const offer = costBookOffer(line);
                               if (offer === "HIDE") return null;
                               if (offer !== "OFFER") return <p className="whitespace-normal px-2 pb-1 text-[9px] text-gray-500">{offer}</p>;
-                              if (!line.saveCostToBook) {
-                                return (
-                                  <button
+                              return (
+                                <div className="px-2 pb-1">
+                                  <Button
                                     type="button"
-                                    onClick={() => updateLine(line.key, { saveCostToBook: true })}
-                                    className="mx-2 mb-1 rounded border border-green-700 px-1.5 py-0.5 text-[10px] font-medium text-green-800 hover:bg-green-50"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={savingCostKey === line.key}
+                                    onClick={() => updateBuyingCostNow(line, index + 1)}
+                                    className="h-auto w-full whitespace-normal border-green-700 px-1.5 py-1 text-left text-[10px] font-medium leading-tight text-green-800 hover:bg-green-50"
                                     aria-label={`Update the Buying cost to ${line.unitCost.trim()}, line ${index + 1}`}
                                   >
-                                    Update Buying cost to {line.unitCost.trim()}
-                                  </button>
-                                );
-                              }
-                              return (
-                                <p className="whitespace-normal px-2 pb-1 text-[10px] text-green-800">
-                                  ✓ Buying cost will be {line.unitCost.trim()}{" "}
-                                  <button type="button" className="text-gray-500 underline" onClick={() => updateLine(line.key, { saveCostToBook: false })}>
-                                    cancel
-                                  </button>
-                                </p>
+                                    {savingCostKey === line.key ? "Saving…" : `Update Buying cost to ${line.unitCost.trim()}`}
+                                  </Button>
+                                </div>
                               );
                             })()}
                           </TableCell>

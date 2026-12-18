@@ -160,9 +160,18 @@ describe("cost above price warning", () => {
   });
   it("warns on the line, in a banner and by toast, without blocking the save", () => {
     const page = read("app/orders/new/page.tsx");
-    expect(page).toContain("Cost is above the selling price: this line loses money.");
+    expect(page).toContain("Cost is above the unit price.");
     expect(page).toContain(`toast.warning("Buying cost is above the selling price"`);
     expect(page).not.toMatch(/lossCount > 0\) return \{ error/);
+    // M36: the browser's own required-field check is off, so only the page's checks (with a toast) can stop a submit.
+    expect(page).toMatch(/<form onSubmit=\{handleSubmit\} noValidate/);
+  });
+  it("M36: Update Buying cost saves straight away through the guarded route, in the product's unit", () => {
+    const page = read("app/orders/new/page.tsx");
+    expect(page).toContain(`fetch("/api/orders/buying-cost"`);
+    const route = read("app/api/orders/buying-cost/route.ts");
+    expect(route).toContain("priceMutation(");
+    expect(route).toContain("saveTypedCostsToBook(");
   });
 });
 
