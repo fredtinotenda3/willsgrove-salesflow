@@ -269,7 +269,7 @@ function costBookOffer(line: LineDraft): "OFFER" | "HIDE" | string {
   const typed = line.unitCost.trim();
   if (!line.costOverridden || !line.productId || !/^\d{1,14}(\.\d{1,4})?$/.test(typed) || Number(typed) <= 0) return "HIDE";
   const unit = line.requestedUnitCode.trim();
-  if (line.costOnFile && !costUnitMatches(line.costOnFile.unitOfMeasure, unit)) return `Buying costs for this product are per ${line.costOnFile.unitOfMeasure}; this cost per ${unit || "?"} stays on this order only.`;
+  if (line.costOnFile && !costUnitMatches(line.costOnFile.unitOfMeasure, unit)) return `Used on this order only (Buying cost is per ${line.costOnFile.unitOfMeasure}).`;
   if (line.costOnFile && Number(line.costOnFile.unitCost) === Number(typed)) return "HIDE";
   return "OFFER";
 }
@@ -2024,7 +2024,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               type="text"
                               inputMode="decimal"
                               value={effectiveUnitCost(line).value}
-                              onChange={(event) => updateLine(line.key, { unitCost: event.target.value, totalCostTyped: "", costOverridden: true, saveCostToBook: line.costOverridden ? line.saveCostToBook : true })}
+                              onChange={(event) => updateLine(line.key, { unitCost: event.target.value, totalCostTyped: "", costOverridden: true, saveCostToBook: line.costOverridden ? line.saveCostToBook : false })}
                               placeholder="Required"
                               required
                               aria-required="true"
@@ -2041,37 +2041,33 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             )}
                             {!line.costOnFile && line.unitCost.trim() === "" && line.costNote && <p className="truncate px-2 pb-1 text-[9px] text-gray-400" title={line.costNote}>{line.costNote}</p>}
                             {costAbovePrice(line.customerUnitPrice, effectiveUnitCost(line).value) && (
-                              <p role="alert" className="px-2 pb-1 text-[9px] font-semibold text-red-700">Cost is above the selling price: this line loses money. Check the unit price and the unit cost; both can be corrected here.</p>
-                            )}
-                            {line.costOverridden && line.unitCost.trim() !== "" && (
-                              <p className="px-2 pb-1 text-[9px] font-semibold text-green-700">
-                                Using your cost: {line.unitCost.trim()} per {line.requestedUnitCode.trim() || "unit"}
-                                {line.costOnFile ? ` (Buying costs had ${line.costOnFile.unitCost} per ${line.costOnFile.unitOfMeasure})` : ""}
-                              </p>
-                            )}
-                            {line.costOverridden && line.costOnFile && (
-                              <button
-                                type="button"
-                                className="block px-2 pb-1 text-left text-[9px] text-gray-500 underline"
-                                onClick={() => updateLine(line.key, { unitCost: "", totalCostTyped: "", costOverridden: false, saveCostToBook: false })}
-                              >
-                                Undo: go back to {line.costOnFile.unitCost}
-                              </button>
+                              <p role="alert" className="whitespace-normal px-2 pb-1 text-[9px] font-semibold text-red-700">Cost is above the unit price.</p>
                             )}
                             {(() => {
+                              // A typed cost is always the cost used on this line. Updating Buying costs is a separate,
+                              // explicit choice: one click on the button, which can be cancelled before submitting.
                               const offer = costBookOffer(line);
                               if (offer === "HIDE") return null;
-                              if (offer !== "OFFER") return <p className="px-2 pb-1 text-[9px] text-amber-700">{offer}</p>;
+                              if (offer !== "OFFER") return <p className="whitespace-normal px-2 pb-1 text-[9px] text-gray-500">{offer}</p>;
+                              if (!line.saveCostToBook) {
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateLine(line.key, { saveCostToBook: true })}
+                                    className="mx-2 mb-1 rounded border border-green-700 px-1.5 py-0.5 text-[10px] font-medium text-green-800 hover:bg-green-50"
+                                    aria-label={`Update the Buying cost to ${line.unitCost.trim()}, line ${index + 1}`}
+                                  >
+                                    Update Buying cost to {line.unitCost.trim()}
+                                  </button>
+                                );
+                              }
                               return (
-                                <label className="flex items-center gap-1 px-2 pb-1 text-[9px] text-gray-700">
-                                  <input
-                                    type="checkbox"
-                                    checked={line.saveCostToBook}
-                                    onChange={(event) => updateLine(line.key, { saveCostToBook: event.target.checked })}
-                                    aria-label={`Also save as the Buying cost, line ${index + 1}`}
-                                  />
-                                  Also update Buying costs to {line.unitCost.trim()} per {line.requestedUnitCode.trim()} for this product
-                                </label>
+                                <p className="whitespace-normal px-2 pb-1 text-[10px] text-green-800">
+                                  ✓ Buying cost will be {line.unitCost.trim()}{" "}
+                                  <button type="button" className="text-gray-500 underline" onClick={() => updateLine(line.key, { saveCostToBook: false })}>
+                                    cancel
+                                  </button>
+                                </p>
                               );
                             })()}
                           </TableCell>
@@ -2086,7 +2082,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               onChange={(event) => {
                                 const typed = event.target.value;
                                 const unit = unitCostFromTotal(line.requestedQuantity, typed);
-                                updateLine(line.key, { totalCostTyped: typed, unitCost: unit ?? "", costOverridden: true, saveCostToBook: line.costOverridden ? line.saveCostToBook : true });
+                                updateLine(line.key, { totalCostTyped: typed, unitCost: unit ?? "", costOverridden: true, saveCostToBook: line.costOverridden ? line.saveCostToBook : false });
                               }}
                               placeholder="Total"
                               aria-label={`Total cost, line ${index + 1}`}
