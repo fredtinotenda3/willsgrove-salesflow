@@ -1,0 +1,14 @@
+M36.3 - Submit with loss lines; "Update Buying cost" saves straight away
+Run from: C:\Users\Accounts\Desktop\willsgrove-salesflow>
+No database migration. Contains the full M36 set (safe to copy over M36 / M36.1 / M36.2).
+
+1) Copy the files into the project (same paths).
+
+2) Check:
+   npx tsc --noEmit
+   npx vitest run tests/m33-trip-cost-and-orders.test.ts tests/order-validation.test.ts
+
+3) Commit and push:
+   git add app/orders/new/page.tsx app/api/orders/buying-cost/route.ts app/api/orders/route.ts lib/order-validation.ts lib/costs/save-typed-cost.ts tests/m33-trip-cost-and-orders.test.ts tests/m36-typed-cost-db.integration.test.ts
+   git commit -m "fix(M36.3): submit with loss lines; Update Buying cost saves immediately"
+   git push
