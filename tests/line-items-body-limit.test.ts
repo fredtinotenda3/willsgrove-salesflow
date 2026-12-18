@@ -6,6 +6,11 @@ function orderBody(lineCount: number) {
   return {
     customerId: "cmwx925fl004do658hrh60lpu",
     customerPoReference: "180506",
+    // Milestone 33: required on the New Order page.
+    salespersonId: "cmwx925fl004do658hrh60lpu",
+    orderDate: "2026-12-18",
+    requestedDeliveryDate: "2026-12-19",
+    deliveryAddress: "12 Main St, Harare",
     source: "EMAIL",
     idempotencyKey: "a3f1c2d4-1111-4222-8333-944455556666",
     lines: Array.from({ length: lineCount }, (_, i) => ({

@@ -83,7 +83,7 @@ export async function listPlannableOrders(includeDemo = false, withCosts = false
       receivedAt: true,
       customer: { select: { name: true } },
       customerLocation: { select: { label: true, addressLine1: true, city: true } },
-      lines: { select: { id: true, createdAt: true, productId: true, requestedUnitCode: true, unitCost: true, approvedUnitPrice: true, customerUnitPrice: true, matchedSapInvoiceLines: { where: { sapInvoice: { isCancelledOrReversed: false } }, select: { sapInvoice: { select: { sapDocNum: true } } } } } },
+      lines: { select: { id: true, createdAt: true, productId: true, requestedUnitCode: true, unitCost: true, unitCostSource: true, approvedUnitPrice: true, customerUnitPrice: true, matchedSapInvoiceLines: { where: { sapInvoice: { isCancelledOrReversed: false } }, select: { sapInvoice: { select: { sapDocNum: true } } } } } },
     },
   });
   const truncated = orders.length > MAX_CANDIDATES;
@@ -110,7 +110,7 @@ export async function listPlannableOrders(includeDemo = false, withCosts = false
     if (withCosts && o.currency === "USD") {
       for (const l of waiting) {
         const row = l.productId ? resolveEffectiveCost(costsByProduct.get(l.productId) ?? [], "USD", today) : null;
-        const unitCost = pickUnitCost({ row, lineUnit: l.requestedUnitCode, frozen: l.unitCost ? { unitCost: l.unitCost, enteredOn: businessDate(l.createdAt) } : null });
+        const unitCost = pickUnitCost({ row, lineUnit: l.requestedUnitCode, frozen: l.unitCost ? { unitCost: l.unitCost, enteredOn: businessDate(l.createdAt), source: l.unitCostSource } : null });
         if (unitCost.status !== "COSTED") {
           costMissingLines += 1;
           goodsCost = null;

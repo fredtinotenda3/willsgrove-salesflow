@@ -51,7 +51,7 @@ describe("which cost applies to a line", () => {
 });
 
 describe("order line input", () => {
-  const base = { customerId: "c1", source: "MANUAL", lines: [{ originalProductDescription: "X", requestedQuantity: "1", requestedUnitCode: "KG", customerUnitPrice: "3" }] };
+  const base = { customerId: "c1", customerPoReference: "PO-1", salespersonId: "u1", orderDate: "2026-12-18", requestedDeliveryDate: "2026-12-19", deliveryAddress: "12 Main St", source: "MANUAL", lines: [{ originalProductDescription: "X", requestedQuantity: "1", requestedUnitCode: "KG", customerUnitPrice: "3" }] };
   it("accepts a unit cost and rejects a negative or non-numeric one", () => {
     expect(createOrderSchema.safeParse({ ...base, lines: [{ ...base.lines[0], unitCost: "1.5" }] }).success).toBe(true);
     expect(createOrderSchema.safeParse({ ...base, lines: [{ ...base.lines[0], unitCost: "-1" }] }).success).toBe(false);

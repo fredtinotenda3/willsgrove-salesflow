@@ -53,7 +53,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
           lines: {
             select: {
               dispatchedQuantity: true,
-              orderLine: { select: { createdAt: true, approvedUnitPrice: true, customerUnitPrice: true, unitCost: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true } } } },
+              orderLine: { select: { id: true, orderId: true, createdAt: true, approvedUnitPrice: true, customerUnitPrice: true, unitCost: true, unitCostSource: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true } } } },
               deliveryLine: { select: { acceptedQuantity: true, rejectedQuantity: true, writtenOffQuantity: true, dispositionRecordedAt: true } },
             },
           },
@@ -95,11 +95,14 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
           if (l.currency !== CONTRIBUTION_CURRENCY) continue;
           add(l.category === "FUEL" && l.paymentMethod === "FUEL_CARD" ? "Fuel (company fuel account)" : TRIP_EXPENSE_LABELS[l.category as TripExpenseCategoryValue], l.amount);
         }
+      } else if (usd.settledWithoutSpend && usdCash && !D(usdCash.cashReturned).isZero()) {
+        // Settled with no spend itemised and some cash returned: the cost is the cash given less the cash returned, which cannot be split by purpose.
+        add("Cash given less cash returned (spend not itemised)", usd.tripCash.amount);
       } else {
         for (const a of advances) if (a.state === "ISSUED" && a.currency === CONTRIBUTION_CURRENCY) add(TRIP_EXPENSE_LABELS[a.purpose as TripExpenseCategoryValue], a.amount);
       }
       const lines: CostBreakdownLine[] = [...breakdown.entries()].filter(([, v]) => !v.isZero()).map(([label, amount]) => ({ label, amount: amount.toFixed(2) }));
-      tripCost = { total: usd.tripCash.amount, basis: usd.tripCash.basis === "ACTUAL" ? "ACTUAL" : "ADVANCE", breakdown: lines };
+      tripCost = { total: usd.tripCash.amount, basis: usd.tripCash.basis === "ACTUAL" ? "ACTUAL" : "ADVANCE", breakdown: lines, settledWithoutSpend: usd.settledWithoutSpend };
     }
     const stopKeyById = new Map(t.stops.map((s) => [s.id, s.stopKey]));
     const orders = new Map<string, ContribOrderInput>();
@@ -112,10 +115,11 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
         const row = pid ? resolveEffectiveCost(costsByProduct.get(pid) ?? [], CONTRIBUTION_CURRENCY, date) : null;
         // One rule for the whole app (lib/contribution/line-unit-cost.ts): the latest dated product cost in the line's unit,
         // else the cost frozen on the order line (dated the day it was entered), else not costed. Never zero, never converted.
-        const frozen = l.orderLine.unitCost && d.order.currency === CONTRIBUTION_CURRENCY ? { unitCost: l.orderLine.unitCost, enteredOn: businessDate(l.orderLine.createdAt) } : null;
+        const frozen = l.orderLine.unitCost && d.order.currency === CONTRIBUTION_CURRENCY ? { unitCost: l.orderLine.unitCost, enteredOn: businessDate(l.orderLine.createdAt), source: l.orderLine.unitCostSource } : null;
         const unitCost = pickUnitCost({ row, lineUnit: l.orderLine.requestedUnitCode, frozen });
         const recorded = dl?.dispositionRecordedAt != null;
         o.lines.push({
+          orderLineId: l.orderLine.id,
           productId: pid,
           productName: l.orderLine.product?.itemName ?? l.orderLine.originalProductDescription,
           unit: l.orderLine.requestedUnitCode,

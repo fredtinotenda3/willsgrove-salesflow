@@ -50,6 +50,8 @@ export type UnitCost =
   | { status: "UNIT_MISMATCH"; costUnit: string; lineUnit: string; costDate: string };
 
 export type ContribLineInput = {
+  /** Milestone 33: the order line, so a line that needs fixing can be linked to. Optional for older callers. */
+  orderLineId?: string;
   productId: string | null;
   productName: string;
   unit: string;
@@ -83,7 +85,7 @@ export type ContribTripInput = {
   date: string;
   allocationMethod: CostAllocationMethodValue;
   /** USD trip cash: null when none is recorded. */
-  tripCost: { total: string; basis: "ADVANCE" | "ACTUAL"; breakdown: CostBreakdownLine[] } | null;
+  tripCost: { total: string; basis: "ADVANCE" | "ACTUAL"; breakdown: CostBreakdownLine[]; settledWithoutSpend?: boolean } | null;
   /** USD cost lines entered on the trip (standard running cost etc.). Not part of the contribution; reported as a memo. */
   excludedCostLinesUsd: string | null;
   otherCostCurrencies: string[];
@@ -97,6 +99,30 @@ export type ContribTripInput = {
 };
 
 export type ContributionStatus = "COMPLETE" | "PARTIAL" | "NOT_COMPUTED";
+
+/**
+ * Milestone 33 -- one order line that keeps the trip result from being complete, with what is missing and why,
+ * so the screen can list it and link to the order instead of a vague "some lines lack a cost".
+ */
+export type LineFix = {
+  orderId: string;
+  reference: string;
+  customerName: string;
+  orderLineId: string | null;
+  productId: string | null;
+  productName: string;
+  unit: string;
+  missingPrice: boolean;
+  missingCost: boolean;
+  /** Plain words: what is wrong with the cost (not loaded, or loaded per a different unit). Null when only the price is missing. */
+  costReason: string | null;
+};
+
+function costReason(l: ContribLineInput): string | null {
+  if (l.unitCost.status === "COST_NOT_LOADED") return "No buying cost on file and none on the order line";
+  if (l.unitCost.status === "UNIT_MISMATCH") return `Buying cost is per ${l.unitCost.costUnit}, but the line is sold per ${l.unitCost.lineUnit}: enter the cost per ${l.unitCost.lineUnit} on the order line`;
+  return null;
+}
 export type PartialContribution = { amount: string; costedLines: number; totalLines: number; missingCostLines: number };
 
 export type OrderContribution = {
@@ -130,6 +156,8 @@ export type OrderContribution = {
   oldestCostDate: string | null;
   newestCostDate: string | null;
   lossMaking: boolean;
+  /** Milestone 33: lines with no price or no cost, one entry per line. */
+  fixes: LineFix[];
 };
 
 export type TripContribution = {
@@ -174,6 +202,10 @@ export type TripContribution = {
   newestCostDate: string | null;
   allocationMethod: CostAllocationMethodValue;
   allocationExplanation: string | null;
+  /** Milestone 33: settled, but no spend itemised; the trip cost is the cash given less returns (provisional). */
+  settledWithoutSpend: boolean;
+  /** Milestone 33: every line on the trip's USD orders that has no price or no cost. */
+  fixes: LineFix[];
 };
 
 export type ContributionResult = { trips: TripContribution[]; orders: OrderContribution[] };
@@ -306,6 +338,20 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
         orderCostLines: c.lines.filter((l) => l.input.unitCost.status === "COSTED" && l.input.unitCost.source === "ORDER_LINE").length,
         oldestCostDate: minDate(costDates),
         newestCostDate: maxDate(costDates),
+        fixes: c.lines
+          .filter((l) => l.calc.sales === null || l.calc.cost === null)
+          .map((l) => ({
+            orderId: c.order.orderId,
+            reference: c.order.reference,
+            customerName: c.order.customerName,
+            orderLineId: l.input.orderLineId ?? null,
+            productId: l.input.productId,
+            productName: l.input.productName,
+            unit: l.input.unit,
+            missingPrice: l.calc.sales === null,
+            missingCost: l.calc.cost === null,
+            costReason: l.calc.cost === null ? costReason(l.input) : null,
+          })),
       };
 
       const tsp = orderSales[i];
@@ -429,6 +475,8 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
       newestCostDate: maxDate(tripOrders.map((o) => o.newestCostDate)),
       allocationMethod: trip.allocationMethod,
       allocationExplanation,
+      settledWithoutSpend: trip.tripCost?.settledWithoutSpend === true,
+      fixes: tripOrders.flatMap((o) => o.fixes),
     });
   }
   return { trips: outTrips, orders: outOrders };

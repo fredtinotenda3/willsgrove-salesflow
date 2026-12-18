@@ -1,4 +1,7 @@
+import { loadPriceActor } from "@/lib/pricing/guard";
+import { hasPricePermission } from "@/lib/pricing/access";
 import Link from "next/link";
+import type { TripExpenseCategoryValue } from "@/lib/trips/constants";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { isValidId } from "@/lib/http";
@@ -66,6 +69,9 @@ export default async function TripPage({ params }: Params) {
   const isManager = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
   const routePanel = isManager ? await buildRoutePanel(trip.id, trip.cost, trip.costLines) : null;
   const canCash = actor ? hasTripCashPermission(actor) : false;
+  // Milestone 33: the "lines to fix" list links to Buying costs only for people who may see and edit costs.
+  const priceActor = await loadPriceActor(user.id);
+  const canSeeCosts = priceActor !== null && hasPricePermission(priceActor);
   const contribution = await loadContribution([trip.id], { withInvoices: true });
   const tripResult = contribution.trips[0] ?? null;
   const addable = trip.status === "PLANNED" ? (await listPlannableOrders(false)).orders : [];
@@ -146,7 +152,7 @@ export default async function TripPage({ params }: Params) {
           </section>
 
           {/* Trip profit graphs: waterfall, cost pot, result and one row per invoice */}
-          <TripProfitVisual trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} />
+          <TripProfitVisual trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} canSeeCosts={canSeeCosts} />
 
           {/* Trip result (Milestone 19B) */}
           <ContributionPanel trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} />
@@ -376,7 +382,7 @@ export default async function TripPage({ params }: Params) {
                 ) : settlerBlocked ? (
                   <p className="text-xs text-amber-800">You issued cash on this trip, so another user must settle it.</p>
                 ) : (
-                  <SettleTrip tripId={trip.id} currencies={cashCurrencies} needsOverride={needsOverride} requireReceipts={requireReceipts} />
+                  <SettleTrip tripId={trip.id} currencies={cashCurrencies} needsOverride={needsOverride} requireReceipts={requireReceipts} cashGiven={trip.advances.filter((a) => a.state === "ISSUED").map((a) => ({ purpose: a.purpose as TripExpenseCategoryValue, currency: a.currency, amount: a.amount }))} />
                 )}
               </div>
             )}
@@ -468,6 +474,7 @@ export default async function TripPage({ params }: Params) {
                       <p className="text-sm font-bold text-[#17251E]">
                         {c.currency} {c.total}
                         {c.provisional && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">provisional</span>}
+                        {c.settledWithoutSpend && <span className="ml-2 text-[10px] font-semibold text-amber-800">settled without recording what was spent: the cash given (less any returned) is used until the spend is added as a settlement correction</span>}
                       </p>
                       <p className="text-[11px] text-gray-500">
                         Trip cash {c.tripCash.amount} ({c.tripCash.basis.toLowerCase()}) · other actual {c.costLinesActual} · standard {c.costLinesStandard}

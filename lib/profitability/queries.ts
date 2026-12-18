@@ -1,4 +1,5 @@
 import "server-only";
+import { VERIFIED_LINE_COST_SOURCE } from "@/lib/contribution/line-unit-cost";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { computeCashPosition, deriveAdvanceState } from "@/lib/trips/cash";
@@ -55,7 +56,7 @@ async function loadEconomicsWhere(where: Prisma.TripWhereInput) {
           lines: {
             select: {
               dispatchedQuantity: true,
-              orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true, unitCost: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true, sapItemCode: true } } } },
+              orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true, unitCost: true, unitCostSource: true, requestedUnitCode: true, productId: true, originalProductDescription: true, product: { select: { itemName: true, sapItemCode: true } } } },
               deliveryLine: { select: { acceptedQuantity: true, rejectedQuantity: true } },
             },
           },
@@ -99,7 +100,7 @@ async function loadEconomicsWhere(where: Prisma.TripWhereInput) {
           const label = l.category === "FUEL" ? (l.paymentMethod === "FUEL_CARD" ? "Fuel (company account)" : "Fuel (cash)") : TRIP_EXPENSE_LABELS[l.category as TripExpenseCategoryValue];
           add(label, l.amount);
         }
-      } else if (usd.tripCash.basis === "ADVANCE") add("Advance (not yet settled)", usd.tripCash.amount);
+      } else if (usd.tripCash.basis === "ADVANCE") add(usd.settledWithoutSpend ? "Cash given (settled, spend not itemised)" : "Advance (not yet settled)", usd.tripCash.amount);
       for (const l of t.costLines) if (l.currency === PRICING_CURRENCY) add(`${TRIP_COST_CATEGORY_LABELS[l.category as TripCostCategoryValue]}${l.basis === "STANDARD" ? " (standard)" : ""}`, l.amount);
     }
 
@@ -128,7 +129,10 @@ async function loadEconomicsWhere(where: Prisma.TripWhereInput) {
           // No Buying cost on file: use the cost frozen on the order line when it was created or typed (USD orders only, in the line's own unit).
           cost: costLine(
             // The product's dated cost when it fits this line's unit; else the cost frozen on the order line (always in the line's unit).
-            row && costUnitMatches(row.unitOfMeasure, l.orderLine.requestedUnitCode)
+            // Milestone 33: a line cost corrected from the Buying Costs book comes first (same rule as pickUnitCost).
+            l.orderLine.unitCost && l.orderLine.unitCostSource === VERIFIED_LINE_COST_SOURCE && d.order.currency === PRICING_CURRENCY
+              ? { currency: PRICING_CURRENCY, unitCost: l.orderLine.unitCost, unitOfMeasure: l.orderLine.requestedUnitCode, effectiveFrom: date, enteredAt: date }
+              : row && costUnitMatches(row.unitOfMeasure, l.orderLine.requestedUnitCode)
               ? row
               : l.orderLine.unitCost && d.order.currency === PRICING_CURRENCY
                 ? { currency: PRICING_CURRENCY, unitCost: l.orderLine.unitCost, unitOfMeasure: l.orderLine.requestedUnitCode, effectiveFrom: date, enteredAt: date }

@@ -18,6 +18,8 @@ describe("createOrderSchema", () => {
   it("validates a well-formed order payload", () => {
     const result = createOrderSchema.safeParse({
       customerId: "cust_123",
+      // Milestone 33: required on the New Order page.
+      customerPoReference: "PO-1", salespersonId: "u1", orderDate: "2026-12-18", requestedDeliveryDate: "2026-12-19", deliveryAddress: "12 Main St",
       customerLocationId: "loc_123",
       source: "WHATSAPP",
       lines: [
@@ -38,6 +40,8 @@ describe("createOrderSchema", () => {
     // best-effort link, not a requirement.
     const result = createOrderSchema.safeParse({
       customerId: "cust_123",
+      // Milestone 33: required on the New Order page.
+      customerPoReference: "PO-1", salespersonId: "u1", orderDate: "2026-12-18", requestedDeliveryDate: "2026-12-19", deliveryAddress: "12 Main St",
       source: "EMAIL",
       lines: [
         {
@@ -53,6 +57,8 @@ describe("createOrderSchema", () => {
   it("rejects an order source outside EMAIL/WHATSAPP/MANUAL", () => {
     const result = createOrderSchema.safeParse({
       customerId: "cust_123",
+      // Milestone 33: required on the New Order page.
+      customerPoReference: "PO-1", salespersonId: "u1", orderDate: "2026-12-18", requestedDeliveryDate: "2026-12-19", deliveryAddress: "12 Main St",
       source: "SMS",
       lines: [
         {
@@ -68,6 +74,8 @@ describe("createOrderSchema", () => {
   it("accepts a payload with zero order lines (Milestone 0 fix round 2: an order submitted via pasted text or an uploaded document alone -- modes (b)/(c) -- has no manual lines yet and waits for review; see lib/order-validation.ts's comment on this)", () => {
     const result = createOrderSchema.safeParse({
       customerId: "cust_123",
+      // Milestone 33: required on the New Order page.
+      customerPoReference: "PO-1", salespersonId: "u1", orderDate: "2026-12-18", requestedDeliveryDate: "2026-12-19", deliveryAddress: "12 Main St",
       source: "MANUAL",
       originalSourceText: "Please send 10 boxes of apples, usual terms.",
       lines: [],
@@ -78,6 +86,8 @@ describe("createOrderSchema", () => {
   it("accepts a payload with zero order lines and no originalSourceText either (the file-only intake mode -- the document itself is uploaded in a separate request after the order exists, so this schema has no way to require it)", () => {
     const result = createOrderSchema.safeParse({
       customerId: "cust_123",
+      // Milestone 33: required on the New Order page.
+      customerPoReference: "PO-1", salespersonId: "u1", orderDate: "2026-12-18", requestedDeliveryDate: "2026-12-19", deliveryAddress: "12 Main St",
       source: "EMAIL",
       lines: [],
     });
@@ -87,6 +97,8 @@ describe("createOrderSchema", () => {
   it("accepts a payload with originalSourceText set", () => {
     const result = createOrderSchema.safeParse({
       customerId: "cust_123",
+      // Milestone 33: required on the New Order page.
+      customerPoReference: "PO-1", salespersonId: "u1", orderDate: "2026-12-18", requestedDeliveryDate: "2026-12-19", deliveryAddress: "12 Main St",
       source: "WHATSAPP",
       originalSourceText: "Hi, please send the usual order for this week.",
       lines: [
@@ -103,6 +115,8 @@ describe("createOrderSchema", () => {
   it("rejects an originalSourceText longer than 5000 characters", () => {
     const result = createOrderSchema.safeParse({
       customerId: "cust_123",
+      // Milestone 33: required on the New Order page.
+      customerPoReference: "PO-1", salespersonId: "u1", orderDate: "2026-12-18", requestedDeliveryDate: "2026-12-19", deliveryAddress: "12 Main St",
       source: "EMAIL",
       originalSourceText: "x".repeat(5001),
       lines: [],
@@ -118,6 +132,8 @@ describe("createOrderSchema", () => {
     };
     const result = createOrderSchema.safeParse({
       customerId: "cust_123",
+      // Milestone 33: required on the New Order page.
+      customerPoReference: "PO-1", salespersonId: "u1", orderDate: "2026-12-18", requestedDeliveryDate: "2026-12-19", deliveryAddress: "12 Main St",
       source: "MANUAL",
       lines: Array.from({ length: 201 }, () => line),
     });

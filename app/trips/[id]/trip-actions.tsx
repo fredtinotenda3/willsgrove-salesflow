@@ -323,7 +323,7 @@ export function VoidButton({ url, what }: { url: string; what: string }) {
 
 type SpendDraft = { category: TripExpenseCategoryValue; paymentMethod: TripPaymentMethodValue; currency: string; amount: string; litres: string; pricePerLitre: string; receiptReference: string; description: string };
 
-export function SettleTrip({ tripId, currencies, needsOverride, requireReceipts }: { tripId: string; currencies: string[]; needsOverride: boolean; requireReceipts: boolean }) {
+export function SettleTrip({ tripId, currencies, needsOverride, requireReceipts, cashGiven = [] }: { tripId: string; currencies: string[]; needsOverride: boolean; requireReceipts: boolean; cashGiven?: { purpose: TripExpenseCategoryValue; currency: string; amount: string }[] }) {
   const { busy, error, run } = useAction();
   const firstCurrency = currencies[0] ?? "";
   const blank = (category: TripExpenseCategoryValue = "FUEL"): SpendDraft => ({ category, paymentMethod: "CASH", currency: firstCurrency, amount: "", litres: "", pricePerLitre: "", receiptReference: "", description: "" });
@@ -332,10 +332,20 @@ export function SettleTrip({ tripId, currencies, needsOverride, requireReceipts 
   const [notes, setNotes] = useState("");
   const [override, setOverride] = useState("");
   const update = (i: number, patch: Partial<SpendDraft>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  // Milestone 33: settling with cash given and nothing recorded leaves the trip without a cost. Offer to start from the cash given.
+  const fillFromCashGiven = () => setLines(cashGiven.map((g) => ({ ...blank(g.purpose), currency: g.currency, amount: g.amount })));
+  const nothingRecorded = cashGiven.length > 0 && !lines.some((l) => l.amount.trim()) && !Object.values(returns).some((v) => v.trim() && Number(v) > 0);
 
   return (
     <div className={box}>
       <p className="text-xs font-semibold text-[#17251E]">Settle the trip</p>
+      {cashGiven.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-emerald-100 bg-emerald-50/50 px-3 py-2 text-[11px] text-gray-700">
+          <span>Cash given: {cashGiven.map((g) => `${TRIP_EXPENSE_LABELS[g.purpose]} ${g.currency} ${g.amount}`).join(" · ")}</span>
+          <Button type="button" variant="outline" size="xs" onClick={fillFromCashGiven}>Fill spend from the cash given</Button>
+          <span className="text-gray-500">then change any amount that differs, and enter the cash brought back.</span>
+        </div>
+      )}
       <p className="mt-1 text-[11px] text-gray-500">Enter what was actually spent and the cash brought back. Fuel drawn on the company fuel account: choose &quot;Company fuel account&quot; -- it counts in full as a trip cost, but it did not come out of the cash advance, so it is not part of the cash the crew must account for.</p>
       <div className="mt-3 space-y-2">
         {lines.map((l, i) => (
@@ -396,10 +406,11 @@ export function SettleTrip({ tripId, currencies, needsOverride, requireReceipts 
           <Input value={override} onChange={(e) => setOverride(e.target.value)} className="mt-1 h-8 w-full max-w-xl text-xs" />
         </label>
       )}
+      {nothingRecorded && <p className="mt-3 text-[11px] font-semibold text-[#9B3B3B]">Cash was given on this trip but no spend and no cash returned are entered. Enter what was spent (or press “Fill spend from the cash given”) and any cash brought back: a trip settled with nothing recorded has no actual cost.</p>}
       <Button
         type="button"
         size="sm"
-        disabled={busy}
+        disabled={busy || nothingRecorded}
         className="mt-3 bg-[#173D2E] hover:bg-[#122E23]"
         onClick={() =>
           void run(

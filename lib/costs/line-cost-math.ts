@@ -53,3 +53,14 @@ function normaliseUnit(unit: string): string {
 export function costUnitMatches(costUnit: string, lineUnit: string): boolean {
   return lineUnit.trim() !== "" && normaliseUnit(costUnit) === normaliseUnit(lineUnit);
 }
+
+/**
+ * Milestone 33: true when a line's unit cost is above its unit price (both valid numbers), i.e. the goods would be
+ * sold below what they cost and the line's contribution is negative before any trip cost. False when either is
+ * missing or not a number -- nothing is guessed.
+ */
+export function costAbovePrice(unitPrice: string, unitCost: string): boolean {
+  const p = parseScaled(unitPrice);
+  const c = parseScaled(unitCost);
+  return p !== null && c !== null && c > p;
+}

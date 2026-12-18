@@ -1,0 +1,36 @@
+Willsgrove SalesFlow - Milestone 33
+===================================
+Windows CMD, in C:\Users\Accounts\Desktop\willsgrove-salesflow
+Stop "npm run dev" first.
+
+1) Copy the files in (paths match your project)
+   tar -xf "%USERPROFILE%\Downloads\willsgrove-salesflow-m33.zip"
+   xcopy /E /Y /I willsgrove-salesflow-m33\* .
+   rmdir /S /Q willsgrove-salesflow-m33
+
+2) Database (one small migration: allows the PRICE_BOOK line-cost source)
+   npx prisma migrate deploy
+   npx prisma generate
+
+3) Checks
+   npx tsc --noEmit
+   npx vitest run tests/m33-line-audit.test.ts tests/m33-trip-cost-and-orders.test.ts tests/order-validation.test.ts tests/m21-order-line-cost.test.ts tests/line-items-body-limit.test.ts tests/m31-price-book-reconciliation.test.ts
+
+4) Trip TRP-20261215-61DC2789: audit the four orders against the books (REPORT ONLY - changes nothing)
+   npx tsx --conditions=react-server scripts/audit-order-line-prices.ts --trip TRP-20261215-61DC2789 --selling "business-data\prices\willsgroove Selling price book.xlsx" --buying "business-data\prices\Willsgrove_Buying_costs_price_book.xlsx"
+   -> read business-data\prices\line-audit-<today>\summary.txt and lines.csv (git-ignored: it holds costs)
+
+5) Correct the lines (only certain matches; one transaction; audited)
+   same command + --apply             (shows exactly what would be written, writes nothing)
+   same command + --apply --confirm   (writes)
+   Tip: --costs-only first if you want to review selling prices separately.
+   Run step 4 again afterwards: corrected lines show OK.
+
+6) Deploy (buying costs stay out of git: the new .gitignore rule stops new copies, this untracks the one already there)
+   git rm --cached "business-data\prices\Willsgrove_Buying_costs_price_book.xlsx"
+   git add -A
+   git commit -m "M33: trip cost for unitemised settlements, order-line price audit, trip fix list, order form rules"
+   git push
+
+After deploy: TRP-20261217-F2A8583E shows trip cost USD 432.00 (provisional) and its contribution.
+To make it final, open the trip > "Correction to a settled trip" and add what was actually spent.

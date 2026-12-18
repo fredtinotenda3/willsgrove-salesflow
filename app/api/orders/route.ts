@@ -59,6 +59,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Milestone 33: the salesperson must be an active salesperson or sales manager (the same people the page offers).
+    const salesperson = await prisma.user.findUnique({ where: { id: parsed.data.salespersonId }, select: { status: true, role: true } });
+    if (!salesperson || salesperson.status !== "ACTIVE" || (salesperson.role !== "SALESPERSON" && salesperson.role !== "SALES_MANAGER")) {
+      return NextResponse.json({ success: false, message: "Validation failed.", fieldErrors: { salespersonId: "Choose an active salesperson." } }, { status: 400 });
+    }
+
     // A unit price is mandatory on every manually entered order line (the
     // form pre-fills it from the customer's price list where one applies).
     const missingPrice: Record<string, string> = {};

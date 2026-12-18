@@ -94,7 +94,23 @@ export const orderLineInputSchema = z.object({
 
 export type OrderLineInput = z.infer<typeof orderLineInputSchema>;
 
-export const createOrderSchema = z.object({
+/**
+ * Milestone 33: a required calendar date (same format and checks as dateOnlyString, but not optional).
+ */
+const requiredDateOnlyString = (label: string) =>
+  z
+    .string({ message: `${label} is required.` })
+    .trim()
+    .min(1, `${label} is required.`)
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Must be a date in YYYY-MM-DD format.")
+    .refine(isValidDateOnlyString, "Not a valid date.");
+
+/**
+ * POST /api/orders (the New Order page). Milestone 33: the customer PO reference, order date, requested delivery
+ * date, salesperson and delivery address are required, and delivery cannot be requested before the order date.
+ * Orders created other ways (confirmed PO review, quotation conversion) have their own validation and are unchanged.
+ */
+const createOrderBaseSchema = z.object({
   customerId: z.string().trim().min(1, "Customer is required.").max(64),
   customerLocationId: z.string().trim().min(1).max(64).nullable().optional(),
   customerPoReference: z.string().trim().max(100).nullable().optional(),
@@ -145,4 +161,18 @@ export const createOrderSchema = z.object({
   lines: z.array(orderLineInputSchema).max(200),
 });
 
-export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+/** The shape every order-creation path shares (PO review and quotation conversion build it themselves). */
+export type CreateOrderInput = z.infer<typeof createOrderBaseSchema>;
+
+export const createOrderSchema = createOrderBaseSchema
+  .extend({
+    customerPoReference: z.string({ message: "Customer PO reference is required." }).trim().min(1, "Customer PO reference is required.").max(100),
+    // The salesperson who owns the deal must be chosen (no default: see the M12 note above).
+    salespersonId: z.string({ message: "Salesperson is required." }).trim().min(1, "Salesperson is required.").max(64),
+    orderDate: requiredDateOnlyString("Order date"),
+    requestedDeliveryDate: requiredDateOnlyString("Requested delivery date"),
+    deliveryAddress: z.string({ message: "Delivery address is required." }).trim().min(1, "Delivery address is required.").max(500),
+  })
+  .superRefine((v, ctx) => {
+    if (v.requestedDeliveryDate < v.orderDate) ctx.addIssue({ code: "custom", path: ["requestedDeliveryDate"], message: "Requested delivery cannot be before the order date." });
+  });

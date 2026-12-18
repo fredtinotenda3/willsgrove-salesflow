@@ -14,7 +14,8 @@ import { PricesClient } from "./prices-client";
  */
 export const instant = false;
 
-export default async function PricesPage() {
+export default async function PricesPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
+  const sp = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const actor = await loadPriceActor(user.id);
@@ -38,7 +39,7 @@ export default async function PricesPage() {
               What we sell at, and what we pay. Change a price here, or upload a price sheet and check the matches. Every change is recorded with who made it, and orders already placed keep the price they were made with. All money is in USD.
             </p>
           </section>
-          <PricesClient lists={lists} canEdit={canEdit} />
+          <PricesClient lists={lists} canEdit={canEdit} initialTab={sp.tab === "buying" && canEdit ? "buying" : "selling"} initialQuery={(sp.q ?? "").slice(0, 120)} />
         </div>
       </main>
     </div>

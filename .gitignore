@@ -54,3 +54,7 @@ next-env.d.ts
 # section 0). Either way it is dev-server scaffolding, not application
 # source, and must never be committed.
 /AGENTS.md
+
+# Milestone 33: order-line price audits and the Buying Costs book hold buying costs -- keep them out of git.
+business-data/prices/line-audit-*/
+*[Bb]uying*[Cc]ost*.xlsx

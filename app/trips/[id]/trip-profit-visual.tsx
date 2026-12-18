@@ -3,6 +3,7 @@ import { PagedRowsTable, XL } from "@/app/components/excel-table";
 import type { OrderContribution, TripContribution } from "@/lib/contribution/core";
 import type { InvoiceBundle } from "@/lib/contribution/queries";
 import { buildInvoiceRows, buildTripVisual, waterfallBars, type TripVisual } from "@/lib/contribution/trip-visual";
+import { SettledWithoutSpendNote, TripFixList } from "./trip-fix-list";
 
 /**
  * The trip's money story in pictures: the waterfall from sales to contribution, the trip cost pot, the trip result,
@@ -129,7 +130,7 @@ function NetBar({ value, max }: { value: number; max: number }) {
   );
 }
 
-export function TripProfitVisual({ trip, orders, invoices }: { trip: TripContribution | null; orders: OrderContribution[]; invoices: InvoiceBundle | undefined }) {
+export function TripProfitVisual({ trip, orders, invoices, canSeeCosts = false }: { trip: TripContribution | null; orders: OrderContribution[]; invoices: InvoiceBundle | undefined; canSeeCosts?: boolean }) {
   if (!trip) return null;
   const v = buildTripVisual(trip);
   const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
@@ -137,7 +138,8 @@ export function TripProfitVisual({ trip, orders, invoices }: { trip: TripContrib
     return (
       <section className={`${card} p-6`}>
         <h3 className="text-sm font-bold text-[#17251E]">Trip profit graphs</h3>
-        <p className="mt-2 text-xs text-gray-500">The graphs appear once every line on the trip has a price and a purchase cost, so a partial figure is never drawn as if it were final. The numbers so far are in the trip result below.</p>
+        <p className="mt-2 text-xs text-gray-500">The graphs appear once the trip has a cost and every line on it has a selling price and a buying cost, so a partial figure is never drawn as if it were final. Here is what is still missing:</p>
+        <TripFixList trip={trip} canSeeCosts={canSeeCosts} />
       </section>
     );
   }
@@ -159,6 +161,7 @@ export function TripProfitVisual({ trip, orders, invoices }: { trip: TripContrib
         <p className="mt-1 text-xs text-[#BFD8C9]">TSP = total selling price · TPP = total purchase price (what the goods cost us) · {basis} · before overheads</p>
       </div>
 
+      <SettledWithoutSpendNote trip={trip} />
       <div className="grid gap-5 px-6 py-6 lg:grid-cols-5">
         <div className="lg:col-span-3">
           <p className="mb-1 text-xs font-semibold text-[#17251E]">From sales to contribution</p>

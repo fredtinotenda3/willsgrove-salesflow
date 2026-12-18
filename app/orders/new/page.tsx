@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
-import { costUnitMatches, totalCost, unitCostFromTotal } from "@/lib/costs/line-cost-math";
+import { costAbovePrice, costUnitMatches, totalCost, unitCostFromTotal } from "@/lib/costs/line-cost-math";
 import { orderFinancials, lineFinancials } from "@/lib/pricing/line-financials";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -370,6 +370,9 @@ export default function NewOrderPage() {
   const [locations, setLocations] = useState<CustomerLocation[]>([]);
   const [locationsLoading, setLocationsLoading] = useState(false);
   const [customerLocationId, setCustomerLocationId] = useState<string>("");
+  // Milestone 33: the delivery address is required. It is filled from the selected location (and refilled when the
+  // location changes) until the person types their own; what they type is never overwritten.
+  const autoAddressRef = useRef<string | null>(null);
 
   const [customerPoReference, setCustomerPoReference] = useState("");
   const [orderDate, setOrderDate] = useState("");
@@ -400,6 +403,28 @@ export default function NewOrderPage() {
   }, []);
 
   const [lines, setLines] = useState<LineDraft[]>([newLine("initial-line")]);
+
+  /** Milestone 33: fill the delivery address from a location, unless the person (or the PO) already gave one. */
+  function fillAddressFromLocation(location: CustomerLocation | null) {
+    const text = location ? [location.addressLine1, location.addressLine2, location.city, location.province].filter((v): v is string => Boolean(v && v.trim())).join(", ") : "";
+    setDeliveryAddress((prev) => {
+      if (prev.trim() !== "" && prev !== autoAddressRef.current) return prev;
+      autoAddressRef.current = text || null;
+      return text;
+    });
+  }
+
+  // Milestone 33: lines whose unit cost is above the unit price. Warned per line, in a banner, and by a toast when one
+  // appears; saving is not blocked (a loss-making line can be a deliberate decision), but it cannot go unnoticed.
+  const lossLines = canSeeCosts ? getStartedLines(lines).filter((line) => costAbovePrice(line.customerUnitPrice, effectiveUnitCost(line).value)) : [];
+  const lossCount = lossLines.length;
+  const lastLossCount = useRef(0);
+  useEffect(() => {
+    if (lossCount > lastLossCount.current) {
+      toast.warning("Buying cost is above the selling price", { description: `${lossCount} line${lossCount === 1 ? "" : "s"} would be sold below cost, so the contribution on ${lossCount === 1 ? "it" : "them"} is negative. Check the unit price and unit cost.` });
+    }
+    lastLossCount.current = lossCount;
+  }, [lossCount]);
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -590,7 +615,9 @@ export default function NewOrderPage() {
           pendingRepeatLocationIdRef.current = null;
           const pendingLocation = pendingLocationId ? activeLocations.find((loc) => loc.id === pendingLocationId) : undefined;
           const defaultLocation = activeLocations.find((loc) => loc.isDefault);
-          setCustomerLocationId(pendingLocation?.id ?? defaultLocation?.id ?? "");
+          const chosen = pendingLocation ?? defaultLocation ?? null;
+          setCustomerLocationId(chosen?.id ?? "");
+          fillAddressFromLocation(chosen);
         }
       })
       .catch(() => {
@@ -1034,6 +1061,13 @@ export default function NewOrderPage() {
     if (!selectedCustomer) {
       return { error: "Select a customer before submitting.", startedLines };
     }
+    // Milestone 33: required header fields (the server checks them again).
+    if (!customerPoReference.trim()) return { error: "Enter the customer's PO reference.", startedLines };
+    if (!orderDate) return { error: "Pick the order date.", startedLines };
+    if (!requestedDeliveryDate) return { error: "Pick the requested delivery date.", startedLines };
+    if (requestedDeliveryDate < orderDate) return { error: "Requested delivery cannot be before the order date.", startedLines };
+    if (!salespersonId) return { error: "Choose the salesperson this order belongs to.", startedLines };
+    if (!deliveryAddress.trim()) return { error: "Enter the delivery address (or choose a delivery location).", startedLines };
 
     for (const line of startedLines) {
       if (!line.originalProductDescription.trim()) {
@@ -1125,6 +1159,7 @@ export default function NewOrderPage() {
     setFieldErrors({});
 
     const { error: clientError, startedLines, lineKey } = validateClientSide();
+    if (!clientError && lossCount > 0) toast.warning("Saving with lines below cost", { description: `${lossCount} line${lossCount === 1 ? " has a" : "s have a"} buying cost above the selling price.` });
     if (clientError) {
       setFormError(clientError);
       // The form is long (a 43-line PO is common): show the problem where the
@@ -1628,7 +1663,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                 ) : locations.length === 0 ? (
                   <p className="mt-1 text-xs text-gray-400">No saved locations for this customer.</p>
                 ) : (
-<Select value={customerLocationId || NONE} onValueChange={(value) => setCustomerLocationId(value === NONE ? "" : value)}>
+<Select value={customerLocationId || NONE} onValueChange={(value) => { const id = value === NONE ? "" : value; setCustomerLocationId(id); fillAddressFromLocation(locations.find((loc) => loc.id === id) ?? null); }}>
                     <SelectTrigger className="mt-1 h-10 w-full text-xs">
                       <SelectValue />
                     </SelectTrigger>
@@ -1670,24 +1705,27 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
               </div>
 
               <div>
-                <Label className="text-[11px] font-semibold text-gray-500">Customer PO Reference</Label>
+                <Label className="text-[11px] font-semibold text-gray-500">Customer PO Reference *</Label>
 <Input
                   type="text"
                   value={customerPoReference}
                   onChange={(event) => setCustomerPoReference(event.target.value)}
                   placeholder="e.g. PO-219246"
+                  aria-required="true"
+                  aria-label="Customer PO reference"
                   className={`mt-1 ${FIELD_INPUT}`}
                 />
+                {fieldErrors.customerPoReference && <p className="mt-1 text-[11px] text-red-600">{fieldErrors.customerPoReference}</p>}
               </div>
 
               <div>
-                <Label className="text-[11px] font-semibold text-gray-500">Order Date</Label>
+                <Label className="text-[11px] font-semibold text-gray-500">Order Date *</Label>
 <DatePicker value={orderDate} onValueChange={setOrderDate} placeholder="Pick a date" aria-label="Order date" className="mt-1" />
                 {fieldErrors.orderDate && <p className="mt-1 text-[11px] text-red-600">{fieldErrors.orderDate}</p>}
               </div>
 
               <div>
-                <Label className="text-[11px] font-semibold text-gray-500">Requested Delivery Date</Label>
+                <Label className="text-[11px] font-semibold text-gray-500">Requested Delivery Date *</Label>
 <DatePicker value={requestedDeliveryDate} onValueChange={setRequestedDeliveryDate} placeholder="Pick a date" aria-label="Requested delivery date" className="mt-1" />
                 {fieldErrors.requestedDeliveryDate && (
                   <p className="mt-1 text-[11px] text-red-600">{fieldErrors.requestedDeliveryDate}</p>
@@ -1695,13 +1733,13 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
               </div>
 
               <div>
-                <Label className="text-[11px] font-semibold text-gray-500">Salesperson</Label>
+                <Label className="text-[11px] font-semibold text-gray-500">Salesperson *</Label>
 <Select value={salespersonId || NONE} onValueChange={(value) => setSalespersonId(value === NONE ? "" : value)}>
                   <SelectTrigger className="mt-1 h-10 w-full text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NONE}>— Unassigned —</SelectItem>
+                    <SelectItem value={NONE}>— Choose the salesperson —</SelectItem>
                     {salespeople.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {s.name}
@@ -1709,20 +1747,24 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                     ))}
                   </SelectContent>
                 </Select>
+                {fieldErrors.salespersonId && <p className="mt-1 text-[11px] text-red-600">{fieldErrors.salespersonId}</p>}
                 <p className="mt-1 text-[10px] text-gray-400">
-                  Who this order&apos;s deal belongs to, not who&apos;s typing it in -- left unassigned unless you pick someone.
+                  Who this order&apos;s deal belongs to, not who&apos;s typing it in.
                 </p>
               </div>
 
               <div className="col-span-2">
-                <Label className="text-[11px] font-semibold text-gray-500">Delivery Address / Notes</Label>
+                <Label className="text-[11px] font-semibold text-gray-500">Delivery Address *</Label>
 <Input
                   type="text"
                   value={deliveryAddress}
-                  onChange={(event) => setDeliveryAddress(event.target.value)}
-                  placeholder="Only needed if different from the selected location"
+                  onChange={(event) => { autoAddressRef.current = null; setDeliveryAddress(event.target.value); }}
+                  placeholder="Filled from the selected location; change it if this delivery goes elsewhere"
+                  aria-required="true"
+                  aria-label="Delivery address"
                   className={`mt-1 ${FIELD_INPUT}`}
                 />
+                {fieldErrors.deliveryAddress && <p className="mt-1 text-[11px] text-red-600">{fieldErrors.deliveryAddress}</p>}
               </div>
 
               <div className="col-span-2">
@@ -1971,6 +2013,9 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               <p className="truncate px-2 pb-1 text-[9px] text-amber-600">Cost on file is per {line.costOnFile.unitOfMeasure}. Enter the cost for {line.requestedUnitCode.trim() || "this unit"}.</p>
                             )}
                             {!line.costOnFile && line.unitCost.trim() === "" && line.costNote && <p className="truncate px-2 pb-1 text-[9px] text-gray-400" title={line.costNote}>{line.costNote}</p>}
+                            {costAbovePrice(line.customerUnitPrice, effectiveUnitCost(line).value) && (
+                              <p role="alert" className="px-2 pb-1 text-[9px] font-semibold text-red-700">Cost is above the selling price: this line loses money.</p>
+                            )}
                           </TableCell>
                         )}
                         {canSeeCosts && (
@@ -2042,6 +2087,17 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                 </TableFooter>
               </Table>
             </div>
+
+            {lossCount > 0 && (
+              <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900">
+                <p className="font-semibold">Buying cost is above the selling price on {lossCount} line{lossCount === 1 ? "" : "s"}: the contribution would be negative.</p>
+                <p className="mt-1">
+                  {lossLines.slice(0, 8).map((line) => `${line.originalProductDescription.trim() || "(no description)"} (price ${line.customerUnitPrice.trim()}, cost ${effectiveUnitCost(line).value.trim()})`).join(" · ")}
+                  {lossCount > 8 ? ` · and ${lossCount - 8} more` : ""}
+                </p>
+                <p className="mt-1 text-red-800">Check the unit (a cost per KG against a price per pack is a common cause), the price list and the buying cost. You can still save if the price is right.</p>
+              </div>
+            )}
 
             {/* Milestone 31: gross contribution on goods (selling total - buying total), for people allowed to see costs.
                 A line without a price or a cost is left out of the contribution and counted, never treated as zero. */}

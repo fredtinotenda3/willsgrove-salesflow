@@ -561,6 +561,14 @@ export async function settleTrip(tripId: string, input: SettleTripInput, userId:
       const states = advances.map((a) => ({ ...a, state: deriveAdvanceState(a, a.approvalRequestId ? (statuses.get(a.approvalRequestId) ?? null) : null) }));
       if (states.some((a) => a.state === "PENDING_APPROVAL")) throw new TripRuleError(409, "A cash advance on this trip is still awaiting approval. Decide or void it before settling.");
 
+      // Milestone 33: cash given in a currency must be accounted for -- by spend (cash or fuel account) or cash
+      // returned. A settlement with nothing recorded against the cash leaves the trip with no actual cost.
+      for (const currency of new Set(states.filter((a) => a.state === "ISSUED" && D(a.amount).greaterThan(0)).map((a) => a.currency))) {
+        const spent = input.lines.some((l) => l.currency === currency && D(l.amount).greaterThan(0));
+        const returned = input.cashReturns.some((r) => r.currency === currency && D(r.amount).greaterThan(0));
+        if (!spent && !returned) throw new TripRuleError(400, `Cash was given in ${currency} but no spend and no cash returned are entered for it. Enter what was spent (fuel, tolls, allowances) and any cash brought back before settling.`);
+      }
+
       const issuers = [...new Set(states.filter((a) => a.state === "ISSUED").map((a) => a.issuedById))];
       const separation = checkSettlementSeparation(actor, issuers, input.sameUserOverrideReason);
       if (!separation.ok) throw new TripRuleError(403, separation.message);

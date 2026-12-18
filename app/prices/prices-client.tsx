@@ -64,8 +64,8 @@ function StatusPill({ state }: { state: SellingRow["state"] }) {
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${style}`}>{state === "CURRENT" ? "Current" : state === "FUTURE" ? "Starts later" : state === "NONE" ? "No price yet" : "Ended"}</span>;
 }
 
-export function PricesClient({ lists, canEdit }: { lists: PriceListOption[]; canEdit: boolean }) {
-  const [tab, setTab] = useState<"selling" | "buying">("selling");
+export function PricesClient({ lists, canEdit, initialTab = "selling", initialQuery = "" }: { lists: PriceListOption[]; canEdit: boolean; initialTab?: "selling" | "buying"; initialQuery?: string }) {
+  const [tab, setTab] = useState<"selling" | "buying">(initialTab);
   const [importing, setImporting] = useState(false);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
@@ -80,7 +80,7 @@ export function PricesClient({ lists, canEdit }: { lists: PriceListOption[]; can
         {canEdit ? <Button size="sm" variant="outline" onClick={() => setImporting(true)}><Upload size={14} /> Import a price sheet</Button> : null}
       </div>
       {!canEdit ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800">You can look prices up here. Changing prices needs the prices permission; ask an administrator.</p> : null}
-      {tab === "selling" ? <SellingTab lists={lists} canEdit={canEdit} version={version} onChanged={refresh} /> : <BuyingTab canEdit={canEdit} version={version} onChanged={refresh} />}
+      {tab === "selling" ? <SellingTab lists={lists} canEdit={canEdit} version={version} onChanged={refresh} initialQuery={initialTab === "selling" ? initialQuery : ""} /> : <BuyingTab canEdit={canEdit} version={version} onChanged={refresh} initialQuery={initialTab === "buying" ? initialQuery : ""} />}
       {importing ? <ImportSheet lists={lists} onClose={() => setImporting(false)} onApplied={refresh} /> : null}
     </div>
   );
@@ -90,9 +90,9 @@ export function PricesClient({ lists, canEdit }: { lists: PriceListOption[]; can
 // Selling prices
 // ---------------------------------------------------------------------------
 
-function SellingTab({ lists, canEdit, version, onChanged }: { lists: PriceListOption[]; canEdit: boolean; version: number; onChanged: () => void }) {
+function SellingTab({ lists, canEdit, version, onChanged, initialQuery = "" }: { lists: PriceListOption[]; canEdit: boolean; version: number; onChanged: () => void; initialQuery?: string }) {
   const [listId, setListId] = useState(lists[0]?.id ?? "");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [filter, setFilter] = useState<SellingFilter>("products");
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState<{ product: PickedProduct | null } | null>(null);
@@ -343,8 +343,8 @@ function RemoveSellingDialog({ row, onClose, onDone }: { row: PricedSellingRow; 
 // Buying costs
 // ---------------------------------------------------------------------------
 
-function BuyingTab({ canEdit, version, onChanged }: { canEdit: boolean; version: number; onChanged: () => void }) {
-  const [q, setQ] = useState("");
+function BuyingTab({ canEdit, version, onChanged, initialQuery = "" }: { canEdit: boolean; version: number; onChanged: () => void; initialQuery?: string }) {
+  const [q, setQ] = useState(initialQuery);
   const [filter, setFilter] = useState<"all" | "missing">("all");
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState<{ product: PickedProduct | null } | null>(null);

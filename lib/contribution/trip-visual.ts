@@ -13,7 +13,8 @@ export function costGroupOf(label: string): CostGroupKey {
   const l = label.toLowerCase();
   if (l.includes("fuel") || l.includes("diesel")) return "fuel";
   if (l.includes("toll")) return "tolls";
-  if (l.includes("allowance")) return "allowance";
+  // Milestone 33: crew meals are the allowance in this business (the cash book's "team meals" money).
+  if (l.includes("allowance") || l.includes("meal")) return "allowance";
   return "other";
 }
 

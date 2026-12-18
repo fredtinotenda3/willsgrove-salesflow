@@ -525,6 +525,12 @@ export function priceBasis(a: Attrs): PriceBasis {
 
 const PACK_UNITS = new Set(["EA", "EACH", "PCS", "PKT", "PNT", "PAC", "PACK", "PTN", "POC", "BNC", "NET", "BAG", "BUNCH", "TRAY", "HEAD", "TUB"]);
 
+/** Milestone 33: the kind of a unit code -- KG, BOX (box/crate), PACK (one item/pack of any name), or the code itself. */
+export function unitKind(unit: string | null | undefined): string {
+  const u = (unit ?? "").trim().toUpperCase();
+  return u === "KG" ? "KG" : u === "BOX" || u === "CRATE" ? "BOX" : PACK_UNITS.has(u) ? "PACK" : u;
+}
+
 export type UnitCheck = { ok: true; note: string | null } | { ok: false; reason: string };
 
 /**

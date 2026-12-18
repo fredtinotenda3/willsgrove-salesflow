@@ -8,6 +8,12 @@ import type { CostBasisLabel, TripCostBasisValue, TripCostCategoryValue } from "
  * Components, never merged into one unlabelled number:
  *   tripCash   ACTUAL when the trip is settled (cash spent + company-fuel-account spend),
  *              otherwise ADVANCE (the issued advance, provisional);
+ *              Milestone 33: a trip settled WITHOUT any itemised spend in a currency (no spend
+ *              line, cash or fuel account) still cost the cash handed out: the issued advance
+ *              less any cash returned is used, as ADVANCE (provisional), and flagged
+ *              `settledWithoutSpend` so the screen asks for the actual spend. Recording the
+ *              spend (a settlement correction) makes it ACTUAL. Before this, such a trip
+ *              showed "no trip cost" and its contribution was never computed;
  *              MISSING when there is neither
  *   ACTUAL cost lines     entered costs not paid from the advance
  *   STANDARD cost lines   quantity x rate (e.g. km x running cost per km)
@@ -27,14 +33,26 @@ export type TripCostRow = {
   total: string;
   bases: CostBasisLabel[];
   provisional: boolean;
+  /** Settled, but no spend was itemised in this currency: the trip cash is the advance less returns (provisional). */
+  settledWithoutSpend: boolean;
 };
+
+/** Settled with nothing itemised: no cash spend line and no fuel-account line in this currency. */
+export function hasNoItemisedSpend(c: Pick<CashPositionRow, "cashSpent" | "fuelCardSpent">): boolean {
+  return D(c.cashSpent).isZero() && D(c.fuelCardSpent).isZero();
+}
 
 export function computeTripCost(settled: boolean, cash: readonly CashPositionRow[], costLines: readonly TripCostLineInput[]): TripCostRow[] {
   const currencies = new Set<string>([...cash.map((c) => c.currency), ...costLines.filter((l) => !l.voided).map((l) => l.currency)]);
   return [...currencies].sort().map((currency) => {
     const c = cash.find((row) => row.currency === currency);
     let tripCash: TripCostRow["tripCash"];
-    if (settled && c) {
+    let settledWithoutSpend = false;
+    const netAdvance = c ? D(c.advanceIssued).minus(D(c.cashReturned)) : D(0);
+    if (settled && c && hasNoItemisedSpend(c) && netAdvance.greaterThan(0)) {
+      tripCash = { amount: netAdvance.toFixed(2), basis: "ADVANCE" };
+      settledWithoutSpend = true;
+    } else if (settled && c) {
       tripCash = { amount: D(c.cashSpent).plus(D(c.fuelCardSpent)).toFixed(2), basis: "ACTUAL" };
     } else if (!settled && c && D(c.advanceIssued).greaterThan(0)) {
       tripCash = { amount: D(c.advanceIssued).toFixed(2), basis: "ADVANCE" };
@@ -57,6 +75,7 @@ export function computeTripCost(settled: boolean, cash: readonly CashPositionRow
       total: D(tripCash.amount).plus(actual).plus(standard).toFixed(2),
       bases: [...bases],
       provisional: tripCash.basis === "ADVANCE",
+      settledWithoutSpend,
     };
   });
 }
