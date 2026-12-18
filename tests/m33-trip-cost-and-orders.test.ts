@@ -189,3 +189,20 @@ describe("line cost source constraint", () => {
     expect(VERIFIED_LINE_COST_SOURCE).toBe("PRICE_BOOK");
   });
 });
+
+describe("plan trip: only listed ticks are sent", () => {
+  it("sends the ticked orders that are still in the list, and counts the same set", () => {
+    const form = read("app/trips/plan/plan-trip-form.tsx");
+    expect(form).toContain("orderIds: chosen.map((o) => o.orderId)");
+    expect(form).not.toContain("orderIds: [...selected]");
+    expect(form).toContain("<OrderPicker orders={orders} selected={chosenIds}");
+  });
+});
+
+describe("add invoice: only listed ticks are sent", () => {
+  it("sends the ticked orders that are still in the list", () => {
+    const panel = read("app/trips/[id]/add-invoice.tsx");
+    expect(panel).toContain("orderIds: chosen.map((o) => o.orderId)");
+    expect(panel).not.toContain("orderIds: [...selected]");
+  });
+});

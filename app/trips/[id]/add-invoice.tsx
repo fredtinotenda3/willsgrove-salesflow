@@ -16,7 +16,10 @@ export function AddInvoice({ tripId, orders }: { tripId: string; orders: Plannab
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const summary = summarisePlan(orders.filter((o) => selected.has(o.orderId)));
+  // Only ticks on orders still in the list count (the list refreshes after another user dispatches an order).
+  const chosen = orders.filter((o) => selected.has(o.orderId));
+  const chosenIds = new Set(chosen.map((o) => o.orderId));
+  const summary = summarisePlan(chosen);
 
   const toggle = (id: string) => setSelected((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const toggleMany = (ids: string[], on: boolean) => setSelected((p) => { const n = new Set(p); for (const id of ids) { if (on) n.add(id); else n.delete(id); } return n; });
@@ -25,7 +28,7 @@ export function AddInvoice({ tripId, orders }: { tripId: string; orders: Plannab
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/trips/${tripId}/add-orders`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderIds: [...selected] }) });
+      const response = await fetch(`/api/trips/${tripId}/add-orders`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderIds: chosen.map((o) => o.orderId) }) });
       let data: Record<string, unknown> = {};
       try { data = (await response.json()) as Record<string, unknown>; } catch { data = {}; }
       if (!response.ok || data.success !== true) {
@@ -56,10 +59,10 @@ export function AddInvoice({ tripId, orders }: { tripId: string; orders: Plannab
       </div>
       {open && (
         <div className="mt-3">
-          <OrderPicker orders={orders} selected={selected} onToggle={toggle} onToggleMany={toggleMany} disabled={busy} />
+          <OrderPicker orders={orders} selected={chosenIds} onToggle={toggle} onToggleMany={toggleMany} disabled={busy} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-gray-600" aria-live="polite">{summary.invoices} order(s) ticked · {summary.drops} drop(s){summary.sales.length ? ` · Sales ${summary.sales.map((s) => `${s.currency} ${s.amount ?? "(a line has no price)"}`).join(" + ")}` : ""}</p>
-            <Button type="button" size="sm" disabled={busy || selected.size === 0} onClick={() => void add()} className="bg-[#173D2E] hover:bg-[#122E23]">{busy ? <Loader2 size={14} className="animate-spin" /> : null} Add to trip</Button>
+            <Button type="button" size="sm" disabled={busy || chosen.length === 0} onClick={() => void add()} className="bg-[#173D2E] hover:bg-[#122E23]">{busy ? <Loader2 size={14} className="animate-spin" /> : null} Add to trip</Button>
           </div>
           {error && <p className="mt-2 text-[11px] text-[#9B3B3B]">{error}</p>}
         </div>

@@ -53,6 +53,10 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   const [error, setError] = useState<string | null>(null);
 
   const chosen = useMemo(() => orders.filter((o) => selected.has(o.orderId)), [orders, selected]);
+  // A tick only counts while its order is still in the list: after a trip is created, or another user dispatches an
+  // order, the list refreshes and that order drops out. Everything below (count, drops, totals, what is sent) uses
+  // `chosen`, never the raw tick set, so a stale id is never sent.
+  const chosenIds = useMemo(() => new Set(chosen.map((o) => o.orderId)), [chosen]);
   const summary = useMemo(() => summarisePlan(chosen, dropOverride ?? undefined), [chosen, dropOverride]);
   const defaultDrops = useMemo(() => defaultDropNumbers(chosen), [chosen]);
   const drops = dropOverride ?? defaultDrops;
@@ -111,7 +115,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
     });
   }
 
-  const ready = vehicleId && driverId && assistantId && selected.size > 0 && secondAssistantId !== assistantId;
+  const ready = vehicleId && driverId && assistantId && chosen.length > 0 && secondAssistantId !== assistantId;
 
   async function confirm() {
     setError(null);
@@ -132,7 +136,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
           assistantId,
           secondAssistantId: secondAssistantId || undefined,
           plannedDepartureAt: departure ? new Date(departure).toISOString() : undefined,
-          orderIds: [...selected],
+          orderIds: chosen.map((o) => o.orderId),
           drops: dropOverride ?? undefined,
           nightsAway: nights.trim() !== "" ? nightsNumber : undefined,
           advances:
@@ -264,7 +268,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
         <h2 className="text-sm font-bold text-[#17251E]">3 · Tick the invoiced orders</h2>
         <p className="mt-1 text-[11px] text-gray-500">Only invoiced orders with goods not yet on a trip are listed. Each goes on the trip with everything invoiced and not yet dispatched. Same customer and place = one drop.</p>
         {truncated && <p className="mt-2 rounded-md bg-amber-50 p-2 text-[11px] text-amber-900">Only the oldest {orders.length} are shown. Plan these first; the rest appear afterwards.</p>}
-        <div className="mt-3"><OrderPicker orders={orders} selected={selected} onToggle={toggle} onToggleMany={toggleMany} disabled={busy} /></div>
+        <div className="mt-3"><OrderPicker orders={orders} selected={chosenIds} onToggle={toggle} onToggleMany={toggleMany} disabled={busy} /></div>
       </section>
 
       {chosen.length > 0 && (
