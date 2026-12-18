@@ -2043,13 +2043,19 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             {costAbovePrice(line.customerUnitPrice, effectiveUnitCost(line).value) && (
                               <p role="alert" className="px-2 pb-1 text-[9px] font-semibold text-red-700">Cost is above the selling price: this line loses money. Check the unit price and the unit cost; both can be corrected here.</p>
                             )}
+                            {line.costOverridden && line.unitCost.trim() !== "" && (
+                              <p className="px-2 pb-1 text-[9px] font-semibold text-green-700">
+                                Using your cost: {line.unitCost.trim()} per {line.requestedUnitCode.trim() || "unit"}
+                                {line.costOnFile ? ` (Buying costs had ${line.costOnFile.unitCost} per ${line.costOnFile.unitOfMeasure})` : ""}
+                              </p>
+                            )}
                             {line.costOverridden && line.costOnFile && (
                               <button
                                 type="button"
-                                className="block px-2 pb-1 text-left text-[9px] text-blue-700 underline"
+                                className="block px-2 pb-1 text-left text-[9px] text-gray-500 underline"
                                 onClick={() => updateLine(line.key, { unitCost: "", totalCostTyped: "", costOverridden: false, saveCostToBook: false })}
                               >
-                                Use Buying costs ({line.costOnFile.unitCost} per {line.costOnFile.unitOfMeasure})
+                                Undo: go back to {line.costOnFile.unitCost}
                               </button>
                             )}
                             {(() => {
@@ -2064,7 +2070,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                                     onChange={(event) => updateLine(line.key, { saveCostToBook: event.target.checked })}
                                     aria-label={`Also save as the Buying cost, line ${index + 1}`}
                                   />
-                                  Also save as the Buying cost for this product
+                                  Also update Buying costs to {line.unitCost.trim()} per {line.requestedUnitCode.trim()} for this product
                                 </label>
                               );
                             })()}
