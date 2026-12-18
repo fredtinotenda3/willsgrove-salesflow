@@ -1,0 +1,5 @@
+"ROW","PRODUCT_CODE","SOURCE_DESCRIPTION","SOURCE_PRICE","OUTCOME","PROPOSED_CODE","PROPOSED_NAME","WHY","OTHER_CANDIDATES"
+"41","","Arenel Marie 130g","0.3000","UNRESOLVED","","","SAP code 7358 is not in the product catalogue; a SAP-coded price is never moved to a different SAP item by its description",""
+"42","","Arenel Wimbledon Biscuits 150g","0.3500","UNRESOLVED","","","SAP code 7459 is not in the product catalogue; a SAP-coded price is never moved to a different SAP item by its description",""
+"120","","Chichi Pure Organic Honey 375ml","1.0900","UNRESOLVED","","","SAP code 7382 is not in the product catalogue; a SAP-coded price is never moved to a different SAP item by its description",""
+"333","","sweets change each","0.0500","CONFIRM","3991","sweets change each","price 0.0500 is unusually low (below 0.10); confirm it is a real price",""

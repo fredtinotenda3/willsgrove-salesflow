@@ -112,21 +112,23 @@ describe("buying cost", () => {
     expect(a.cost).toMatchObject({ verdict: "WRONG", book: "2.5300", method: "SAP_CODE" });
     expect(a.cost.book).not.toBe("3.7950"); // never 1.5 x a per-kg figure
   });
-  it("refuses a book item of a different size than the PO item, even with the same SAP code", () => {
+  it("never costs a line from a product of a different size: the line is re-linked, or left for a person", () => {
+    // No other catalogue product known: left for a person, with the warning.
     const a = auditLine(line({ poDescription: "TOMATOES PNT 1KG", lineUnit: "PNT", product: P.tomato, costInUse: "0.2000", costInUseFrom: "PRODUCT_COST" }), index);
     expect(a.cost.verdict).toBe("NEEDS_PERSON");
-    expect(a.cost.reason).toMatch(/size 500 G vs 1 KG/);
+    expect(a.relink).toBeNull();
     expect(a.flags.some((f) => f.startsWith("PRODUCT_DIFFERS_FROM_PO"))).toBe(true);
   });
-  it("refuses near matches and box costs on non-box lines", () => {
-    expect(auditLine(line({ poDescription: "RED CABBAGE EACH", lineUnit: "HEAD", product: P.cabbage }), index).cost.verdict).toBe("NEEDS_PERSON");
-    expect(auditLine(line({ poDescription: "BABY CORN PNT", lineUnit: "PNT", product: P.babyCorn }), index).cost.verdict).toBe("NEEDS_PERSON");
+  it("Milestone 34: takes the product's exact Avg_Cost when the PO wording differs only in words or a size on one side", () => {
+    expect(auditLine(line({ poDescription: "RED CABBAGE EACH", lineUnit: "HEAD", product: P.cabbage }), index).cost).toMatchObject({ verdict: "MISSING", book: "0.3500" });
+    expect(auditLine(line({ poDescription: "BABY CORN PNT", lineUnit: "PNT", product: P.babyCorn }), index).cost).toMatchObject({ verdict: "MISSING", book: "1.3500" });
+    // ...but never a box cost on a per-kg line of a different item
     expect(auditLine(line({ poDescription: "APPLES TOP RED ECONO", lineUnit: "KG", product: P.topRed }), index).cost.verdict).toBe("NEEDS_PERSON");
   });
-  it("refuses an unstated-basis cost on a line in another unit (a per-KG cucumber cost on an EA line)", () => {
+  it("refuses a cost when the line is in another kind of unit than the product (a per-KG cucumber on an EA line)", () => {
     const a = auditLine(line({ poDescription: "English Cucumbers - Generic", lineUnit: "EA", product: P.cucumber }), index);
     expect(a.cost.verdict).toBe("NEEDS_PERSON");
-    expect(a.cost.reason).toMatch(/product's unit is KG/);
+    expect(a.cost.reason).toMatch(/sold per KG/);
   });
   it("OK when the trip result already uses the book cost; corrects the line when only the line's own cost differs", () => {
     expect(auditLine(line({ poDescription: "Strawberries 250G", lineUnit: "PNT", product: P.straw, costInUse: "1.2500", costInUseFrom: "PRODUCT_COST" }), index).cost.verdict).toBe("OK");

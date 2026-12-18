@@ -1,0 +1,36 @@
+M34 - product end unit + exact Avg_Cost buying cost
+Run from: C:\Users\Accounts\Desktop\willsgrove-salesflow>
+Each step is a dry run first; it only saves with --confirm.
+
+1) Copy the files (unzip, then from the folder that holds willsgrove-salesflow-m34):
+   xcopy /E /Y willsgrove-salesflow-m34\* C:\Users\Accounts\Desktop\willsgrove-salesflow\
+   (then delete M34-COMMANDS.txt from the project folder if you don't want it committed)
+
+2) Check:
+   npx tsc --noEmit
+   npx vitest run tests/m34-end-unit-and-relink.test.ts tests/m33-line-audit.test.ts
+
+3) Correct product units to the end unit (expect about 130 changes; CSV in business-data\prices\unit-fixes-<date>.csv):
+   npm run db:fix-product-units
+   npm run db:fix-product-units -- --confirm
+
+4) Re-import the Buying Costs book so every product gets its exact Avg_Cost in its unit:
+   npx tsx --conditions=react-server scripts/reconcile-price-books.ts --buying "business-data\prices\Willsgrove_Buying_costs_price_book.xlsx" --apply
+   npx tsx --conditions=react-server scripts/reconcile-price-books.ts --buying "business-data\prices\Willsgrove_Buying_costs_price_book.xlsx" --apply --confirm
+
+5) Fix the order line costs (with your two apple decisions):
+   npm run db:audit-line-prices -- --costs-only --relink ORD-20261215-491A63ED:7=0007 --relink ORD-20261215-491A63ED:6=0643 --apply
+   (check: line 7 -> 0007 KG 1.50, line 6 -> 0643 KG 1.38)
+   npm run db:audit-line-prices -- --costs-only --relink ORD-20261215-491A63ED:7=0007 --relink ORD-20261215-491A63ED:6=0643 --apply --confirm
+
+   If it says a line number doesn't match, open lines.csv in the new line-audit folder,
+   read the LINE column for APPLES T/R P/KG and APPLES G/S P/KG and use those numbers.
+
+6) Verify (expect 0 lines to correct on costs):
+   npm run db:audit-line-prices -- --costs-only
+
+7) Commit and push (the buying book must not go to git):
+   git rm --cached "business-data/prices/Willsgrove_Buying_costs_price_book.xlsx"
+   git add -A
+   git commit -m "feat(M34): product end unit, exact Avg_Cost buying cost, line re-link"
+   git push

@@ -11,13 +11,18 @@
  * WRITE (one transaction):      add --apply --confirm      [--actor you@example.com]
  * Options: --out <folder>  where the CSV and summary go (default business-data/prices/line-audit-<date>)
  *          --prices-only / --costs-only  correct only one of the two
+ *          --relink ORD-20261215-491A63ED:7=0007   (repeatable) a person's choice of the product that IS the PO item
+ *                   for that order line, when the line points at a different item and the book has several candidates
  *
  * Rules (lib/pricing/line-audit-core.ts): a value is written only when the book row is the SAME item and size as the
  * PO wording on the line, in a unit that fits; near matches, other sizes, unit problems and disagreeing rows are
  * listed for a person. A price is never changed on a line the customer was invoiced for in SAP at the line's price.
  * Corrections:
  *   price -> approvedUnitPrice (the customer's own price on the line is kept as it was submitted)
- *   cost  -> unitCost with unitCostSource PRICE_BOOK (the trip result uses it ahead of the catalogue cost)
+ *   cost  -> unitCost with unitCostSource PRICE_BOOK (the trip result uses it ahead of the catalogue cost): EXACTLY
+ *            the Avg_Cost on the product's row, in the product's end unit (lib/products/end-unit.ts)
+ *   re-link -> productId / sapItemCodeSnapshot to the product that IS the PO item, and requestedUnitCode to its unit
+ *            when the line was in another kind of unit (the quantity is the PO's and is kept)
  * Every change is an AuditEvent with the value before, the value after, the book file, its SHA-256 and row.
  * Safe to run again: a corrected line reports OK. Scope is required (--trip or --order): it never touches every order.
  */
@@ -53,6 +58,13 @@ async function main() {
   const confirm = flag("confirm");
   const doPrices = !flag("costs-only");
   const doCosts = !flag("prices-only");
+  // Decisions: ORDER:LINE=SAPCODE
+  const decisions = new Map<string, string>();
+  for (const d of many("relink")) {
+    const m = /^(ORD-[A-Z0-9-]+):(\d+)=([A-Za-z0-9-]+)$/i.exec(d);
+    if (!m) throw new Error(`--relink "${d}": write it as ORD-20261215-491A63ED:7=0007 (order, line number, SAP code).`);
+    decisions.set(`${m[1].toUpperCase()}:${Number(m[2])}`, m[3]);
+  }
   const selling = await readBook(one("selling"), "SELLING_BOOK");
   const buying = await readBook(one("buying"), "BUYING_BOOK");
 
@@ -109,7 +121,7 @@ async function main() {
     const aliases = new Map(aliasRows.filter((a) => a.confirmedAt).map((a) => [a.aliasKey, a.productId]));
     const legacyAliases = new Map(aliasRows.filter((a) => !a.confirmedAt).map((a) => [a.aliasKey, a.productId]));
     const sellRows = reconcileBook(selling.rows, index, { codeIsSap: selling.layout.codeIsSap, allowEquivalents: true, aliases, legacyAliases });
-    const books = buildBookIndex(sellRows, buying.rows);
+    const books = buildBookIndex(sellRows, buying.rows, products.map((p) => ({ id: p.id, code: p.sapItemCode, name: p.itemName, unit: p.unitOfMeasure?.trim().toUpperCase() || null })));
 
     // ---- the cost each line is valued at today by the trip result (same rule as lib/contribution/queries.ts)
     const productIds = [...new Set(scoped.flatMap((o) => o.lines.map((l) => l.product?.id)).filter((v): v is string => !!v))];
@@ -142,10 +154,19 @@ async function main() {
         } satisfies AuditLineInput;
       })
     );
-    const audits: LineAudit[] = inputs.map((i) => auditLine(i, books));
+    const usedDecisions = new Set<string>();
+    const audits: LineAudit[] = inputs.map((i) => {
+      const key = `${i.orderReference}:${i.lineNumber}`;
+      const decided = decisions.get(key) ?? null;
+      if (decided) usedDecisions.add(key);
+      return auditLine(i, books, decided);
+    });
+    const unused = [...decisions.keys()].filter((k) => !usedDecisions.has(k));
+    if (unused.length) throw new Error(`--relink names line(s) not in scope: ${unused.join(", ")}. Nothing was checked or saved.`);
     // A field excluded by --prices-only/--costs-only is reported but never written.
     const writesPrice = (a: LineAudit) => doPrices && willWrite(a.price);
     const writesCost = (a: LineAudit) => doCosts && willWrite(a.cost);
+    const writesRelink = (a: LineAudit) => doCosts && a.relink !== null && willWrite(a.cost);
     const s = summariseAudit(audits);
 
     // ---- report
@@ -167,7 +188,8 @@ async function main() {
       `Lines checked ............................. ${s.lines}`,
       `Selling price: ${v(s.price)}`,
       `Buying cost:   ${v(s.cost)}`,
-      `Lines that would be corrected ............. ${audits.filter((a) => writesPrice(a) || writesCost(a)).length}  (prices ${audits.filter(writesPrice).length}, costs ${audits.filter(writesCost).length})`,
+      `Lines that would be corrected ............. ${audits.filter((a) => writesPrice(a) || writesCost(a)).length}  (prices ${audits.filter(writesPrice).length}, costs ${audits.filter(writesCost).length}, of which re-linked to the PO item ${audits.filter(writesRelink).length})`,
+      `Lines where a person must choose the product (see CHOICES; decide with --relink ORDER:LINE=CODE) .. ${audits.filter((a) => a.choices).length}`,
       `Lines with warnings (see FLAGS column) .... ${s.flagged}`,
       "",
       ...perOrder,
@@ -191,6 +213,7 @@ async function main() {
     const toWrite = audits.filter((a) => writesPrice(a) || writesCost(a));
     for (const a of toWrite) {
       if (writesPrice(a)) console.log(`  ${confirm ? "SET" : "would set"} price ${a.line.orderReference} line ${a.line.lineNumber} "${a.line.poDescription.trim()}": ${a.price.current ?? "none"} -> ${a.price.book}  (Selling Prices row ${a.price.bookRow})`);
+      if (writesRelink(a)) console.log(`  ${confirm ? "SET" : "would set"} product ${a.line.orderReference} line ${a.line.lineNumber} "${a.line.poDescription.trim()}": ${a.line.product ? `${a.line.product.code} ${a.line.product.name} [${a.line.lineUnit}]` : "none"} -> ${a.relink!.product.code} ${a.relink!.product.name} [${a.relink!.unit}] (${a.relink!.how === "DECIDED" ? "your decision" : "only match"})`);
       if (writesCost(a)) console.log(`  ${confirm ? "SET" : "would set"} cost  ${a.line.orderReference} line ${a.line.lineNumber} "${a.line.poDescription.trim()}": ${a.cost.current ?? "none"} -> ${a.cost.book}  (Buying Costs row ${a.cost.bookRow})`);
     }
     if (!confirm) {
@@ -205,11 +228,11 @@ async function main() {
       async (tx) => {
         for (const a of toWrite) {
           // Re-read under a row lock: write only if the line is still as it was when checked.
-          const now = await tx.$queryRaw<{ approvedUnitPrice: Prisma.Decimal | null; customerUnitPrice: Prisma.Decimal | null; unitCost: Prisma.Decimal | null; unitCostSource: string | null }[]>`SELECT "approvedUnitPrice", "customerUnitPrice", "unitCost", "unitCostSource" FROM "OrderLine" WHERE "id" = ${a.line.orderLineId} FOR UPDATE`;
+          const now = await tx.$queryRaw<{ approvedUnitPrice: Prisma.Decimal | null; customerUnitPrice: Prisma.Decimal | null; unitCost: Prisma.Decimal | null; unitCostSource: string | null; productId: string | null; requestedUnitCode: string }[]>`SELECT "approvedUnitPrice", "customerUnitPrice", "unitCost", "unitCostSource", "productId", "requestedUnitCode" FROM "OrderLine" WHERE "id" = ${a.line.orderLineId} FOR UPDATE`;
           const row = now[0];
           if (!row) throw new Error(`Order line ${a.line.orderLineId} disappeared; nothing was saved.`);
           const priceNow = (row.approvedUnitPrice ?? row.customerUnitPrice)?.toFixed(4) ?? null;
-          if (priceNow !== a.line.currentPrice || (row.unitCost?.toFixed(4) ?? null) !== a.line.currentCost) throw new Error(`${a.line.orderReference} line ${a.line.lineNumber} changed while checking; nothing was saved. Run again.`);
+          if (priceNow !== a.line.currentPrice || (row.unitCost?.toFixed(4) ?? null) !== a.line.currentCost || row.productId !== (a.line.product?.id ?? null) || row.requestedUnitCode !== a.line.lineUnit) throw new Error(`${a.line.orderReference} line ${a.line.lineNumber} changed while checking; nothing was saved. Run again.`);
           const data: Prisma.OrderLineUpdateInput = {};
           const before: Record<string, string | null> = {};
           const after: Record<string, string | null> = {};
@@ -218,6 +241,21 @@ async function main() {
             before.price = priceNow;
             before.approvedUnitPrice = row.approvedUnitPrice?.toFixed(4) ?? null;
             after.approvedUnitPrice = a.price.book;
+          }
+          if (writesRelink(a)) {
+            const r = a.relink!;
+            data.product = { connect: { id: r.product.id } };
+            data.sapItemCodeSnapshot = r.product.code;
+            data.requestedUnitCode = r.unit;
+            before.productId = row.productId;
+            before.productCode = a.line.product?.code ?? null;
+            before.productName = a.line.product?.name ?? null;
+            before.requestedUnitCode = row.requestedUnitCode;
+            after.productId = r.product.id;
+            after.productCode = r.product.code;
+            after.productName = r.product.name;
+            after.requestedUnitCode = r.unit;
+            after.relink = `${r.how}: ${r.why}`;
           }
           if (writesCost(a)) {
             data.unitCost = new Prisma.Decimal(a.cost.book!);

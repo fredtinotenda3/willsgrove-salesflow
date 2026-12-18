@@ -20,6 +20,7 @@
     "db:reconcile-price-books": "tsx --conditions=react-server scripts/reconcile-price-books.ts",
     "db:seed-trip-cash-rates": "tsx --conditions=react-server scripts/seed-trip-cash-rates.ts",
     "db:audit-line-prices": "tsx --conditions=react-server scripts/audit-order-line-prices.ts",
+    "db:fix-product-units": "tsx --conditions=react-server scripts/fix-product-units.ts",
     "db:reset-selling-prices": "tsx --conditions=react-server scripts/reset-selling-prices.ts",
     "db:apply-price-list-assignments": "tsx --conditions=react-server scripts/apply-reviewed-price-list-assignments.ts",
     "db:backfill-lost-sale-estimates": "tsx --conditions=react-server scripts/backfill-lost-sale-estimates.ts",
