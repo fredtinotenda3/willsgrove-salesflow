@@ -40,6 +40,7 @@
  * what was deleted). Files already uploaded to storage (R2) for these
  * orders are left in the bucket; the app no longer links to them.
  */
+import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 
 const args = process.argv.slice(2);
