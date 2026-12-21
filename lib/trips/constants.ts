@@ -47,7 +47,7 @@ export const TRIP_PAYMENT_METHOD_LABELS: Record<TripPaymentMethodValue, string> 
   FUEL_CARD: "Company fuel account",
 };
 
-export const TRIP_COST_CATEGORIES = ["VEHICLE_RUNNING", "MAINTENANCE_ALLOCATION", "LOADING_LABOUR", "REFRIGERATION", "OTHER"] as const;
+export const TRIP_COST_CATEGORIES = ["VEHICLE_RUNNING", "MAINTENANCE_ALLOCATION", "LOADING_LABOUR", "REFRIGERATION", "OTHER", "VEHICLE_HIRE"] as const;
 export type TripCostCategoryValue = (typeof TRIP_COST_CATEGORIES)[number];
 
 export const TRIP_COST_CATEGORY_LABELS: Record<TripCostCategoryValue, string> = {
@@ -56,6 +56,7 @@ export const TRIP_COST_CATEGORY_LABELS: Record<TripCostCategoryValue, string> = 
   LOADING_LABOUR: "Loading labour",
   REFRIGERATION: "Refrigeration",
   OTHER: "Other",
+  VEHICLE_HIRE: "Vehicle hire",
 };
 
 export const TRIP_COST_BASES = ["ACTUAL", "STANDARD"] as const;

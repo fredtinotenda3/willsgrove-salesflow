@@ -1,13 +1,13 @@
 /**
  * Pure figures behind the trip profit graphs, from the trip result the page already computed:
- * contribution = sales (TSP) - goods cost (TPP) - written-off goods - trip cost (fuel + tolls + allowance + other).
+ * contribution = sales (TSP) - goods cost (TPP) - written-off goods - trip cost (fuel + tolls + allowance + vehicle hire + other).
  * Nothing here recomputes money from scratch beyond grouping the cost lines and subtracting; when the result is
  * not complete (a line has no price or cost) nothing is produced, so a graph never shows a partial figure as final.
  */
 import type { OrderContribution, TripContribution } from "@/lib/contribution/core";
 
-export type CostGroupKey = "fuel" | "tolls" | "allowance" | "other";
-export const COST_GROUP_LABEL: Record<CostGroupKey, string> = { fuel: "Fuel", tolls: "Tolls", allowance: "Allowance", other: "Other trip costs" };
+export type CostGroupKey = "fuel" | "tolls" | "allowance" | "hire" | "other";
+export const COST_GROUP_LABEL: Record<CostGroupKey, string> = { fuel: "Fuel", tolls: "Tolls", allowance: "Allowance", hire: "Vehicle hire", other: "Other trip costs" };
 
 export function costGroupOf(label: string): CostGroupKey {
   const l = label.toLowerCase();
@@ -15,6 +15,8 @@ export function costGroupOf(label: string): CostGroupKey {
   if (l.includes("toll")) return "tolls";
   // Milestone 33: crew meals are the allowance in this business (the cash book's "team meals" money).
   if (l.includes("allowance") || l.includes("meal")) return "allowance";
+  // Milestone 40: the hire of a hired truck.
+  if (l.includes("hire")) return "hire";
   return "other";
 }
 
@@ -37,7 +39,7 @@ export function buildTripVisual(trip: TripContribution): TripVisual | null {
   if (trip.status !== "COMPLETE" || trip.contribution === null) return null;
   const sums = new Map<CostGroupKey, number>();
   for (const b of trip.costBreakdown) sums.set(costGroupOf(b.label), (sums.get(costGroupOf(b.label)) ?? 0) + n(b.amount));
-  const groups = (["fuel", "tolls", "allowance", "other"] as const).map((key) => ({ key, label: COST_GROUP_LABEL[key], amount: r2(sums.get(key) ?? 0) })).filter((g) => g.amount > 0);
+  const groups = (["fuel", "tolls", "allowance", "hire", "other"] as const).map((key) => ({ key, label: COST_GROUP_LABEL[key], amount: r2(sums.get(key) ?? 0) })).filter((g) => g.amount > 0);
   const tripCost = n(trip.tripCost);
   // The breakdown must add up to the trip cost; if it does not (rounding or a line we cannot group), the rest is "Other".
   const grouped = groups.reduce((s, g) => s + g.amount, 0);

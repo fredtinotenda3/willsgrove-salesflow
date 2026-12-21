@@ -49,6 +49,11 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   const [routeChoice, setRouteChoice] = useState<string[] | null>(null);
   const [mealKind, setMealKind] = useState<MealKind | "">("TEAM_MEALS");
   const [nights, setNights] = useState("");
+  // Milestone 40: our own truck, or a truck hired for this trip (its hire is part of the trip cost).
+  const [hired, setHired] = useState(false);
+  const [hireAmount, setHireAmount] = useState("");
+  const [hiredFrom, setHiredFrom] = useState("");
+  const [hireNote, setHireNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,7 +93,9 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
 
   const filledCash = cash.filter((c) => c.amount.trim() !== "");
   const cashTotals = summariseCash(filledCash.map((c) => ({ currency: "USD", amount: c.amount.trim() })));
-  const estimate = estimatePlanContribution(chosen, cashTotals.find((c) => c.currency === "USD")?.amount ?? null);
+  const hireValid = money.test(hireAmount.trim()) && Number(hireAmount) > 0;
+  const hireUsd = hired && canRecordCash && hireValid ? Number(hireAmount).toFixed(2) : null;
+  const estimate = estimatePlanContribution(chosen, cashTotals.find((c) => c.currency === "USD")?.amount ?? null, hireUsd);
   const crewOptions: Option[] = [...drivers.filter((d) => d.id === driverId).map((d) => ({ id: d.id, label: `${d.label} (driver)` })), ...assistants.filter((a) => a.id === assistantId || a.id === secondAssistantId).map((a) => ({ id: a.id, label: `${a.label} (assistant)` }))];
   const assistantIds = [assistantId, secondAssistantId].filter(Boolean);
 
@@ -121,6 +128,10 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
     setError(null);
     if (!nightsValid) return setError(`Nights away is a whole number from 0 to ${MAX_NIGHTS}.`);
     if (staleStandard) return setError('The standard cash is out of date for this trip. Press "Fill standard cash" again.');
+    if (hired && canRecordCash) {
+      if (!hireValid) return setError("Enter the hire cost of the hired truck (USD), e.g. 250 or 250.50.");
+      if (hiredFrom.trim().length < 2) return setError("Say who the truck is hired from.");
+    }
     for (const c of filledCash) {
       if (!money.test(c.amount.trim()) || Number(c.amount) <= 0) return setError("Cash amounts must be numbers above zero, e.g. 120 or 120.50.");
       if (!c.receivedById && !driverId) return setError("Choose who received the cash.");
@@ -139,6 +150,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
           orderIds: chosen.map((o) => o.orderId),
           drops: dropOverride ?? undefined,
           nightsAway: nights.trim() !== "" ? nightsNumber : undefined,
+          vehicleHire: hired && canRecordCash ? { amount: hireAmount.trim(), hiredFrom: hiredFrom.trim(), ...(hireNote.trim() ? { note: hireNote.trim() } : {}) } : undefined,
           advances:
             filledCash.length > 0
               ? filledCash.map((c) => ({
@@ -188,6 +200,46 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
         {canRecordCash ? (
           <>
             <p className="mt-1 text-[11px] text-gray-500">USD. Fuel, tolls and allowance are recorded once for the trip, not once per order. Leave a line empty to skip it. This is the provisional trip cost until the trip is settled.</p>
+
+            <fieldset className="mt-3 rounded-lg border border-gray-200 p-3">
+              <legend className="px-1 text-xs font-bold text-[#17251E]">Whose truck is it?</legend>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Whose truck is it">
+                {[
+                  { value: false, title: "Our truck", hint: "Trip cost = fuel, tolls, allowance" },
+                  { value: true, title: "Hired truck", hint: "Trip cost also includes the hire" },
+                ].map((o) => (
+                  <label key={String(o.value)} className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-xs ${hired === o.value ? (o.value ? "border-amber-500 bg-amber-50" : "border-[#173D2E] bg-emerald-50") : "border-gray-200 bg-white"}`}>
+                    <input type="radio" name="truck-ownership" className="mt-0.5" checked={hired === o.value} onChange={() => setHired(o.value)} />
+                    <span>
+                      <span className="block font-semibold text-[#17251E]">{o.title}</span>
+                      <span className="block text-[11px] text-gray-500">{o.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {hired && (
+                <div className="mt-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-3">
+                  <p className="text-xs font-bold text-amber-900">Vehicle hire for this trip</p>
+                  <p className="mt-0.5 text-[11px] text-amber-900">Paid to the truck&apos;s owner, not handed to the crew. It is added to the trip cost and taken off the trip&apos;s contribution, like fuel and tolls.</p>
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <label className="flex flex-col text-[11px] font-semibold text-amber-900">
+                      Hire cost (USD) *
+                      <Input value={hireAmount} inputMode="decimal" onChange={(e) => setHireAmount(e.target.value)} className="mt-1 h-9 w-36 border-amber-400 bg-white text-sm font-semibold" placeholder="0.00" aria-label="Hire cost in USD" aria-invalid={hireAmount.trim() !== "" && !hireValid} />
+                    </label>
+                    <label className="flex flex-col text-[11px] font-semibold text-amber-900">
+                      Hired from (owner or company) *
+                      <Input value={hiredFrom} onChange={(e) => setHiredFrom(e.target.value)} className="mt-1 h-9 w-64 border-amber-400 bg-white text-sm" maxLength={120} placeholder="e.g. Moyo Transport" aria-label="Hired from" />
+                    </label>
+                    <label className="flex flex-col text-[11px] text-amber-900">
+                      Note (optional)
+                      <Input value={hireNote} onChange={(e) => setHireNote(e.target.value)} className="mt-1 h-9 w-64 border-amber-300 bg-white text-xs" maxLength={500} placeholder="e.g. paid by transfer, includes driver" aria-label="Hire note" />
+                    </label>
+                  </div>
+                  {hireAmount.trim() !== "" && !hireValid && <p className="mt-1 text-[11px] font-semibold text-[#9B3B3B]">Hire cost must be a number above zero, e.g. 250 or 250.50.</p>}
+                </div>
+              )}
+            </fieldset>
+
             <div className="mt-3 space-y-2">
               {cash.map((c, i) => (
                 <div key={i} className="flex flex-wrap items-end gap-2">
@@ -299,11 +351,15 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
           <p className="font-semibold text-[#17251E]">
             {summary.invoices} order(s) selected · {summary.drops} drop(s) · Sales {summary.sales.length === 0 ? "—" : summary.sales.map((s) => `${s.currency} ${s.amount ?? "(a line has no price)"}`).join(" + ")}
           </p>
-          <p className="mt-0.5 text-gray-500">Cash given {cashTotals.length === 0 ? "none" : cashTotals.map((c) => `${c.currency} ${c.amount}`).join(" + ")}{summary.sales.length > 1 ? " · currencies are never added together" : ""}</p>
+          <p className="mt-0.5 text-gray-500">
+            Cash given {cashTotals.length === 0 ? "none" : cashTotals.map((c) => `${c.currency} ${c.amount}`).join(" + ")}
+            {hired && canRecordCash ? <span className="font-semibold text-amber-900"> · Vehicle hire {hireUsd ? `USD ${hireUsd}` : "not entered yet"}</span> : null}
+            {summary.sales.length > 1 ? " · currencies are never added together" : ""}
+          </p>
           {!canSeeCosts ? null : estimate.status === "ESTIMATE" ? (
             <p className="mt-1">
               <span className="font-semibold text-[#17251E]">Estimated contribution USD {estimate.contribution}</span>
-              <span className="text-gray-500"> = sales {estimate.sales} − goods cost {estimate.goodsCost} − cash given {estimate.cash}. Provisional: it uses the advance, not the settled spend, and write-offs are not known yet. Overheads are not included.</span>
+              <span className="text-gray-500"> = sales {estimate.sales} − goods cost {estimate.goodsCost} − cash given {estimate.cash}{estimate.vehicleHire ? ` − vehicle hire ${estimate.vehicleHire}` : ""}. Provisional: it uses the advance, not the settled spend, and write-offs are not known yet. Overheads are not included.</span>
             </p>
           ) : (
             <p className="mt-1 text-gray-400">Estimated contribution not shown: {estimate.reason}</p>

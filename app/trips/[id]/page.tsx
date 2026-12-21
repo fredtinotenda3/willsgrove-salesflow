@@ -118,6 +118,22 @@ export default async function TripPage({ params }: Params) {
                 <dt className="text-gray-400">Vehicle</dt>
                 <dd className="mt-1 font-semibold text-[#17251E]">{trip.vehicle.registrationNumber}</dd>
                 {trip.vehicle.description && <dd className="text-[11px] text-gray-400">{trip.vehicle.description}</dd>}
+                {(() => {
+                  // Milestone 40: a hired truck carries a live "Vehicle hire" cost line.
+                  const hire = trip.costLines.filter((l) => l.category === "VEHICLE_HIRE" && l.voidedAt === null);
+                  if (hire.length === 0) return <dd className="mt-1 text-[11px] text-gray-400">Our truck</dd>;
+                  return (
+                    <dd className="mt-1 rounded-md border border-amber-400 bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
+                      <span className="font-bold">Hired truck</span>
+                      {hire.map((l) => (
+                        <span key={l.id} className="block">
+                          {l.currency} {l.amount}
+                          {l.description ? ` · ${l.description}` : ""}
+                        </span>
+                      ))}
+                    </dd>
+                  );
+                })()}
               </div>
               <div>
                 <dt className="text-gray-400">Crew</dt>
@@ -393,7 +409,7 @@ export default async function TripPage({ params }: Params) {
           <section className={card}>
             <div className="px-6 py-4">
               <h3 className="text-sm font-bold text-[#17251E]">Other trip costs</h3>
-              <p className="mt-1 text-xs text-gray-400">Costs not paid from the cash advance -- vehicle running, maintenance allocation, loading labour, refrigeration. Each line is Actual or Standard (quantity × rate).</p>
+              <p className="mt-1 text-xs text-gray-400">Costs not paid from the cash advance -- vehicle hire (a hired truck), vehicle running, maintenance allocation, loading labour, refrigeration. Each line is Actual or Standard (quantity × rate). Vehicle hire is part of the trip cost in the contribution; to change it, void the line and add the right amount.</p>
             </div>
             {trip.costLines.length > 0 && (
               <table className="w-full text-left">

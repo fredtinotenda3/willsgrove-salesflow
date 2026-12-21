@@ -239,7 +239,8 @@ export type PlanTripResult = TripResult<{ tripId: string; reference: string; dis
  */
 export async function planTrip(input: PlanTripInput, actorId: string): Promise<PlanTripResult> {
   try {
-    if (input.advances && input.advances.length > 0) {
+    // Trip cash and a vehicle hire cost are both money for the trip: the same people may record them.
+    if ((input.advances && input.advances.length > 0) || input.vehicleHire) {
       const allowed = await assertCanRecordAdvances(actorId);
       if (!allowed.ok) return allowed;
     }
@@ -276,7 +277,18 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
         const advance = await recordAdvancesTx(tx, trip, { lines: input.advances, reason: input.advanceReason }, actorId, { standardsOn: plannedDepartureAt ?? new Date() });
         approvalRequests = advance.approvalRequests;
       }
-      await tx.auditEvent.create({ data: { actorId, action: "TRIP_PLANNED", entityType: "Trip", entityId: trip.id, afterData: { orders: dispatched, cashLines: input.advances?.length ?? 0 } } });
+      if (input.vehicleHire) {
+        // Milestone 40: the hire is one ACTUAL cost line on the trip (USD), so it can be voided and re-entered on the
+        // trip page like any other cost, and it is in the trip cost the contribution takes off.
+        const hire = input.vehicleHire;
+        const description = `Hired from ${hire.hiredFrom}${hire.note ? ` -- ${hire.note}` : ""}`.slice(0, 500);
+        const line = await tx.tripCostLine.create({
+          data: { tripId: trip.id, category: "VEHICLE_HIRE", basis: "ACTUAL", currency: "USD", amount: new Prisma.Decimal(hire.amount), description, enteredById: actorId, isDemo: trip.isDemo },
+          select: { id: true },
+        });
+        await tx.auditEvent.create({ data: { actorId, action: "TRIP_COST_LINE_ADDED", entityType: "Trip", entityId: trip.id, afterData: { costLineId: line.id, category: "VEHICLE_HIRE", basis: "ACTUAL", currency: "USD", amount: new Prisma.Decimal(hire.amount).toFixed(4), description } } });
+      }
+      await tx.auditEvent.create({ data: { actorId, action: "TRIP_PLANNED", entityType: "Trip", entityId: trip.id, afterData: { orders: dispatched, cashLines: input.advances?.length ?? 0, vehicleHire: input.vehicleHire ? { amount: input.vehicleHire.amount, hiredFrom: input.vehicleHire.hiredFrom } : null } } });
       return { tripId: trip.id, reference: trip.reference, dispatches: dispatched.length, approvalRequests };
     }, { ...TRANSACTION_OPTIONS, maxWait: 20000, timeout: 60000 });
     return { ok: true, ...result };

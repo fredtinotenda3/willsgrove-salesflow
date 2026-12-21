@@ -5145,6 +5145,9 @@ enum TripCostCategory {
   LOADING_LABOUR
   REFRIGERATION
   OTHER
+  /// Milestone 40: the truck was hired for this trip; what is paid to its owner. Unlike the other cost lines it is part
+  /// of the trip cost taken off the contribution (sales - goods - write-offs - trip cash - vehicle hire).
+  VEHICLE_HIRE
 }
 
 enum TripCostBasis {

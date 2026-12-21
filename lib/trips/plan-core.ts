@@ -16,6 +16,22 @@ import { stopKeyForOrder } from "@/lib/trips/rules";
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 export const MAX_ORDERS_PER_PLAN = 30;
 
+/**
+ * Milestone 40: the truck for this trip is hired. What is paid to its owner is recorded once for the trip as a
+ * "Vehicle hire" cost (USD). It is not cash handed to the crew, but it is part of the trip cost taken off the
+ * contribution, like fuel and tolls.
+ */
+export const vehicleHireSchema = z.object({
+  amount: z
+    .string()
+    .trim()
+    .regex(/^\d{1,14}(\.\d{1,4})?$/, "Hire cost must be a number, e.g. 250 or 250.50.")
+    .refine((v) => Number(v) > 0, "Hire cost must be more than zero."),
+  hiredFrom: z.string().trim().min(2, "Say who the truck is hired from.").max(120),
+  note: z.string().trim().max(500).optional(),
+});
+export type VehicleHireInput = z.infer<typeof vehicleHireSchema>;
+
 export const planTripSchema = z
   .object({
     vehicleId: z.string().min(1, "Choose the vehicle."),
@@ -32,6 +48,8 @@ export const planTripSchema = z
     nightsAway: z.number().int().min(0).max(60).optional(),
     advanceReason: z.string().trim().max(1000).optional(),
     notes: z.string().trim().max(1000).optional(),
+    /** Milestone 40: present only when the truck is hired for this trip. */
+    vehicleHire: vehicleHireSchema.optional(),
   })
   .superRefine((v, ctx) => {
     if (new Set(v.orderIds).size !== v.orderIds.length) ctx.addIssue({ code: "custom", path: ["orderIds"], message: "An order can be ticked only once." });
@@ -127,7 +145,7 @@ export function dispatchableQuantity(picked: Prisma.Decimal.Value, invoiced: Pri
 }
 
 export type PlanEstimate =
-  | { status: "ESTIMATE"; sales: string; goodsCost: string; cash: string; contribution: string }
+  | { status: "ESTIMATE"; sales: string; goodsCost: string; cash: string; contribution: string; vehicleHire?: string }
   | { status: "NOT_SHOWN"; reason: string };
 
 /**
@@ -136,7 +154,7 @@ export type PlanEstimate =
  * orders in another currency are never mixed in. Write-offs cannot be known yet, so they are not in it. It is an estimate:
  * delivered quantities, rejections and the settled spend will change it.
  */
-export function estimatePlanContribution(selected: readonly PlanCandidate[], cashUsd: string | null): PlanEstimate {
+export function estimatePlanContribution(selected: readonly PlanCandidate[], cashUsd: string | null, vehicleHireUsd: string | null = null): PlanEstimate {
   if (selected.length === 0) return { status: "NOT_SHOWN", reason: "Tick at least one order." };
   if (selected.some((o) => o.currency !== "USD")) return { status: "NOT_SHOWN", reason: "An order is not in USD: currencies are never added together, so no estimate is shown." };
   if (selected.some((o) => o.value === null)) return { status: "NOT_SHOWN", reason: "A line on a ticked order has no price." };
@@ -146,5 +164,8 @@ export function estimatePlanContribution(selected: readonly PlanCandidate[], cas
   const sales = selected.reduce((s, o) => s.plus(D(o.value as string)), D(0));
   const goods = selected.reduce((s, o) => s.plus(D(o.goodsCost as string)), D(0));
   const cash = D(cashUsd);
-  return { status: "ESTIMATE", sales: sales.toFixed(2), goodsCost: goods.toFixed(2), cash: cash.toFixed(2), contribution: sales.minus(goods).minus(cash).toFixed(2) };
+  // Milestone 40: a hired truck's hire is part of the trip cost (shown only when there is one).
+  const hire = vehicleHireUsd !== null && /^\d{1,14}(\.\d{1,4})?$/.test(vehicleHireUsd.trim()) ? D(vehicleHireUsd.trim()) : D(0);
+  const contribution = sales.minus(goods).minus(cash).minus(hire).toFixed(2);
+  return { status: "ESTIMATE", sales: sales.toFixed(2), goodsCost: goods.toFixed(2), cash: cash.toFixed(2), contribution, ...(hire.greaterThan(0) ? { vehicleHire: hire.toFixed(2) } : {}) };
 }

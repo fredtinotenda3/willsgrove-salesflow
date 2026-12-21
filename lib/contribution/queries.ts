@@ -61,7 +61,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
       },
       cashAdvances: { select: { currency: true, amount: true, purpose: true, voidedAt: true, approvalRequestId: true } },
       settlement: { select: { lines: { select: { category: true, paymentMethod: true, currency: true, amount: true } }, cashReturns: { select: { currency: true, amount: true } } } },
-      costLines: { where: { voidedAt: null }, select: { currency: true, amount: true } },
+      costLines: { where: { voidedAt: null }, select: { currency: true, amount: true, category: true } },
     },
   });
   const truncated = trips.length > MAX_TRIPS;
@@ -86,6 +86,9 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
     const usd = cost.find((c) => c.currency === CONTRIBUTION_CURRENCY);
     const usdCash = cash.find((c) => c.currency === CONTRIBUTION_CURRENCY);
 
+    // Milestone 40: a hired truck's hire is part of the trip cost (the other cost lines stay outside the contribution).
+    const hireUsd = t.costLines.filter((l) => l.category === "VEHICLE_HIRE" && l.currency === CONTRIBUTION_CURRENCY).reduce((s, l) => s.plus(l.amount), D(0));
+
     let tripCost: ContribTripInput["tripCost"] = null;
     if (usd && usd.tripCash.basis !== "MISSING" && D(usd.tripCash.amount).greaterThan(0)) {
       const breakdown = new Map<string, Prisma.Decimal>();
@@ -101,8 +104,9 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
       } else {
         for (const a of advances) if (a.state === "ISSUED" && a.currency === CONTRIBUTION_CURRENCY) add(TRIP_EXPENSE_LABELS[a.purpose as TripExpenseCategoryValue], a.amount);
       }
+      if (hireUsd.greaterThan(0)) add("Vehicle hire", hireUsd);
       const lines: CostBreakdownLine[] = [...breakdown.entries()].filter(([, v]) => !v.isZero()).map(([label, amount]) => ({ label, amount: amount.toFixed(2) }));
-      tripCost = { total: usd.tripCash.amount, basis: usd.tripCash.basis === "ACTUAL" ? "ACTUAL" : "ADVANCE", breakdown: lines, settledWithoutSpend: usd.settledWithoutSpend };
+      tripCost = { total: D(usd.tripCash.amount).plus(hireUsd).toFixed(2), basis: usd.tripCash.basis === "ACTUAL" ? "ACTUAL" : "ADVANCE", breakdown: lines, settledWithoutSpend: usd.settledWithoutSpend };
     }
     const stopKeyById = new Map(t.stops.map((s) => [s.id, s.stopKey]));
     const orders = new Map<string, ContribOrderInput>();
@@ -144,7 +148,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
       tripCost,
       settlementUnaccountedUsd: settled && usdCash ? usdCash.unaccounted : null,
       excludedCostLinesUsd: (() => {
-        const usdLines = t.costLines.filter((l) => l.currency === CONTRIBUTION_CURRENCY);
+        const usdLines = t.costLines.filter((l) => l.currency === CONTRIBUTION_CURRENCY && l.category !== "VEHICLE_HIRE");
         return usdLines.length === 0 ? null : usdLines.reduce((s, l) => s.plus(l.amount), D(0)).toFixed(2);
       })(),
       otherCostCurrencies: cost.filter((c) => c.currency !== CONTRIBUTION_CURRENCY && D(c.tripCash.amount).greaterThan(0)).map((c) => c.currency),
