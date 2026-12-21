@@ -323,14 +323,14 @@ export function buildBrief(i: BriefInput): BriefSentence[] {
   if (i.shortage.unavailableUsd > 0) {
     out.push({
       text: `${money(i.shortage.unavailableUsd)} requested could not be supplied at picking${i.shortage.availabilityRate === null ? "" : ` (${i.shortage.availabilityRate}% availability)`}: ${money(i.shortage.confirmedLostUsd)} confirmed lost, ${money(i.shortage.awaitingUsd)} still awaiting the customer.`,
-      href: "#availability",
+      href: "#b-supply",
     });
   }
   if (i.rejections.deliveries > 0) out.push({ text: `${n(i.rejections.deliveries)} delivery(ies) were partly or fully rejected (${money(i.rejections.rejectedUsd)} returned).`, href: "/deliveries/history" });
   if (i.contribution && i.contribution.completeTrips > 0) {
     out.push({
       text: `Contribution on ${n(i.contribution.completeTrips)} fully costed trip(s): ${money(i.contribution.amountUsd)}${i.contribution.provisional ? ` (${n(i.contribution.provisional)} provisional, not settled)` : ""}${i.contribution.partialTrips ? `; ${n(i.contribution.partialTrips)} partial trip(s) are left out` : ""}.`,
-      href: "#contribution",
+      href: "#b-trips",
     });
   }
   const urgent = i.needsYou.filter((r) => r.severity === "urgent").length;

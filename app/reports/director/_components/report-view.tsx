@@ -5,6 +5,7 @@ import { CollapsibleCard, PagedTable } from "@/app/components/excel-table";
 import type { DirectorReport, DItem, DKpi, DSection } from "@/lib/director/types";
 import { DirectorChart } from "./director-chart";
 import { DirectorBriefView } from "./director-brief";
+import { ControlBar, DirectorAnalysisView } from "@/components/briefing/sections";
 
 const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
 
@@ -84,7 +85,15 @@ export function DirectorReportView({ report }: { report: DirectorReport }) {
   }
   return (
     <div className="space-y-5">
+      {report.brief ? <ControlBar printHref={`/reports/director/${report.view}/brief?week=${report.weekStart}`} periodLabel={report.currentLabel} /> : null}
       {report.brief ? <DirectorBriefView brief={report.brief} title={report.currentLabel} /> : null}
+      {report.analysis ? <DirectorAnalysisView a={report.analysis} /> : null}
+      {report.brief ? (
+        <div id="detail" className="scroll-mt-32 border-t border-stone-300 pt-5">
+          <h2 className="text-base font-bold text-[#17251E]">Full detail</h2>
+          <p className="text-xs text-stone-500">The complete period report: every table behind the brief, as before.</p>
+        </div>
+      ) : null}
       <section className={`${card} p-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

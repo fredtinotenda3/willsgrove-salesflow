@@ -1,0 +1,461 @@
+import type { Basis } from "@/lib/director/brief";
+
+/**
+ * Milestone 42 -- the Director briefing's evidence sections (Flow, Supply, Trips and routes, Customers and products,
+ * Insights, Methodology). PURE: every input is already-loaded facts, every output is plain data the page renders.
+ *
+ * Rules that hold throughout:
+ *   - USD only is added; anything else is counted and named.
+ *   - A statistic is shown only when its sample reaches the stated minimum; below it the page says "too few to call"
+ *     and shows the count, never a number that looks measured.
+ *   - An insight exists only when a written rule, a minimum sample and an evidence list all hold. No insight is better
+ *     than a guessed one.
+ *   - Cost, margin and contribution are built only when `canSeeCosts` is true.
+ */
+
+export const MIN_FLOW_SAMPLE = 5;
+export const MIN_ROUTE_TRIPS = 3;
+export const LOOKBACK_DAYS = 28;
+
+const usd = (v: number) => `USD ${v.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const num = (v: string | number | null | undefined) => {
+  const x = typeof v === "number" ? v : Number(v ?? 0);
+  return Number.isFinite(x) ? x : 0;
+};
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+export function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+export function hoursLabel(h: number | null): string {
+  if (h === null) return "—";
+  if (h < 1) return `${Math.round(h * 60)} min`;
+  if (h < 48) return `${round1(h)} h`;
+  return `${round1(h / 24)} days`;
+}
+
+/** One evidence row in a "show the lines" drill-down. */
+export type EvidenceRow = { cells: string[]; href: string | null };
+export type Evidence = { columns: string[]; rows: EvidenceRow[]; total: number };
+
+const evidence = (columns: string[], rows: EvidenceRow[], cap = 25): Evidence => ({ columns, rows: rows.slice(0, cap), total: rows.length });
+
+// ------------------------------------------------------------------------------------------------------------------ flow
+
+export type FlowStageKey = "approval" | "to-picking" | "picking" | "to-departure" | "on-road";
+export const FLOW_STAGES: { key: FlowStageKey; label: string; from: string; to: string }[] = [
+  { key: "approval", label: "Approval", from: "order received", to: "approved" },
+  { key: "to-picking", label: "Waiting to pick", from: "approved", to: "picking started" },
+  { key: "picking", label: "Picking", from: "picking started", to: "picking authorised" },
+  { key: "to-departure", label: "Waiting to leave", from: "picking authorised", to: "truck departed" },
+  { key: "on-road", label: "On the road", from: "truck departed", to: "delivery recorded" },
+];
+
+/** A measured step: start and end instants, and the record it belongs to. Ends inside the window define the sample. */
+export type FlowEvent = { stage: FlowStageKey; start: Date; end: Date; reference: string; orderId: string; customer: string };
+export type FlowWip = Record<FlowStageKey, { count: number; oldestHours: number | null }>;
+
+export type FlowStage = {
+  key: FlowStageKey;
+  label: string;
+  definition: string;
+  sample: number;
+  excluded: number;
+  medianHours: number | null;
+  p90Hours: number | null;
+  enough: boolean;
+  wipNow: number;
+  wipOldestHours: number | null;
+  evidence: Evidence;
+};
+
+export type Flow = { stages: FlowStage[]; bottleneck: { key: FlowStageKey; label: string; reason: string } | null; note: string };
+
+function p90(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const s = [...values].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.ceil(s.length * 0.9) - 1)];
+}
+
+export function buildFlow(events: readonly FlowEvent[], wip: FlowWip, scope: string): Flow {
+  const stages: FlowStage[] = FLOW_STAGES.map((st) => {
+    const mine = events.filter((e) => e.stage === st.key);
+    const valid = mine.filter((e) => e.end.getTime() >= e.start.getTime());
+    const hours = valid.map((e) => (e.end.getTime() - e.start.getTime()) / 3_600_000);
+    const enough = valid.length >= MIN_FLOW_SAMPLE;
+    const rows = valid
+      .map((e) => ({ e, h: (e.end.getTime() - e.start.getTime()) / 3_600_000 }))
+      .sort((a, b) => b.h - a.h)
+      .map(({ e, h }) => ({ cells: [e.reference, e.customer, hoursLabel(h)], href: `/orders/${e.orderId}` }));
+    return {
+      key: st.key,
+      label: st.label,
+      definition: `From ${st.from} to ${st.to}; steps that finished ${scope}.`,
+      sample: valid.length,
+      excluded: mine.length - valid.length,
+      medianHours: enough ? median(hours) : null,
+      p90Hours: enough ? p90(hours) : null,
+      enough,
+      wipNow: wip[st.key].count,
+      wipOldestHours: wip[st.key].oldestHours,
+      evidence: evidence(["Order", "Customer", "Time in step"], rows),
+    };
+  });
+  const measured = stages.filter((s) => s.enough && s.medianHours !== null);
+  let bottleneck: Flow["bottleneck"] = null;
+  if (measured.length >= 2) {
+    const top = [...measured].sort((a, b) => b.medianHours! - a.medianHours!)[0];
+    bottleneck = { key: top.key, label: top.label, reason: `Longest typical wait: half the orders took ${hoursLabel(top.medianHours)} or more in "${top.label}" (${top.sample} measured), and ${top.wipNow} order(s) are in it now.` };
+  }
+  const note =
+    measured.length >= 2
+      ? `The bottleneck is the step with the longest median time among steps with at least ${MIN_FLOW_SAMPLE} measured orders.`
+      : `Fewer than two steps have ${MIN_FLOW_SAMPLE} or more measured orders ${scope}, so no bottleneck is named. Try the weekly summary.`;
+  return { stages, bottleneck, note };
+}
+
+// ---------------------------------------------------------------------------------------------------------------- supply
+
+export type ShortLine = {
+  orderId: string;
+  reference: string;
+  customer: string;
+  product: string;
+  unit: string;
+  requested: number;
+  found: number;
+  unavailable: number;
+  /** USD unit price, null when unpriced or another currency. */
+  priceUsd: number | null;
+};
+export type ProductTotals = { name: string; requestedValue: number; unavailableValue: number; units: string };
+
+export type SupplyProduct = { name: string; units: string; requestedValue: number; unavailableValue: number; availability: number | null; ordersShort: number; evidence: Evidence };
+export type Supply = {
+  availabilityRate: number | null;
+  requestedValue: number;
+  unavailableValue: number;
+  unpricedLines: number;
+  products: SupplyProduct[];
+  shortLines: number;
+};
+
+export function buildSupply(i: { availabilityRate: number | null; requestedValue: string; unavailableValue: string; unpricedLines: number; byProduct: ProductTotals[]; shortLines: ShortLine[] }): Supply {
+  const byName = new Map<string, ShortLine[]>();
+  for (const l of i.shortLines) byName.set(l.product, [...(byName.get(l.product) ?? []), l]);
+  const products: SupplyProduct[] = i.byProduct
+    .filter((p) => p.unavailableValue > 0 || byName.has(p.name))
+    .map((p) => {
+      const lines = byName.get(p.name) ?? [];
+      return {
+        name: p.name,
+        units: p.units,
+        requestedValue: p.requestedValue,
+        unavailableValue: p.unavailableValue,
+        availability: p.requestedValue > 0 ? round1(((p.requestedValue - p.unavailableValue) / p.requestedValue) * 100) : null,
+        ordersShort: new Set(lines.map((l) => l.orderId)).size,
+        evidence: evidence(
+          ["Order", "Customer", "Requested", "Found", "Short", "Value short"],
+          lines.map((l) => ({ cells: [l.reference, l.customer, `${l.requested} ${l.unit}`, `${l.found} ${l.unit}`, `${l.unavailable} ${l.unit}`, l.priceUsd === null ? "no USD price" : usd(l.unavailable * l.priceUsd)], href: `/orders/${l.orderId}` }))
+        ),
+      };
+    })
+    .sort((a, b) => b.unavailableValue - a.unavailableValue || b.ordersShort - a.ordersShort);
+  return { availabilityRate: i.availabilityRate, requestedValue: num(i.requestedValue), unavailableValue: num(i.unavailableValue), unpricedLines: i.unpricedLines, products, shortLines: i.shortLines.length };
+}
+
+// ------------------------------------------------------------------------------------------------------- trips and routes
+
+export type TripInput = {
+  tripId: string;
+  reference: string;
+  date: string;
+  corridor: string | null;
+  vehicle: string;
+  driver: string;
+  drops: number;
+  status: "COMPLETE" | "PARTIAL" | "NOT_COMPUTED";
+  basis: "PROVISIONAL" | "SETTLED" | null;
+  tsp: string;
+  tppCosted: string;
+  tripCost: string | null;
+  contribution: string | null;
+  partialAmount: string | null;
+  missingCostLines: number;
+  missingPriceLines: number;
+  costBreakdown: { label: string; amount: string }[];
+};
+
+export type TripRow = {
+  tripId: string;
+  reference: string;
+  date: string;
+  corridor: string;
+  vehicle: string;
+  driver: string;
+  drops: number;
+  salesUsd: number;
+  /** Null when the viewer may not see costs. */
+  goodsCostUsd: number | null;
+  tripCostUsd: number | null;
+  contributionUsd: number | null;
+  marginPct: number | null;
+  basis: Basis;
+  note: string;
+  evidence: Evidence | null;
+};
+
+export type RouteRow = { corridor: string; trips: number; completeTrips: number; salesUsd: number; contributionUsd: number | null; medianMarginPct: number | null; enough: boolean };
+
+function tripBasis(t: TripInput): Basis {
+  if (t.status === "NOT_COMPUTED") return "MISSING";
+  if (t.status === "PARTIAL") return "ESTIMATED";
+  return t.basis === "SETTLED" ? "SETTLED" : "PROVISIONAL";
+}
+
+export function buildTrips(trips: readonly TripInput[], canSeeCosts: boolean): { trips: TripRow[]; routes: RouteRow[] } {
+  const rows: TripRow[] = trips.map((t) => {
+    const sales = num(t.tsp);
+    const complete = t.status === "COMPLETE" && t.contribution !== null;
+    const contribution = complete ? num(t.contribution) : null;
+    const basis = tripBasis(t);
+    const note =
+      t.status === "NOT_COMPUTED"
+        ? "No trip cost or no prices: no contribution."
+        : t.status === "PARTIAL"
+          ? `${t.missingCostLines} line(s) without a buying cost${t.missingPriceLines ? `, ${t.missingPriceLines} without a price` : ""}: partial, not added.`
+          : t.basis === "SETTLED"
+            ? "Settled."
+            : "Not settled: trip cost is the cash advance.";
+    return {
+      tripId: t.tripId,
+      reference: t.reference,
+      date: t.date,
+      corridor: t.corridor ?? "No corridor",
+      vehicle: t.vehicle,
+      driver: t.driver,
+      drops: t.drops,
+      salesUsd: sales,
+      goodsCostUsd: canSeeCosts ? num(t.tppCosted) : null,
+      tripCostUsd: canSeeCosts && t.tripCost !== null ? num(t.tripCost) : null,
+      contributionUsd: canSeeCosts ? contribution : null,
+      marginPct: canSeeCosts && contribution !== null && sales > 0 ? round1((contribution / sales) * 100) : null,
+      basis: canSeeCosts ? basis : "UNAVAILABLE",
+      note: canSeeCosts ? note : "Costs hidden: needs the prices permission.",
+      evidence: canSeeCosts ? evidence(["Trip cost item", "Amount"], t.costBreakdown.map((c) => ({ cells: [c.label, usd(num(c.amount))], href: `/trips/${t.tripId}` }))) : null,
+    };
+  });
+  const groups = new Map<string, TripRow[]>();
+  for (const r of rows) groups.set(r.corridor, [...(groups.get(r.corridor) ?? []), r]);
+  const routes: RouteRow[] = [...groups.entries()]
+    .map(([corridor, rs]) => {
+      const complete = rs.filter((r) => r.contributionUsd !== null);
+      const margins = complete.filter((r) => r.marginPct !== null).map((r) => r.marginPct!);
+      const enough = canSeeCosts && margins.length >= MIN_ROUTE_TRIPS;
+      return {
+        corridor,
+        trips: rs.length,
+        completeTrips: complete.length,
+        salesUsd: rs.reduce((s, r) => s + r.salesUsd, 0),
+        contributionUsd: canSeeCosts && complete.length ? complete.reduce((s, r) => s + r.contributionUsd!, 0) : null,
+        medianMarginPct: enough ? round1(median(margins)!) : null,
+        enough,
+      };
+    })
+    .sort((a, b) => b.salesUsd - a.salesUsd);
+  return { trips: rows, routes };
+}
+
+// ------------------------------------------------------------------------------------------------- customers and products
+
+export type InvoiceRowIn = { invoiceNumber: string; orderId: string | null; orderReference: string | null; customer: string; currency: string; invoiceTotal: string | null };
+export type DeliveryIn = { deliveryId: string; orderId: string; reference: string; customer: string; outcome: string; dispatchedUsd: number; rejectedUsd: number; unpricedLines: number };
+
+export type CustomerRow = {
+  customer: string;
+  invoices: number;
+  invoicedUsd: number;
+  otherCurrencyInvoices: number;
+  deliveries: number;
+  rejectedUsd: number;
+  rejectionPct: number | null;
+  shortUsd: number;
+  evidence: Evidence;
+};
+
+export function buildCustomers(invoices: readonly InvoiceRowIn[], deliveries: readonly DeliveryIn[], shortLines: readonly ShortLine[]): CustomerRow[] {
+  const names = new Set([...invoices.map((i) => i.customer), ...deliveries.map((d) => d.customer), ...shortLines.map((l) => l.customer)]);
+  return [...names]
+    .map((customer) => {
+      const inv = invoices.filter((i) => i.customer === customer);
+      const usdInv = inv.filter((i) => i.currency.toUpperCase() === "USD");
+      const del = deliveries.filter((d) => d.customer === customer);
+      const dispatched = del.reduce((s, d) => s + d.dispatchedUsd, 0);
+      const rejected = del.reduce((s, d) => s + d.rejectedUsd, 0);
+      const short = shortLines.filter((l) => l.customer === customer && l.priceUsd !== null).reduce((s, l) => s + l.unavailable * l.priceUsd!, 0);
+      const rows: EvidenceRow[] = [
+        ...inv.map((i) => ({ cells: ["Invoice", i.invoiceNumber, i.orderReference ?? "not matched", i.invoiceTotal === null ? "no total" : `${i.currency} ${num(i.invoiceTotal).toFixed(2)}`], href: i.orderId ? `/orders/${i.orderId}` : null })),
+        ...del.map((d) => ({ cells: ["Delivery", d.outcome.replaceAll("_", " ").toLowerCase(), d.reference, d.rejectedUsd > 0 ? `${usd(d.rejectedUsd)} rejected` : "nothing rejected"], href: `/orders/${d.orderId}` })),
+      ];
+      return {
+        customer,
+        invoices: inv.length,
+        invoicedUsd: usdInv.reduce((s, i) => s + num(i.invoiceTotal), 0),
+        otherCurrencyInvoices: inv.length - usdInv.length,
+        deliveries: del.length,
+        rejectedUsd: rejected,
+        rejectionPct: dispatched > 0 ? round1((rejected / dispatched) * 100) : null,
+        shortUsd: short,
+        evidence: evidence(["Record", "Number / outcome", "Order", "Amount"], rows),
+      };
+    })
+    .sort((a, b) => b.invoicedUsd - a.invoicedUsd || b.rejectedUsd - a.rejectedUsd || a.customer.localeCompare(b.customer));
+}
+
+// -------------------------------------------------------------------------------------------------------------- insights
+
+export type InsightRule = { id: string; title: string; rule: string; minSample: string; needsCosts: boolean; evidenceQuery: string };
+
+export const INSIGHT_RULES: InsightRule[] = [
+  {
+    id: "slow-approval",
+    title: "Approval is holding orders",
+    rule: "The median time from order received to approved, over the last 28 days, is 24 hours or more.",
+    minSample: "At least 10 approved orders in the 28 days.",
+    needsCosts: false,
+    evidenceQuery: "Orders with approvedAt in the 28 days ending with this period; time = approvedAt − receivedAt.",
+  },
+  {
+    id: "customer-rejections",
+    title: "A customer rejects a high share at delivery",
+    rule: "A customer rejected 10% or more of the USD value dispatched to them over the last 28 days.",
+    minSample: "At least 4 recorded deliveries to that customer in the 28 days.",
+    needsCosts: false,
+    evidenceQuery: "Delivery records in the 28 days; rejected quantity × approved price ÷ dispatched quantity × approved price, per customer.",
+  },
+  {
+    id: "product-short",
+    title: "A product is repeatedly short at picking",
+    rule: "The same product was short (unavailable quantity above zero) on 3 or more different orders in the last 28 days.",
+    minSample: "At least 3 different orders.",
+    needsCosts: false,
+    evidenceQuery: "Picking lines with unavailableQuantity > 0 in picking sessions started in the 28 days, grouped by product.",
+  },
+  {
+    id: "route-low-contribution",
+    title: "A route earns little per trip",
+    rule: "The median contribution margin (contribution ÷ selling value) of a corridor's fully costed trips in the last 28 days is below 5%.",
+    minSample: "At least 4 fully costed trips on that corridor in the 28 days.",
+    needsCosts: true,
+    evidenceQuery: "Trips that left in the 28 days, contribution from the Director contribution method (lib/contribution), complete trips only.",
+  },
+];
+
+export type Insight = { ruleId: string; title: string; finding: string; rule: string; minSample: string; sample: number; evidenceQuery: string; evidence: Evidence };
+
+export type InsightInputs = {
+  approvals: FlowEvent[];
+  deliveries: DeliveryIn[];
+  shortLines: ShortLine[];
+  trips: TripRow[] | null;
+};
+
+export function buildInsights(i: InsightInputs, canSeeCosts: boolean): Insight[] {
+  const out: Insight[] = [];
+  const rule = (id: string) => INSIGHT_RULES.find((r) => r.id === id)!;
+  const make = (id: string, finding: string, sample: number, ev: Evidence): Insight => {
+    const r = rule(id);
+    return { ruleId: id, title: r.title, finding, rule: r.rule, minSample: r.minSample, sample, evidenceQuery: r.evidenceQuery, evidence: ev };
+  };
+
+  const appr = i.approvals.filter((e) => e.end.getTime() >= e.start.getTime());
+  if (appr.length >= 10) {
+    const hrs = appr.map((e) => (e.end.getTime() - e.start.getTime()) / 3_600_000);
+    const m = median(hrs)!;
+    if (m >= 24) {
+      const rows = appr
+        .map((e) => ({ e, h: (e.end.getTime() - e.start.getTime()) / 3_600_000 }))
+        .sort((a, b) => b.h - a.h)
+        .map(({ e, h }) => ({ cells: [e.reference, e.customer, hoursLabel(h)], href: `/orders/${e.orderId}` }));
+      out.push(make("slow-approval", `Half of the ${appr.length} orders approved in the last 28 days waited ${hoursLabel(m)} or more for approval.`, appr.length, evidence(["Order", "Customer", "Waited"], rows)));
+    }
+  }
+
+  const byCustomer = new Map<string, DeliveryIn[]>();
+  for (const d of i.deliveries) byCustomer.set(d.customer, [...(byCustomer.get(d.customer) ?? []), d]);
+  for (const [customer, ds] of byCustomer) {
+    if (ds.length < 4) continue;
+    const dispatched = ds.reduce((s, d) => s + d.dispatchedUsd, 0);
+    const rejected = ds.reduce((s, d) => s + d.rejectedUsd, 0);
+    if (dispatched <= 0) continue;
+    const pct = (rejected / dispatched) * 100;
+    if (pct < 10) continue;
+    out.push(
+      make(
+        "customer-rejections",
+        `${customer} rejected ${round1(pct)}% (${usd(rejected)} of ${usd(dispatched)}) of what was delivered over ${ds.length} deliveries in the last 28 days.`,
+        ds.length,
+        evidence(["Order", "Outcome", "Rejected"], ds.map((d) => ({ cells: [d.reference, d.outcome.replaceAll("_", " ").toLowerCase(), usd(d.rejectedUsd)], href: `/orders/${d.orderId}` })))
+      )
+    );
+  }
+
+  const byProduct = new Map<string, ShortLine[]>();
+  for (const l of i.shortLines) byProduct.set(l.product, [...(byProduct.get(l.product) ?? []), l]);
+  const productInsights: Insight[] = [];
+  for (const [product, ls] of byProduct) {
+    const orders = new Set(ls.map((l) => l.orderId)).size;
+    if (orders < 3) continue;
+    const value = ls.reduce((s, l) => s + (l.priceUsd === null ? 0 : l.unavailable * l.priceUsd), 0);
+    productInsights.push(
+      make(
+        "product-short",
+        `${product} was short on ${orders} different orders in the last 28 days${value > 0 ? ` (${usd(value)} not supplied)` : ""}.`,
+        orders,
+        evidence(["Order", "Customer", "Short"], ls.map((l) => ({ cells: [l.reference, l.customer, `${l.unavailable} ${l.unit}`], href: `/orders/${l.orderId}` })))
+      )
+    );
+  }
+  out.push(...productInsights.sort((a, b) => b.sample - a.sample).slice(0, 5));
+
+  if (canSeeCosts && i.trips) {
+    const byCorridor = new Map<string, TripRow[]>();
+    for (const t of i.trips) if (t.marginPct !== null && t.corridor !== "No corridor") byCorridor.set(t.corridor, [...(byCorridor.get(t.corridor) ?? []), t]);
+    for (const [corridor, ts] of byCorridor) {
+      if (ts.length < 4) continue;
+      const m = median(ts.map((t) => t.marginPct!))!;
+      if (m >= 5) continue;
+      out.push(
+        make(
+          "route-low-contribution",
+          `Fully costed trips on ${corridor} kept a median of ${round1(m)}% of their selling value after goods and trip cost (${ts.length} trips, last 28 days).`,
+          ts.length,
+          evidence(["Trip", "Date", "Sales", "Contribution", "Margin"], ts.map((t) => ({ cells: [t.reference, t.date, usd(t.salesUsd), usd(t.contributionUsd ?? 0), `${t.marginPct}%`], href: `/trips/${t.tripId}` })))
+        )
+      );
+    }
+  }
+  return out;
+}
+
+// ----------------------------------------------------------------------------------------------------------- methodology
+
+export const METHODOLOGY: { term: string; meaning: string }[] = [
+  { term: "Period", meaning: "A business day or a Monday-to-Sunday week in Harare time (UTC+2). Today's tab is partial until midnight." },
+  { term: "Ordered", meaning: "Orders received in the period, requested quantity at the order's prices. An order is not revenue." },
+  { term: "Approved", meaning: "Orders approved in the period, requested quantity at approved prices." },
+  { term: "Delivered", meaning: "Quantity the customer accepted at deliveries recorded in the period, at approved prices." },
+  { term: "Invoiced", meaning: "SAP invoices dated in the period, USD, cancelled or reversed invoices excluded." },
+  { term: "Collected", meaning: "Not tracked in SalesFlow. Shown as Unavailable, never as zero." },
+  { term: "Contribution", meaning: "Selling value of a trip's priced lines, less their buying cost, less the trip's cash cost (fuel, tolls, allowances, and vehicle hire on a hired truck). Overheads are not deducted. Only fully costed trips are added; this is the Director contribution method, separate from the older trip-cost report." },
+  { term: "Basis", meaning: "Actual: recorded. Settled: trip settled, costs final. Provisional: not settled yet, the cash advance stands in for the cost. Estimated: some lines have no price. Pending: waiting for a decision (claims, customer choices), not a loss. Missing: an input is not recorded. Unavailable: not tracked at all." },
+  { term: "Currencies", meaning: "USD and ZWG are never added together. Other currencies are counted and named." },
+  { term: "Flow times", meaning: `Measured from record timestamps for steps that finished in the period. A median is shown only with at least ${MIN_FLOW_SAMPLE} measured orders; steps whose end is before their start (back-dated records) are left out and counted.` },
+  { term: "Routes", meaning: `A corridor's median margin is shown only with at least ${MIN_ROUTE_TRIPS} fully costed trips in the period.` },
+  { term: "Insights", meaning: "Shown only when a written rule, its minimum sample and the evidence list all hold, over the 28 days ending with the period. If none holds, none is shown." },
+  { term: "Demo data", meaning: "Demo records are excluded from every figure." },
+];

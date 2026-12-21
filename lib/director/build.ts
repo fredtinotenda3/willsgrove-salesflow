@@ -7,6 +7,7 @@ import { livePositions, windowFacts, type WindowFacts } from "@/lib/director/day
 import { positions } from "@/lib/director/queries";
 import { buildAttention, buildChanges, type Comparable } from "@/lib/director/summary";
 import { assembleBrief } from "@/lib/director/brief-build";
+import { assembleAnalysis } from "@/lib/director/analysis-build";
 import type { DChart, DCompleteness, DirectorReport, DKpi, DSection } from "@/lib/director/types";
 
 /**
@@ -345,7 +346,7 @@ export async function buildDayReport(view: DayKey, weekStart: string, now: Date,
     changes: buildChanges(comparables, w.comparison.label),
     sections,
     notes: notes(w.partial),
-    brief: brief ? await assembleBrief(w, f, p, scope, now, includeDemo, brief.canSeeCosts) : undefined,
+    ...(await briefingExtras(w, f, p, scope, now, includeDemo, brief)),
   };
 }
 
@@ -453,8 +454,15 @@ export async function buildWeekReport(weekStart: string, now: Date, includeDemo:
     changes: buildChanges(comparables, w.comparison.label),
     sections,
     notes: notes(w.partial),
-    brief: brief ? await assembleBrief(w, f, p, scope, now, includeDemo, brief.canSeeCosts) : undefined,
+    ...(await briefingExtras(w, f, p, scope, now, includeDemo, brief)),
   };
+}
+
+/** The page's briefing and evidence sections, loaded together; the Excel export passes no `brief` and loads neither. */
+async function briefingExtras(w: Parameters<typeof assembleBrief>[0], f: WindowFacts, p: WindowFacts, scope: string, now: Date, includeDemo: boolean, brief: { canSeeCosts: boolean } | null) {
+  if (!brief) return {};
+  const [b, a] = await Promise.all([assembleBrief(w, f, p, scope, now, includeDemo, brief.canSeeCosts), assembleAnalysis(w, f, scope, now, includeDemo, brief.canSeeCosts)]);
+  return { brief: b, analysis: a };
 }
 
 function notes(partial: boolean): string[] {

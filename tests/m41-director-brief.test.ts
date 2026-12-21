@@ -159,7 +159,7 @@ describe("the two-minute brief", () => {
     expect(text).toContain("USD 40.00 requested could not be supplied");
     expect(text).toContain("Contribution on 2 fully costed trip(s): USD 300.00 (1 provisional, not settled); 1 partial trip(s) are left out.");
     expect(text).toContain("1 item(s) need you, 1 urgent. First: order waiting for approval (ORD-1 · TM).");
-    expect(s.find((x) => x.text.startsWith("Contribution"))?.href).toBe("#contribution");
+    expect(s.find((x) => x.text.startsWith("Contribution"))?.href).toBe("#b-trips");
   });
 
   it("has no contribution sentence without cost permission", () => {

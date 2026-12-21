@@ -12,9 +12,9 @@ describe.skipIf(!RUN)("M41 Director briefing on the database", () => {
   let adminId = "";
   let customerId = "";
   const orderIds: string[] = [];
-  const now = new Date("2026-12-21T12:00:00Z"); // Monday 21 Dec 2026, 14:00 Harare
-  const from = new Date("2026-12-20T22:00:00Z"); // Monday 00:00 Harare
-  const to = new Date("2026-12-21T22:00:00Z");
+  const now = new Date("2025-06-16T12:00:00Z"); // Monday 16 Jun 2025, 14:00 Harare (a past week, so other tests' rows made "today" do not land in it)
+  const from = new Date("2025-06-15T22:00:00Z"); // Monday 00:00 Harare
+  const to = new Date("2025-06-16T22:00:00Z");
 
   beforeAll(async () => {
     const { prisma } = await import("@/lib/prisma");
@@ -41,11 +41,11 @@ describe.skipIf(!RUN)("M41 Director briefing on the database", () => {
       orderIds.push(o.id);
     };
     // Received Monday, waiting for approval: 10 x 15 + 2 x unpriced -> USD 150, 1 unpriced line.
-    await mk("READY_FOR_APPROVAL", "USD", [{ qty: "10", price: "15" }, { qty: "2", price: null }], new Date("2026-12-21T06:00:00Z"), null);
+    await mk("READY_FOR_APPROVAL", "USD", [{ qty: "10", price: "15" }, { qty: "2", price: null }], new Date("2025-06-16T06:00:00Z"), null);
     // Received last week, approved Monday at 4 x 20 (approved price wins over customer price 25) -> USD 80.
-    await mk("APPROVED", "USD", [{ qty: "4", price: "25", approved: "20" }], new Date("2026-12-15T06:00:00Z"), new Date("2026-12-21T07:00:00Z"));
+    await mk("APPROVED", "USD", [{ qty: "4", price: "25", approved: "20" }], new Date("2025-06-10T06:00:00Z"), new Date("2025-06-16T07:00:00Z"));
     // A ZWG order received Monday: counted, never added.
-    await mk("READY_FOR_APPROVAL", "ZWG", [{ qty: "1", price: "1000" }], new Date("2026-12-21T08:00:00Z"), null);
+    await mk("READY_FOR_APPROVAL", "ZWG", [{ qty: "1", price: "1000" }], new Date("2025-06-16T08:00:00Z"), null);
   });
 
   afterAll(async () => {
@@ -80,21 +80,30 @@ describe.skipIf(!RUN)("M41 Director briefing on the database", () => {
 
   it("assembles the briefing for the page and leaves cost figures out without permission", async () => {
     const { buildDirectorReport } = await import("@/lib/director/build");
-    const withCosts = await buildDirectorReport("mon", "2026-12-21", now, true, { canSeeCosts: true });
+    const withCosts = await buildDirectorReport("mon", "2025-06-16", now, true, { canSeeCosts: true });
     expect(withCosts.brief).toBeDefined();
     expect(withCosts.brief!.ladder.map((s) => s.key)).toEqual(["ordered", "approved", "delivered", "invoiced", "collected"]);
     expect(withCosts.brief!.ladder[4].value).toBeNull();
     expect(withCosts.brief!.money.some((f) => f.key === "contribution")).toBe(true);
     expect(withCosts.brief!.needsYou.some((r) => r.kind === "order-approval" && r.record.includes(`${TAG} customer`))).toBe(true);
 
-    const noCosts = await buildDirectorReport("mon", "2026-12-21", now, true, { canSeeCosts: false });
+    const noCosts = await buildDirectorReport("mon", "2025-06-16", now, true, { canSeeCosts: false });
     expect(noCosts.brief!.canSeeCosts).toBe(false);
     expect(noCosts.brief!.money.some((f) => f.key === "contribution")).toBe(false);
     expect(noCosts.brief!.sentences.some((s) => s.text.startsWith("Contribution"))).toBe(false);
     expect(noCosts.brief!.needsYou.some((r) => r.kind === "missing-costs")).toBe(false);
 
-    // The Excel export path does not build the briefing.
-    const exportReport = await buildDirectorReport("mon", "2026-12-21", now, true);
+    // M42: the evidence sections come with the briefing, and follow the same cost permission.
+    expect(withCosts.analysis).toBeDefined();
+    expect(withCosts.analysis!.flow.stages.map((st) => st.key)).toEqual(["approval", "to-picking", "picking", "to-departure", "on-road"]);
+    expect(withCosts.analysis!.canSeeCosts).toBe(true);
+    expect(noCosts.analysis!.canSeeCosts).toBe(false);
+    expect(noCosts.analysis!.trips.every((t) => t.contributionUsd === null && t.goodsCostUsd === null)).toBe(true);
+    expect(noCosts.analysis!.insights.some((i) => i.ruleId === "route-low-contribution")).toBe(false);
+
+    // The Excel export path builds neither.
+    const exportReport = await buildDirectorReport("mon", "2025-06-16", now, true);
     expect(exportReport.brief).toBeUndefined();
+    expect(exportReport.analysis).toBeUndefined();
   });
 });

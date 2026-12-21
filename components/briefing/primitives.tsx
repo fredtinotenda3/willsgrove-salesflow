@@ -63,7 +63,7 @@ function MaybeLink({ href, className, children }: { href: string | null; classNa
 /** Ordered → Approved → Delivered → Invoiced → Collected. Separate values, never added together. */
 export function MoneyLadder({ steps }: { steps: LadderStep[] }) {
   return (
-    <section aria-labelledby="ladder-h">
+    <section id="b-ladder" aria-labelledby="ladder-h" className="scroll-mt-32">
       <h3 id="ladder-h" className="text-xs font-bold uppercase tracking-wider text-stone-600">Money ladder</h3>
       <p className="mt-0.5 text-xs text-stone-500">Each step is a separate value. An order is not revenue until it is invoiced.</p>
       <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
@@ -129,7 +129,7 @@ export function AttentionRow({ row }: { row: NeedsYouRow }) {
 export function NeedsYouList({ rows, limit = 7 }: { rows: NeedsYouRow[]; limit?: number }) {
   const shown = rows.slice(0, limit);
   return (
-    <section id="needs-you" aria-labelledby="needs-h" className="scroll-mt-24 rounded-xl border border-stone-200 bg-white p-4">
+    <section id="needs-you" aria-labelledby="needs-h" className="scroll-mt-32 rounded-xl border border-stone-200 bg-white p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <h3 id="needs-h" className="text-xs font-bold uppercase tracking-wider text-stone-600">Needs you</h3>
         <span className="text-xs text-stone-500">Live now · ranked by urgency, then money at risk</span>
@@ -150,7 +150,7 @@ export function NeedsYouList({ rows, limit = 7 }: { rows: NeedsYouRow[]; limit?:
 export function CompletenessMeter({ c }: { c: Completeness }) {
   const pct = c.percent;
   return (
-    <section id="completeness" aria-labelledby="comp-h" className="scroll-mt-24 rounded-xl border border-stone-200 bg-white p-4">
+    <section id="completeness" aria-labelledby="comp-h" className="scroll-mt-32 rounded-xl border border-stone-200 bg-white p-4">
       <h3 id="comp-h" className="text-xs font-bold uppercase tracking-wider text-stone-600">How complete is this data?</h3>
       <div className="mt-2 flex items-center gap-3">
         <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-200" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined} aria-label="Trips with a complete cost">
@@ -181,7 +181,7 @@ export function CompletenessMeter({ c }: { c: Completeness }) {
 export function MoneyPanel({ figures }: { figures: MoneyFigure[] }) {
   const tone = { in: "border-l-[#1F5135]", out: "border-l-red-500", neutral: "border-l-stone-300" } as const;
   return (
-    <section aria-labelledby="money-h">
+    <section id="b-money" aria-labelledby="money-h" className="scroll-mt-32">
       <h3 id="money-h" className="text-xs font-bold uppercase tracking-wider text-stone-600">Money</h3>
       <p className="mt-0.5 text-xs text-stone-500">USD only. Other currencies are counted, never added. Pending is not a loss; a cash advance is not an expense.</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
