@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { buildDirectorReport } from "@/lib/director/build";
+import { hasPricePermission } from "@/lib/pricing/access";
+import { loadPriceActor } from "@/lib/pricing/guard";
 import { isDirectorView, resolveWeekStart } from "@/lib/director/period";
 import { DirectorShell } from "../_components/director-shell";
 import { DirectorReportView } from "../_components/report-view";
@@ -25,7 +27,10 @@ export default async function DirectorViewPage({ params, searchParams }: { param
   const sp = await searchParams;
   const now = new Date();
   const weekStart = resolveWeekStart(sp.week ?? sp.date ?? null, now);
-  const report = await buildDirectorReport(view, weekStart, now, false);
+  // Cost, margin and contribution in the briefing follow the prices permission, decided here on the server.
+  const actor = await loadPriceActor(user.id);
+  const canSeeCosts = actor !== null && actor.status === "ACTIVE" && hasPricePermission(actor);
+  const report = await buildDirectorReport(view, weekStart, now, false, { canSeeCosts });
   return (
     <DirectorShell view={view} weekStart={weekStart} showSunday={false}>
       <DirectorReportView report={report} />

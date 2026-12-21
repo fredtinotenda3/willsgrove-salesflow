@@ -4,6 +4,7 @@ import { DataCompletenessBadge } from "@/components/kpi/data-completeness-badge"
 import { CollapsibleCard, PagedTable } from "@/app/components/excel-table";
 import type { DirectorReport, DItem, DKpi, DSection } from "@/lib/director/types";
 import { DirectorChart } from "./director-chart";
+import { DirectorBriefView } from "./director-brief";
 
 const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
 
@@ -83,6 +84,7 @@ export function DirectorReportView({ report }: { report: DirectorReport }) {
   }
   return (
     <div className="space-y-5">
+      {report.brief ? <DirectorBriefView brief={report.brief} title={report.currentLabel} /> : null}
       <section className={`${card} p-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -92,17 +94,26 @@ export function DirectorReportView({ report }: { report: DirectorReport }) {
           </div>
           <DataCompletenessBadge subject={report.completeness.subject} total={report.completeness.total} parts={report.completeness.parts} />
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{report.headline.map((k) => <Kpi key={k.label} k={k} priorLabel={report.priorLabel} />)}</div>
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#17251E]">Needs attention</h3>
-            {report.attention.length === 0 ? <p className="mt-2 text-xs text-gray-500">Nothing from this period needs attention.</p> : <ul className="mt-2 space-y-1.5">{report.attention.map((d, i) => <Item key={i} item={d} />)}</ul>}
-          </div>
-          <div>
+        {report.brief ? (
+          <div className="mt-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#17251E]">What changed</h3>
-            {report.changes.length === 0 ? <p className="mt-2 text-xs text-gray-500">No change against {report.priorLabel}.</p> : <ul className="mt-2 space-y-1.5">{report.changes.map((c, i) => <Item key={i} item={c} />)}</ul>}
+            {report.changes.length === 0 ? <p className="mt-2 text-xs text-gray-500">No change against {report.priorLabel}.</p> : <ul className="mt-2 grid gap-1.5 lg:grid-cols-2">{report.changes.map((c, i) => <Item key={i} item={c} />)}</ul>}
           </div>
-        </div>
+        ) : (
+          <>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{report.headline.map((k) => <Kpi key={k.label} k={k} priorLabel={report.priorLabel} />)}</div>
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#17251E]">Needs attention</h3>
+                {report.attention.length === 0 ? <p className="mt-2 text-xs text-gray-500">Nothing from this period needs attention.</p> : <ul className="mt-2 space-y-1.5">{report.attention.map((d, i) => <Item key={i} item={d} />)}</ul>}
+              </div>
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#17251E]">What changed</h3>
+                {report.changes.length === 0 ? <p className="mt-2 text-xs text-gray-500">No change against {report.priorLabel}.</p> : <ul className="mt-2 space-y-1.5">{report.changes.map((c, i) => <Item key={i} item={c} />)}</ul>}
+              </div>
+            </div>
+          </>
+        )}
       </section>
       {report.sections.map((s) => <Section key={s.id} s={s} priorLabel={report.priorLabel} />)}
       <section className={`${card} p-4`}>

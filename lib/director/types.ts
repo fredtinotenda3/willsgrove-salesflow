@@ -5,6 +5,7 @@
  * shown as "—" / "not available", never a guess.
  */
 import type { DirectorView } from "@/lib/director/period";
+import type { DirectorBrief } from "@/lib/director/brief";
 
 export type Polarity = "up-good" | "down-good" | "neutral";
 
@@ -52,4 +53,6 @@ export type DirectorReport = {
   changes: DItem[];
   sections: DSection[];
   notes: string[];
+  /** Milestone 41: the briefing at the top of the page (screen only; the Excel export keeps its own layout). */
+  brief?: DirectorBrief;
 };

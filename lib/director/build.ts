@@ -6,6 +6,7 @@ import { DAY_KEYS, DAY_NAMES, addDays, directorWindow, localDate, startOfLocalDa
 import { livePositions, windowFacts, type WindowFacts } from "@/lib/director/day-facts";
 import { positions } from "@/lib/director/queries";
 import { buildAttention, buildChanges, type Comparable } from "@/lib/director/summary";
+import { assembleBrief } from "@/lib/director/brief-build";
 import type { DChart, DCompleteness, DirectorReport, DKpi, DSection } from "@/lib/director/types";
 
 /**
@@ -252,7 +253,7 @@ function scopeOf(view: DirectorView, partial: boolean): string {
   return partial ? "today" : `on ${DAY_NAMES[view]}`;
 }
 
-export async function buildDayReport(view: DayKey, weekStart: string, now: Date, includeDemo: boolean): Promise<DirectorReport> {
+export async function buildDayReport(view: DayKey, weekStart: string, now: Date, includeDemo: boolean, brief: { canSeeCosts: boolean } | null = null): Promise<DirectorReport> {
   const w = directorWindow(view, weekStart, now);
   const scope = scopeOf(view, w.partial);
   const base = { view, title: `${DAY_NAMES[view]} report`, weekStart, date: w.date, generatedAt: now.toISOString(), currentLabel: w.current.label, priorLabel: w.comparison.label, partial: w.partial, future: w.future };
@@ -344,10 +345,11 @@ export async function buildDayReport(view: DayKey, weekStart: string, now: Date,
     changes: buildChanges(comparables, w.comparison.label),
     sections,
     notes: notes(w.partial),
+    brief: brief ? await assembleBrief(w, f, p, scope, now, includeDemo, brief.canSeeCosts) : undefined,
   };
 }
 
-export async function buildWeekReport(weekStart: string, now: Date, includeDemo: boolean): Promise<DirectorReport> {
+export async function buildWeekReport(weekStart: string, now: Date, includeDemo: boolean, brief: { canSeeCosts: boolean } | null = null): Promise<DirectorReport> {
   const w = directorWindow("week", weekStart, now);
   const scope = scopeOf("week", w.partial);
   const days = DAY_KEYS.map((k) => directorWindow(k, weekStart, now)).filter((d) => !d.future);
@@ -451,6 +453,7 @@ export async function buildWeekReport(weekStart: string, now: Date, includeDemo:
     changes: buildChanges(comparables, w.comparison.label),
     sections,
     notes: notes(w.partial),
+    brief: brief ? await assembleBrief(w, f, p, scope, now, includeDemo, brief.canSeeCosts) : undefined,
   };
 }
 
@@ -464,6 +467,6 @@ function notes(partial: boolean): string[] {
   ];
 }
 
-export async function buildDirectorReport(view: DirectorView, weekStart: string, now: Date, includeDemo: boolean): Promise<DirectorReport> {
-  return view === "week" ? buildWeekReport(weekStart, now, includeDemo) : buildDayReport(view, weekStart, now, includeDemo);
+export async function buildDirectorReport(view: DirectorView, weekStart: string, now: Date, includeDemo: boolean, brief: { canSeeCosts: boolean } | null = null): Promise<DirectorReport> {
+  return view === "week" ? buildWeekReport(weekStart, now, includeDemo, brief) : buildDayReport(view, weekStart, now, includeDemo, brief);
 }
