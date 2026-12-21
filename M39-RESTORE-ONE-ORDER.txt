@@ -1,0 +1,28 @@
+M39 - bring back ORD-20261219-697EB6D5 (customer PO 308863) from the Neon backup branch
+Run from: C:\Users\Accounts\Desktop\willsgrove-salesflow>
+Only that order and what belongs to it is written. Nothing is deleted or overwritten.
+
+1) Copy scripts\copy-order-from-branch.ts and package.json into the project.
+
+2) Get the backup branch's connection string:
+   Neon console -> Connect (top right) -> Branch: choose  production_old_...  (today's, newest)
+   -> Database: willsgrove-salesflow -> copy the connection string.
+
+3) Put it in a variable for this window. KEEP THE QUOTES (the & in the address breaks CMD otherwise):
+   set "SOURCE_DATABASE_URL=postgresql://...paste the whole string here..."
+
+4) Dry run (changes nothing):
+   npm run db:copy-order-from-branch -- ORD-20261219-697EB6D5
+
+   Check: "Order: ORD-20261219-697EB6D5 ... customer PO 308863", the Target is your live production host,
+   and OrderLine shows 55.
+
+5) Copy:
+   npm run db:copy-order-from-branch -- ORD-20261219-697EB6D5 --confirm
+
+6) Check in SalesFlow: Orders shows ORD-20261219-697EB6D5 (TM Chinhoyi North, 55 lines).
+
+7) Commit:
+   git add scripts/copy-order-from-branch.ts package.json
+   git commit -m "feat(M39): copy one order from a backup branch"
+   git push

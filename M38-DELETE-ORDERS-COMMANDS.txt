@@ -1,0 +1,24 @@
+M38 - delete every order EXCEPT ORD-20261219-697EB6D5 (permanent)
+Run from: C:\Users\Accounts\Desktop\willsgrove-salesflow>
+
+0) BACKUP FIRST (this cannot be undone):
+   Neon console -> your project -> Branches -> Create branch from "main" (now), name it backup-2026-12-19.
+   If anything goes wrong, that branch has the database exactly as it is now.
+
+1) Copy scripts\delete-test-orders.ts and package.json into the project.
+
+2) Dry run (changes nothing) - read the counts:
+   npm run db:delete-orders-except -- ORD-20261219-697EB6D5
+
+   Check: "Keeping 1: ORD-20261219-697EB6D5", the Database host is your live Neon host,
+   and note the number on "Orders to delete: N".
+
+3) Delete (replace N with the number from step 2; it refuses if the count changed):
+   npm run db:delete-orders-except -- ORD-20261219-697EB6D5 --expect N --confirm
+
+4) Check in the app: Orders shows only ORD-20261219-697EB6D5; Trips list is empty.
+
+5) Commit:
+   git add scripts/delete-test-orders.ts package.json
+   git commit -m "chore(M38): npm script to delete all orders except a keep-list"
+   git push

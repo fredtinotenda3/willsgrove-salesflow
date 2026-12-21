@@ -1,0 +1,26 @@
+GO-LIVE CLEAN-UP - secrets and cost data out of git
+Run from: C:\Users\Accounts\Desktop\willsgrove-salesflow>
+Your real values stay in .env (never committed) and in Vercel's Environment Variables.
+
+A) Change the leaked credentials FIRST (they are in git history):
+   1. Neon console -> your project -> Roles -> reset the password of the app role.
+      Put the new connection strings in .env and in Vercel (DATABASE_URL, DIRECT_URL).
+   2. New AUTH_SECRET:
+        node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
+      Put it in .env and Vercel (every user signs in again - expected).
+   3. Cloudflare -> R2 -> Manage API tokens -> create a new token, delete the old one.
+      Put R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY in .env and Vercel.
+   4. Sign in to SalesFlow as the admin and change the admin password.
+   5. Vercel -> Deployments -> Redeploy, then sign in to check.
+
+B) Replace .env.example with the clean one in this zip (placeholders only).
+
+C) Stop tracking price/cost files (they stay on your PC):
+   echo business-data/prices/>> .gitignore
+   git rm -r --cached business-data/prices
+   git add .gitignore .env.example
+   git commit -m "chore: placeholders in .env.example; stop tracking price and cost files"
+   git push
+
+D) On GitHub -> the repository -> Settings: check it is Private.
+   If it was ever public, treat the old credentials and the costs as exposed (step A covers the credentials).
