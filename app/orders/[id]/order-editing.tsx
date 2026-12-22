@@ -46,7 +46,7 @@ export type EditableLine = {
 type Mode = "full" | "priceAndNotes" | "none";
 type Suggestion = { id: string; itemName: string; sapItemCode: string; unitOfMeasure: string | null; category?: string | null };
 
-function useReprintToast(orderId: string) {
+export function useReprintToast(orderId: string) {
   return (title: string) =>
     toast.success(title, {
       description: "Recorded on the order timeline. Reprint the Warehouse Assembly Form if it was already printed.",
@@ -54,7 +54,7 @@ function useReprintToast(orderId: string) {
     });
 }
 
-function Field(props: { label: string; children: React.ReactNode; hint?: string }) {
+export function Field(props: { label: string; children: React.ReactNode; hint?: string }) {
   return (
     <div className="space-y-1">
       <Label className="text-[11px] font-semibold text-gray-600">{props.label}</Label>
@@ -326,29 +326,20 @@ export type EditableHeader = {
   internalNotes: string | null;
 };
 
-type CustomerHit = { id: string; name: string; sapCustomerCode: string | null };
-
-export function EditOrderDetailsButton({ orderId, header, canChangeCustomer }: { orderId: string; header: EditableHeader; canChangeCustomer: boolean }) {
+export function EditOrderDetailsButton({ orderId, header }: { orderId: string; header: EditableHeader }) {
   const router = useRouter();
   const done = useReprintToast(orderId);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [customer, setCustomer] = useState<CustomerHit>({ id: header.customerId, name: header.customerName, sapCustomerCode: null });
-  const [customerQuery, setCustomerQuery] = useState("");
-  const [customerHits, setCustomerHits] = useState<CustomerHit[]>([]);
   const [po, setPo] = useState(header.customerPoReference ?? "");
   const [orderDate, setOrderDate] = useState(header.orderDate ?? "");
   const [deliveryDate, setDeliveryDate] = useState(header.requestedDeliveryDate ?? "");
   const [address, setAddress] = useState(header.deliveryAddress ?? "");
   const [notes, setNotes] = useState(header.internalNotes ?? "");
   const [reason, setReason] = useState("");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function reset() {
-    setCustomer({ id: header.customerId, name: header.customerName, sapCustomerCode: null });
-    setCustomerQuery("");
-    setCustomerHits([]);
     setPo(header.customerPoReference ?? "");
     setOrderDate(header.orderDate ?? "");
     setDeliveryDate(header.requestedDeliveryDate ?? "");
@@ -358,23 +349,10 @@ export function EditOrderDetailsButton({ orderId, header, canChangeCustomer }: {
     setError(null);
   }
 
-  function searchCustomers(value: string) {
-    setCustomerQuery(value);
-    if (timer.current) clearTimeout(timer.current);
-    if (!value.trim()) return setCustomerHits([]);
-    timer.current = setTimeout(() => {
-      fetch(`/api/customers?search=${encodeURIComponent(value.trim())}&pageSize=20&status=ACTIVE`, { cache: "no-store" })
-        .then((r) => r.json())
-        .then((d) => d.success && setCustomerHits(d.customers ?? []))
-        .catch(() => {});
-    }, 250);
-  }
-
   async function save(event: FormEvent) {
     event.preventDefault();
     setError(null);
     const body: Record<string, unknown> = {};
-    if (customer.id !== header.customerId) body.customerId = customer.id;
     if ((po.trim() || null) !== header.customerPoReference) body.customerPoReference = po.trim() || null;
     if ((orderDate || null) !== header.orderDate) body.orderDate = orderDate || null;
     if ((deliveryDate || null) !== header.requestedDeliveryDate) body.requestedDeliveryDate = deliveryDate || null;
@@ -414,32 +392,8 @@ export function EditOrderDetailsButton({ orderId, header, canChangeCustomer }: {
                 <AlertDescription className="text-xs">{error}</AlertDescription>
               </Alert>
             )}
-            <Field label="Customer" hint={canChangeCustomer ? "Prices already on the lines are kept; check them after changing the customer." : "The customer can only be changed before picking starts."}>
-              <p className="text-xs font-semibold text-gray-800">{customer.name}</p>
-              {canChangeCustomer && (
-                <div className="relative">
-                  <Input value={customerQuery} onChange={(e) => searchCustomers(e.target.value)} placeholder="Search to change customer (name, code, town)" className="h-9 text-xs md:text-xs" />
-                  {customerHits.length > 0 && (
-                    <div className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
-                      {customerHits.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => {
-                            setCustomer(c);
-                            setCustomerHits([]);
-                            setCustomerQuery("");
-                          }}
-                          className="block w-full border-b border-gray-50 px-3 py-2 text-left text-xs hover:bg-[#EEF3EF]"
-                        >
-                          <span className="block font-medium text-gray-900">{c.name}</span>
-                          <span className="text-[10px] text-gray-500">{c.sapCustomerCode ?? "No SAP code"}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+            <Field label="Customer" hint="To move this order to another customer or branch, use Change customer.">
+              <p className="text-xs font-semibold text-gray-800">{header.customerName}</p>
             </Field>
             <Field label="Customer PO reference">
               <Input value={po} onChange={(e) => setPo(e.target.value)} maxLength={100} className="h-9 text-xs md:text-xs" />

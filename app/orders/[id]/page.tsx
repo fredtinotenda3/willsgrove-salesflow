@@ -11,6 +11,8 @@ import Sidebar from "../../components/sidebar";
 import OrderLifecycleStepper from "../../components/order-lifecycle-stepper";
 import RecordInvoicePanel from "./record-invoice-panel";
 import OrderNextStep from "./order-next-step";
+import { ChangeCustomerButton } from "./change-customer";
+import { mayChangeCustomer } from "@/lib/order-customer-change-core";
 import { orderRowNextStep } from "@/lib/order-row-guide";
 import {
   ORDER_STATUS_LABELS,
@@ -197,10 +199,12 @@ export default async function OrderDetailPage({ params }: RouteParams) {
             </div>
 
             <div className="flex items-start gap-3">
+              {editPolicy?.canChangeCustomer && order.customer && user && mayChangeCustomer(user.role, user.id, order.createdBy.id) && (
+                <ChangeCustomerButton orderId={order.id} currentCustomerName={order.customer.name} />
+              )}
               {editPolicy?.canEditHeader && order.customer && (
                 <EditOrderDetailsButton
                   orderId={order.id}
-                  canChangeCustomer={editPolicy.canChangeCustomer}
                   header={{
                     customerId: order.customer.id,
                     customerName: order.customer.name,

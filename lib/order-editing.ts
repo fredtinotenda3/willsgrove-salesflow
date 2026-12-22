@@ -1,7 +1,7 @@
 /**
  * Correcting an order after it was created: edit / delete / add lines and
- * fix header details (customer, PO reference, dates, delivery address,
- * notes), so a mistake can be fixed and the Warehouse Assembly Form
+ * fix header details (PO reference, dates, delivery address,
+ * notes; the customer moves only through lib/order-customer-change.ts), so a mistake can be fixed and the Warehouse Assembly Form
  * reprinted.
  *
  * What may change depends on how far the order has gone. One policy,
@@ -332,8 +332,10 @@ export async function updateOrderHeader(orderId: string, patch: HeaderPatch, act
     if (!facts) return { ok: false as const, status: 404, message: "Order not found." };
     const policy = computeOrderEditPolicy(facts);
     if (!policy.canEditHeader) return { ok: false as const, status: 409, message: policy.lockedReason ?? "This order can no longer be edited." };
-    if (patch.customerId !== undefined && patch.customerId !== facts.customerId && !policy.canChangeCustomer) {
-      return { ok: false as const, status: 409, message: "The customer can only be changed before picking starts." };
+    // Milestone 48: the customer moves only through "Change customer" (lib/order-customer-change.ts), which re-points
+    // the delivery location and address, offers re-pricing, checks role, SAP state and currency, and audits it all.
+    if (patch.customerId !== undefined && patch.customerId !== facts.customerId) {
+      return { ok: false as const, status: 409, message: "Use Change customer to move this order to another customer." };
     }
 
     const order = await tx.customerOrder.findUniqueOrThrow({
@@ -342,15 +344,7 @@ export async function updateOrderHeader(orderId: string, patch: HeaderPatch, act
     });
 
     const data: Prisma.CustomerOrderUpdateInput = {};
-    let newCustomerName: string | null = null;
-    if (patch.customerId !== undefined && patch.customerId !== order.customerId) {
-      const customer = await tx.customer.findUnique({ where: { id: patch.customerId }, select: { id: true, name: true, status: true } });
-      if (!customer || customer.status !== "ACTIVE") return { ok: false as const, status: 400, message: "Choose an active customer." };
-      data.customer = { connect: { id: customer.id } };
-      // The old customer's delivery location cannot belong to the new customer.
-      data.customerLocation = { disconnect: true };
-      newCustomerName = customer.name;
-    }
+    const newCustomerName: string | null = null;
     if (patch.customerPoReference !== undefined) data.customerPoReference = patch.customerPoReference;
     if (patch.orderDate !== undefined) data.orderDate = dateOrNull(patch.orderDate);
     if (patch.requestedDeliveryDate !== undefined) data.requestedDeliveryDate = dateOrNull(patch.requestedDeliveryDate);

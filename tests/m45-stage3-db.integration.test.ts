@@ -42,6 +42,8 @@ describe.skipIf(!RUN)("M45 Stage 3 on the database", () => {
       data: [
         { orderId: picking.id, fromStatus: null, toStatus: "RECEIVED", changedById: adminId, createdAt: new Date("2026-12-19T08:00:00Z") },
         { orderId: picking.id, fromStatus: "RECEIVED", toStatus: "PICKING", changedById: adminId, createdAt: entered },
+        // A later timeline note (an edit) must not reset the time in stage.
+        { orderId: picking.id, fromStatus: "PICKING", toStatus: "PICKING", changedById: adminId, notes: "Line 1 corrected", createdAt: new Date("2026-12-21T12:00:00Z") },
       ],
     });
 

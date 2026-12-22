@@ -223,9 +223,11 @@ async function loadStatusSince(orders: { id: string; status: string }[]): Promis
   const history = await prisma.orderStatusHistory.findMany({
     where: { orderId: { in: orders.map((o) => o.id) } },
     orderBy: { createdAt: "desc" },
-    select: { orderId: true, toStatus: true, createdAt: true },
+    select: { orderId: true, fromStatus: true, toStatus: true, createdAt: true },
   });
   for (const h of history) {
+    // A row whose fromStatus equals its toStatus is a timeline note (an edit, a customer change), not a stage change.
+    if (h.fromStatus === h.toStatus) continue;
     if (!out.has(h.orderId) && current.get(h.orderId) === h.toStatus) out.set(h.orderId, h.createdAt.toISOString());
   }
   return out;
