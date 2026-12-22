@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/system/page-header";
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -50,7 +52,7 @@ export default async function DeliveriesQueuePage({ searchParams }: RouteParams)
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Deliver / Dispatch and delivery</p>
+            <Trail parts={["Deliver", "Dispatch and delivery"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Dispatch &amp; Delivery</h2>
           </div>
           <Link
@@ -64,13 +66,7 @@ export default async function DeliveriesQueuePage({ searchParams }: RouteParams)
 
         <div className="space-y-6 p-8">
           <section className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Dispatch Queue</h1>
-              <p className="mt-1 text-sm text-gray-500">
-                Dispatched orders only -- out of the warehouse and not yet fully delivered. Open an order to
-                record how a delivery went. Orders still to be dispatched are on Orders (Ready to Invoice / Invoiced).
-              </p>
-            </div>
+            <PageHeader title="Dispatch and delivery" purpose="Orders out of the warehouse and not yet fully delivered. Open one to record how the delivery went; orders still to dispatch are on Orders." />
             <div className="flex items-center gap-2 rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5">
               <Truck size={16} className="text-[#173D2E]" />
               <span className="text-sm font-semibold text-[#17251E]">{pagination.totalItems}</span>

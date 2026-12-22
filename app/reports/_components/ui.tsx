@@ -1,3 +1,5 @@
+import { Trail } from "@/components/system/trail";
+import { splitTrail } from "@/lib/ui/breadcrumbs";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -14,7 +16,7 @@ export function PageHeader({ breadcrumb, title, description, actions }: { breadc
   return (
     <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
       <div>
-        <p className="mb-2 text-sm text-[#5E6B63]">{breadcrumb}</p>
+        <Trail parts={splitTrail(breadcrumb)} className="mb-2" />
         <h1 className="text-2xl font-bold tracking-tight text-[#17251E] md:text-3xl">{title}</h1>
         <p className="mt-2 max-w-2xl text-sm text-[#5E6B63]">{description}</p>
       </div>

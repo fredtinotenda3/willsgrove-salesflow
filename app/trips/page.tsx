@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/system/page-header";
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -63,20 +65,14 @@ export default async function TripsPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Deliver / Trips</p>
+            <Trail parts={["Deliver", "Trips"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Trips &amp; Trip Cash</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <section className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Trips</h1>
-              <p className="mt-1 max-w-2xl text-sm text-gray-500">
-                One trip is one truck run with every order it carries. Use Plan trip to set the crew, vehicle and cash once and put several invoiced orders on one run, or start a trip from the dispatch step.
-                Cash handed to the crew is settled after the truck returns.
-              </p>
-            </div>
+            <PageHeader title="Trips" purpose="One trip is one truck run and every order it carries. Crew cash is settled after the truck returns." />
             <Link href="/trips/plan" className="rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#122E23]">Plan trip</Link>
             <DataCompletenessBadge
               subject="trips"

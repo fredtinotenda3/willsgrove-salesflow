@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -65,14 +66,14 @@ export default async function FinancialExposureReportPage({ searchParams }: Rout
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Insights / Reports / Invoice Claims &amp; Financial Exposure</p>
+            <Trail parts={["Insights", "Reports", "Invoice Claims & Financial Exposure"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Invoice Claims &amp; Financial Exposure</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <PageHeader
-            breadcrumb="Reports / Financial Exposure"
+            breadcrumb="Insights / Reports / Financial Exposure"
             title="Invoice Claims & Financial Exposure"
             description="Consolidated view over the existing M5/M6A claims and reconciliation dashboards, plus returns and credit notes. SAP Business One remains the authoritative system of record -- figures here are reporting on it, not replacing it."
           />

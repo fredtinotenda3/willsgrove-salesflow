@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -34,14 +35,14 @@ export default async function ManagementReportsCataloguePage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Insights / Reports / Management Reports</p>
+            <Trail parts={["Insights", "Reports", "Management Reports"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Management Reports</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <PageHeader
-            breadcrumb="Reports / Management Reports"
+            breadcrumb="Insights / Reports / Management Reports"
             title="Management Reports"
             description="Named, exportable reports for sales management -- each backed by the same real M0-M10 data as the operational dashboards, with its own filters and CSV export."
           />

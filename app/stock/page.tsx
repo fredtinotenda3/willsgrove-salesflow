@@ -1,6 +1,7 @@
 
 "use client";
 
+import { Trail } from "@/components/system/trail";
 import { useMemo, useState } from "react";
 import {
   Eye,
@@ -261,9 +262,7 @@ export default function StockPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#5E6B63]">
-              Fulfil / Stock in hand
-            </p>
+            <Trail parts={["Fulfil", "Stock in hand"]} />
             <h1 className="mt-1 text-lg font-semibold">
               Stock in Hand
             </h1>
@@ -276,10 +275,6 @@ export default function StockPage() {
               <span className="ml-5 rounded border bg-white px-1.5 py-0.5 text-xs">
                 /
               </span>
-            </div>
-
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EAF0E9] text-sm font-semibold text-[#315C43]">
-              SA
             </div>
           </div>
         </header>

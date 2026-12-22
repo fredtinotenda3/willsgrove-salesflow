@@ -111,7 +111,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
 
         <div className="space-y-6 p-8">
           <PageHeader
-            breadcrumb="Operations / Delivered Orders / Full history"
+            breadcrumb="Money / Invoice reconciliation / SAP invoice deliveries / Full history"
             title={`Invoice ${invoice.sapDocNum}`}
             description="Complete lifecycle: purchase order, picking, invoicing, dispatch, delivery outcome and any claim raised against it."
             actions={

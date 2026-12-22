@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -221,14 +222,14 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Money / Lost sales / Analytics</p>
+            <Trail parts={["Money", "Lost sales", "Analytics"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Lost Sales Analytics</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <PageHeader
-            breadcrumb="Operations / Lost Sales / Analytics"
+            breadcrumb="Money / Lost sales / Analytics"
             title="Lost Sales Analytics"
             description={`Unfulfilled demand, ${analytics.effectiveDateFrom} to ${analytics.effectiveDateTo}${analytics.dateRangeWasDefaulted ? " (default 30-day window -- set a date range below to change it)" : ""}. Figures use the same "current, non-superseded demand" scope throughout this page -- see the note on the Lost-Sales Management summary for how that differs from its own all-time confirmed-lost total.`}
             actions={

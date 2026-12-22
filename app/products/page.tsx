@@ -1,5 +1,6 @@
 "use client";
 
+import { Trail } from "@/components/system/trail";
 import { useEffect, useState } from "react";
 import {
   Search,
@@ -165,12 +166,8 @@ export default function ProductsPage() {
       <main className="min-w-0 flex-1 md:ml-65">
         <header className="flex h-19 items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#5E6B63]">Fulfil / Products</p>
+            <Trail parts={["Fulfil", "Products"]} />
             <h1 className="mt-1 text-lg font-semibold">Products</h1>
-          </div>
-
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EAF0E9] text-sm font-semibold text-[#315C43]">
-            SA
           </div>
         </header>
 

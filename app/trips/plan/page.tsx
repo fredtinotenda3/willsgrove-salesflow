@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Trail } from "@/components/system/trail";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { isValidId } from "@/lib/http";
@@ -45,7 +45,7 @@ export default async function PlanTripPage({ searchParams }: { searchParams: Pro
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Deliver / <Link href="/trips" className="hover:underline">Trips</Link> / Plan trip</p>
+            <Trail parts={["Deliver", "Trips", "Plan trip"]} />
             <h1 className="mt-1 text-lg font-bold text-[#17251E]">Plan trip</h1>
           </div>
         </header>

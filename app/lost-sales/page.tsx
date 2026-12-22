@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -79,7 +80,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Money / Lost sales</p>
+            <Trail parts={["Money", "Lost sales"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Lost-Sales Management</h2>
           </div>
           <div className="flex items-center gap-2">

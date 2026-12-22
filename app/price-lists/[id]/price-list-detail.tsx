@@ -15,6 +15,7 @@
  * item being added to a list, which the bulk import path already owns.
  */
 
+import { Trail } from "@/components/system/trail";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -151,7 +152,7 @@ export default function PriceListDetail({ id }: { id: string }) {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#5E6B63]">Money / Price lists</p>
+            <Trail parts={["Money", "Price lists"]} />
             <h1 className="mt-1 text-lg font-semibold">{priceList ? `${priceList.code} -- ${priceList.name}` : "Price list"}</h1>
           </div>
         </header>

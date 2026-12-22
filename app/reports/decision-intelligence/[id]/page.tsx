@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -139,14 +140,14 @@ export default async function DecisionRecommendationDetailPage({ params }: Route
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Insights / Reports / Decision Intelligence / Recommendation</p>
+            <Trail parts={["Insights", "Reports", "Decision Intelligence", "Recommendation"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{detail.title}</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <PageHeader
-            breadcrumb="Reports / Decision Intelligence / Recommendation"
+            breadcrumb="Insights / Reports / Decision Intelligence / Recommendation"
             title={detail.title}
             description={`Rule ${detail.ruleId} (v${detail.ruleVersion}) · reporting period ${detail.reportingPeriodFrom} to ${detail.reportingPeriodTo} · first detected ${formatTimestamp(detail.firstDetectedAt)} · last evaluated ${formatTimestamp(detail.lastEvaluatedAt)}`}
             actions={

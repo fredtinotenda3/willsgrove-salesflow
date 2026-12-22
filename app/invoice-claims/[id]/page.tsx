@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -66,7 +67,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Money / Invoice claims / {claim.claimReference}</p>
+            <Trail parts={["Money", "Invoice claims", claim.claimReference]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Claim {claim.claimReference}</h2>
           </div>
           <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold ${CLAIM_STATUS_STYLES[claim.status] ?? "bg-gray-100 text-gray-500"}`}>

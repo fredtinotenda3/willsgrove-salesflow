@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/system/page-header";
+import { Trail } from "@/components/system/trail";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadPriceActor } from "@/lib/pricing/guard";
@@ -28,16 +30,13 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Money / Prices</p>
+            <Trail parts={["Money", "Prices"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Prices</h2>
           </div>
         </header>
         <div className="space-y-6 p-8">
           <section>
-            <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Prices</h1>
-            <p className="mt-1 max-w-3xl text-sm text-gray-500">
-              What we sell at, and what we pay. Change a price here, or upload a price sheet and check the matches. Every change is recorded with who made it, and orders already placed keep the price they were made with. All money is in USD.
-            </p>
+            <PageHeader title="Prices" purpose="What we sell at and what we pay, in USD. Every change is recorded, and placed orders keep the price they were made with." />
           </section>
           <PricesClient lists={lists} canEdit={canEdit} initialTab={sp.tab === "buying" && canEdit ? "buying" : "selling"} initialQuery={(sp.q ?? "").slice(0, 120)} />
         </div>

@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -80,7 +81,7 @@ export default async function ProfitabilityPage({ searchParams }: { searchParams
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Insights / Reports / Profitability</p>
+            <Trail parts={["Insights", "Reports", "Profitability"]} />
             <h1 className="mt-1 text-lg font-bold text-[#17251E]">Trip cost &amp; profitability</h1>
           </div>
           <div data-print-hide><PrintButton /></div>
@@ -105,7 +106,7 @@ export default async function ProfitabilityPage({ searchParams }: { searchParams
             {r.truncated ? " Only the first 2,000 trips are included." : ""}
           </p>
           <p className="rounded-lg border border-amber-100 bg-amber-50/60 px-3 py-2 text-xs text-amber-900">
-            This older report is not the Contribution figure. It also counts the other cost lines entered on a trip (such as the standard running cost) and values each trip its own way, so its totals will not match Contribution. For Contribution per trip and per invoice, open a trip, or use the <Link href="/reports/director" className="font-semibold underline">Director&rsquo;s Command Centre</Link>.
+            This older report is not the Contribution figure. It also counts the other cost lines entered on a trip (such as the standard running cost) and values each trip its own way, so its totals will not match Contribution. For Contribution per trip and per invoice, open a trip, or use the <Link href="/reports/director" className="font-semibold underline">Director&rsquo;s brief</Link>.
           </p>
           {tab === "overview" ? <Overview r={r} curLabel={curLabel} priorLabel={priorLabel} /> : null}
           {tab === "trips" ? <Trips r={r} /> : null}

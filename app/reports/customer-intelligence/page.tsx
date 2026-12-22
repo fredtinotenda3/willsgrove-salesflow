@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -96,14 +97,14 @@ export default async function CustomerIntelligenceOverviewPage({ searchParams }:
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Insights / Reports / Customer Intelligence</p>
+            <Trail parts={["Insights", "Reports", "Customer Intelligence"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Customer Intelligence</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <PageHeader
-            breadcrumb="Reports / Customer Intelligence"
+            breadcrumb="Insights / Reports / Customer Intelligence"
             title="Customer Intelligence"
             description={`Independent rankings by ${report.metricLabel.toLowerCase()} (within each currency, never combined), purchase frequency and recency, ${report.periodFrom} to ${report.periodTo} -- as-of ${report.asOfDate}. Management-only. No composite score or tier: a USD customer is never ranked against a ZWG customer, and there is no churn label or percentile segmentation.`}
             actions={

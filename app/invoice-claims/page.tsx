@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/system/page-header";
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -97,7 +99,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Money / Invoice claims</p>
+            <Trail parts={["Money", "Invoice claims"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Invoice Claims Management</h2>
           </div>
           <div className="flex items-center gap-2">
@@ -120,13 +122,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
 
         <div className="space-y-6 p-8">
           <section>
-            <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Claims Queue</h1>
-            <p className="mt-1 text-sm text-gray-500">
-              Customer complaints, disputed quantities, pricing disputes and quality issues raised against this
-              business&rsquo;s own orders -- or, once a real SAP invoice exists, against that invoice directly.
-              Distinct from a physical return or an issued SAP credit note, which are tracked in Returns &amp; credits
-              once a claim&rsquo;s resolution is approved. {total} claim{total === 1 ? "" : "s"} total.
-            </p>
+            <PageHeader title="Invoice claims" purpose={`Complaints and disputes raised against an order or invoice -- ${total} claim${total === 1 ? "" : "s"} in total. Returns and credit notes that follow an approved claim are recorded in Returns and credits.`} />
           </section>
 
           <InvoiceRegister

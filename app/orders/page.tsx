@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader } from "@/components/system/page-header";
+import { Trail } from "@/components/system/trail";
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import Sidebar from "../components/sidebar";
@@ -206,7 +208,7 @@ export default function OrdersPage() {
         {/* Header */}
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Sell / Orders</p>
+            <Trail parts={["Sell", "Orders"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Orders</h2>
           </div>
 
@@ -221,12 +223,7 @@ export default function OrdersPage() {
         <div className="space-y-7 p-8">
           {/* Page heading */}
           <section className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Order Management</h1>
-              <p className="mt-2 text-sm text-gray-500">
-                Receive, verify and manage customer purchase orders.
-              </p>
-            </div>
+            <PageHeader title="Orders" purpose="Every open order, newest first, with how long it has been in its stage and its next step." />
 
             {/* Real-world bug fix: a plain <a>, not next/link's <Link>,
                 so this always forces a full browser navigation -- see

@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import { loadPriceActor } from "@/lib/pricing/guard";
 import { hasPricePermission } from "@/lib/pricing/access";
 import Link from "next/link";
@@ -102,9 +103,7 @@ export default async function TripPage({ params }: Params) {
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">
-              Deliver / <Link href="/trips" className="hover:underline">Trips</Link>
-            </p>
+            <Trail parts={["Deliver", "Trips", trip.reference]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{trip.reference}</h2>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${TRIP_STATUS_STYLES[trip.status]}`}>{TRIP_STATUS_LABELS[trip.status]}</span>

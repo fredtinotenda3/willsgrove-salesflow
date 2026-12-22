@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Trail } from "@/components/system/trail";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import Sidebar from "../../components/sidebar";
@@ -26,7 +26,7 @@ export default async function ContributionGuidePage() {
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Deliver / <Link href="/trips" className="hover:underline">Trips</Link> / Contribution</p>
+            <Trail parts={["Deliver", "Trips", "Contribution"]} />
             <h1 className="mt-1 text-lg font-bold text-[#17251E]">What &ldquo;Contribution per trip&rdquo; means</h1>
           </div>
         </header>

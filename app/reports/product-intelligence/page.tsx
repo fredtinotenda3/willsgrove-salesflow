@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -91,14 +92,14 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Insights / Reports / Product Intelligence</p>
+            <Trail parts={["Insights", "Reports", "Product Intelligence"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Product Intelligence</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <PageHeader
-            breadcrumb="Reports / Product Intelligence"
+            breadcrumb="Insights / Reports / Product Intelligence"
             title="Product Intelligence"
             description={`Ten independent product rankings, ${report.periodFrom} to ${report.periodTo}${report.previousPeriodFrom ? ` (preceding period: ${report.previousPeriodFrom} to ${report.previousPeriodTo})` : ""}. Management-only. No composite score, no invented product tiers -- each dimension stands on its own.`}
             actions={

@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/system/page-header";
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -86,20 +88,14 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Fulfil / Picking</p>
+            <Trail parts={["Fulfil", "Picking"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Picking &amp; Fulfilment</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <section className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Picking Queue</h1>
-              <p className="mt-1 text-sm text-gray-500">
-                Orders in Picking status only. Approved orders start picking from the order itself; once
-                picking is authorised the order moves back to Orders under Ready to Invoice.
-              </p>
-            </div>
+            <PageHeader title="Picking" purpose="Orders being picked. Record what was found, then authorise it so the order can be invoiced." />
             <div className="flex items-center gap-2 rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5">
               <ClipboardList size={16} className="text-[#173D2E]" />
               <span className="text-sm font-semibold text-[#17251E]">{pagination.totalItems}</span>

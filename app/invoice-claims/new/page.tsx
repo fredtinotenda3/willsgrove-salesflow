@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { isValidId } from "@/lib/http";
@@ -71,7 +72,7 @@ export default async function NewInvoiceClaimPage({ searchParams }: RouteParams)
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Money / Invoice claims / New</p>
+            <Trail parts={["Money", "Invoice claims", "New"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">File a claim</h2>
           </div>
         </header>

@@ -1,3 +1,4 @@
+import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -152,14 +153,14 @@ export default async function DecisionIntelligenceOverviewPage({ searchParams }:
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Insights / Reports / Decision Intelligence</p>
+            <Trail parts={["Insights", "Reports", "Decision Intelligence"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Decision Intelligence</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <PageHeader
-            breadcrumb="Reports / Decision Intelligence"
+            breadcrumb="Insights / Reports / Decision Intelligence"
             title="Decision Intelligence"
             description={`${overview.summary.totalRecommendations} open recommendation(s) from deterministic, explainable rules over ${overview.period.from} to ${overview.period.to}. Every recommendation is traceable to real source records -- never LLM-generated, never a fabricated figure. ${overview.dataFreshnessNote}`}
             actions={
