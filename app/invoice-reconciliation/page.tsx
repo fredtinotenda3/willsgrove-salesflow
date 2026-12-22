@@ -67,7 +67,7 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Operations / Invoice Reconciliation</p>
+            <p className="text-xs text-gray-500">Money / Invoice reconciliation</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">SAP Invoice Reconciliation</h2>
           </div>
           <div className="flex items-center gap-2">

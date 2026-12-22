@@ -11,6 +11,7 @@ import Sidebar from "../../components/sidebar";
 import OrderLifecycleStepper from "../../components/order-lifecycle-stepper";
 import RecordInvoicePanel from "./record-invoice-panel";
 import OrderNextStep from "./order-next-step";
+import { orderRowNextStep } from "@/lib/order-row-guide";
 import {
   ORDER_STATUS_LABELS,
   getEffectiveOrderStatus,
@@ -130,6 +131,10 @@ export default async function OrderDetailPage({ params }: RouteParams) {
     invoiceState: order.invoiceState,
     completed: order.completed,
   });
+  const pickingStep =
+    order.lines.length > 0 && order.status !== "READY_TO_INVOICE"
+      ? orderRowNextStep({ id: order.id, status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed, createdAt: order.createdAt, statusSince: null, onRoadSince: [] })
+      : null;
 
   // Part 3: lifecycle indicator + related-records panel, both derived
   // from data getOrderById already returns (see that function's own Part
@@ -308,6 +313,17 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               uninvoiced (the common case) -- see record-invoice-panel.tsx's
               own comment for what this closes. */}
           <OrderNextStep orderId={order.id} actions={nextActions} statusLabel={statusLabel} />
+          {/* Milestone 45: before invoicing there is still one explicit next step -- picking, done on the fulfilment page. */}
+          {nextActions.length === 0 && pickingStep ? (
+            <section aria-label="Next step" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D9E2D3] bg-[#F7FAF4] px-5 py-3">
+              <p className="text-sm text-[#17251E]">
+                <span className="font-semibold">Next step:</span> {pickingStep.label.toLowerCase()} -- record what was picked, then authorise it so the order can be invoiced.
+              </p>
+              <Link href={pickingStep.href} className="rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#28583F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E] focus-visible:ring-offset-2">
+                {pickingStep.label}
+              </Link>
+            </section>
+          ) : null}
           <RecordInvoicePanel
             orderId={order.id}
             readOnly={order.completed || (order.dispatchStatuses.length > 0 && order.dispatchStatuses.every((status) => status === "DELIVERED" || status === "CANCELLED") && order.dispatchStatuses.some((status) => status === "DELIVERED"))}
@@ -348,7 +364,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                     <p className="text-xs font-semibold text-gray-600">No line items yet</p>
                     <p className="mt-1 text-xs text-gray-500">
                       {order.originalSourceText || order.documents.length > 0
-                        ? "This order was submitted as a pasted message and/or an attached document. There's no automatic line extraction yet (that's a later milestone) -- review what's below and add lines manually."
+                        ? "This order was submitted as a pasted message and/or an attached document. Lines are not extracted automatically -- review what's below and add lines manually."
                         : "Add lines to this order once the details are confirmed."}
                     </p>
                   </div>

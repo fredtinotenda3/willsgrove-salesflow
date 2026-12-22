@@ -203,7 +203,7 @@ export default function ItemMasterImportPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#5E6B63]">Workspace / SAP master data / Item master</p>
+            <p className="text-xs text-[#5E6B63]">Admin / Item master import</p>
             <h1 className="mt-1 text-lg font-semibold">Item master import</h1>
           </div>
         </header>

@@ -31,7 +31,7 @@ export default async function InvoiceReconciliationReportsPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Operations / Invoice Reconciliation / Reports</p>
+            <p className="text-xs text-gray-500">Money / Invoice reconciliation / Reports</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Reconciliation Reports</h2>
           </div>
         </header>

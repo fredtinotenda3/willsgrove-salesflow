@@ -96,20 +96,25 @@ export default async function DeliveredOrdersPage({ searchParams }: RouteParams)
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Operations / Delivered Orders</p>
-            <h2 className="mt-1 text-lg font-bold text-[#17251E]">Delivered Orders</h2>
+            <p className="text-xs text-gray-500">Money / Invoice reconciliation / SAP invoice deliveries</p>
+            <h2 className="mt-1 text-lg font-bold text-[#17251E]">SAP invoice deliveries</h2>
           </div>
         </header>
 
         <div className="space-y-6 p-8">
           <PageHeader
-            breadcrumb="Operations / Delivered Orders"
-            title="Delivered Orders"
-            description="Every invoice whose delivery outcome has been recorded, with the complete PO-to-delivery history behind it. Once an outcome is recorded, an order moves here permanently and disappears from the active Ready-for-Invoice queue."
+            breadcrumb="Money / Invoice reconciliation / SAP invoice deliveries"
+            title="SAP invoice deliveries"
+            description="Every imported SAP invoice whose delivery outcome has been recorded, with the PO-to-delivery history behind it. Orders delivered on this app's own dispatches are in Delivered orders."
             actions={
-              <Link href="/invoice-reconciliation" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
-                &larr; Back to Reconciliation Queue
-              </Link>
+              <>
+                <Link href="/deliveries/history" className="text-sm font-semibold text-[#28583F] hover:underline">
+                  Delivered orders
+                </Link>
+                <Link href="/invoice-reconciliation" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
+                  &larr; Back to Reconciliation Queue
+                </Link>
+              </>
             }
           />
 

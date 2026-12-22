@@ -21,21 +21,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Textarea } from "@/components/ui/textarea";
 import { ORDER_SOURCE_LABELS } from "@/lib/order-display";
 
-import {
-  Search,
-  Bell,
-  ArrowLeft,
-  Upload,
-  MessageSquare,
-  Plus,
-  Trash2,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
-  X,
-  ChevronDown,
-  ChevronUp,
-} from "lucide-react";
+import { Search, ArrowLeft, Upload, MessageSquare, Plus, Trash2, Loader2, CheckCircle2, AlertCircle, X, ChevronDown, ChevronUp } from "lucide-react";
 
 // Radix Select cannot hold an empty-string value; "no selection" uses this sentinel.
 const NONE = "__none__";
@@ -1416,17 +1402,13 @@ export default function NewOrderPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Sales Management / Orders / New</p>
+            <p className="text-xs text-gray-500">Sell / Orders / New</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Receive New Order</h2>
           </div>
           <div className="flex items-center gap-5">
-<Button type="button" variant="ghost" size="icon" className="text-gray-500 hover:text-gray-700" aria-label="Search">
+<Link href="/search" aria-label="Search orders, customers, products and trips" title="Search" className="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]">
               <Search size={19} />
-            </Button>
-            <Button type="button" variant="ghost" size="icon" className="relative text-gray-500 hover:text-gray-700" aria-label="Notifications">
-              <Bell size={19} />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />
-            </Button>
+            </Link>
           </div>
         </header>
 

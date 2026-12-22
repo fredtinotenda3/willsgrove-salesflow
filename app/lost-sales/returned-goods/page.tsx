@@ -72,7 +72,7 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Operations / Lost Sales</p>
+            <p className="text-xs text-gray-500">Money / Lost sales</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Confirmed Loss (Returned Goods)</h2>
           </div>
           <Link href="/lost-sales" className="flex items-center gap-2 rounded-xl border border-[#D7E0D5] px-4 py-2 text-xs font-semibold text-[#17251E] hover:bg-gray-50">

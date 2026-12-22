@@ -86,7 +86,7 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Operations / Picking &amp; Fulfilment</p>
+            <p className="text-xs text-gray-500">Fulfil / Picking</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Picking &amp; Fulfilment</h2>
           </div>
         </header>

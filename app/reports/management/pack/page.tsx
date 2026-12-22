@@ -59,7 +59,7 @@ export default async function ManagementPackPage({ searchParams }: { searchParam
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Reports / Management Reports / Management pack</p>
+            <p className="text-xs text-gray-500">Insights / Reports / Management Reports / Management pack</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Management pack</h2>
           </div>
         </header>

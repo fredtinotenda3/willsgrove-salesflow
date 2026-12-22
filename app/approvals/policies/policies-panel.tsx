@@ -249,7 +249,7 @@ export default function PoliciesPanel({ policies, moduleLabels, actionTypeLabels
         {form.actionType === "ORDER_VALUE_EXCEEDS_THRESHOLD" && (
           <p className="flex items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1.5 text-[11px] text-amber-800">
             <ShieldAlert size={13} />
-            Not yet enforced -- no live gate is wired into order creation this milestone. This rule is configurable now
+            Not enforced yet -- order creation does not check this rule. This rule is configurable now
             so it is ready when that gate is added.
           </p>
         )}

@@ -139,7 +139,7 @@ export default async function DecisionRecommendationDetailPage({ params }: Route
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Reports / Decision Intelligence / Recommendation</p>
+            <p className="text-xs text-gray-500">Insights / Reports / Decision Intelligence / Recommendation</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{detail.title}</h2>
           </div>
         </header>

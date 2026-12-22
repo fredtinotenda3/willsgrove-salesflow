@@ -79,7 +79,7 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Reports / Sales Performance</p>
+            <p className="text-xs text-gray-500">Insights / Reports / Sales Performance</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Sales Performance Intelligence</h2>
           </div>
         </header>
@@ -119,7 +119,7 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
 
           <SectionCard
             title="Attribution confidence"
-            description="Every order's salespersonId, classified by how reliably it is actually known -- never inferred from the field's value alone. See docs/milestones/m12-metric-definitions.md for the full definition of each tier."
+            description="Every order's salespersonId, classified by how reliably it is actually known -- never inferred from the field's value alone."
           >
             {report.attribution.byBucket.every((b) => b.count === 0) ? (
               <EmptyState message="No orders in scope for this filter/date range." />

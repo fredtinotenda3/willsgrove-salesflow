@@ -104,7 +104,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Customers / {customer.name}</p>
+            <p className="text-xs text-gray-500">Sell / Customers / {customer.name}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{customer.name}</h2>
           </div>
         </header>
@@ -381,7 +381,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
           </SectionCard>
 
           {/* --- Orders + salesperson attribution --- */}
-          <SectionCard title="Orders & salesperson attribution" description="Attribution confidence is reused verbatim from Milestone 12 -- never a competing classification.">
+          <SectionCard title="Orders & salesperson attribution" description="Attribution confidence uses the same definitions as the Sales performance report.">
             {salespersonRelationship.ordersBySalesperson.length === 0 ? (
               <EmptyState message="No orders on record for this customer." />
             ) : (
@@ -445,7 +445,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
           </SectionCard>
 
           {/* --- Data quality --- */}
-          <SectionCard title="Data quality for this customer" description="Scoped to this customer only -- reuses the exact unmatched/no-usable-date definitions established in Milestone 12.">
+          <SectionCard title="Data quality for this customer" description="Scoped to this customer only -- uses the same unmatched/no-usable-date definitions as the Sales performance report.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <MetricCard title="Unattributed invoices" value={String(dataQuality.unattributedInvoiceCount)} dataQuality="missing" />
               <MetricCard title={`Unattributed ${dataQuality.unattributedInvoiceValueLabel.toLowerCase()}`} value={dataQuality.unattributedInvoiceValue} dataQuality="missing" />

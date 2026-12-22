@@ -103,7 +103,7 @@ export default async function TripPage({ params }: Params) {
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
             <p className="text-xs text-gray-500">
-              Workspace / Operations / <Link href="/trips" className="hover:underline">Trips</Link>
+              Deliver / <Link href="/trips" className="hover:underline">Trips</Link>
             </p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{trip.reference}</h2>
           </div>

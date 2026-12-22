@@ -165,7 +165,7 @@ export default function ProductsPage() {
       <main className="min-w-0 flex-1 md:ml-65">
         <header className="flex h-19 items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#5E6B63]">Workspace / Products</p>
+            <p className="text-xs text-[#5E6B63]">Fulfil / Products</p>
             <h1 className="mt-1 text-lg font-semibold">Products</h1>
           </div>
 

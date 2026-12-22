@@ -85,7 +85,7 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Approvals / {APPROVAL_ACTION_TYPE_LABELS[request.actionType] ?? request.actionType}</p>
+            <p className="text-xs text-gray-500">Today / Approvals / {APPROVAL_ACTION_TYPE_LABELS[request.actionType] ?? request.actionType}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{APPROVAL_ACTION_TYPE_LABELS[request.actionType] ?? request.actionType}</h2>
           </div>
           <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold ${APPROVAL_STATUS_STYLES[request.status] ?? "bg-gray-100 text-gray-500"}`}>

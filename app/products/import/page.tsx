@@ -274,7 +274,7 @@ export default function ProductImportPage() {
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
             <p className="text-xs text-[#5E6B63]">
-              Workspace / Products / Import
+              Fulfil / Products / Import
             </p>
             <h1 className="mt-1 text-lg font-semibold">SAP product import</h1>
           </div>

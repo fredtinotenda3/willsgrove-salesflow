@@ -66,7 +66,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Operations / Invoice Claims / {claim.claimReference}</p>
+            <p className="text-xs text-gray-500">Money / Invoice claims / {claim.claimReference}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Claim {claim.claimReference}</h2>
           </div>
           <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold ${CLAIM_STATUS_STYLES[claim.status] ?? "bg-gray-100 text-gray-500"}`}>
@@ -234,7 +234,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                       </div>
                     </div>
                     {RESOLUTIONS_IMPLYING_6B_FOLLOWUP.has(resolution.decision) && resolution.approvedById && (
-                      <p className="mt-1 text-[10px] text-cyan-700">Approved -- the physical return and/or credit note this implies is tracked in Milestone 6B, not yet created.</p>
+                      <p className="mt-1 text-[10px] text-cyan-700">Approved -- record the physical return and/or credit note this implies in Returns & credits.</p>
                     )}
                     {resolution.findings && <p className="mt-2 text-gray-600">Findings: {resolution.findings}</p>}
                     {resolution.rootCause && <p className="mt-1 text-gray-600">Root cause: {resolution.rootCause}</p>}

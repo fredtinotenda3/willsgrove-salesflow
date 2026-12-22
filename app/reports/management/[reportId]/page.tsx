@@ -134,7 +134,7 @@ const REPORT_FILTER_CONFIG: Record<
   "lost-sales": {
     showSalesperson: false,
     showProduct: false,
-    note: "Only \"include demo records\" applies to this report -- it is a whole-business, right-now total, not date/customer/product filtered (reused as-is from the Milestone 4 lost-sales summary).",
+    note: "Only \"include demo records\" applies to this report -- it is a whole-business, right-now total, not date/customer/product filtered (the same figure as the Lost sales summary).",
   },
   "invoice-claims-exposure": {
     showSalesperson: false,
@@ -215,7 +215,7 @@ export default async function ManagementReportDetailPage({ params, searchParams 
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Reports / Management Reports / {catalogueEntry.name}</p>
+            <p className="text-xs text-gray-500">Insights / Reports / Management Reports / {catalogueEntry.name}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{catalogueEntry.name}</h2>
           </div>
         </header>

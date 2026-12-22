@@ -6,6 +6,7 @@ import Sidebar from "../components/sidebar";
 import { PaginationButtons } from "../components/pagination";
 import { ORDER_TABS, ORDER_VIEW_LABELS, type OrderView } from "@/lib/order-views";
 import { receivedDayKey, receivedGroupLabel, receivedTime, rowNumber } from "@/lib/order-grouping";
+import { orderRowNextStep, orderStageAge } from "@/lib/order-row-guide";
 import {
   getEffectiveOrderStatus,
   type OrderStatusValue,
@@ -16,24 +17,7 @@ import {
   avatarColorFor,
 } from "@/lib/order-display";
 
-import {
-  Search,
-  Bell,
-  Plus,
-  FileText,
-  MessageCircle,
-  Mail,
-  Clock3,
-  ClipboardList,
-  Truck,
-  ReceiptText,
-  FileCheck2,
-  ShoppingCart,
-  ArrowUpRight,
-  Eye,
-  AlertCircle,
-  Loader2,
-} from "lucide-react";
+import { Search, Plus, FileText, MessageCircle, Mail, Clock3, ClipboardList, Truck, ReceiptText, FileCheck2, ShoppingCart, ArrowUpRight, Eye, AlertCircle, Loader2 } from "lucide-react";
 
 function SourceIcon({ source }: { source: string }) {
   if (source === "EMAIL") return <Mail size={14} className="text-blue-500" />;
@@ -65,6 +49,9 @@ type ApiOrderSummary = {
   /** Invoice progress for READY_TO_INVOICE orders (lib/order-progress.ts). */
   invoiceState: "NONE" | "PARTIAL" | "FULL";
   completed: boolean;
+  /** Milestone 45: when the order entered its current stored status, and when dispatches still on the road left. */
+  statusSince: string | null;
+  onRoadSince: (string | null)[];
 };
 
 type OrderListResponse = {
@@ -110,6 +97,8 @@ const ORDERS_PAGE_SIZE = 10;
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<ApiOrderSummary[]>([]);
+  // Milestone 45: the moment this page of orders was loaded -- "in stage" ages are measured to it, not re-read per render.
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [pagination, setPagination] = useState({ page: 1, pageSize: ORDERS_PAGE_SIZE, totalItems: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -157,6 +146,7 @@ export default function OrdersPage() {
           return;
         }
         setOrders(data.orders);
+        setLoadedAt(new Date());
         setPagination(data.pagination);
       })
       .catch(() => {
@@ -216,18 +206,14 @@ export default function OrdersPage() {
         {/* Header */}
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Sales Management / Orders</p>
+            <p className="text-xs text-gray-500">Sell / Orders</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Orders</h2>
           </div>
 
           <div className="flex items-center gap-5">
-            <button className="text-gray-500 hover:text-gray-700">
+            <Link href="/search" aria-label="Search orders, customers, products and trips" title="Search" className="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]">
               <Search size={19} />
-            </button>
-            <button className="relative text-gray-500 hover:text-gray-700">
-              <Bell size={19} />
-              <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" />
-            </button>
+            </Link>
           </div>
         </header>
 
@@ -382,10 +368,10 @@ export default function OrdersPage() {
                       Amount
                     </th>
                     <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Status
+                      Status · in stage
                     </th>
                     <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Action
+                      Next step
                     </th>
                   </tr>
                 </thead>
@@ -498,23 +484,47 @@ export default function OrdersPage() {
                           <td className="whitespace-nowrap px-6 py-4">
                             {(() => {
                               const effective = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed });
+                              const age = loadedAt ? orderStageAge(order, loadedAt) : null;
                               return (
-                                <span className={`rounded-full px-2.5 py-1.5 text-[10px] font-semibold ${effective.style}`}>
-                                  {effective.label}
-                                </span>
+                                <div className="flex flex-col items-start gap-1">
+                                  <span className={`rounded-full px-2.5 py-1.5 text-[10px] font-semibold ${effective.style}`}>
+                                    {effective.label}
+                                  </span>
+                                  {age ? (
+                                    <span className="text-[10px] tabular-nums text-[#5E6B63]" title={`In this stage since ${new Date(age.since).toLocaleString("en-GB", { timeZone: "Africa/Harare" })} (Harare)`}>
+                                      for {age.text}
+                                    </span>
+                                  ) : null}
+                                </div>
                               );
                             })()}
                           </td>
 
                           <td className="px-6 py-4">
-                            <Link
-                              href={`/orders/${order.id}`}
-                              title={`View ${order.reference}`}
-                              aria-label={`View order ${order.reference}`}
-                              className="inline-flex text-gray-500 transition hover:text-[#28583F]"
-                            >
-                              <Eye size={17} />
-                            </Link>
+                            <div className="flex items-center gap-3">
+                              {(() => {
+                                const next = orderRowNextStep(order);
+                                return next ? (
+                                  <Link
+                                    href={next.href}
+                                    aria-label={`${next.label} for ${order.reference}`}
+                                    className="whitespace-nowrap rounded-md border border-[#D9E2D3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#28583F] transition hover:bg-[#F1F5EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]"
+                                  >
+                                    {next.label}
+                                  </Link>
+                                ) : (
+                                  <span className="text-[11px] text-[#5E6B63]">None</span>
+                                );
+                              })()}
+                              <Link
+                                href={`/orders/${order.id}`}
+                                title={`View ${order.reference}`}
+                                aria-label={`View order ${order.reference}`}
+                                className="inline-flex text-gray-500 transition hover:text-[#28583F]"
+                              >
+                                <Eye size={17} />
+                              </Link>
+                            </div>
                           </td>
                         </tr>
                         </Fragment>

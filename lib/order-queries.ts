@@ -93,7 +93,7 @@ const orderListSelect = {
   // delivered (lib/order-display.ts's getEffectiveOrderStatus needs
   // these to derive that) -- CANCELLED dispatches are excluded because a
   // cancelled dispatch never counts as progress for this order.
-  dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { status: true } },
+  dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { status: true, departedAt: true } },
   // Real-world fix ("all places with Pending pricing must populate with
   // price... ie Amount column on Workspace / Sales Management / Orders
   // page"): `total` above stays null until the (not-yet-built)
@@ -215,6 +215,22 @@ export async function getOrderStageCounts(includeDemo = false) {
   return { total, received, picking, dispatched, readyToInvoice, invoiced };
 }
 
+/** For each order, the time of the latest status-history entry into its current status (absent when none recorded). */
+async function loadStatusSince(orders: { id: string; status: string }[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (orders.length === 0) return out;
+  const current = new Map(orders.map((o) => [o.id, o.status]));
+  const history = await prisma.orderStatusHistory.findMany({
+    where: { orderId: { in: orders.map((o) => o.id) } },
+    orderBy: { createdAt: "desc" },
+    select: { orderId: true, toStatus: true, createdAt: true },
+  });
+  for (const h of history) {
+    if (!out.has(h.orderId) && current.get(h.orderId) === h.toStatus) out.set(h.orderId, h.createdAt.toISOString());
+  }
+  return out;
+}
+
 export async function listOrders(query: OrderListQuery) {
   const where: Prisma.CustomerOrderWhereInput = query.view ? orderViewWhere(query.view) : { ...EXCLUDE_DELIVERED_ORDERS };
 
@@ -251,6 +267,9 @@ export async function listOrders(query: OrderListQuery) {
   const taxRates = await loadTaxRatesByCode(rows.flatMap((order) => order.lines.map((line) => line.product?.vatCode)));
   // Invoice progress is only meaningful (and only loaded) for READY_TO_INVOICE orders -- one batched read, never per order.
   const progress = await loadOrderProgress(rows.filter((order) => order.status === "READY_TO_INVOICE").map((order) => order.id));
+  // Milestone 45: when each order entered its current stored status (Orders list "in stage" age). One batched read
+  // for this page only; the newest matching history row wins.
+  const statusSince = await loadStatusSince(rows.map((order) => ({ id: order.id, status: order.status })));
 
   return {
     orders: rows.map((order) => {
@@ -274,6 +293,8 @@ export async function listOrders(query: OrderListQuery) {
         dispatchStatuses: order.dispatchRecords.map((d) => d.status),
         invoiceState: progress.get(order.id)?.invoiceState ?? ("NONE" as const),
         completed: progress.get(order.id)?.completed ?? false,
+        statusSince: statusSince.get(order.id) ?? null,
+        onRoadSince: order.dispatchRecords.filter((d) => d.status === "DEPARTED").map((d) => d.departedAt?.toISOString() ?? null),
       };
     }),
     pagination: {

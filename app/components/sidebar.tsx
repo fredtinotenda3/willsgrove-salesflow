@@ -4,48 +4,51 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
-  ShoppingCart,
-  Users,
-  Package,
-  Warehouse,
-  ClipboardList,
-  Truck,
+  Activity,
+  BadgeDollarSign,
   BarChart3,
+  Boxes,
+  Building2,
+  ClipboardList,
+  DollarSign,
+  FileText,
+  FileWarning,
+  Gauge,
+  Inbox,
+  LayoutDashboard,
+  MapPinned,
+  MessageSquare,
+  Navigation,
+  Package,
+  PackageCheck,
+  Percent,
+  PieChart,
+  Plug,
+  Plus,
+  Receipt,
+  Route,
+  Send,
+  ShieldCheck,
+  ShoppingCart,
+  Tags,
+  TrendingDown,
+  Truck,
+  Undo2,
+  Users,
+  Warehouse,
   ChevronDown,
   Leaf,
-  Plus,
   KeyRound,
   LogOut,
-  Percent,
-  Boxes,
-  Tags,
-  Building2,
-  Activity,
-  Inbox,
-  TrendingDown,
-  Receipt,
-  FileWarning,
-  Undo2,
-  FileText,
-  ShieldCheck,
-  Plug,
-  MessageSquare,
-  Send,
-  PackageCheck,
   Menu,
   X,
   PanelLeftClose,
   PanelLeftOpen,
-  DollarSign,
-  BadgeDollarSign,
-  Route,
-  Gauge,
-  PieChart,
-  MapPinned,
-  Navigation,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import NotificationBell from "./notification-bell";
+import { NAV_SECTIONS, type NavIconKey, activeHref, visibleItems as visibleNavItems } from "@/lib/ui/navigation";
+import { SidebarSearch } from "./sidebar-search";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SIDEBAR_PREFERENCE_EVENT, readSidebarCollapsed, writeSidebarCollapsed } from "@/lib/ui/sidebar-preference";
 
@@ -67,349 +70,11 @@ const getSidebarCollapsedSnapshot = () => readSidebarCollapsed(window.localStora
 const getSidebarCollapsedServerSnapshot = () => false;
 
 /**
- * Workflow/Navigation/Performance round, Part 4: professional sidebar
- * and site-wide navigation.
- *
- * Section layout follows the spec's own suggested grouping (Overview /
- * Sales Operations / Fulfilment / After-Sales / Reports & Intelligence /
- * Administration), adapted to what this codebase actually has -- per the
- * spec's own instruction to "only include entries that actually exist":
- *
- * - "Ready for Invoice" is a STATUS filter on the Orders list
- *   (lib/order-queries.ts's `status` param), not a separate route, so it
- *   has no entry of its own -- it's reached via Orders' own tabs.
- * - "Users and Permissions," "Personnel," and "Vehicles" (the spec's
- *   suggested Administration items) live in the Administration Centre
- *   (/admin/users, /admin/fleet), reached through the single
- *   Administration entry below. The former /settings page was removed:
- *   everything functional on it exists in /admin, and its remaining tabs
- *   had no behaviour behind them.
- * - "Reports & Intelligence" is deliberately kept as ONE entry (Reports)
- *   rather than six (Management/Operational/Sales Performance/Customer
- *   Intelligence/Product Intelligence/Decision Intelligence): /reports
- *   is already a hub page that links to every one of those, with its own
- *   role-based gating per card (app/reports/page.tsx's
- *   `canSeeManagementReports`). Splitting it into six sidebar entries
- *   would duplicate that gating in a second place and add visual
- *   complexity the spec explicitly asks to avoid.
- * - /deliveries/history ("Delivered History," the older per-dispatch
- *   physical-delivery view) and /approvals/policies keep their existing
- *   no-direct-sidebar-entry status -- both are already reachable via an
- *   in-page link from their parent page (confirmed by a full-codebase
- *   reachability check), so adding a second, direct path would be
- *   redundant, not a fix.
- * - Every entry below maps to a route confirmed to exist under app/ by
- *   enumerating every page.tsx in the repository; nothing here is
- *   aspirational.
- *
- * Real Business Data Onboarding round, Phase 8 (Navigation corrections,
- * task #213, spec sections 17-19): the task's own wording -- "Delivered
- * Orders only under Operations (remove from Sales Management), Invoice
- * Claims Management under Operations" -- names a section called
- * "Operations" that does not exist verbatim in this file; the spec text
- * itself was not available to re-read in this session (it was pasted
- * inline in an earlier turn that has since fallen out of context, not
- * saved as a file this repository or its uploads retain). Rather than
- * invent a literal quote, this was resolved by direct investigation of
- * the CURRENT repository state: a full-codebase search found no
- * "Delivered Orders" entry anywhere under this file's SALES OPERATIONS
- * section (or any other sales-facing surface) today -- that half of the
- * requirement already held before this phase touched anything. What
- * this phase DID change: "FULFILMENT" below is renamed to "OPERATIONS"
- * (its plain real-world synonym -- picking/dispatch/delivery/delivered-
- * orders IS the operations side of the business), and "Invoice Claims"
- * is moved into it from AFTER-SALES, since the task pairs it with
- * Delivered Orders under one common "Operations" target. Nothing else
- * in AFTER-SALES (Invoice Reconciliation, Returns & Credits, Lost Sales,
- * Communications) was moved -- the task names Invoice Claims
- * specifically, and moving items it didn't name would be exactly the
- * kind of unrequested, undocumented reorganization this project's own
- * standing instructions warn against.
- *
- * `roles` (optional, on individual items only): the small number of
- * entries whose PAGE ITSELF denies a role server-side today --
- * /integrations/sap (redirects SALESPERSON to "/") and
- * /customers/master-import (its own POST API is
- * SALES_MANAGER/ADMINISTRATOR-only, matching the page's existing
- * client-side gate). Hiding these from a role that cannot use them
- * either way closes the spec's "avoid exposing restricted pages to
- * unauthorized users" gap -- previously every item was shown to every
- * authenticated role regardless of what the destination page actually
- * allowed. This is link-visibility only: every real access decision
- * continues to be enforced server-side exactly as before, so a hidden
- * link is a UX improvement, never the security boundary itself.
+ * The sidebar renders the shared navigation model (lib/ui/navigation.ts, Milestone 45): sections by lifecycle,
+ * role-hidden links, the most specific item highlighted. See that file for the grouping and its notes.
  */
-const navigation = [
-  {
-    title: "OVERVIEW",
-    items: [
-      {
-        name: "Dashboard",
-        href: "/",
-        icon: LayoutDashboard,
-      },
-    ],
-  },
-  {
-    title: "SALES OPERATIONS",
-    items: [
-      {
-        name: "Orders",
-        href: "/orders",
-        icon: ShoppingCart,
-      },
-      {
-        name: "New Order",
-        href: "/orders/new",
-        icon: Plus,
-      },
-      {
-        name: "PO Intake",
-        href: "/orders/intake",
-        icon: Inbox,
-      },
-      // Milestone 10 (Communication Channels & Fulfilment). The raw
-      // email/WhatsApp/manual message queue, reviewed by a human BEFORE
-      // anything here reaches PO Intake above -- a deliberately separate
-      // entry, not a tab on PO Intake, since a message doesn't become a
-      // PO (or a follow-up to an existing order/quotation) until a
-      // reviewer says so.
-      {
-        name: "Message Inbox",
-        href: "/communications/inbox",
-        icon: MessageSquare,
-      },
-      // Milestone 7 (Quotations Management). A quotation is the
-      // pre-order sales step (spec section 2: "used by sales staff when
-      // a customer requests pricing information before placing an
-      // order") -- sales-side, same as Orders/PO Intake above.
-      {
-        name: "Quotations",
-        href: "/quotations",
-        icon: FileText,
-      },
-      // Milestone 8 (Validation and Approvals). Cross-module in principle
-      // (serves every module with an approval workflow), but today that
-      // is only Quotations' pricing/discount exceptions -- kept next to
-      // Quotations rather than invented a new top-level section for a
-      // single consumer.
-      {
-        name: "Approvals",
-        href: "/approvals",
-        icon: ShieldCheck,
-      },
-      {
-        name: "Customers",
-        href: "/customers",
-        icon: Users,
-      },
-      {
-        name: "Products",
-        href: "/products",
-        icon: Package,
-      },
-      {
-        name: "Stock in Hand",
-        href: "/stock",
-        icon: Warehouse,
-      },
-    ],
-  },
-  {
-    // Real Business Data Onboarding round, Phase 8: renamed from
-    // "FULFILMENT" -- see this file's module comment.
-    title: "OPERATIONS",
-    items: [
-      {
-        name: "Picking & Fulfilment",
-        href: "/fulfilment",
-        icon: ClipboardList,
-      },
-      {
-        name: "Dispatch & Delivery",
-        href: "/deliveries",
-        icon: Truck,
-      },
-      // Milestone 17A: trips (several dispatches on one truck), cash
-      // advances and settlement.
-      {
-        name: "Trips & Trip Cash",
-        href: "/trips",
-        icon: Route,
-      },
-      // Real-world fix ("the page delivered-orders is not showing
-      // delivered orders... nothing is coming from sap, so records are of
-      // this system"): this nav item used to point at /delivered-orders,
-      // which lib/delivered-orders/queries.ts builds entirely from
-      // InvoiceDeliveryRecord -> SapInvoice -- rows that only exist after
-      // a manual "Import SAP invoices" CSV run, which this business
-      // doesn't do. That page is, by design, always empty here; it was
-      // never the bug, it was just the wrong link. The native equivalent
-      // -- an order whose own DispatchRecord(s) actually reached DELIVERED,
-      // zero SAP/invoice data involved -- already exists at
-      // /deliveries/history (see lib/fulfilment/queries.ts's own
-      // listDeliveredOrders, "Final completion phase, section 7"), and is
-      // already linked from the Dispatch Queue page as "Delivered
-      // History." Pointing the main nav item there instead is the fix:
-      // same label, same icon, now backed by real data. /delivered-orders
-      // itself is left in place (not deleted) pending a decision on the
-      // wider SAP-invoice-reconciliation question.
-      {
-        name: "Delivered Orders",
-        href: "/deliveries/history",
-        icon: PackageCheck,
-      },
-      // Real Business Data Onboarding round, Phase 8: moved here from
-      // AFTER-SALES, grouped with Delivered Orders under Operations --
-      // see this file's module comment.
-      {
-        name: "Invoice Claims",
-        href: "/invoice-claims",
-        icon: FileWarning,
-      },
-    ],
-  },
-  {
-    title: "AFTER-SALES",
-    items: [
-      {
-        name: "Invoice Reconciliation",
-        href: "/invoice-reconciliation",
-        icon: Receipt,
-      },
-      {
-        name: "Returns & Credits",
-        href: "/returns-credits",
-        icon: Undo2,
-      },
-      {
-        name: "Lost Sales",
-        href: "/lost-sales",
-        icon: TrendingDown,
-      },
-      {
-        name: "Communications",
-        href: "/communications",
-        icon: Send,
-      },
-    ],
-  },
-  {
-    title: "REPORTS & INTELLIGENCE",
-    items: [
-      {
-        name: "Reports",
-        href: "/reports",
-        icon: BarChart3,
-      },
-      // Milestone 17C/D/B: the Director's daily and weekly views, trip and
-      // order profitability, and the cost/route reference data behind them.
-      // Management-only pages (each redirects other roles server-side).
-      {
-        name: "Director's Command Centre",
-        href: "/reports/director",
-        icon: Gauge,
-        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
-      },
-      {
-        name: "Profitability",
-        href: "/reports/profitability",
-        icon: PieChart,
-        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
-      },
-      {
-        name: "Routes & Costs",
-        href: "/routes-costs",
-        icon: MapPinned,
-        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
-      },
-      {
-        name: "Route Planner",
-        href: "/trips/planner",
-        icon: Navigation,
-        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
-      },
-      {
-        name: "Catalogue Health",
-        href: "/catalogue/health",
-        icon: Activity,
-      },
-    ],
-  },
-  {
-    title: "ADMINISTRATION",
-    items: [
-      {
-        name: "Tax Codes Import",
-        href: "/tax-codes/import",
-        icon: Percent,
-      },
-      {
-        name: "Item Master Import",
-        href: "/item-master/import",
-        icon: Boxes,
-      },
-      // Follow-up fix ("Price should also have its own page too... like
-      // customer and products pages") -- the landing page (stats, table,
-      // Add + Import buttons); "Price Lists Import" below stays as its
-      // own direct link too, same precedent "Customer Master Import"
-      // already sets alongside the Customers landing page.
-      // Milestone 20: the day-to-day prices screen for the sales and
-      // procurement desks (selling prices, buying costs, price-sheet import).
-      {
-        name: "Prices",
-        href: "/prices",
-        icon: DollarSign,
-      },
-      {
-        name: "Price Lists",
-        href: "/price-lists",
-        icon: BadgeDollarSign,
-      },
-      {
-        name: "Price Lists Import",
-        href: "/price-lists/import",
-        icon: Tags,
-      },
-      // Real Business Data Onboarding round (spec PART A, Phase 4b):
-      // customers have no price list assigned until staff assign one by
-      // hand here (the real customer-master export has no price-list
-      // column -- see app/price-lists/customers/page.tsx's own comment).
-      {
-        name: "Customer Pricing",
-        href: "/price-lists/customers",
-        icon: DollarSign,
-      },
-      // The underlying import API is SALES_MANAGER/ADMINISTRATOR-only
-      // (app/api/customers/master-import/route.ts), matching this page's
-      // own existing client-side role gate -- hidden from SALESPERSON
-      // here too, see this file's module comment.
-      {
-        name: "Customer Master Import",
-        href: "/customers/master-import",
-        icon: Building2,
-        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
-      },
-      // The page itself redirects SALESPERSON to "/"
-      // (app/integrations/sap/page.tsx) -- hidden here too, see this
-      // file's module comment.
-      {
-        name: "SAP Integration",
-        href: "/integrations/sap",
-        icon: Plug,
-        roles: ["SALES_MANAGER", "ADMINISTRATOR"],
-      },
-      // Administration Centre. ADMINISTRATOR only; every /admin page and
-      // /api/admin route re-checks the role on the server.
-      {
-        name: "Administration",
-        href: "/admin",
-        icon: ShieldCheck,
-        roles: ["ADMINISTRATOR"],
-      },
-    ],
-  },
-];
+const navigation = NAV_SECTIONS;
+const NAV_ICONS: Record<NavIconKey, LucideIcon> = { Activity, BadgeDollarSign, BarChart3, Boxes, Building2, ClipboardList, DollarSign, FileText, FileWarning, Gauge, Inbox, LayoutDashboard, MapPinned, MessageSquare, Navigation, Package, PackageCheck, Percent, PieChart, Plug, Plus, Receipt, Route, Send, ShieldCheck, ShoppingCart, Tags, TrendingDown, Truck, Undo2, Users, Warehouse };
 
 const ROLE_LABELS: Record<string, string> = {
   SALESPERSON: "Salesperson",
@@ -424,17 +89,6 @@ type SessionUser = {
   role: string;
 };
 
-/**
- * A route is "active" when it's an exact match, or the current path is a
- * sub-path of it -- except for "/" (Dashboard), which only matches exactly
- * (otherwise it would light up for every single route, which was the
- * original bug: Dashboard was hardcoded as always-highlighted).
- */
-function isActivePath(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
 function initialsFor(name: string): string {
   return name
     .split(" ")
@@ -447,6 +101,7 @@ function initialsFor(name: string): string {
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const currentHref = activeHref(pathname);
   const router = useRouter();
 
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -623,6 +278,13 @@ export default function Sidebar() {
 
       </div>
 
+      {/* Search (Milestone 45): orders, customers, products and trips */}
+      {!showCollapsed && (
+        <div className="px-4 pt-5">
+          <SidebarSearch />
+        </div>
+      )}
+
       {/* Navigation */}
       <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-7">
 
@@ -633,23 +295,21 @@ export default function Sidebar() {
           // rather than shown-then-possibly-retracted, consistent with
           // least-privilege: a restricted link should never flash into
           // view before the role that would hide it is actually known.
-          const visibleItems = section.items.filter(
-            (item) => !("roles" in item) || (user !== null && (item.roles as readonly string[]).includes(user.role)),
-          );
+          const visibleItems = visibleNavItems(section, user?.role ?? null);
           if (visibleItems.length === 0) return null;
 
           return (
           <div key={section.title}>
 
-            <p className="sf-label mb-3 px-3 text-[10px] font-bold tracking-[0.14em] text-white/35">
+            <p className="sf-label mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
               {section.title}
             </p>
 
             <div className="space-y-1">
 
               {visibleItems.map((item) => {
-                const Icon = item.icon;
-                const active = isActivePath(pathname, item.href);
+                const Icon = NAV_ICONS[item.icon];
+                const active = currentHref === item.href;
                 const linkClassName = `sf-collapse-center group flex items-center justify-between rounded-lg px-3 py-2.5 text-[13px] font-medium transition-all ${
                   active
                     ? "bg-[#D7F36B] text-[#10271F] shadow-sm"

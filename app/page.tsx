@@ -14,26 +14,7 @@ import type { ReportFilters } from "@/lib/reporting/types";
 import Sidebar from "./components/sidebar";
 import { Button } from "@/components/ui/button";
 
-import {
-  Search,
-  Bell,
-  Plus,
-  ShoppingCart,
-  Clock3,
-  Truck,
-  MoreHorizontal,
-  ChevronDown,
-  ArrowRight,
-  AlertTriangle,
-  AlertCircle,
-  CheckCircle2,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  Gauge,
-  Receipt,
-  Wallet,
-} from "lucide-react";
+import { Search, Plus, ShoppingCart, Clock3, Truck, MoreHorizontal, ChevronDown, ArrowRight, AlertTriangle, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Minus, Gauge, Receipt, Wallet } from "lucide-react";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 
 // Cache Components (next.config.ts: cacheComponents: true) can't prerender
@@ -269,7 +250,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
           <div>
             <p className="text-xs text-gray-500">
-              Workspace / Dashboard
+              Today / Dashboard
             </p>
 
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">
@@ -279,15 +260,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
           <div className="flex items-center gap-5">
 
-            <Button type="button" variant="ghost" size="icon" className="text-gray-500 hover:text-gray-700" aria-label="Search">
+            <Link href="/search" aria-label="Search orders, customers, products and trips" title="Search" className="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]">
               <Search size={19} />
-            </Button>
-
-            <Button type="button" variant="ghost" size="icon" className="relative text-gray-500 hover:text-gray-700" aria-label="Notifications">
-              <Bell size={19} />
-
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />
-            </Button>
+            </Link>
 
             <div className="h-8 w-px bg-gray-200" />
 

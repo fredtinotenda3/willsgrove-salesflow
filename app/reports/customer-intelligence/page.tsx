@@ -96,7 +96,7 @@ export default async function CustomerIntelligenceOverviewPage({ searchParams }:
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Reports / Customer Intelligence</p>
+            <p className="text-xs text-gray-500">Insights / Reports / Customer Intelligence</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Customer Intelligence</h2>
           </div>
         </header>
@@ -105,7 +105,7 @@ export default async function CustomerIntelligenceOverviewPage({ searchParams }:
           <PageHeader
             breadcrumb="Reports / Customer Intelligence"
             title="Customer Intelligence"
-            description={`Independent rankings by ${report.metricLabel.toLowerCase()} (within each currency, never combined), purchase frequency and recency, ${report.periodFrom} to ${report.periodTo} -- as-of ${report.asOfDate}. Management-only. No composite score or tier: a USD customer is never ranked against a ZWG customer, and there is no churn label or percentile segmentation in this milestone.`}
+            description={`Independent rankings by ${report.metricLabel.toLowerCase()} (within each currency, never combined), purchase frequency and recency, ${report.periodFrom} to ${report.periodTo} -- as-of ${report.asOfDate}. Management-only. No composite score or tier: a USD customer is never ranked against a ZWG customer, and there is no churn label or percentile segmentation.`}
             actions={
               <Link href="/reports/management" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; All management reports
@@ -135,7 +135,7 @@ export default async function CustomerIntelligenceOverviewPage({ searchParams }:
             </span>
           </div>
 
-          <SectionCard title="Data quality for this population" description="Unmatched/no-usable-date counts, reusing the exact Milestone 12 definitions -- never silently discarded.">
+          <SectionCard title="Data quality for this population" description="Unmatched/no-usable-date counts, using the same definitions as the Sales performance report -- never silently discarded.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <MetricCard title="Unattributed invoices" value={String(report.dataQuality.unattributedInvoiceCount)} dataQuality="missing" />
               <MetricCard title={`Unattributed ${report.dataQuality.unattributedInvoiceValueLabel.toLowerCase()}`} value={report.dataQuality.unattributedInvoiceValue} dataQuality="missing" />

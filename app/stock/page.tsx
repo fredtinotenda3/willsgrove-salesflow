@@ -262,7 +262,7 @@ export default function StockPage() {
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
             <p className="text-xs text-[#5E6B63]">
-              Workspace / Stock in Hand
+              Fulfil / Stock in hand
             </p>
             <h1 className="mt-1 text-lg font-semibold">
               Stock in Hand

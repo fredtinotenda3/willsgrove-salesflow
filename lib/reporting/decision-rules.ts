@@ -637,7 +637,7 @@ export function evaluateSalesUnverifiedAttributionConcentration(input: SalesUnve
     priority: unverifiedSharePercent >= ATTRIBUTION_UNVERIFIED_SHARE_HIGH_THRESHOLD ? "HIGH" : "MEDIUM",
     confidence: "MEDIUM",
     title: `${unverifiedSharePercent}% of ${input.salespersonName}'s attributed orders are unverified`,
-    explanation: `${input.unverifiedOrders} of ${input.totalOrders} orders currently attributed to ${input.salespersonName} fall into an unverified attribution bucket (Milestone 12's attribution-confidence model), rather than VERIFIED or QUOTATION_SOURCED_LEGACY.`,
+    explanation: `${input.unverifiedOrders} of ${input.totalOrders} orders currently attributed to ${input.salespersonName} fall into an unverified attribution bucket (the Sales performance report's attribution-confidence model), rather than VERIFIED or QUOTATION_SOURCED_LEGACY.`,
     metrics: { totalOrders: input.totalOrders, unverifiedOrders: input.unverifiedOrders, unverifiedSharePercent },
     sourceRecords: [{ type: "Salesperson", id: input.salespersonId, label: input.salespersonName, href: `/reports/sales-performance?salespersonId=${input.salespersonId}` }],
     confidenceBasis: "The unverified share is an exact count, but whether it reflects a real performance issue (rather than a data/process gap) is a process-hygiene inference, so confidence is capped at MEDIUM regardless of the share's size.",

@@ -58,7 +58,7 @@ export default async function RoutesCostsPage({ searchParams }: { searchParams: 
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-500">Workspace / Management / Routes &amp; costs</p>
+            <p className="text-xs text-gray-500">Insights / Routes and costs</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Routes &amp; costs</h2>
           </div>
         </header>
