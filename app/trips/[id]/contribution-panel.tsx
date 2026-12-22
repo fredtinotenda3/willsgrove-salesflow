@@ -38,14 +38,14 @@ export function ContributionPanel({ trip, orders, invoices, tripHref }: { trip: 
       <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4">
         <div>
           <h3 className="text-sm font-bold text-[#17251E]">Trip result · Contribution per trip</h3>
-          <p className="mt-1 text-xs text-gray-400">Contribution = sales (TSP) − goods cost (TPP) − write-offs − trip cash cost. Overheads are not included, so this is not full profit.</p>
+          <p className="mt-1 text-xs text-gray-500">Contribution = sales (TSP) − goods cost (TPP) − write-offs − trip cash cost. Overheads are not included, so this is not full profit.</p>
         </div>
         <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${badge}`}>{basisLabel(trip.basis)}</span>
       </div>
 
       <div className="grid gap-4 border-t border-gray-100 px-6 py-5 md:grid-cols-3">
         <div className="md:col-span-1">
-          <p className="text-[11px] text-gray-400">{trip.status === "COMPLETE" ? "Contribution per trip" : trip.status === "PARTIAL" ? "Contribution on costed lines (partial)" : "Contribution per trip"}</p>
+          <p className="text-[11px] text-gray-500">{trip.status === "COMPLETE" ? "Contribution per trip" : trip.status === "PARTIAL" ? "Contribution on costed lines (partial)" : "Contribution per trip"}</p>
           <p className={`mt-1 text-2xl font-bold tabular-nums ${negative ? "text-[#9B3B3B]" : "text-[#17251E]"}`}>{headline}</p>
           {trip.status === "PARTIAL" && trip.partial && (
             <p className="mt-1 rounded-md bg-amber-50 p-2 text-[11px] text-amber-900">
@@ -71,7 +71,7 @@ export function ContributionPanel({ trip, orders, invoices, tripHref }: { trip: 
           <dt className="text-gray-500">Trip cash cost ({trip.basis === "SETTLED" ? "actual" : trip.basis === "PROVISIONAL" ? "advance" : "none recorded"})</dt>
           <dd className="text-right tabular-nums">{usd(trip.tripCost)}</dd>
           {trip.costBreakdown.map((b) => (
-            <div key={b.label} className="col-span-2 flex justify-between pl-4 text-[11px] text-gray-400">
+            <div key={b.label} className="col-span-2 flex justify-between pl-4 text-[11px] text-gray-500">
               <span>{b.label}</span>
               <span className="tabular-nums">{usd(b.amount)}</span>
             </div>
@@ -100,7 +100,7 @@ export function ContributionPanel({ trip, orders, invoices, tripHref }: { trip: 
       <div className="border-t border-gray-100">
         <div className="px-6 py-3">
           <h4 className="text-xs font-bold text-[#17251E]">Contribution per invoice</h4>
-          <p className="mt-0.5 text-[11px] text-gray-400">One row per order on this trip. The invoice total is checked against the order.</p>
+          <p className="mt-0.5 text-[11px] text-gray-500">One row per order on this trip. The invoice total is checked against the order.</p>
         </div>
         <PagedTable
           numbered
@@ -115,7 +115,7 @@ export function ContributionPanel({ trip, orders, invoices, tripHref }: { trip: 
         {invoices && invoices.differing > 0 && <p className="border-t border-gray-100 px-6 py-3 text-[11px] text-[#9B3B3B]">{invoices.differing} invoice(s) have a total that differs from the order. Check them before relying on this result.</p>}
         {invoices && invoices.notOnOneOrder > 0 && <p className="border-t border-gray-100 px-6 py-3 text-[11px] text-gray-500">{invoices.notOnOneOrder} invoice(s) cover several orders (or an order is on several invoices), so they are not compared to a single order.</p>}
       </div>
-      <p className="border-t border-gray-100 px-6 py-3 text-[11px] text-gray-400">
+      <p className="border-t border-gray-100 px-6 py-3 text-[11px] text-gray-500">
         What is missing from this figure: goods cost uses the latest dated purchase price (see cost dates); spoilage and shrinkage; overheads. <Link href={tripHref ?? "/trips/contribution-guide"} className="font-semibold text-[#173D2E] hover:underline">Read what this number means and its limits</Link>
       </p>
     </section>

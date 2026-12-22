@@ -37,7 +37,7 @@ export default function InvoiceRegister({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8EBE6] px-6 py-3">
         <div>
           <h2 className="text-sm font-bold text-[#17251E]">Returned products ({total})</h2>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-500">
             Rejected products per invoice/order, with the claim reason recorded when delivery was captured. Values are claim exposure, not confirmed loss.
           </p>
         </div>
@@ -54,9 +54,9 @@ export default function InvoiceRegister({
         <div className="flex flex-wrap gap-2 border-b border-[#E8EBE6] bg-gray-50/60 px-6 py-3">
           {reasonSummary.map((reason) => (
             <div key={reason.reasonLabel} className="rounded-lg border border-[#E8EBE6] bg-white px-3 py-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">{reason.reasonLabel}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">{reason.reasonLabel}</p>
               <p className="text-sm font-bold text-[#17251E]">{reason.rejectedQuantity}</p>
-              <p className="text-[10px] text-gray-400">
+              <p className="text-[10px] text-gray-500">
                 rejected across {reason.lineCount} line{reason.lineCount === 1 ? "" : "s"}
               </p>
             </div>
@@ -65,7 +65,7 @@ export default function InvoiceRegister({
       )}
 
       {rows.length === 0 ? (
-        <p className="px-6 py-8 text-center text-xs text-gray-400">No returned products match this filter.</p>
+        <p className="px-6 py-8 text-center text-xs text-gray-500">No returned products match this filter.</p>
       ) : (
         <div className="divide-y divide-[#E8EBE6]">
           {groups.map((group) => (
@@ -76,7 +76,7 @@ export default function InvoiceRegister({
                   Order {group.orderReference}
                 </Link>
                 <span className="text-xs text-gray-600">{group.customerName}</span>
-                <span className="text-[10px] text-gray-400">Delivered {new Date(group.deliveredAt).toLocaleDateString()}</span>
+                <span className="text-[10px] text-gray-500">Delivered {new Date(group.deliveredAt).toLocaleDateString()}</span>
                 <Badge variant="outline">{group.rows.length} rejected line{group.rows.length === 1 ? "" : "s"}</Badge>
               </div>
               <Table className="text-xs">
@@ -99,19 +99,19 @@ export default function InvoiceRegister({
                       <TableRow key={row.key}>
                         <TableCell className="px-3 align-top whitespace-normal">
                           {row.description}
-                          {row.sapItemCode && <span className="ml-1.5 text-[10px] text-gray-400">({row.sapItemCode})</span>}
+                          {row.sapItemCode && <span className="ml-1.5 text-[10px] text-gray-500">({row.sapItemCode})</span>}
                         </TableCell>
                         <TableCell className="px-3 text-right align-top tabular-nums">{row.deliveredQuantity}</TableCell>
                         <TableCell className="px-3 text-right align-top tabular-nums">{row.acceptedQuantity}</TableCell>
                         <TableCell className="px-3 text-right align-top tabular-nums">
                           <span className="font-semibold text-amber-700">{row.rejectedQuantity}</span>
-                          <p className="text-[10px] text-gray-400">
+                          <p className="text-[10px] text-gray-500">
                             returned {row.returnedQuantity}
                             {row.returnFacet !== "NONE" ? ` · ${RETURN_FACET_LABELS[row.returnFacet]}` : ""}
                           </p>
                         </TableCell>
                         <TableCell className="px-3 align-top whitespace-normal">
-                          {row.reasonLabel ? <Badge variant="outline">{row.reasonLabel}</Badge> : <span className="text-gray-400">Not recorded</span>}
+                          {row.reasonLabel ? <Badge variant="outline">{row.reasonLabel}</Badge> : <span className="text-gray-500">Not recorded</span>}
                         </TableCell>
                         <TableCell className="px-3 text-right align-top tabular-nums">
                           {row.rejectedValue !== null ? `${row.rejectedValue} ${row.currencyCode}` : <span className="text-gray-300">--</span>}
@@ -128,7 +128,7 @@ export default function InvoiceRegister({
                                   <Link href={`/invoice-claims/${claim.id}`} className="font-semibold text-[#173D2E] hover:underline">
                                     {claim.claimReference}
                                   </Link>{" "}
-                                  <span className="text-gray-400">{CLAIM_STATUS_LABELS[claim.status] ?? claim.status}</span>
+                                  <span className="text-gray-500">{CLAIM_STATUS_LABELS[claim.status] ?? claim.status}</span>
                                 </li>
                               ))}
                             </ul>

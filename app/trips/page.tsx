@@ -63,7 +63,7 @@ export default async function TripsPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Trips</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Trips</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Trips &amp; Trip Cash</h2>
           </div>
         </header>
@@ -97,15 +97,15 @@ export default async function TripsPage({ searchParams }: RouteParams) {
               </div>
               <p className="text-xs text-gray-500">
                 {unsettled.totals.length === 0 ? "None" : unsettled.totals.map((t) => `${t.currency} ${t.amount}`).join(" · ")}
-                <span className="ml-2 text-gray-400">(issued advance, per currency · overdue {unsettled.dueHours} h after return)</span>
+                <span className="ml-2 text-gray-500">(issued advance, per currency · overdue {unsettled.dueHours} h after return)</span>
               </p>
             </div>
             {unsettled.rows.length === 0 ? (
-              <p className="px-6 py-5 text-xs text-gray-400">Every advance handed out has been settled.</p>
+              <p className="px-6 py-5 text-xs text-gray-500">Every advance handed out has been settled.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+                  <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
                     <tr>
                       <th className="px-6 py-2.5 font-semibold">Trip</th>
                       <th className="px-6 py-2.5 font-semibold">Driver · vehicle</th>
@@ -142,7 +142,7 @@ export default async function TripsPage({ searchParams }: RouteParams) {
               {FILTERS.map((f) => {
                 const active = (status ?? "") === f.value;
                 return (
-                  <Link key={f.value} href={f.value ? `/trips?status=${f.value}` : "/trips"} className={`shrink-0 border-b-2 py-3.5 text-xs font-medium ${active ? "border-[#28583F] text-[#28583F]" : "border-transparent text-gray-400 hover:text-gray-700"}`}>
+                  <Link key={f.value} href={f.value ? `/trips?status=${f.value}` : "/trips"} className={`shrink-0 border-b-2 py-3.5 text-xs font-medium ${active ? "border-[#28583F] text-[#28583F]" : "border-transparent text-gray-500 hover:text-gray-700"}`}>
                     {f.label}
                   </Link>
                 );
@@ -152,12 +152,12 @@ export default async function TripsPage({ searchParams }: RouteParams) {
               <div className="px-6 py-14 text-center">
                 <Route size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">No trips here</p>
-                <p className="mt-1 text-xs text-gray-400">Trips start when an order is dispatched with a driver, assistant and vehicle.</p>
+                <p className="mt-1 text-xs text-gray-500">Trips start when an order is dispatched with a driver, assistant and vehicle.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+                  <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
                     <tr>
                       <th className="px-6 py-3 font-semibold">Trip</th>
                       <th className="px-6 py-3 font-semibold">Stage</th>
@@ -178,7 +178,7 @@ export default async function TripsPage({ searchParams }: RouteParams) {
                       <tr key={t.id} className="hover:bg-gray-50/60">
                         <td className="px-6 py-3">
                           <Link href={`/trips/${t.id}`} className="font-semibold text-[#173D2E] hover:underline">{t.reference}</Link>
-                          {t.plannedDepartureAt && <p className="text-[10px] text-gray-400">Planned {fmt(t.plannedDepartureAt)}</p>}
+                          {t.plannedDepartureAt && <p className="text-[10px] text-gray-500">Planned {fmt(t.plannedDepartureAt)}</p>}
                         </td>
                         <td className="px-6 py-3">
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TRIP_STATUS_STYLES[t.status]}`}>{TRIP_STATUS_LABELS[t.status]}</span>
@@ -188,23 +188,23 @@ export default async function TripsPage({ searchParams }: RouteParams) {
                         </td>
                         <td className="px-6 py-3 text-gray-600">
                           <p className="font-medium text-[#17251E]">{t.vehicleRegistration}</p>
-                          <p className="text-[10px] text-gray-400">{t.driverName} · {t.assistantName}</p>
+                          <p className="text-[10px] text-gray-500">{t.driverName} · {t.assistantName}</p>
                         </td>
                         <td className="px-6 py-3 tabular-nums">{t.orders} · {t.drops}</td>
-                        <td className="px-6 py-3 text-gray-600">{fmt(t.departedAt)}<br /><span className="text-gray-400">{fmt(t.returnedAt)}</span></td>
-                        <td className="px-6 py-3 tabular-nums">{t.distanceKm ?? <span className="text-gray-400">missing</span>}</td>
-                        <td className="px-6 py-3 tabular-nums">{t.advanceIssued.length === 0 ? <span className="text-gray-400">none</span> : t.advanceIssued.map((a) => `${a.currency} ${a.amount}`).join(" · ")}</td>
+                        <td className="px-6 py-3 text-gray-600">{fmt(t.departedAt)}<br /><span className="text-gray-500">{fmt(t.returnedAt)}</span></td>
+                        <td className="px-6 py-3 tabular-nums">{t.distanceKm ?? <span className="text-gray-500">missing</span>}</td>
+                        <td className="px-6 py-3 tabular-nums">{t.advanceIssued.length === 0 ? <span className="text-gray-500">none</span> : t.advanceIssued.map((a) => `${a.currency} ${a.amount}`).join(" · ")}</td>
                         {(() => {
                           const c = result.get(t.id);
-                          if (!c) return <td colSpan={4} className="px-6 py-3 text-gray-400">no USD goods dispatched yet</td>;
+                          if (!c) return <td colSpan={4} className="px-6 py-3 text-gray-500">no USD goods dispatched yet</td>;
                           return (
                             <>
-                              <td className="px-6 py-3 tabular-nums">{usd(c.tsp)}{c.tspComplete ? "" : <span className="block text-[10px] text-gray-400">priced lines only</span>}</td>
+                              <td className="px-6 py-3 tabular-nums">{usd(c.tsp)}{c.tspComplete ? "" : <span className="block text-[10px] text-gray-500">priced lines only</span>}</td>
                               <td className="px-6 py-3 tabular-nums">{usd(c.tripCost)}</td>
-                              <td className="px-6 py-3 tabular-nums">{usd(c.tppCosted)}{c.tppComplete ? "" : <span className="block text-[10px] text-gray-400">costed lines only</span>}</td>
+                              <td className="px-6 py-3 tabular-nums">{usd(c.tppCosted)}{c.tppComplete ? "" : <span className="block text-[10px] text-gray-500">costed lines only</span>}</td>
                               <td className="px-6 py-3 tabular-nums">
-                                {c.status === "COMPLETE" ? <span className={`font-semibold ${Number(c.contribution) < 0 ? "text-[#9B3B3B]" : "text-[#17251E]"}`}>{usd(c.contribution)}</span> : c.status === "PARTIAL" && c.partial ? <span className="text-amber-800">{usd(c.partial.amount)} <span className="text-[10px]">partial, {c.partial.missingCostLines} line(s) no cost</span></span> : <span className="text-gray-400">not computed</span>}
-                                <span className="block text-[10px] text-gray-400">{c.basis === "SETTLED" ? "Settled" : c.basis === "PROVISIONAL" ? "Provisional" : basisLabel(c.basis)}</span>
+                                {c.status === "COMPLETE" ? <span className={`font-semibold ${Number(c.contribution) < 0 ? "text-[#9B3B3B]" : "text-[#17251E]"}`}>{usd(c.contribution)}</span> : c.status === "PARTIAL" && c.partial ? <span className="text-amber-800">{usd(c.partial.amount)} <span className="text-[10px]">partial, {c.partial.missingCostLines} line(s) no cost</span></span> : <span className="text-gray-500">not computed</span>}
+                                <span className="block text-[10px] text-gray-500">{c.basis === "SETTLED" ? "Settled" : c.basis === "PROVISIONAL" ? "Provisional" : basisLabel(c.basis)}</span>
                               </td>
                             </>
                           );

@@ -38,7 +38,7 @@ export default async function ApprovalPoliciesPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Approvals / Policies</p>
+            <p className="text-xs text-gray-500">Workspace / Approvals / Policies</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Approval Policies</h2>
           </div>
         </header>
@@ -65,7 +65,7 @@ export default async function ApprovalPoliciesPage() {
             actionTypeLabels={APPROVAL_ACTION_TYPE_LABELS}
           />
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

@@ -91,7 +91,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Product Intelligence</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Product Intelligence</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Product Intelligence</h2>
           </div>
         </header>
@@ -102,7 +102,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
             title="Product Intelligence"
             description={`Ten independent product rankings, ${report.periodFrom} to ${report.periodTo}${report.previousPeriodFrom ? ` (preceding period: ${report.previousPeriodFrom} to ${report.previousPeriodTo})` : ""}. Management-only. No composite score, no invented product tiers -- each dimension stands on its own.`}
             actions={
-              <Link href="/reports/management" className="text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/reports/management" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; All management reports
               </Link>
             }
@@ -137,7 +137,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Product</th>
                       <th className="px-5 py-3 font-semibold">{report.metricLabel} by currency (rank)</th>
@@ -157,7 +157,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
                           ) : (
                             <span className="font-semibold text-[#17251E]">{row.sapItemCode}</span>
                           )}
-                          <p className="text-xs text-[#849087]">{row.description ?? "—"}</p>
+                          <p className="text-xs text-[#5E6B63]">{row.description ?? "—"}</p>
                         </td>
                         <td className="px-5 py-3 text-[#536158]">{row.revenueByCurrency.length === 0 ? "—" : row.revenueByCurrency.map((r) => `${formatCurrencyAmount(r.currency, r.lineValueTotal)} (#${r.rank})`).join(" · ")}</td>
                         <td className="px-5 py-3 text-[#536158]">{row.quantityByUnit.length === 0 ? "—" : row.quantityByUnit.map((q) => `${q.quantityTotal} ${q.unitOfMeasure} (#${q.rank})`).join(" · ")}</td>
@@ -183,7 +183,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Rank</th>
                       <th className="px-5 py-3 font-semibold">Product</th>
@@ -218,7 +218,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Rank</th>
                       <th className="px-5 py-3 font-semibold">Product</th>
@@ -253,7 +253,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Rank</th>
                       <th className="px-5 py-3 font-semibold">Product</th>
@@ -283,7 +283,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Rank</th>
                       <th className="px-5 py-3 font-semibold">Product</th>
@@ -318,7 +318,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Rank</th>
                       <th className="px-5 py-3 font-semibold">Product</th>
@@ -354,7 +354,7 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Product</th>
                       <th className="px-5 py-3 font-semibold">Issue</th>
@@ -373,12 +373,12 @@ export default async function ProductIntelligenceOverviewPage({ searchParams }: 
                 </table>
               </div>
             )}
-            <p className="mt-4 text-xs leading-5 text-[#9AA59E]">
+            <p className="mt-4 text-xs leading-5 text-[#5E6B63]">
               {report.masterDataQuality.unmatchedCount} unmatched · {report.masterDataQuality.incompleteCategoryCount} matched but missing a category.
             </p>
           </SectionCard>
 
-          <p className="text-xs leading-5 text-[#9AA59E]">
+          <p className="text-xs leading-5 text-[#5E6B63]">
             Every dimension above is ranked independently and never merged into a composite score or tier. A product absent from a currency&apos;s ranking simply has no activity in that currency -- it
             is never ranked against zero.
           </p>

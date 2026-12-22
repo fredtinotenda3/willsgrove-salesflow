@@ -104,7 +104,7 @@ export default function ApprovalActionsPanel({ requestId, status, canDecide, can
           </button>
         )}
         {!canDecide && !canWithdraw && !canCancel && (
-          <p className="text-[11px] text-gray-400">You do not have an action available on this request.</p>
+          <p className="text-[11px] text-gray-500">You do not have an action available on this request.</p>
         )}
       </div>
 

@@ -72,7 +72,7 @@ export default function CatalogueHealthPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / SAP master data / Catalogue health</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / SAP master data / Catalogue health</p>
             <h1 className="mt-1 text-lg font-semibold">Catalogue health report</h1>
           </div>
           <button
@@ -93,7 +93,7 @@ export default function CatalogueHealthPage() {
 
           <div className="mb-7">
             <h2 className="text-2xl font-semibold tracking-tight">Catalogue health</h2>
-            <p className="mt-1 text-sm text-[#7D8981]">
+            <p className="mt-1 text-sm text-[#5E6B63]">
               A live check of your real SAP product catalogue: duplicate and blank descriptions, non-barcode
               values that slipped into the BARCODE column, codes at risk of losing a leading zero, and how
               much of the item-master extension (unit, VAT code) is still missing.
@@ -107,11 +107,11 @@ export default function CatalogueHealthPage() {
             </div>
           )}
 
-          {loading && !report && <p className="text-sm text-[#7D8981]">Loading…</p>}
+          {loading && !report && <p className="text-sm text-[#5E6B63]">Loading…</p>}
 
           {report && (
             <>
-              <p className="mb-4 text-xs text-[#89948D]">
+              <p className="mb-4 text-xs text-[#5E6B63]">
                 {formatNumber(report.totalProducts)} products checked · generated{" "}
                 {new Date(report.generatedAt).toLocaleString()}
               </p>
@@ -132,13 +132,13 @@ export default function CatalogueHealthPage() {
               {report.duplicateDescriptions.length > 0 && (
                 <section className="mt-6 rounded-2xl border border-[#E8ECE7] bg-white p-6">
                   <h3 className="text-base font-semibold">Duplicate descriptions</h3>
-                  <p className="mt-1 text-sm text-[#7D8981]">
+                  <p className="mt-1 text-sm text-[#5E6B63]">
                     More than one SAP code shares the same description -- confirm these are genuinely
                     different items (e.g. different pack sizes) before relying on description alone.
                   </p>
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full min-w-[600px] text-left text-sm">
-                      <thead className="text-xs text-[#89948D]">
+                      <thead className="text-xs text-[#5E6B63]">
                         <tr>
                           <th className="py-2 pr-4 font-medium">Description</th>
                           <th className="py-2 pr-4 font-medium">Count</th>
@@ -157,7 +157,7 @@ export default function CatalogueHealthPage() {
                     </table>
                   </div>
                   {report.duplicateDescriptions.length > 20 && (
-                    <p className="mt-3 text-xs text-[#89948D]">
+                    <p className="mt-3 text-xs text-[#5E6B63]">
                       Showing 20 of {formatNumber(report.duplicateDescriptions.length)} duplicate groups.
                     </p>
                   )}
@@ -213,7 +213,7 @@ export default function CatalogueHealthPage() {
                   <h3 className="text-base font-semibold">
                     Codes at risk of losing a leading zero ({formatNumber(report.summary.leadingZeroCodes)})
                   </h3>
-                  <p className="mt-1 text-sm text-[#7D8981]">
+                  <p className="mt-1 text-sm text-[#5E6B63]">
                     Keep these as text everywhere -- a spreadsheet re-save can silently turn &quot;0228&quot; into
                     228. First 30 shown.
                   </p>
@@ -233,9 +233,9 @@ export default function CatalogueHealthPage() {
 function SummaryCard({ label, value, sub }: { label: string; value: number; sub?: string }) {
   return (
     <div className="rounded-xl border border-[#E8ECE7] bg-white px-4 py-3">
-      <p className="text-xs text-[#89948D]">{label}</p>
+      <p className="text-xs text-[#5E6B63]">{label}</p>
       <p className="mt-1 text-xl font-semibold">{formatNumber(value)}</p>
-      {sub && <p className="mt-0.5 text-[11px] text-[#89948D]">{sub}</p>}
+      {sub && <p className="mt-0.5 text-[11px] text-[#5E6B63]">{sub}</p>}
     </div>
   );
 }

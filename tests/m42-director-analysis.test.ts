@@ -10,7 +10,7 @@ import { fixtureAllowed, fixtureBriefing } from "@/lib/director/fixture";
 
 const T0 = Date.UTC(2026, 11, 21, 6, 0);
 const at = (h: number) => new Date(T0 + h * 3_600_000);
-const wip: FlowWip = { approval: { count: 2, oldestHours: 10 }, "to-picking": { count: 0, oldestHours: null }, picking: { count: 0, oldestHours: null }, "to-departure": { count: 3, oldestHours: 30 }, "on-road": { count: 1, oldestHours: 2 } };
+const wip: FlowWip = { "to-picking": { count: 2, oldestHours: 10 }, picking: { count: 0, oldestHours: null }, "to-departure": { count: 3, oldestHours: 30 }, "on-road": { count: 1, oldestHours: 2 } };
 const ev = (stage: FlowEvent["stage"], hours: number, i = 0): FlowEvent => ({ stage, start: at(0), end: at(hours), orderId: `o${i}`, reference: `ORD-${i}`, customer: `C${i % 2}` });
 
 describe("helpers", () => {
@@ -26,8 +26,8 @@ describe("helpers", () => {
 
 describe("flow", () => {
   it("shows a median only from the minimum sample and names no bottleneck with fewer than two measured steps", () => {
-    const f = buildFlow([1, 2, 3, 4].map((h, i) => ev("approval", h, i)), wip, "today");
-    const a = f.stages.find((s) => s.key === "approval")!;
+    const f = buildFlow([1, 2, 3, 4].map((h, i) => ev("to-picking", h, i)), wip, "today");
+    const a = f.stages.find((s) => s.key === "to-picking")!;
     expect(MIN_FLOW_SAMPLE).toBe(5);
     expect(a.sample).toBe(4);
     expect(a.enough).toBe(false);
@@ -37,11 +37,11 @@ describe("flow", () => {
   });
 
   it("names the step with the longest median as the bottleneck, and leaves back-dated steps out", () => {
-    const events = [...[1, 2, 3, 4, 5].map((h, i) => ev("approval", h, i)), ...[10, 20, 30, 40, 50].map((h, i) => ev("to-departure", h, i)), ev("approval", -3, 9)];
+    const events = [...[1, 2, 3, 4, 5].map((h, i) => ev("to-picking", h, i)), ...[10, 20, 30, 40, 50].map((h, i) => ev("to-departure", h, i)), ev("to-picking", -3, 9)];
     const f = buildFlow(events, wip, "this week");
     expect(f.bottleneck?.key).toBe("to-departure");
     expect(f.bottleneck?.reason).toContain("3 order(s) are in it now");
-    const a = f.stages.find((s) => s.key === "approval")!;
+    const a = f.stages.find((s) => s.key === "to-picking")!;
     expect(a.medianHours).toBe(3);
     expect(a.excluded).toBe(1);
     expect(f.stages.find((s) => s.key === "to-departure")!.evidence.rows[0].cells[2]).toBe("2.1 days"); // slowest first
@@ -122,21 +122,21 @@ describe("customers", () => {
 
 describe("insights", () => {
   it("stays silent below each rule's minimum sample", () => {
-    const out = buildInsights({ approvals: Array.from({ length: 9 }, (_, i) => ev("approval", 48, i)), deliveries: [del("Alpha", 90, 1), del("Alpha", 90, 2), del("Alpha", 90, 3)], shortLines: shorts.slice(0, 2), trips: null }, true);
+    const out = buildInsights({ starts: Array.from({ length: 9 }, (_, i) => ev("to-picking", 48, i)), deliveries: [del("Alpha", 90, 1), del("Alpha", 90, 2), del("Alpha", 90, 3)], shortLines: shorts.slice(0, 2), trips: null }, true);
     expect(out).toEqual([]);
   });
 
   it("raises each rule when its threshold and sample hold, with evidence", () => {
     const out = buildInsights(
       {
-        approvals: Array.from({ length: 10 }, (_, i) => ev("approval", 30, i)),
+        starts: Array.from({ length: 10 }, (_, i) => ev("to-picking", 30, i)),
         deliveries: [del("Alpha", 50, 1), del("Alpha", 0, 2), del("Alpha", 0, 3), del("Alpha", 0, 4), del("Beta", 5, 5), del("Beta", 0, 6), del("Beta", 0, 7), del("Beta", 0, 8)],
         shortLines: shorts,
         trips: buildTrips([1, 2, 3, 4].map((n) => trip({ tripId: `t${n}`, corridor: "West", contribution: "30" })), true).trips,
       },
       true
     );
-    expect(out.map((i) => i.ruleId).sort()).toEqual(["customer-rejections", "product-short", "route-low-contribution", "slow-approval"]);
+    expect(out.map((i) => i.ruleId).sort()).toEqual(["customer-rejections", "product-short", "route-low-contribution", "slow-start"]);
     const rej = out.find((i) => i.ruleId === "customer-rejections")!;
     expect(rej.finding).toContain("Alpha"); // 12.5% for Alpha; 1.25% for Beta is under 10%
     expect(rej.sample).toBe(4);
@@ -145,7 +145,7 @@ describe("insights", () => {
   });
 
   it("never raises the route rule without cost permission", () => {
-    const out = buildInsights({ approvals: [], deliveries: [], shortLines: [], trips: buildTrips([1, 2, 3, 4].map((n) => trip({ tripId: `t${n}`, corridor: "West", contribution: "30" })), true).trips }, false);
+    const out = buildInsights({ starts: [], deliveries: [], shortLines: [], trips: buildTrips([1, 2, 3, 4].map((n) => trip({ tripId: `t${n}`, corridor: "West", contribution: "30" })), true).trips }, false);
     expect(out).toEqual([]);
   });
 });

@@ -189,7 +189,7 @@ export default function PriceListsPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / SAP master data / Price lists</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / SAP master data / Price lists</p>
             <h1 className="mt-1 text-lg font-semibold">Price Lists</h1>
           </div>
         </header>
@@ -201,10 +201,10 @@ export default function PriceListsPage() {
                 <span className="rounded-full bg-[#EAF5EC] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#347447]">
                   SAP price master
                 </span>
-                <span className="text-xs text-[#89948D]">Prices kept as history</span>
+                <span className="text-xs text-[#5E6B63]">Prices kept as history</span>
               </div>
               <h2 className="text-2xl font-semibold tracking-tight">Price lists</h2>
-              <p className="mt-1 text-sm text-[#7D8981]">
+              <p className="mt-1 text-sm text-[#5E6B63]">
                 The SAP price lists customers are assigned to, and the entries each one carries.
               </p>
             </div>
@@ -243,13 +243,13 @@ export default function PriceListsPage() {
               return (
                 <div key={item.label} className="rounded-xl border border-[#E8ECE7] bg-white p-5">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-[#7D8981]">{item.label}</span>
+                    <span className="text-sm text-[#5E6B63]">{item.label}</span>
                     <div className="rounded-lg bg-[#EFF4EF] p-2 text-[#315C43]">
                       <Icon size={18} />
                     </div>
                   </div>
                   <p className="mt-4 text-2xl font-semibold">{item.value}</p>
-                  <p className="mt-1 text-xs text-[#9AA39D]">{item.note}</p>
+                  <p className="mt-1 text-xs text-[#5E6B63]">{item.note}</p>
                 </div>
               );
             })}
@@ -259,19 +259,19 @@ export default function PriceListsPage() {
             <div className="flex flex-col justify-between gap-4 border-b border-[#E8ECE7] p-5 lg:flex-row lg:items-center">
               <div>
                 <h3 className="font-semibold">Price lists</h3>
-                <p className="mt-1 text-xs text-[#89948D]">
+                <p className="mt-1 text-xs text-[#5E6B63]">
                   {priceLists ? `${formatNumber(filteredLists.length)} of ${formatNumber(priceLists.length)} lists shown` : "Loading price lists..."}
                 </p>
               </div>
 
               <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3 py-2 sm:w-72">
-                <Search size={16} className="text-[#89948D]" />
+                <Search size={16} className="text-[#5E6B63]" />
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search code or name..."
                   maxLength={100}
-                  className="w-full bg-transparent text-sm outline-none placeholder:text-[#A3ACA6]"
+                  className="w-full bg-transparent text-sm outline-none placeholder:text-[#5E6B63]"
                 />
               </div>
             </div>
@@ -290,7 +290,7 @@ export default function PriceListsPage() {
 
             <div className={`overflow-x-auto transition-opacity ${loading && priceLists ? "opacity-50" : "opacity-100"}`}>
               <table className="w-full min-w-[850px] text-left">
-                <thead className="bg-[#FAFBF9] text-xs text-[#89948D]">
+                <thead className="bg-[#FAFBF9] text-xs text-[#5E6B63]">
                   <tr>
                     <th className="px-5 py-3 font-medium">Code</th>
                     <th className="px-5 py-3 font-medium">Name</th>
@@ -332,7 +332,7 @@ export default function PriceListsPage() {
 
                   {!loading && !error && filteredLists.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="px-5 py-12 text-center text-sm text-[#89948D]">
+                      <td colSpan={7} className="px-5 py-12 text-center text-sm text-[#5E6B63]">
                         {priceLists && priceLists.length > 0 ? "No price lists match your search." : "No price lists yet. Add one or import from SAP."}
                       </td>
                     </tr>
@@ -340,7 +340,7 @@ export default function PriceListsPage() {
 
                   {loading && !priceLists && (
                     <tr>
-                      <td colSpan={7} className="px-5 py-12 text-center text-sm text-[#89948D]">
+                      <td colSpan={7} className="px-5 py-12 text-center text-sm text-[#5E6B63]">
                         Loading price lists...
                       </td>
                     </tr>
@@ -349,7 +349,7 @@ export default function PriceListsPage() {
               </table>
             </div>
 
-            <p className="border-t border-[#E8ECE7] px-5 py-3 text-xs text-[#9AA39D]">
+            <p className="border-t border-[#E8ECE7] px-5 py-3 text-xs text-[#5E6B63]">
               Prices are kept as history, not overwritten -- a price change is a new entry, never an edit to an old
               one. Entry counts include every validity period on record, not just the one in effect today.
             </p>
@@ -363,14 +363,14 @@ export default function PriceListsPage() {
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold">Add price list</h3>
-                <p className="mt-1 text-xs text-[#89948D]">
+                <p className="mt-1 text-xs text-[#5E6B63]">
                   Creates an empty price list. Add entries afterwards from its page, or by importing from SAP.
                 </p>
               </div>
               <button
                 onClick={() => setShowAdd(false)}
                 disabled={addSaving}
-                className="rounded-lg p-2 text-[#89948D] hover:bg-[#F1F3F0]"
+                className="rounded-lg p-2 text-[#5E6B63] hover:bg-[#F1F3F0]"
               >
                 <X size={19} />
               </button>

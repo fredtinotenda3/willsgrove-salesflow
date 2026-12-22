@@ -239,7 +239,7 @@ export default function PoliciesPanel({ policies, moduleLabels, actionTypeLabels
             value={form.actionType}
             disabled={lockActionType}
             onChange={(event) => setForm((prev) => ({ ...prev, actionType: event.target.value as FormState["actionType"] }))}
-            className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs disabled:bg-gray-50 disabled:text-gray-400"
+            className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs disabled:bg-gray-50 disabled:text-gray-500"
           >
             <option value="QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD">{actionTypeLabels.QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD}</option>
             <option value="ORDER_VALUE_EXCEEDS_THRESHOLD">{actionTypeLabels.ORDER_VALUE_EXCEEDS_THRESHOLD}</option>
@@ -338,18 +338,18 @@ export default function PoliciesPanel({ policies, moduleLabels, actionTypeLabels
         {policies.length === 0 ? (
           <div className="px-6 py-14 text-center">
             <p className="text-sm font-semibold text-gray-600">No policies configured yet</p>
-            <p className="mt-1 text-xs text-gray-400">Until a policy is created and active, no submission is gated -- normal quotations and orders proceed without requiring approval.</p>
+            <p className="mt-1 text-xs text-gray-500">Until a policy is created and active, no submission is gated -- normal quotations and orders proceed without requiring approval.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr className="border-y border-gray-100 bg-gray-50/70">
-                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Policy</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Module</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Threshold</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Approver</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
+                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Policy</th>
+                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Module</th>
+                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Threshold</th>
+                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Approver</th>
+                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
                   <th className="px-6 py-3" />
                 </tr>
               </thead>
@@ -359,7 +359,7 @@ export default function PoliciesPanel({ policies, moduleLabels, actionTypeLabels
                     <tr className="border-b border-gray-50 align-top">
                       <td className="px-6 py-4">
                         <p className="text-xs font-semibold text-[#173D2E]">{policy.name}</p>
-                        <p className="text-[10px] text-gray-400">{actionTypeLabels[policy.actionType] ?? policy.actionType}</p>
+                        <p className="text-[10px] text-gray-500">{actionTypeLabels[policy.actionType] ?? policy.actionType}</p>
                         {policy.isMandatory && <span className="mt-1 inline-flex rounded-full bg-cyan-50 px-2 py-0.5 text-[9px] font-semibold text-cyan-700">Mandatory workflow</span>}
                       </td>
                       <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{moduleLabels[policy.module] ?? policy.module}</td>
@@ -385,7 +385,7 @@ export default function PoliciesPanel({ policies, moduleLabels, actionTypeLabels
                           <button onClick={() => toggleActive(policy)} disabled={submitting} className="text-[11px] font-semibold text-gray-500 hover:text-[#173D2E] disabled:opacity-50">
                             {policy.active ? "Deactivate" : "Activate"}
                           </button>
-                          <button onClick={() => startEdit(policy)} className="text-gray-400 hover:text-[#173D2E]">
+                          <button onClick={() => startEdit(policy)} className="text-gray-500 hover:text-[#173D2E]">
                             <Pencil size={13} />
                           </button>
                         </div>

@@ -23,7 +23,7 @@ function Group({ title, description, findings, tracked, assignees, empty }: { ti
   return (
     <SectionCard title={`${title} (${findings.length})`} description={description}>
       {findings.length === 0 ? (
-        <p className="p-4 text-sm text-[#718078]">{empty}</p>
+        <p className="p-4 text-sm text-[#5E6B63]">{empty}</p>
       ) : (
         <div className="space-y-4">
           {findings.map((f) => (
@@ -83,7 +83,7 @@ export default async function ManagementActionCentrePage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Management Reports / Action Centre</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Management Reports / Action Centre</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Management Action Centre</h2>
           </div>
         </header>
@@ -94,7 +94,7 @@ export default async function ManagementActionCentrePage() {
             title="Management Action Centre"
             description="What needs a decision now, drawn from the nine management reports over their default period. Each finding shows the evidence, who should act, how urgent it is and how to tell it worked."
             actions={
-              <Link href="/reports/management" className="text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/reports/management" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; All management reports
               </Link>
             }
@@ -108,7 +108,7 @@ export default async function ManagementActionCentrePage() {
               ["In progress", counts.inProgress],
             ].map(([label, value]) => (
               <div key={label as string} className="rounded-2xl border border-[#E7ECE7] bg-white p-4">
-                <p className="text-xs font-semibold text-[#718078]">{label}</p>
+                <p className="text-xs font-semibold text-[#5E6B63]">{label}</p>
                 <p className="mt-1 text-2xl font-bold text-[#17251E]">{value}</p>
               </div>
             ))}
@@ -128,7 +128,7 @@ export default async function ManagementActionCentrePage() {
 
           <SectionCard title={`Previously acted on (${closedTracked.length})`} description="Actions that have been acknowledged, assigned, completed or dismissed, with the position when they were first acted on. A finding that is no longer detected is noted below as an observation; it is never marked completed automatically.">
             {closedTracked.length === 0 ? (
-              <p className="p-4 text-sm text-[#718078]">No action has been taken yet.</p>
+              <p className="p-4 text-sm text-[#5E6B63]">No action has been taken yet.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -150,7 +150,7 @@ export default async function ManagementActionCentrePage() {
                           <Link className="underline" href={`/reports/management/${t.reportId}`}>
                             {t.title}
                           </Link>
-                          <div className="mt-1 text-[11px] font-normal text-[#718078]">{t.evidence.map((e) => `${e.label}: ${e.value}`).join(" · ")}</div>
+                          <div className="mt-1 text-[11px] font-normal text-[#5E6B63]">{t.evidence.map((e) => `${e.label}: ${e.value}`).join(" · ")}</div>
                         </td>
                         <td className="py-2 pr-4">
                           <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${PRIORITY_BADGE[t.priority as keyof typeof PRIORITY_BADGE] ?? ""}`}>{PRIORITY_LABELS[t.priority as keyof typeof PRIORITY_LABELS] ?? t.priority}</span>

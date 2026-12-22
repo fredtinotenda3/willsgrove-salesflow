@@ -218,7 +218,7 @@ export default function PriceListImportPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / SAP master data / Price lists</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / SAP master data / Price lists</p>
             <h1 className="mt-1 text-lg font-semibold">Price list import</h1>
           </div>
         </header>
@@ -234,7 +234,7 @@ export default function PriceListImportPage() {
 
           <div className="mb-7">
             <h2 className="text-2xl font-semibold tracking-tight">Import price lists</h2>
-            <p className="mt-1 text-sm text-[#7D8981]">
+            <p className="mt-1 text-sm text-[#5E6B63]">
               One row per item per list -- prices are kept as history, not overwritten, so a price change is a
               new row rather than an edit. Accepts either the SAP CSV export (column layout:{" "}
               <code className="rounded bg-[#EEF1ED] px-1 py-0.5 text-xs">docs/sap-exports/price-lists.csv.md</code>) or the
@@ -256,7 +256,7 @@ export default function PriceListImportPage() {
                 <CheckCircle2 size={20} />
                 <h3 className="text-lg font-semibold">{result.message}</h3>
               </div>
-              <p className="mt-1 text-sm text-[#7D8981]">File: {result.fileName}</p>
+              <p className="mt-1 text-sm text-[#5E6B63]">File: {result.fileName}</p>
               <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-5">
                 <SummaryCard label="Lists created" value={result.summary.listsCreated} />
                 <SummaryCard label="Lists updated" value={result.summary.listsUpdated} />
@@ -323,7 +323,7 @@ export default function PriceListImportPage() {
                 <>
                   <section className="mt-6 rounded-2xl border border-[#E8ECE7] bg-white p-6">
                     <h3 className="text-base font-semibold">Preview: {preview.fileName}</h3>
-                    <p className="mt-1 text-sm text-[#7D8981]">The file is valid. Nothing has been saved yet.</p>
+                    <p className="mt-1 text-sm text-[#5E6B63]">The file is valid. Nothing has been saved yet.</p>
                     <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
                       <SummaryCard label="New price lists" value={preview.summary.newLists} />
                       <SummaryCard label="New price entries" value={preview.summary.newEntries} />
@@ -362,7 +362,7 @@ export default function PriceListImportPage() {
                       <h3 className="text-base font-semibold">New price entries (sample)</h3>
                       <div className="mt-4 overflow-x-auto">
                         <table className="w-full min-w-[700px] text-left text-sm">
-                          <thead className="text-xs text-[#89948D]">
+                          <thead className="text-xs text-[#5E6B63]">
                             <tr>
                               <th className="py-2 pr-4 font-medium">List</th>
                               <th className="py-2 pr-4 font-medium">Item</th>
@@ -385,7 +385,7 @@ export default function PriceListImportPage() {
                         </table>
                       </div>
                       {preview.summary.newEntries > preview.newEntriesSample.length && (
-                        <p className="mt-3 text-xs text-[#89948D]">
+                        <p className="mt-3 text-xs text-[#5E6B63]">
                           Showing {preview.newEntriesSample.length} of {formatNumber(preview.summary.newEntries)} new entries.
                         </p>
                       )}
@@ -434,7 +434,7 @@ export default function PriceListImportPage() {
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-xl border border-[#E8ECE7] bg-[#FAFBF9] px-4 py-3">
-      <p className="text-xs text-[#89948D]">{label}</p>
+      <p className="text-xs text-[#5E6B63]">{label}</p>
       <p className="mt-1 text-xl font-semibold">{formatNumber(value)}</p>
     </div>
   );

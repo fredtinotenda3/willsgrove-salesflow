@@ -44,8 +44,8 @@ function Row({ row, index }: { row: DefaultRow; index: number }) {
   const dirty = km !== row.distanceKm || tolls !== row.tollsUsd || note !== row.note;
   return (
     <tr className="align-top">
-      <td className="px-6 py-2.5 tabular-nums text-gray-400">{index}</td>
-      <td className="px-3 py-2.5"><span className="font-medium text-[#17251E]">{row.customerName}</span><span className="block text-[10px] text-gray-400">{row.label}{row.address ? ` · ${row.address}` : ""}</span></td>
+      <td className="px-6 py-2.5 tabular-nums text-gray-500">{index}</td>
+      <td className="px-3 py-2.5"><span className="font-medium text-[#17251E]">{row.customerName}</span><span className="block text-[10px] text-gray-500">{row.label}{row.address ? ` · ${row.address}` : ""}</span></td>
       <td className="px-3 py-2.5"><Input aria-label={`Distance from depot in km, ${row.customerName} ${row.label}`} value={km} onChange={(e) => setKm(e.target.value)} className="h-8 w-24 text-xs" inputMode="decimal" placeholder="km" /></td>
       <td className="px-3 py-2.5"><Input aria-label={`Usual tolls in USD, ${row.customerName} ${row.label}`} value={tolls} onChange={(e) => setTolls(e.target.value)} className="h-8 w-24 text-xs" inputMode="decimal" placeholder="USD" /></td>
       <td className="px-3 py-2.5"><Input aria-label={`Note, ${row.customerName} ${row.label}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8 w-48 text-xs" maxLength={500} /></td>
@@ -58,11 +58,11 @@ function Row({ row, index }: { row: DefaultRow; index: number }) {
 }
 
 export function LocationDefaultsTable({ rows, startIndex }: { rows: DefaultRow[]; startIndex: number }) {
-  if (rows.length === 0) return <p className="px-6 pb-5 text-xs text-gray-400">No delivery places found.</p>;
+  if (rows.length === 0) return <p className="px-6 pb-5 text-xs text-gray-500">No delivery places found.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
-        <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+        <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
           <tr><th className="px-6 py-2.5 font-semibold">#</th><th className="px-3 py-2.5 font-semibold">Customer · place</th><th className="px-3 py-2.5 font-semibold">Distance from depot (km, one way)</th><th className="px-3 py-2.5 font-semibold">Usual tolls (USD, return trip)</th><th className="px-3 py-2.5 font-semibold">Note</th><th className="px-3 py-2.5" /></tr>
         </thead>
         <tbody className="divide-y divide-gray-50">

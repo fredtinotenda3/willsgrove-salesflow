@@ -50,7 +50,7 @@ export default async function AdminPriceListDetailPage({ params, searchParams }:
         </div>
         {rows.length === 0 ? <EmptyState message="No prices on this list yet. Add one or import a price file." /> : (
           <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]"><tr><th className="px-4 py-2">SAP code</th><th className="px-4 py-2">Product</th><th className="px-4 py-2 text-right">Price ({list.currencyCode})</th><th className="px-4 py-2">Valid</th><th className="px-4 py-2">State</th><th className="px-4 py-2">Actions</th></tr></thead>
+            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">SAP code</th><th className="px-4 py-2">Product</th><th className="px-4 py-2 text-right">Price ({list.currencyCode})</th><th className="px-4 py-2">Valid</th><th className="px-4 py-2">State</th><th className="px-4 py-2">Actions</th></tr></thead>
             <tbody>{rows.map((e) => {
               const st = states.get(e.id) ?? "current";
               return (

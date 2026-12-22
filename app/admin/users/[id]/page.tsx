@@ -30,10 +30,10 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
       <div className="grid gap-4 lg:grid-cols-2">
         <SectionCard title="Access">
           <dl className="grid grid-cols-2 gap-3 p-4 text-sm">
-            <dt className="text-[#849087]">Last sign-in</dt><dd>{fmt(lastLoginAt)}</dd>
-            <dt className="text-[#849087]">Active sessions</dt><dd>{activeSessions}</dd>
-            <dt className="text-[#849087]">Password change required</dt><dd>{user.mustChangePassword ? "Yes" : "No"}</dd>
-            <dt className="text-[#849087]">Created</dt><dd>{fmt(user.createdAt)}</dd>
+            <dt className="text-[#5E6B63]">Last sign-in</dt><dd>{fmt(lastLoginAt)}</dd>
+            <dt className="text-[#5E6B63]">Active sessions</dt><dd>{activeSessions}</dd>
+            <dt className="text-[#5E6B63]">Password change required</dt><dd>{user.mustChangePassword ? "Yes" : "No"}</dd>
+            <dt className="text-[#5E6B63]">Created</dt><dd>{fmt(user.createdAt)}</dd>
           </dl>
           <div className="flex flex-wrap gap-2 border-t border-[#EEF1ED] p-4">
             <ActionDialog label="Change role" title="Change role" description="The user is signed out so the new permissions apply immediately." endpoint={`/api/admin/users/${id}`} method="PATCH" confirmLabel="Change role" fields={[{ name: "role", label: "New role", type: "select", defaultValue: user.role, options: [{ value: "SALESPERSON", label: "Salesperson" }, { value: "SALES_MANAGER", label: "Sales Manager" }, { value: "ADMINISTRATOR", label: "Administrator" }] }]} />
@@ -51,11 +51,11 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
         </SectionCard>
         <SectionCard title="Open work owned" description="Reassign before deactivating so nothing is left without an owner.">
           <dl className="grid grid-cols-2 gap-3 p-4 text-sm">
-            <dt className="text-[#849087]">Open orders</dt><dd>{workload.orders}</dd>
-            <dt className="text-[#849087]">Open quotations (draft / issued)</dt><dd>{workload.quotations}</dd>
-            <dt className="text-[#849087]">Customers managed</dt><dd>{workload.customers}</dd>
-            <dt className="text-[#849087]">Open claims</dt><dd>{workload.claims}</dd>
-            <dt className="text-[#849087]">Open management actions</dt><dd>{workload.managementActions}</dd>
+            <dt className="text-[#5E6B63]">Open orders</dt><dd>{workload.orders}</dd>
+            <dt className="text-[#5E6B63]">Open quotations (draft / issued)</dt><dd>{workload.quotations}</dd>
+            <dt className="text-[#5E6B63]">Customers managed</dt><dd>{workload.customers}</dd>
+            <dt className="text-[#5E6B63]">Open claims</dt><dd>{workload.claims}</dd>
+            <dt className="text-[#5E6B63]">Open management actions</dt><dd>{workload.managementActions}</dd>
           </dl>
           <div className="border-t border-[#EEF1ED] p-4">
             {workload.total === 0 ? <p className="text-sm text-[#5F6F66]">Nothing to reassign.</p> : <ReassignUserDialog fromUserId={id} assignees={assignees.map((a) => ({ id: a.id, name: a.name }))} />}
@@ -64,7 +64,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
       </div>
       <SectionCard title="Recent activity" description="Actions by this user and changes made to this user.">
         {audit.length === 0 ? <EmptyState message="No recorded activity." /> : (
-          <ul className="divide-y divide-[#EEF1ED] text-sm">{audit.map((e) => <li key={e.id} className="flex justify-between gap-3 px-4 py-2"><span>{e.action.replace(/_/g, " ").toLowerCase()} <span className="text-[#849087]">· {e.entityType}</span></span><span className="shrink-0 text-xs text-[#849087]">{e.actor?.name ?? "System"} · {e.createdAt.toISOString().slice(0, 16).replace("T", " ")}</span></li>)}</ul>
+          <ul className="divide-y divide-[#EEF1ED] text-sm">{audit.map((e) => <li key={e.id} className="flex justify-between gap-3 px-4 py-2"><span>{e.action.replace(/_/g, " ").toLowerCase()} <span className="text-[#5E6B63]">· {e.entityType}</span></span><span className="shrink-0 text-xs text-[#5E6B63]">{e.actor?.name ?? "System"} · {e.createdAt.toISOString().slice(0, 16).replace("T", " ")}</span></li>)}</ul>
         )}
       </SectionCard>
     </div>

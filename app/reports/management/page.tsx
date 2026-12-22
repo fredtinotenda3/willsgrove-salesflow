@@ -34,7 +34,7 @@ export default async function ManagementReportsCataloguePage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Management Reports</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Management Reports</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Management Reports</h2>
           </div>
         </header>
@@ -71,10 +71,10 @@ export default async function ManagementReportsCataloguePage() {
                     </div>
                     <div>
                       <p className="font-semibold text-[#17251E]">{report.name}</p>
-                      <p className="mt-0.5 text-xs text-[#849087]">{report.description}</p>
+                      <p className="mt-0.5 text-xs text-[#5E6B63]">{report.description}</p>
                     </div>
                   </div>
-                  <ArrowRight size={16} className="shrink-0 text-[#A6AFA4] transition group-hover:text-[#17251E]" />
+                  <ArrowRight size={16} className="shrink-0 text-[#5E6B63] transition group-hover:text-[#17251E]" />
                 </Link>
               ))}
             </div>

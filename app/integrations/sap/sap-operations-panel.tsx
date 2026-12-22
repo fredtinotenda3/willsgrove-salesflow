@@ -128,7 +128,7 @@ export default function SapOperationsPanel(props: Props) {
             </button>
           )}
         </div>
-        {!canResolve && <p className="mt-1 text-[11px] text-gray-400">Only an administrator can resolve this manually.</p>}
+        {!canResolve && <p className="mt-1 text-[11px] text-gray-500">Only an administrator can resolve this manually.</p>}
         {error && <p className="mt-1 text-[11px] text-red-600">{error}</p>}
 
         {resolving && (

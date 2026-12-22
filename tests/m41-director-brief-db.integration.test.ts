@@ -95,7 +95,7 @@ describe.skipIf(!RUN)("M41 Director briefing on the database", () => {
 
     // M42: the evidence sections come with the briefing, and follow the same cost permission.
     expect(withCosts.analysis).toBeDefined();
-    expect(withCosts.analysis!.flow.stages.map((st) => st.key)).toEqual(["approval", "to-picking", "picking", "to-departure", "on-road"]);
+    expect(withCosts.analysis!.flow.stages.map((st) => st.key)).toEqual(["to-picking", "picking", "to-departure", "on-road"]);
     expect(withCosts.analysis!.canSeeCosts).toBe(true);
     expect(noCosts.analysis!.canSeeCosts).toBe(false);
     expect(noCosts.analysis!.trips.every((t) => t.contributionUsd === null && t.goodsCostUsd === null)).toBe(true);

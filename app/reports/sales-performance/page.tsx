@@ -79,7 +79,7 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Sales Performance</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Sales Performance</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Sales Performance Intelligence</h2>
           </div>
         </header>
@@ -126,7 +126,7 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="py-2 pr-4">Tier</th>
                       <th className="py-2 pr-4">Orders</th>
@@ -138,7 +138,7 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
                       <tr key={row.bucket}>
                         <td className="py-2 pr-4 font-semibold">{row.label}</td>
                         <td className="py-2 pr-4 tabular-nums">{row.count}</td>
-                        <td className="py-2 text-xs text-[#718078]">{ATTRIBUTION_BUCKET_DEFINITIONS[row.bucket]}</td>
+                        <td className="py-2 text-xs text-[#5E6B63]">{ATTRIBUTION_BUCKET_DEFINITIONS[row.bucket]}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -161,12 +161,12 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
                       <p className="text-sm font-bold text-[#17251E]">{currencyRow.currency}</p>
                       <p className="text-sm font-bold tabular-nums text-[#17251E]">
                         {currencyRow.totalLineValue}
-                        {currencyRow.excludedLineCount > 0 && <span className="ml-2 text-xs font-normal text-[#A6AFA4]">({currencyRow.excludedLineCount} lines excluded, no line value)</span>}
+                        {currencyRow.excludedLineCount > 0 && <span className="ml-2 text-xs font-normal text-[#5E6B63]">({currencyRow.excludedLineCount} lines excluded, no line value)</span>}
                       </p>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-sm">
-                        <thead className="text-[11px] uppercase tracking-wide text-[#849087]">
+                        <thead className="text-[11px] uppercase tracking-wide text-[#5E6B63]">
                           <tr>
                             <th className="py-2 pr-4">Salesperson</th>
                             <th className="py-2 pr-4">Orders</th>
@@ -201,14 +201,14 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
                       <p className="text-sm font-medium text-[#17251E]">{row.salespersonName}</p>
                       <div className="text-right">
                         <p className="text-sm font-bold tabular-nums text-[#17251E]">{row.confirmedCount}</p>
-                        <p className="text-[11px] text-[#849087]">Qty: {row.confirmedQuantity}</p>
+                        <p className="text-[11px] text-[#5E6B63]">Qty: {row.confirmedQuantity}</p>
                       </div>
                     </div>
                   ))}
                 </div>
               )}
               {report.lostSales.estimatedValueByCurrency.length > 0 && (
-                <div className="mt-4 border-t border-[#EEF1ED] pt-4 text-xs text-[#849087]">
+                <div className="mt-4 border-t border-[#EEF1ED] pt-4 text-xs text-[#5E6B63]">
                   Lost Value (not an authoritative SAP figure), never summed across currency:
                   {report.lostSales.estimatedValueByCurrency.map((row) => (
                     <span key={row.currency} className="ml-2 font-semibold text-[#17251E]">
@@ -225,7 +225,7 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="text-[11px] uppercase tracking-wide text-[#849087]">
+                    <thead className="text-[11px] uppercase tracking-wide text-[#5E6B63]">
                       <tr>
                         <th className="py-2 pr-4">Salesperson</th>
                         <th className="py-2 pr-4">Quotations</th>
@@ -249,7 +249,7 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
             </SectionCard>
           </section>
 
-          <div className="flex items-center justify-between rounded-xl border border-[#E6EBE5] bg-white p-4 text-xs text-[#849087]">
+          <div className="flex items-center justify-between rounded-xl border border-[#E6EBE5] bg-white p-4 text-xs text-[#5E6B63]">
             <p>
               New/repeat customer classification is whole-business (never split by salesperson -- a SAP invoice can span multiple SalesFlow orders with different salespeople, so there is no single
               owner to attribute it to).

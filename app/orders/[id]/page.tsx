@@ -150,7 +150,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
             {/* Part 3: breadcrumbs as real navigation, not plain text. */}
-            <nav aria-label="Breadcrumb" className="text-xs text-gray-400">
+            <nav aria-label="Breadcrumb" className="text-xs text-gray-500">
               <Link href="/" className="hover:text-[#173D2E] hover:underline">Workspace</Link>
               {" / "}
               <Link href="/orders" className="hover:text-[#173D2E] hover:underline">Orders</Link>
@@ -270,7 +270,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                 );
                 return (
                   <div className="rounded-xl border border-[#E8EBE6] bg-white px-5 py-4 text-right">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Order Total</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Order Total</p>
                     <p
                       className={`mt-1 text-xl font-bold ${amount.isEstimate ? "text-amber-700" : "text-[#17251E]"}`}
                       title={
@@ -281,7 +281,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                     >
                       {amount.text}
                     </p>
-                    <p className="mt-1 text-[10px] text-gray-400">
+                    <p className="mt-1 text-[10px] text-gray-500">
                       {order.pricing.pricedLineCount === 0
                         ? "No line has a price yet."
                         : order.pricing.taxUnconfiguredLineCount > 0
@@ -346,7 +346,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                 {order.lines.length === 0 ? (
                   <div className="px-6 py-10 text-center">
                     <p className="text-xs font-semibold text-gray-600">No line items yet</p>
-                    <p className="mt-1 text-xs text-gray-400">
+                    <p className="mt-1 text-xs text-gray-500">
                       {order.originalSourceText || order.documents.length > 0
                         ? "This order was submitted as a pasted message and/or an attached document. There's no automatic line extraction yet (that's a later milestone) -- review what's below and add lines manually."
                         : "Add lines to this order once the details are confirmed."}
@@ -398,7 +398,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                             <td className={XL.num} title={`Line ${line.lineNumber}`}>{index + 1}</td>
                             <td className={`${XL.td} whitespace-normal`}>
                               <span className="font-medium">{line.originalProductDescription}</span>
-                              {line.salesNotes && <span className="block text-[10px] italic text-gray-400">{line.salesNotes}</span>}
+                              {line.salesNotes && <span className="block text-[10px] italic text-gray-500">{line.salesNotes}</span>}
                             </td>
                             <td className={XL.td}>{line.sapItemCodeSnapshot ?? "—"}</td>
                             <td className={XL.td}>{line.requestedQuantity}</td>
@@ -428,7 +428,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                                   )}
                                 </>
                               ) : (
-                                <span className="text-gray-400">No price</span>
+                                <span className="text-gray-500">No price</span>
                               )}
                             </td>
                             <td className={XL.td}>
@@ -437,7 +437,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                               ) : line.lineSubtotal !== null ? (
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <span className="cursor-help text-gray-400">Not set</span>
+                                    <span className="cursor-help text-gray-500">Not set</span>
                                   </TooltipTrigger>
                                   <TooltipContent>No tax rate is configured for this product, so no tax is added.</TooltipContent>
                                 </Tooltip>
@@ -543,7 +543,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               <section className="rounded-xl border border-[#E8EBE6] bg-white p-4">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 className="text-[15px] font-bold text-[#17251E]">Original Message &amp; Documents</h2>
-                  <p className="text-[10px] text-gray-400">
+                  <p className="text-[10px] text-gray-500">
                     {order.documents.length} file{order.documents.length === 1 ? "" : "s"}
                     {order.originalSourceText ? " · pasted message" : ""}
                   </p>
@@ -568,7 +568,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                 )}
 
                 {order.documents.length === 0 ? (
-                  <p className="mt-3 text-xs text-gray-400">No documents have been uploaded for this order.</p>
+                  <p className="mt-3 text-xs text-gray-500">No documents have been uploaded for this order.</p>
                 ) : (
                   <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-100">
                     {order.documents.map((doc) => (
@@ -578,7 +578,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                           <p className="truncate text-xs font-semibold text-gray-700" title={doc.originalFileName}>
                             {doc.originalFileName}
                           </p>
-                          <p className="truncate text-[10px] text-gray-400">
+                          <p className="truncate text-[10px] text-gray-500">
                             {DOCUMENT_TYPE_LABELS[doc.documentType as DocumentTypeValue] ?? doc.documentType} ·{" "}
                             {formatFileSize(doc.fileSize)} · {doc.uploadedBy?.name ?? "unknown"} ·{" "}
                             {formatOrderDateTime(doc.createdAt)}
@@ -617,7 +617,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                             ? `${ORDER_STATUS_LABELS[entry.fromStatus as OrderStatusValue] ?? entry.fromStatus} → ${ORDER_STATUS_LABELS[entry.toStatus as OrderStatusValue] ?? entry.toStatus}`
                             : `Order ${ORDER_STATUS_LABELS[entry.toStatus as OrderStatusValue] ?? entry.toStatus}`}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-gray-400">
+                        <p className="mt-0.5 text-[11px] text-gray-500">
                           {formatOrderDateTime(entry.createdAt)} · {entry.changedBy?.name ?? "System"}
                         </p>
                         {entry.notes && <p className="mt-1 text-xs text-gray-500">{entry.notes}</p>}
@@ -636,7 +636,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               {(order.pickingSessions.length > 0 || order.dispatches.length > 0) && (
                 <section className="rounded-xl border border-[#E8EBE6] bg-white p-6">
                   <h2 className="text-[15px] font-bold text-[#17251E]">Fulfilment History</h2>
-                  <p className="mt-1 text-xs text-gray-400">Picking and dispatch events recorded against this order.</p>
+                  <p className="mt-1 text-xs text-gray-500">Picking and dispatch events recorded against this order.</p>
 
                   <div className="mt-4 space-y-3">
                     {order.pickingSessions.map((session) => (
@@ -733,19 +733,19 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                 <div className="mt-4 space-y-2 text-xs text-gray-500">
                   {order.customer?.email && (
                     <div className="flex items-center gap-2">
-                      <Mail size={13} className="text-gray-400" />
+                      <Mail size={13} className="text-gray-500" />
                       {order.customer.email}
                     </div>
                   )}
                   {order.customer?.phone && (
                     <div className="flex items-center gap-2">
-                      <Phone size={13} className="text-gray-400" />
+                      <Phone size={13} className="text-gray-500" />
                       {order.customer.phone}
                     </div>
                   )}
                   {order.customerLocation && (
                     <div className="flex items-start gap-2">
-                      <MapPin size={13} className="mt-0.5 shrink-0 text-gray-400" />
+                      <MapPin size={13} className="mt-0.5 shrink-0 text-gray-500" />
                       <span>
                         {order.customerLocation.label && `${order.customerLocation.label} — `}
                         {[order.customerLocation.addressLine1, order.customerLocation.addressLine2, order.customerLocation.city, order.customerLocation.province]
@@ -763,41 +763,41 @@ export default async function OrderDetailPage({ params }: RouteParams) {
 
                 <dl className="mt-4 space-y-3 text-xs">
                   <div className="flex items-center justify-between">
-                    <dt className="flex items-center gap-2 text-gray-400">
+                    <dt className="flex items-center gap-2 text-gray-500">
                       <Hash size={13} />
                       Source
                     </dt>
                     <dd className="font-medium text-gray-700">{orderSourceLabel(order.source)}</dd>
                   </div>
                   <div className="flex items-center justify-between">
-                    <dt className="flex items-center gap-2 text-gray-400">
+                    <dt className="flex items-center gap-2 text-gray-500">
                       <CalendarDays size={13} />
                       Order Date
                     </dt>
                     <dd className="font-medium text-gray-700">{formatOrderDate(order.orderDate)}</dd>
                   </div>
                   <div className="flex items-center justify-between">
-                    <dt className="flex items-center gap-2 text-gray-400">
+                    <dt className="flex items-center gap-2 text-gray-500">
                       <CalendarDays size={13} />
                       Requested Delivery
                     </dt>
                     <dd className="font-medium text-gray-700">{formatOrderDate(order.requestedDeliveryDate)}</dd>
                   </div>
                   <div className="flex items-center justify-between">
-                    <dt className="text-gray-400">Currency</dt>
+                    <dt className="text-gray-500">Currency</dt>
                     <dd className="font-medium text-gray-700">{order.currency}</dd>
                   </div>
                   <div className="flex items-center justify-between">
-                    <dt className="text-gray-400">Received</dt>
+                    <dt className="text-gray-500">Received</dt>
                     <dd className="font-medium text-gray-700">{formatOrderDateTime(order.timing.receivedAt)}</dd>
                   </div>
                   <div className="flex items-center justify-between">
-                    <dt className="text-gray-400">Created By</dt>
+                    <dt className="text-gray-500">Created By</dt>
                     <dd className="font-medium text-gray-700">{order.createdBy?.name ?? "—"}</dd>
                   </div>
                   {order.deliveryAddress && (
                     <div>
-                      <dt className="text-gray-400">Delivery Address</dt>
+                      <dt className="text-gray-500">Delivery Address</dt>
                       <dd className="mt-1 font-medium text-gray-700">{order.deliveryAddress}</dd>
                     </div>
                   )}
@@ -824,10 +824,10 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                         className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2.5 text-xs font-medium text-gray-700 transition hover:border-gray-200 hover:bg-gray-50"
                       >
                         <span className="flex items-center gap-2">
-                          <ClipboardList size={14} className="text-gray-400" />
+                          <ClipboardList size={14} className="text-gray-500" />
                           Picking &amp; Fulfilment
                         </span>
-                        <ArrowUpRight size={13} className="text-gray-400" />
+                        <ArrowUpRight size={13} className="text-gray-500" />
                       </Link>
                     )}
 
@@ -838,13 +838,13 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                           className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2.5 text-xs font-medium text-gray-700 transition hover:border-gray-200 hover:bg-gray-50"
                         >
                           <span className="flex items-center gap-2">
-                            <Receipt size={14} className="text-gray-400" />
+                            <Receipt size={14} className="text-gray-500" />
                             Invoice {invoice.sapDocNum}
                             <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${INVOICE_RECONCILIATION_STATUS_STYLES[invoice.reconciliationStatus] ?? "bg-gray-100 text-gray-500"}`}>
                               {INVOICE_RECONCILIATION_STATUS_LABELS[invoice.reconciliationStatus] ?? invoice.reconciliationStatus}
                             </span>
                           </span>
-                          <ArrowUpRight size={13} className="text-gray-400" />
+                          <ArrowUpRight size={13} className="text-gray-500" />
                         </Link>
 
                         {invoice.delivered && (
@@ -853,7 +853,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                             className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2.5 text-xs font-medium text-gray-700 transition hover:border-gray-200 hover:bg-gray-50"
                           >
                             <span className="flex items-center gap-2">
-                              <PackageCheck size={14} className="text-gray-400" />
+                              <PackageCheck size={14} className="text-gray-500" />
                               Delivered Orders record
                               {invoice.deliveryOutcome && (
                                 <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700">
@@ -861,7 +861,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                                 </span>
                               )}
                             </span>
-                            <ArrowUpRight size={13} className="text-gray-400" />
+                            <ArrowUpRight size={13} className="text-gray-500" />
                           </Link>
                         )}
                       </div>
@@ -874,13 +874,13 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                         className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2.5 text-xs font-medium text-gray-700 transition hover:border-gray-200 hover:bg-gray-50"
                       >
                         <span className="flex items-center gap-2">
-                          <FileWarning size={14} className="text-gray-400" />
+                          <FileWarning size={14} className="text-gray-500" />
                           Claim {claim.claimReference}
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${CLAIM_STATUS_STYLES[claim.status] ?? "bg-gray-100 text-gray-500"}`}>
                             {CLAIM_STATUS_LABELS[claim.status] ?? claim.status}
                           </span>
                         </span>
-                        <ArrowUpRight size={13} className="text-gray-400" />
+                        <ArrowUpRight size={13} className="text-gray-500" />
                       </Link>
                     ))}
 
@@ -904,9 +904,9 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                           className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2.5 text-xs font-medium text-gray-700 transition hover:border-gray-200 hover:bg-gray-50"
                         >
                           <span className="flex items-center gap-2">
-                            <TrendingDown size={14} className="text-gray-400" />
+                            <TrendingDown size={14} className="text-gray-500" />
                             Lost Sale record
-                            <span className="text-gray-400">
+                            <span className="text-gray-500">
                               ({demand.confirmedLostQuantity}
                               {demand.estimatedValue !== null
                                 ? ` · ${formatOrderAmount(demand.estimatedValue, order.currency)}`
@@ -917,7 +917,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                               {UNFULFILLED_DEMAND_STATUS_LABELS[demand.status] ?? demand.status}
                             </span>
                           </span>
-                          <ArrowUpRight size={13} className="text-gray-400" />
+                          <ArrowUpRight size={13} className="text-gray-500" />
                         </Link>
                       )
                     )}
@@ -936,7 +936,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
           </div>
 
           {/* Footer */}
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

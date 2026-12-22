@@ -33,7 +33,7 @@ const PRIORITY_BADGE_STYLES: Record<DecisionPriority, string> = {
   HIGH: "bg-amber-50 text-amber-700",
   MEDIUM: "bg-cyan-50 text-cyan-700",
   LOW: "bg-gray-100 text-gray-600",
-  INFORMATIONAL: "bg-gray-50 text-gray-400",
+  INFORMATIONAL: "bg-gray-50 text-gray-500",
 };
 
 const CONFIDENCE_LABELS: Record<DecisionConfidence, string> = {
@@ -139,7 +139,7 @@ export default async function DecisionRecommendationDetailPage({ params }: Route
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Decision Intelligence / Recommendation</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Decision Intelligence / Recommendation</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{detail.title}</h2>
           </div>
         </header>
@@ -150,7 +150,7 @@ export default async function DecisionRecommendationDetailPage({ params }: Route
             title={detail.title}
             description={`Rule ${detail.ruleId} (v${detail.ruleVersion}) · reporting period ${detail.reportingPeriodFrom} to ${detail.reportingPeriodTo} · first detected ${formatTimestamp(detail.firstDetectedAt)} · last evaluated ${formatTimestamp(detail.lastEvaluatedAt)}`}
             actions={
-              <Link href="/reports/decision-intelligence" className="text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/reports/decision-intelligence" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; All recommendations
               </Link>
             }
@@ -166,7 +166,7 @@ export default async function DecisionRecommendationDetailPage({ params }: Route
 
           <SectionCard title="Explanation" description="Why this recommendation was raised">
             <p className="text-sm leading-6 text-[#17251E]">{detail.explanation}</p>
-            {evidence && <p className="mt-3 text-xs leading-5 text-[#849087]">Confidence basis: {evidence.confidenceBasis}</p>}
+            {evidence && <p className="mt-3 text-xs leading-5 text-[#5E6B63]">Confidence basis: {evidence.confidenceBasis}</p>}
           </SectionCard>
 
           <SectionCard title="Recommended next action">
@@ -188,7 +188,7 @@ export default async function DecisionRecommendationDetailPage({ params }: Route
                 </table>
               </div>
             ) : (
-              <p className="px-5 py-4 text-sm text-[#849087]">No metrics recorded for this recommendation.</p>
+              <p className="px-5 py-4 text-sm text-[#5E6B63]">No metrics recorded for this recommendation.</p>
             )}
           </SectionCard>
 
@@ -231,7 +231,7 @@ export default async function DecisionRecommendationDetailPage({ params }: Route
                 ),
               )}
               {!detail.customerId && !detail.productId && !detail.sapItemCode && !detail.quotationId && !detail.customerOrderId && (!evidence || evidence.sourceRecords.length === 0) && (
-                <p className="text-sm text-[#849087]">No linkable source records for this recommendation.</p>
+                <p className="text-sm text-[#5E6B63]">No linkable source records for this recommendation.</p>
               )}
             </div>
           </SectionCard>
@@ -240,7 +240,7 @@ export default async function DecisionRecommendationDetailPage({ params }: Route
 
           <SectionCard title="Status history" description="Every status change, including who made it and when -- preserved regardless of later changes.">
             {detail.history.length === 0 ? (
-              <p className="px-1 py-2 text-sm text-[#849087]">No status changes recorded yet.</p>
+              <p className="px-1 py-2 text-sm text-[#5E6B63]">No status changes recorded yet.</p>
             ) : (
               <ol className="space-y-4">
                 {detail.history.map((event) => (
@@ -248,9 +248,9 @@ export default async function DecisionRecommendationDetailPage({ params }: Route
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-[#17251E]">
                         {EVENT_TYPE_LABELS[event.eventType] ?? event.eventType}
-                        {event.fromStatus && <span className="font-normal text-[#849087]"> ({STATUS_LABELS[event.fromStatus as DecisionRecommendationStatus] ?? event.fromStatus} &rarr; {STATUS_LABELS[event.toStatus as DecisionRecommendationStatus] ?? event.toStatus})</span>}
+                        {event.fromStatus && <span className="font-normal text-[#5E6B63]"> ({STATUS_LABELS[event.fromStatus as DecisionRecommendationStatus] ?? event.fromStatus} &rarr; {STATUS_LABELS[event.toStatus as DecisionRecommendationStatus] ?? event.toStatus})</span>}
                       </p>
-                      <p className="mt-0.5 text-xs text-[#849087]">
+                      <p className="mt-0.5 text-xs text-[#5E6B63]">
                         {formatTimestamp(event.createdAt)}
                         {event.actorName && ` · ${event.actorName}`}
                       </p>

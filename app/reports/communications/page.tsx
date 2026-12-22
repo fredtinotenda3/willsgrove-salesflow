@@ -65,7 +65,7 @@ export default async function CommunicationsReportPage({ searchParams }: RoutePa
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Communications</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Communications</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Communications &amp; Exception Monitoring</h2>
           </div>
         </header>
@@ -94,11 +94,11 @@ export default async function CommunicationsReportPage({ searchParams }: RoutePa
 
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-[#E6EBE5] bg-white p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#849087]">Email channel</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">Email channel</p>
               <p className="mt-1 text-lg font-bold text-[#17251E]">{CHANNEL_MODE_LABELS[report.channelMode.email] ?? report.channelMode.email}</p>
             </div>
             <div className="rounded-xl border border-[#E6EBE5] bg-white p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#849087]">WhatsApp channel</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">WhatsApp channel</p>
               <p className="mt-1 text-lg font-bold text-[#17251E]">{CHANNEL_MODE_LABELS[report.channelMode.whatsapp] ?? report.channelMode.whatsapp}</p>
             </div>
           </section>
@@ -144,7 +144,7 @@ export default async function CommunicationsReportPage({ searchParams }: RoutePa
             </SectionCard>
           </section>
 
-          <div className="rounded-xl border border-[#E6EBE5] bg-white p-4 text-xs text-[#849087]">
+          <div className="rounded-xl border border-[#E6EBE5] bg-white p-4 text-xs text-[#5E6B63]">
             A communication-status filter isn&apos;t offered here -- this report&apos;s own breakdown (received/
             awaiting review/processed on intake, queued/sent/failed on outbound) already shows every status; an
             equality filter on top of it would only collapse that breakdown to one already-visible number. The

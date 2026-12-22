@@ -68,7 +68,7 @@ export default function OrderNextStep({ orderId, actions, statusLabel }: { order
   return (
     <section className="flex flex-wrap items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white px-5 py-4" aria-label="Next step">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Current stage</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Current stage</p>
         <p className="text-sm font-bold text-[#17251E]">{statusLabel}</p>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2">

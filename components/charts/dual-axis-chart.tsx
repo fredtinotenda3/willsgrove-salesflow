@@ -157,7 +157,7 @@ export function DualAxisChart(props: DualAxisChartProps) {
   }, [quantitySeries, valueSeries]);
 
   if (rows.length === 0) {
-    return <div className="p-10 text-center text-sm text-[#849087]">{emptyMessage}</div>;
+    return <div className="p-10 text-center text-sm text-[#5E6B63]">{emptyMessage}</div>;
   }
 
   function toggle(key: string) {
@@ -182,7 +182,7 @@ export function DualAxisChart(props: DualAxisChartProps) {
               type="button"
               aria-pressed={!off}
               onClick={() => toggle(s.key)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173D2E] ${off ? "border-gray-200 bg-gray-50 text-gray-400" : "border-[#E1E7E2] bg-white text-[#17251E]"}`}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173D2E] ${off ? "border-gray-200 bg-gray-50 text-gray-500" : "border-[#E1E7E2] bg-white text-[#17251E]"}`}
             >
               <span
                 aria-hidden
@@ -246,7 +246,7 @@ export function DualAxisChart(props: DualAxisChartProps) {
           ))}
         </ComposedChart>
       </ChartContainer>
-      {footnote && <figcaption className="mt-2 text-[11px] text-[#849087]">{footnote}</figcaption>}
+      {footnote && <figcaption className="mt-2 text-[11px] text-[#5E6B63]">{footnote}</figcaption>}
     </figure>
   );
 }

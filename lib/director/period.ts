@@ -7,11 +7,13 @@
  *
  *   mon .. sun   that business day (today: to now)
  *   week         the whole week (this week: to now)
+ *   month        the calendar month (this month: to now) -- Milestone 43
  *
  * The comparison is like for like: a day against the SAME weekday of the
  * previous week (Monday is not compared with Saturday -- produce ordering
  * has a strong weekday pattern), a week against the previous week to the
- * same point.
+ * same point, a month against the previous calendar month to the same point
+ * (the same elapsed time from the 1st, capped at that month's end).
  */
 
 export const BUSINESS_UTC_OFFSET_MINUTES = 120;
@@ -19,15 +21,15 @@ export const BUSINESS_TIME_ZONE_LABEL = "Harare time (UTC+2)";
 
 export const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type DayKey = (typeof DAY_KEYS)[number];
-export type DirectorView = DayKey | "week";
-export const DIRECTOR_VIEWS: readonly DirectorView[] = [...DAY_KEYS, "week"];
+export type DirectorView = DayKey | "week" | "month";
+export const DIRECTOR_VIEWS: readonly DirectorView[] = [...DAY_KEYS, "week", "month"];
 export const DAY_NAMES: Record<DayKey, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 
 export type Window = { from: Date; to: Date; label: string };
 export type DirectorWindow = {
   view: DirectorView;
   weekStart: string;
-  /** Business-local date of the day (day views) or the Monday (week view). */
+  /** Business-local date of the day (day views), the Monday (week view) or the 1st (month view). */
   date: string;
   current: Window;
   comparison: Window;
@@ -40,6 +42,7 @@ export type DirectorWindow = {
 const DAY = 86400000;
 const OFFSET = BUSINESS_UTC_OFFSET_MINUTES * 60000;
 const SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function isDirectorView(v: string | undefined | null): v is DirectorView {
@@ -93,6 +96,47 @@ export function resolveWeekStart(raw: string | null | undefined, now: Date): str
   return m > thisWeek ? thisWeek : m;
 }
 
+/** First day (YYYY-MM-01) of the month containing `date`. */
+export function monthStartOf(date: string): string {
+  return `${date.slice(0, 7)}-01`;
+}
+
+/** First day of the month `months` after (or before, if negative) the month starting `monthStart`. */
+export function addMonths(monthStart: string, months: number): string {
+  const y = Number(monthStart.slice(0, 4));
+  const m = Number(monthStart.slice(5, 7)) - 1 + months;
+  const d = new Date(Date.UTC(y, m, 1));
+  return d.toISOString().slice(0, 10);
+}
+
+export function monthLabel(monthStart: string): string {
+  return `${MONTH_NAMES[Number(monthStart.slice(5, 7)) - 1]} ${monthStart.slice(0, 4)}`;
+}
+
+/** The month a request refers to: any valid date in it, clamped to the current month. */
+export function resolveMonthStart(raw: string | null | undefined, now: Date): string {
+  const thisMonth = monthStartOf(localDate(now));
+  if (!isValidDate(raw)) return thisMonth;
+  const m = monthStartOf(raw);
+  return m > thisMonth ? thisMonth : m;
+}
+
+/**
+ * The period a Director URL refers to. Day and week views take the Monday of the requested week; the month view takes
+ * the 1st of the requested month, and its `weekStart` (for the day tabs) is the week holding the month's last day
+ * reached so far.
+ */
+export function resolveDirectorPeriod(view: DirectorView, raw: string | null | undefined, now: Date): { anchor: string; weekStart: string } {
+  if (view !== "month") {
+    const weekStart = resolveWeekStart(raw, now);
+    return { anchor: weekStart, weekStart };
+  }
+  const monthStart = resolveMonthStart(raw, now);
+  const today = localDate(now);
+  const lastDay = addDays(addMonths(monthStart, 1), -1);
+  return { anchor: monthStart, weekStart: mondayOf(lastDay < today ? lastDay : today) };
+}
+
 /** The tab to open by default: today's day (Sunday opens the week summary). */
 export function defaultView(now: Date): DirectorView {
   const key = dayKeyOf(localDate(now));
@@ -100,6 +144,28 @@ export function defaultView(now: Date): DirectorView {
 }
 
 export function directorWindow(view: DirectorView, weekStart: string, now: Date): DirectorWindow {
+  if (view === "month") {
+    // For the month view the second argument is the 1st of the month (see resolveDirectorPeriod).
+    const monthStart = monthStartOf(weekStart);
+    const prevStart = addMonths(monthStart, -1);
+    const from = startOfLocalDay(monthStart);
+    const end = startOfLocalDay(addMonths(monthStart, 1));
+    const future = from.getTime() > now.getTime();
+    const partial = !future && end.getTime() > now.getTime();
+    const to = partial ? now : end;
+    const span = to.getTime() - from.getTime();
+    const prevFrom = startOfLocalDay(prevStart);
+    const prevTo = partial ? new Date(Math.min(prevFrom.getTime() + Math.max(0, span), from.getTime())) : from;
+    return {
+      view,
+      weekStart: monthStart,
+      date: monthStart,
+      current: { from, to, label: `${monthLabel(monthStart)}${partial ? `, to ${dayLabel(localDate(now))} ${timeLabel(now)}` : ""}` },
+      comparison: { from: prevFrom, to: prevTo, label: `${monthLabel(prevStart)}${partial ? ", to the same point" : ""}` },
+      future,
+      partial,
+    };
+  }
   if (view === "week") {
     const from = startOfLocalDay(weekStart);
     const end = startOfLocalDay(addDays(weekStart, 7));

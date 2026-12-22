@@ -56,7 +56,7 @@ export default async function MessageInboxPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Message Inbox</p>
+            <p className="text-xs text-gray-500">Workspace / Message Inbox</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Message Inbox</h2>
           </div>
         </header>
@@ -74,7 +74,7 @@ export default async function MessageInboxPage({ searchParams }: RouteParams) {
             <div className="flex items-center gap-2 rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5">
               <MessageSquare size={16} className="text-[#173D2E]" />
               <span className="text-sm font-semibold text-[#17251E]">{intakes.length}</span>
-              <span className="text-xs text-gray-400">message{intakes.length === 1 ? "" : "s"}</span>
+              <span className="text-xs text-gray-500">message{intakes.length === 1 ? "" : "s"}</span>
             </div>
           </section>
 
@@ -99,19 +99,19 @@ export default async function MessageInboxPage({ searchParams }: RouteParams) {
               <div className="px-6 py-14 text-center">
                 <MessageSquare size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing here</p>
-                <p className="mt-1 text-xs text-gray-400">No messages match this filter.</p>
+                <p className="mt-1 text-xs text-gray-500">No messages match this filter.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Channel</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">From</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Subject / Preview</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Customer</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Received</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Channel</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">From</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Subject / Preview</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Customer</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Received</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -121,13 +121,13 @@ export default async function MessageInboxPage({ searchParams }: RouteParams) {
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{CHANNEL_LABEL[intake.channel] ?? intake.channel}</td>
                         <td className="px-6 py-4 text-xs text-gray-700">
                           {intake.fromDisplayName ? `${intake.fromDisplayName} ` : ""}
-                          <span className="text-gray-400">{intake.fromAddress}</span>
+                          <span className="text-gray-500">{intake.fromAddress}</span>
                         </td>
                         <td className="px-6 py-4 text-xs text-gray-600">
                           <div className="flex items-center gap-1.5">
-                            {intake.subject ?? <span className="text-gray-400">No subject</span>}
+                            {intake.subject ?? <span className="text-gray-500">No subject</span>}
                             {intake.attachmentCount > 0 && (
-                              <span className="inline-flex items-center gap-0.5 text-gray-400">
+                              <span className="inline-flex items-center gap-0.5 text-gray-500">
                                 <Paperclip size={11} /> {intake.attachmentCount}
                               </span>
                             )}
@@ -157,7 +157,7 @@ export default async function MessageInboxPage({ searchParams }: RouteParams) {
             )}
           </section>
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

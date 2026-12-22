@@ -72,7 +72,7 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Lost Sales</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Lost Sales</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Confirmed Loss (Returned Goods)</h2>
           </div>
           <Link href="/lost-sales" className="flex items-center gap-2 rounded-xl border border-[#D7E0D5] px-4 py-2 text-xs font-semibold text-[#17251E] hover:bg-gray-50">
@@ -91,7 +91,7 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
 
           <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <p className="text-xs text-gray-400">Confirmed loss (all time, by currency)</p>
+              <p className="text-xs text-gray-500">Confirmed loss (all time, by currency)</p>
               {headline.byCurrency.length === 0 ? (
                 <p className="mt-1 text-lg font-bold text-[#17251E]">0.00</p>
               ) : (
@@ -101,14 +101,14 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
                   </p>
                 ))
               )}
-              <p className="mt-1 text-[11px] text-gray-400">
+              <p className="mt-1 text-[11px] text-gray-500">
                 {headline.sources.deliveryRejections.recordCount} delivery rejection(s)
                 {headline.sources.manualReturns.recordCount > 0 ? ` + ${headline.sources.manualReturns.recordCount} legacy manual return(s)` : ""}
                 {headline.recordsWithoutEstimate > 0 ? ` · ${headline.recordsWithoutEstimate} without a price are not valued` : ""}
               </p>
             </div>
             <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <p className="text-xs text-gray-400">In this filter</p>
+              <p className="text-xs text-gray-500">In this filter</p>
               <p className="mt-1 text-lg font-bold text-[#17251E]">{summary.recordCount} returned line(s)</p>
               {summary.byCurrency.map((bucket) => (
                 <p key={bucket.currencyCode} className="text-xs text-gray-500">
@@ -118,20 +118,20 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
               {summary.unpricedRecordCount > 0 && <p className="mt-1 text-[11px] text-amber-700">{summary.unpricedRecordCount} line(s) have no unit price and carry no value (never counted as zero).</p>}
             </div>
             <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <p className="text-xs text-gray-400">Unfulfilled Demand (separate category)</p>
+              <p className="text-xs text-gray-500">Unfulfilled Demand (separate category)</p>
               <p className="mt-1 text-lg font-bold text-[#17251E]">USD {unfulfilled.estimatedValue}</p>
-              <p className="mt-1 text-[11px] text-gray-400">Never supplied -- not counted as returned goods. {unfulfilled.demandsWithoutEstimate > 0 ? `${unfulfilled.demandsWithoutEstimate} without a price.` : ""}</p>
+              <p className="mt-1 text-[11px] text-gray-500">Never supplied -- not counted as returned goods. {unfulfilled.demandsWithoutEstimate > 0 ? `${unfulfilled.demandsWithoutEstimate} without a price.` : ""}</p>
             </div>
           </section>
 
           <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
             <div className="border-b border-gray-100 px-6 py-3">
               <h3 className="text-sm font-bold text-[#17251E]">Overall lost sales, per currency (no double counting)</h3>
-              <p className="text-[11px] text-gray-400">Returned goods and unfulfilled demand describe different units, so their values add. Unfulfilled demand is priced from USD price lists.</p>
+              <p className="text-[11px] text-gray-500">Returned goods and unfulfilled demand describe different units, so their values add. Unfulfilled demand is priced from USD price lists.</p>
             </div>
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+                <tr className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
                   <th className="px-6 py-2">Currency</th>
                   <th className="px-6 py-2 text-right">Returned goods</th>
                   <th className="px-6 py-2 text-right">Unfulfilled demand</th>
@@ -140,7 +140,7 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
               </thead>
               <tbody>
                 {combined.length === 0 ? (
-                  <tr><td colSpan={4} className="px-6 py-6 text-center text-xs text-gray-400">No lost sales recorded yet.</td></tr>
+                  <tr><td colSpan={4} className="px-6 py-6 text-center text-xs text-gray-500">No lost sales recorded yet.</td></tr>
                 ) : (
                   combined.map((row) => (
                     <tr key={row.currencyCode} className="border-t border-gray-100">
@@ -168,13 +168,13 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
               <div className="px-6 py-14 text-center">
                 <RotateCcw size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">No returned goods</p>
-                <p className="mt-1 text-xs text-gray-400">Rejected quantities recorded in Record Delivery appear here automatically.</p>
+                <p className="mt-1 text-xs text-gray-500">Rejected quantities recorded in Record Delivery appear here automatically.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-y border-gray-100 bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+                    <tr className="border-y border-gray-100 bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
                       <th className="px-4 py-3">Date</th>
                       <th className="px-4 py-3">Customer</th>
                       <th className="px-4 py-3">Product</th>
@@ -193,10 +193,10 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
                       <tr key={row.id} className="border-t border-gray-100 align-top">
                         <td className="px-4 py-3 text-xs text-gray-500">{row.recordedAt.toISOString().slice(0, 10)}</td>
                         <td className="px-4 py-3 text-xs font-semibold text-[#17251E]">{row.customerName}</td>
-                        <td className="px-4 py-3 text-xs">{row.description}{row.sapItemCode ? <span className="block text-[10px] text-gray-400">{row.sapItemCode}</span> : null}</td>
+                        <td className="px-4 py-3 text-xs">{row.description}{row.sapItemCode ? <span className="block text-[10px] text-gray-500">{row.sapItemCode}</span> : null}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{row.orderedQuantity}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{row.deliveredQuantity}</td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-red-700">{row.returnedQuantity}{row.unitOfMeasure ? <span className="ml-1 text-[10px] font-normal text-gray-400">{row.unitOfMeasure}</span> : null}</td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-red-700">{row.returnedQuantity}{row.unitOfMeasure ? <span className="ml-1 text-[10px] font-normal text-gray-500">{row.unitOfMeasure}</span> : null}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{row.unitPrice ? formatCurrencyAmount(row.currencyCode, row.unitPrice) : <span className="text-amber-700">No price</span>}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{row.totalValue ? formatCurrencyAmount(row.currencyCode, row.totalValue) : "—"}</td>
                         <td className="px-4 py-3 text-xs">
@@ -204,7 +204,7 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
                         </td>
                         <td className="px-4 py-3 text-xs"><Link href={`/orders/${row.orderId}`} className="font-semibold text-[#173D2E] hover:underline">{row.orderReference}</Link></td>
                         <td className="px-4 py-3 text-xs">
-                          {row.claimId ? <Link href={`/invoice-claims/${row.claimId}`} className="font-semibold text-[#173D2E] hover:underline">{row.claimReference}</Link> : <span className="text-gray-400">Not yet created</span>}
+                          {row.claimId ? <Link href={`/invoice-claims/${row.claimId}`} className="font-semibold text-[#173D2E] hover:underline">{row.claimReference}</Link> : <span className="text-gray-500">Not yet created</span>}
                         </td>
                       </tr>
                     ))}

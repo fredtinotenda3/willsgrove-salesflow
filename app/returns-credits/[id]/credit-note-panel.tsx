@@ -184,9 +184,9 @@ export default function CreditNotePanel({ creditNoteId, matchStatus, sapInvoiceI
           {!sapInvoiceId ? (
             <p className="text-[11px] text-amber-600">This credit note has no resolved base invoice to find candidate claims against.</p>
           ) : loadingCandidates ? (
-            <p className="text-[11px] text-gray-400">Loading candidate claims…</p>
+            <p className="text-[11px] text-gray-500">Loading candidate claims…</p>
           ) : candidates.length === 0 ? (
-            <p className="text-[11px] text-gray-400">No claims raised against this credit note&apos;s base invoice.</p>
+            <p className="text-[11px] text-gray-500">No claims raised against this credit note&apos;s base invoice.</p>
           ) : (
             <select
               value={selectedClaimId}

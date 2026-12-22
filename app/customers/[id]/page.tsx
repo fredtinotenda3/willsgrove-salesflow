@@ -104,7 +104,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Customers / {customer.name}</p>
+            <p className="text-xs text-gray-500">Workspace / Customers / {customer.name}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{customer.name}</h2>
           </div>
         </header>
@@ -115,7 +115,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
             title={customer.name}
             description={formatList([customer.sapCustomerCode ? `SAP code ${customer.sapCustomerCode}` : null, customer.category, customer.status])}
             actions={
-              <Link href="/customers" className="flex items-center gap-1.5 text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/customers" className="flex items-center gap-1.5 text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 <ArrowLeft size={15} />
                 Customer directory
               </Link>
@@ -203,7 +203,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">SAP item</th>
                       <th className="px-5 py-3 font-semibold">Description</th>
@@ -238,7 +238,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
                 </table>
               </div>
             )}
-            <p className="mt-4 text-xs leading-5 text-[#9AA59E]">{purchasing.categoryDataQualityNote}</p>
+            <p className="mt-4 text-xs leading-5 text-[#5E6B63]">{purchasing.categoryDataQualityNote}</p>
           </SectionCard>
 
           {/* --- Lost sales --- */}
@@ -251,7 +251,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
               <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {Object.entries(lostSales.byReason).map(([reason, data]) => (
                   <div key={reason} className="rounded-xl border border-[#E9EDE8] p-4">
-                    <p className="text-xs font-medium text-[#849087]">{LOST_SALE_REASON_LABELS[reason] ?? titleCase(reason)}</p>
+                    <p className="text-xs font-medium text-[#5E6B63]">{LOST_SALE_REASON_LABELS[reason] ?? titleCase(reason)}</p>
                     <p className="mt-1 text-sm font-semibold text-[#17251E]">
                       {data.count} record(s) · {data.quantity} units
                     </p>
@@ -261,7 +261,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
             )}
             {lostSales.estimatedValueByCurrency.length > 0 && (
               <div className="mt-5">
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Lost Value (never authoritative SAP data)</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Lost Value (never authoritative SAP data)</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {lostSales.estimatedValueByCurrency.map((row) => (
                     <MetricCard
@@ -301,10 +301,10 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
 
             {commercialHealth.claims.exposureByCurrency.length > 0 && (
               <div className="mt-5">
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Claim exposure by currency (all-time, current state -- claim-centric, from InvoiceClaim)</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Claim exposure by currency (all-time, current state -- claim-centric, from InvoiceClaim)</p>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                    <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                       <tr>
                         <th className="px-5 py-2 font-semibold">Currency</th>
                         <th className="px-5 py-2 font-semibold">Claims</th>
@@ -331,11 +331,11 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
 
             {commercialHealth.returns.inPeriodByCondition.length > 0 && (
               <div className="mt-5">
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Physical returns by condition (selected period)</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Physical returns by condition (selected period)</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {commercialHealth.returns.inPeriodByCondition.map((row) => (
                     <div key={row.condition} className="rounded-xl border border-[#E9EDE8] p-4">
-                      <p className="text-xs font-medium text-[#849087]">{RETURN_CONDITION_LABELS[row.condition] ?? titleCase(row.condition)}</p>
+                      <p className="text-xs font-medium text-[#5E6B63]">{RETURN_CONDITION_LABELS[row.condition] ?? titleCase(row.condition)}</p>
                       <p className="mt-1 text-sm font-semibold text-[#17251E]">{row.count} return(s)</p>
                     </div>
                   ))}
@@ -345,7 +345,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
 
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Actual credit notes -- in period (claim-linked + direct-invoice-linked, never double-counted)</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Actual credit notes -- in period (claim-linked + direct-invoice-linked, never double-counted)</p>
                 {commercialHealth.actualCreditNotes.inPeriodByCurrency.length === 0 ? (
                   <EmptyState message="No credit notes with a date inside the selected period." />
                 ) : (
@@ -357,7 +357,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
                 )}
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Actual credit notes -- all-time cumulative</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Actual credit notes -- all-time cumulative</p>
                 <div className="space-y-2">
                   {commercialHealth.actualCreditNotes.allTimeCumulativeByCurrency.map((row) => (
                     <MetricCard key={row.currency} title={`${row.currency} (cumulative)`} value={row.total} dataQuality="actual" />
@@ -387,7 +387,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Salesperson</th>
                       <th className="px-5 py-3 font-semibold">Orders</th>
@@ -419,7 +419,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Quotation</th>
                       <th className="px-5 py-3 font-semibold">Rev.</th>
@@ -453,7 +453,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
             </div>
           </SectionCard>
 
-          <p className="text-xs leading-5 text-[#9AA59E]">
+          <p className="text-xs leading-5 text-[#5E6B63]">
             <DataQualityBadge quality="actual" /> actual recorded values &middot; <DataQualityBadge quality="calculated" /> derived from recorded data &middot;{" "}
             <DataQualityBadge quality="provisional" /> estimated, not authoritative SAP data &middot; <DataQualityBadge quality="missing" /> data-quality gap, never silently hidden.
           </p>

@@ -59,7 +59,7 @@ const PRIORITY_BADGE_STYLES: Record<DecisionPriority, string> = {
   HIGH: "bg-amber-50 text-amber-700",
   MEDIUM: "bg-cyan-50 text-cyan-700",
   LOW: "bg-gray-100 text-gray-600",
-  INFORMATIONAL: "bg-gray-50 text-gray-400",
+  INFORMATIONAL: "bg-gray-50 text-gray-500",
 };
 
 const CONFIDENCE_LABELS: Record<DecisionConfidence, string> = {
@@ -152,7 +152,7 @@ export default async function DecisionIntelligenceOverviewPage({ searchParams }:
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Decision Intelligence</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Decision Intelligence</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Decision Intelligence</h2>
           </div>
         </header>
@@ -163,7 +163,7 @@ export default async function DecisionIntelligenceOverviewPage({ searchParams }:
             title="Decision Intelligence"
             description={`${overview.summary.totalRecommendations} open recommendation(s) from deterministic, explainable rules over ${overview.period.from} to ${overview.period.to}. Every recommendation is traceable to real source records -- never LLM-generated, never a fabricated figure. ${overview.dataFreshnessNote}`}
             actions={
-              <Link href="/reports" className="text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/reports" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; All reports
               </Link>
             }
@@ -242,8 +242,8 @@ export default async function DecisionIntelligenceOverviewPage({ searchParams }:
                       <Link href={`${basePath}/${row.id}`} className="font-semibold text-[#173D2E] hover:underline">
                         {row.title}
                       </Link>
-                      <p className="mt-1 text-xs leading-5 text-[#849087]">{row.explanation}</p>
-                      <p className="mt-1 text-[11px] text-[#9AA59E]">{relatedSummary(row)}</p>
+                      <p className="mt-1 text-xs leading-5 text-[#5E6B63]">{row.explanation}</p>
+                      <p className="mt-1 text-[11px] text-[#5E6B63]">{relatedSummary(row)}</p>
                     </div>
                     <Link href={`${basePath}/${row.id}`} className="shrink-0 text-xs font-semibold text-[#496A42] hover:underline">
                       View &rarr;
@@ -261,7 +261,7 @@ export default async function DecisionIntelligenceOverviewPage({ searchParams }:
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Priority</th>
                       <th className="px-5 py-3 font-semibold">Category</th>
@@ -295,7 +295,7 @@ export default async function DecisionIntelligenceOverviewPage({ searchParams }:
                         <td className="px-5 py-3 text-[#536158]">
                           {row.reportingPeriodFrom} &ndash; {row.reportingPeriodTo}
                         </td>
-                        <td className="px-5 py-3 text-[#849087]">{new Date(row.firstDetectedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</td>
+                        <td className="px-5 py-3 text-[#5E6B63]">{new Date(row.firstDetectedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -320,7 +320,7 @@ export default async function DecisionIntelligenceOverviewPage({ searchParams }:
             </div>
           </SectionCard>
 
-          <p className="text-xs leading-5 text-[#9AA59E]">
+          <p className="text-xs leading-5 text-[#5E6B63]">
             Every recommendation is produced by a documented, deterministic rule -- never by free-form AI generation. A rule that lacks the evidence to support a higher confidence level is marked
             INSUFFICIENT_DATA rather than guessed. See each recommendation&apos;s own detail page for its full evidence, source-record references and status history.
           </p>

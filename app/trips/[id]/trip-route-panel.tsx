@@ -87,17 +87,17 @@ export function TripRoutePanel({ data, corridors, depots }: { data: RoutePanelDa
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="rounded-lg border border-gray-100 p-3 text-xs">
-          <p className="text-[11px] uppercase tracking-wider text-gray-400">Distance</p>
+          <p className="text-[11px] uppercase tracking-wider text-gray-500">Distance</p>
           <p className="mt-1"><span className="font-semibold">Actual (odometer):</span> {data.actualKm !== null ? `${data.actualKm} km` : "not recorded yet"}</p>
           <p><span className="font-semibold">Route of current order:</span> {routedTotal !== null ? `${routedTotal} km, ${BASIS_TEXT[data.routed?.basis ?? ""] ?? data.routed?.basis}` : "not computed"}{data.routed?.durationMin ? ` · ${Math.round(data.routed.durationMin)} min driving` : ""}</p>
           {data.routed?.stale ? <p className="text-amber-700">Stops changed since the route was computed: recompute it.</p> : null}
           {data.actualKm !== null && routedTotal !== null ? <p className="text-gray-500">Actual minus route: {(data.actualKm - routedTotal).toFixed(1)} km (detours, refuelling, wrong turns, or an estimated route).</p> : null}
         </div>
         <div className="rounded-lg border border-gray-100 p-3 text-xs lg:col-span-2">
-          <p className="text-[11px] uppercase tracking-wider text-gray-400">Legs, and the trip&apos;s USD cost shared by distance</p>
+          <p className="text-[11px] uppercase tracking-wider text-gray-500">Legs, and the trip&apos;s USD cost shared by distance</p>
           {data.usdCost ? <p className="text-gray-500">Trip cost USD {data.usdCost.total} ({data.usdCost.bases.join(" + ").toLowerCase()}{data.usdCost.provisional ? ", provisional" : ""}). A leg&apos;s share = cost x leg km / route km.</p> : <p className="text-gray-500">No USD cost on this trip yet, so no cost per leg.</p>}
           <table className="mt-2 w-full text-left">
-            <thead className="text-[10px] uppercase tracking-wider text-gray-400"><tr><th className="py-1">#</th><th>To</th><th>Km</th><th>Basis</th><th>Cost share (USD)</th></tr></thead>
+            <thead className="text-[10px] uppercase tracking-wider text-gray-500"><tr><th className="py-1">#</th><th>To</th><th>Km</th><th>Basis</th><th>Cost share (USD)</th></tr></thead>
             <tbody className="divide-y divide-gray-50">
               {data.stops.map((s, i) => (
                 <tr key={s.stopId}><td className="py-1">{i + 1}</td><td>{s.label}</td><td className="tabular-nums">{s.legDistanceKm ?? "—"}</td><td>{s.legBasis ? s.legBasis.toLowerCase() : "—"}</td><td className="tabular-nums">{share(s.legDistanceKm) ?? "—"}</td></tr>
@@ -139,7 +139,7 @@ export function TripRoutePanel({ data, corridors, depots }: { data: RoutePanelDa
           {candidates.list.length === 0 ? <p className="p-3 text-gray-500">No pinned order is waiting to be dispatched.</p> : (
             <>
               <table className="mt-2 w-full text-left">
-                <thead className="text-[10px] uppercase tracking-wider text-gray-400"><tr><th className="px-3 py-1">Order</th><th>Customer · location</th><th>Extra km (est.)</th><th>Best inserted after</th></tr></thead>
+                <thead className="text-[10px] uppercase tracking-wider text-gray-500"><tr><th className="px-3 py-1">Order</th><th>Customer · location</th><th>Extra km (est.)</th><th>Best inserted after</th></tr></thead>
                 <tbody className="divide-y divide-gray-50">
                   {candidates.list.slice((candPage - 1) * 10, candPage * 10).map((c) => (
                     <tr key={c.orderId}><td className="px-3 py-1"><a href={`/orders/${c.orderId}`} className="font-semibold text-[#173D2E] hover:underline">{c.orderReference}</a></td><td>{c.customerName} · {c.locationLabel}</td><td className="tabular-nums">{c.addedKm}</td><td>{c.insertAfter}</td></tr>

@@ -32,10 +32,10 @@ export default async function AdminCustomersPage({ searchParams }: { searchParam
     listActiveAssignees(), customerFilterOptions(),
   ]);
   const columns: Column<Row>[] = [
-    { key: "name", header: "Customer", sortKey: "name", render: (c) => <div><Link href={`/admin/customers/${c.id}`} className="font-semibold text-[#1F7A4D] hover:underline">{c.name}</Link><div className="text-xs text-[#849087]">{c.sapCustomerCode ?? "No SAP code"}</div></div> },
+    { key: "name", header: "Customer", sortKey: "name", render: (c) => <div><Link href={`/admin/customers/${c.id}`} className="font-semibold text-[#1F7A4D] hover:underline">{c.name}</Link><div className="text-xs text-[#5E6B63]">{c.sapCustomerCode ?? "No SAP code"}</div></div> },
     { key: "status", header: "Status", sortKey: "status", render: (c) => <StatusBadge status={c.status} /> },
     { key: "manager", header: "Account manager", sortKey: "manager", hideBelow: "md", render: (c) => c.accountManager?.name ?? <span className="rounded bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">Unassigned</span> },
-    { key: "priceList", header: "Price list", hideBelow: "lg", render: (c) => (c.priceList ? <Link href={`/admin/price-lists/${c.priceList.id}`} className="hover:underline">{c.priceList.code}</Link> : <span className="text-[#849087]">None</span>) },
+    { key: "priceList", header: "Price list", hideBelow: "lg", render: (c) => (c.priceList ? <Link href={`/admin/price-lists/${c.priceList.id}`} className="hover:underline">{c.priceList.code}</Link> : <span className="text-[#5E6B63]">None</span>) },
     { key: "category", header: "Category", hideBelow: "lg", defaultHidden: true, render: (c) => c.category ?? "—" },
     { key: "contact", header: "Contact", hideBelow: "xl", defaultHidden: true, render: (c) => c.email ?? c.phone ?? "—" },
     { key: "orders", header: "Orders", align: "right", hideBelow: "md", render: (c) => c._count.orders },

@@ -93,7 +93,7 @@ export default function SapIntegrationPanel({ orderId, canSubmit }: { orderId: s
     return (
       <section className="rounded-xl border border-[#E8EBE6] bg-white p-6">
         <h2 className="text-[15px] font-bold text-[#17251E]">SAP Business One</h2>
-        <p className="mt-2 flex items-center gap-2 text-xs text-gray-400">
+        <p className="mt-2 flex items-center gap-2 text-xs text-gray-500">
           <Loader2 size={12} className="animate-spin" /> Checking status…
         </p>
       </section>

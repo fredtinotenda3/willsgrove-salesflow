@@ -86,7 +86,7 @@ export default async function ApprovalsPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Approvals</p>
+            <p className="text-xs text-gray-500">Workspace / Approvals</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Approvals</h2>
           </div>
           {canDecideAnything && (
@@ -151,19 +151,19 @@ export default async function ApprovalsPage({ searchParams }: RouteParams) {
               <div className="px-6 py-14 text-center">
                 <ShieldCheck size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing here</p>
-                <p className="mt-1 text-xs text-gray-400">No approval requests match this view.</p>
+                <p className="mt-1 text-xs text-gray-500">No approval requests match this view.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Request</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Target</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Requested by</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Required role</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Submitted</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Request</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Target</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Requested by</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Required role</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Submitted</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -172,14 +172,14 @@ export default async function ApprovalsPage({ searchParams }: RouteParams) {
                       <tr key={request.id} className="border-b border-gray-50">
                         <td className="whitespace-nowrap px-6 py-4">
                           <p className="text-xs font-semibold text-[#173D2E]">{APPROVAL_ACTION_TYPE_LABELS[request.actionType] ?? request.actionType}</p>
-                          <p className="text-[10px] text-gray-400">{APPROVAL_MODULE_LABELS[request.module] ?? request.module}</p>
+                          <p className="text-[10px] text-gray-500">{APPROVAL_MODULE_LABELS[request.module] ?? request.module}</p>
                         </td>
                         <td className="px-6 py-4 text-xs text-gray-600">
                           {request.quotation ? (
                             <>
                               {request.quotation.quotationNumber}
-                              {request.quotation.revisionNumber > 1 && <span className="text-gray-400"> (rev {request.quotation.revisionNumber})</span>}
-                              <p className="text-[10px] text-gray-400">{request.quotation.customerName}</p>
+                              {request.quotation.revisionNumber > 1 && <span className="text-gray-500"> (rev {request.quotation.revisionNumber})</span>}
+                              <p className="text-[10px] text-gray-500">{request.quotation.customerName}</p>
                             </>
                           ) : request.customerOrder ? (
                             request.customerOrder.reference
@@ -219,7 +219,7 @@ export default async function ApprovalsPage({ searchParams }: RouteParams) {
             )}
           </section>
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>
@@ -245,7 +245,7 @@ function TabLink({ href, active, children }: { href: string; active: boolean; ch
 function Counter({ label, value, highlight, warn }: { label: string; value: string | number; highlight?: boolean; warn?: boolean }) {
   return (
     <div className={`rounded-xl border p-4 ${warn ? "border-red-200 bg-red-50/40" : highlight ? "border-amber-200 bg-amber-50/40" : "border-[#E8EBE6] bg-white"}`}>
-      <p className="text-[10px] uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
       <p className={`mt-1 text-xl font-bold ${warn ? "text-red-700" : highlight ? "text-amber-700" : "text-[#17251E]"}`}>{value}</p>
     </div>
   );

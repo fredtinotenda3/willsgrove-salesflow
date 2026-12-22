@@ -61,7 +61,7 @@ export default async function SalesPipelineReportPage({ searchParams }: RoutePar
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Sales Pipeline</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Sales Pipeline</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Sales Pipeline &amp; Order Intelligence</h2>
           </div>
         </header>
@@ -164,7 +164,7 @@ export default async function SalesPipelineReportPage({ searchParams }: RoutePar
                     <p className="text-sm font-medium text-[#17251E]">{b.transition}</p>
                     <div className="text-right">
                       <p className="text-sm font-bold text-[#17251E]">{b.averageDays === null ? "—" : `${b.averageDays} days`}</p>
-                      <p className="text-[11px] text-[#849087]">{b.sampleSize === 0 ? "No records" : `${b.sampleSize} records`}</p>
+                      <p className="text-[11px] text-[#5E6B63]">{b.sampleSize === 0 ? "No records" : `${b.sampleSize} records`}</p>
                     </div>
                   </div>
                 ))}
@@ -172,7 +172,7 @@ export default async function SalesPipelineReportPage({ searchParams }: RoutePar
             )}
           </SectionCard>
 
-          <div className="flex items-center justify-between rounded-xl border border-[#E6EBE5] bg-white p-4 text-xs text-[#849087]">
+          <div className="flex items-center justify-between rounded-xl border border-[#E6EBE5] bg-white p-4 text-xs text-[#5E6B63]">
             <p>Order status / quotation status filters aren&apos;t offered here -- this funnel already breaks orders and quotations down by status.</p>
             <Link href="/reports/management" className="font-semibold text-[#173D2E] hover:text-[#28583F]">
               Drill into named management reports →

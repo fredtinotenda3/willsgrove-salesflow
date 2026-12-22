@@ -34,16 +34,16 @@ async function PriceLists() {
     <Panel title={`Price lists (${lists.length})`} flush>
       {lists.length === 0 ? <EmptyState message="No price lists yet." /> : (
         <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]"><tr><th className="px-4 py-2">List</th><th className="px-4 py-2">Currency</th><th className="px-4 py-2 text-right">Customers</th><th className="px-4 py-2 text-right">Products</th><th className="px-4 py-2">Effective</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Last updated</th></tr></thead>
+          <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">List</th><th className="px-4 py-2">Currency</th><th className="px-4 py-2 text-right">Customers</th><th className="px-4 py-2 text-right">Products</th><th className="px-4 py-2">Effective</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Last updated</th></tr></thead>
           <tbody>{lists.map((l) => (
             <tr key={l.id} className="border-t border-[#EEF1ED]">
-              <td className="px-4 py-2"><Link href={`/admin/price-lists/${l.id}`} className="font-mono text-xs text-[#1F7A4D] hover:underline">{l.code}</Link><div className="text-xs text-[#849087]">{l.name}</div></td>
+              <td className="px-4 py-2"><Link href={`/admin/price-lists/${l.id}`} className="font-mono text-xs text-[#1F7A4D] hover:underline">{l.code}</Link><div className="text-xs text-[#5E6B63]">{l.name}</div></td>
               <td className="px-4 py-2 font-semibold">{l.currencyCode}</td>
               <td className="px-4 py-2 text-right tabular-nums">{l.customers}</td>
               <td className="px-4 py-2 text-right tabular-nums">{l.products}</td>
               <td className="px-4 py-2 text-xs">{l.effectiveFrom ? `${fmtDate(l.effectiveFrom)} → ${l.openEndedEntries > 0 ? "no expiry" : l.effectiveTo ? fmtDate(l.effectiveTo) : "—"}` : "No prices"}</td>
               <td className="px-4 py-2"><StatusBadge status={l.status} /></td>
-              <td className="px-4 py-2 text-xs text-[#849087]">{fmtDate(l.lastUpdated)}</td>
+              <td className="px-4 py-2 text-xs text-[#5E6B63]">{fmtDate(l.lastUpdated)}</td>
             </tr>))}</tbody>
         </table></div>
       )}
@@ -66,10 +66,10 @@ async function Customers({ q, page }: { q: string; page: number }) {
       <Panel title={`Customers (${total})`} flush>
         {rows.length === 0 ? <EmptyState message="No customers match." /> : (
           <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]"><tr><th className="px-4 py-2">Customer</th><th className="px-4 py-2">Price list</th><th className="px-4 py-2">Currency</th><th className="px-4 py-2 text-right">Own prices</th><th className="px-4 py-2" /></tr></thead>
+            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">Customer</th><th className="px-4 py-2">Price list</th><th className="px-4 py-2">Currency</th><th className="px-4 py-2 text-right">Own prices</th><th className="px-4 py-2" /></tr></thead>
             <tbody>{rows.map((c) => (
               <tr key={c.id} className="border-t border-[#EEF1ED]">
-                <td className="px-4 py-2 font-semibold">{c.name}<div className="font-mono text-xs font-normal text-[#849087]">{c.sapCustomerCode ?? "No SAP code"}</div></td>
+                <td className="px-4 py-2 font-semibold">{c.name}<div className="font-mono text-xs font-normal text-[#5E6B63]">{c.sapCustomerCode ?? "No SAP code"}</div></td>
                 <td className="px-4 py-2 font-mono text-xs">{c.priceListCode ?? <span className="text-amber-700">None assigned</span>}</td>
                 <td className="px-4 py-2">{c.currencyCode ?? "—"}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{c.overrides}</td>
@@ -77,7 +77,7 @@ async function Customers({ q, page }: { q: string; page: number }) {
               </tr>))}</tbody>
           </table></div>
         )}
-        <div className="flex items-center justify-between border-t border-[#EEF1ED] px-4 py-2 text-xs text-[#849087]">
+        <div className="flex items-center justify-between border-t border-[#EEF1ED] px-4 py-2 text-xs text-[#5E6B63]">
           <span>Page {page} of {pages}</span>
           <span className="flex gap-3">{page > 1 ? <Link href={href(page - 1)} className="font-semibold text-[#1F7A4D]">Previous</Link> : null}{page < pages ? <Link href={href(page + 1)} className="font-semibold text-[#1F7A4D]">Next</Link> : null}</span>
         </div>

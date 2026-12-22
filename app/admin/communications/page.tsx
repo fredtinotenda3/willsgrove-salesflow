@@ -24,7 +24,7 @@ export default async function AdminCommunicationsPage({ searchParams }: { search
   const inCols: Column<I>[] = [
     { key: "received", header: "Received", render: (m) => fmtDateTime(m.receivedAt) },
     { key: "channel", header: "Channel", hideBelow: "md", render: (m) => humanize(m.channel) },
-    { key: "from", header: "From", render: (m) => <>{m.fromDisplayName ?? m.fromAddress}<div className="text-xs text-[#849087]">{m.fromDisplayName ? m.fromAddress : ""}</div></> },
+    { key: "from", header: "From", render: (m) => <>{m.fromDisplayName ?? m.fromAddress}<div className="text-xs text-[#5E6B63]">{m.fromDisplayName ? m.fromAddress : ""}</div></> },
     { key: "subject", header: "Subject", hideBelow: "md", render: (m) => m.subject ?? "—" },
     { key: "customer", header: "Customer", hideBelow: "lg", render: (m) => (m.customer ? <Link href={`/admin/customers/${m.customer.id}`} className="hover:underline">{m.customer.name}</Link> : "—") },
     { key: "status", header: "Status", render: (m) => <StatusBadge status={m.status} /> },
@@ -34,7 +34,7 @@ export default async function AdminCommunicationsPage({ searchParams }: { search
   const outCols: Column<O>[] = [
     { key: "created", header: "Queued", render: (m) => fmtDateTime(m.createdAt) },
     { key: "type", header: "Type", render: (m) => humanize(m.type) },
-    { key: "to", header: "To", hideBelow: "md", render: (m) => <>{m.toAddress}<div className="text-xs text-[#849087]">{humanize(m.channel)}</div></> },
+    { key: "to", header: "To", hideBelow: "md", render: (m) => <>{m.toAddress}<div className="text-xs text-[#5E6B63]">{humanize(m.channel)}</div></> },
     { key: "customer", header: "Customer", hideBelow: "lg", render: (m) => m.customer?.name ?? "—" },
     { key: "ref", header: "Related", hideBelow: "lg", render: (m) => (m.relatedOrder ? <Link href={`/admin/orders/${m.relatedOrder.id}`} className="text-[#1F7A4D] hover:underline">{m.relatedOrder.reference}</Link> : m.relatedQuotation ? <Link href={`/admin/quotations/${m.relatedQuotation.id}`} className="text-[#1F7A4D] hover:underline">{m.relatedQuotation.quotationNumber}</Link> : "—") },
     { key: "status", header: "Status", render: (m) => <StatusBadge status={m.status} /> },

@@ -47,7 +47,7 @@ export default async function ManagementPackPage({ searchParams }: { searchParam
   const exportHref = `/api/reports/management/pack/export?kind=${kind}&anchor=${period.dateFrom}`;
 
   const tab = (k: "week" | "month", label: string) => (
-    <Link href={q(k)} aria-current={kind === k ? "page" : undefined} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${kind === k ? "bg-[#17251E] text-white" : "text-[#718078] hover:bg-gray-100"}`}>
+    <Link href={q(k)} aria-current={kind === k ? "page" : undefined} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${kind === k ? "bg-[#17251E] text-white" : "text-[#5E6B63] hover:bg-gray-100"}`}>
       {label}
     </Link>
   );
@@ -59,7 +59,7 @@ export default async function ManagementPackPage({ searchParams }: { searchParam
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Management Reports / Management pack</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Management Reports / Management pack</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Management pack</h2>
           </div>
         </header>
@@ -83,7 +83,7 @@ export default async function ManagementPackPage({ searchParams }: { searchParam
             <div className="flex gap-1 rounded-xl border border-[#E7ECE7] bg-white p-1">{tab("week", "Weekly")}{tab("month", "Monthly")}</div>
             <Link href={q(kind, prev)} className="inline-flex items-center gap-1 rounded-lg border border-[#E7ECE7] bg-white px-3 py-1.5 text-sm text-[#17251E] hover:bg-gray-50"><ChevronLeft size={14} aria-hidden /> Previous</Link>
             {nextIsFuture ? (
-              <span aria-disabled className="inline-flex items-center gap-1 rounded-lg border border-[#E7ECE7] bg-gray-50 px-3 py-1.5 text-sm text-gray-400">Next <ChevronRight size={14} aria-hidden /></span>
+              <span aria-disabled className="inline-flex items-center gap-1 rounded-lg border border-[#E7ECE7] bg-gray-50 px-3 py-1.5 text-sm text-gray-500">Next <ChevronRight size={14} aria-hidden /></span>
             ) : (
               <Link href={q(kind, next)} className="inline-flex items-center gap-1 rounded-lg border border-[#E7ECE7] bg-white px-3 py-1.5 text-sm text-[#17251E] hover:bg-gray-50">Next <ChevronRight size={14} aria-hidden /></Link>
             )}
@@ -107,7 +107,7 @@ export default async function ManagementPackPage({ searchParams }: { searchParam
 
           <SectionCard title="Invoiced revenue" description="SAP invoice line values for invoices dated in the period, per currency. Never added across currencies.">
             {pack.revenue.length === 0 ? (
-              <p className="text-sm text-[#718078]">No invoiced revenue recorded for this period.</p>
+              <p className="text-sm text-[#5E6B63]">No invoiced revenue recorded for this period.</p>
             ) : (
               <table className="w-full text-sm">
                 <thead><tr className="border-b text-left text-xs text-gray-500"><th className="py-2 pr-4">Currency</th><th className="py-2 pr-4 text-right">This period</th><th className="py-2 pr-4 text-right">Previous period</th><th className="py-2 text-right">Change</th></tr></thead>
@@ -129,7 +129,7 @@ export default async function ManagementPackPage({ searchParams }: { searchParam
             <p className="mb-4 text-sm text-[#17251E]">
               <span className="font-bold tabular-nums">{pack.unresolvedClaims.claimLineCount}</span> unresolved claim line(s) ·{" "}
               {pack.unresolvedClaims.exposure.length === 0 ? "no priced disputed value" : pack.unresolvedClaims.exposure.map((e) => formatMoney(e.value, e.currency)).join(" + ")}
-              {pack.unresolvedClaims.linesWithoutPrice > 0 && <span className="text-[#718078]"> · {pack.unresolvedClaims.linesWithoutPrice} line(s) have no price and are excluded</span>}
+              {pack.unresolvedClaims.linesWithoutPrice > 0 && <span className="text-[#5E6B63]"> · {pack.unresolvedClaims.linesWithoutPrice} line(s) have no price and are excluded</span>}
             </p>
             {pack.unresolvedClaims.topProducts.length > 0 && (
               <table className="w-full text-sm">
@@ -148,24 +148,24 @@ export default async function ManagementPackPage({ searchParams }: { searchParam
                 </tbody>
               </table>
             )}
-            {pack.unresolvedClaims.topProducts.some((p) => !p.deliveredComplete) && <p className="mt-2 text-[11px] text-[#718078]">*Some claim lines have no linked invoice line, so delivered quantity is understated.</p>}
+            {pack.unresolvedClaims.topProducts.some((p) => !p.deliveredComplete) && <p className="mt-2 text-[11px] text-[#5E6B63]">*Some claim lines have no linked invoice line, so delivered quantity is understated.</p>}
           </SectionCard>
 
           <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <SectionCard title="Repeated shortages" description="Products that ran short on three or more separate orders in the period.">
               {pack.repeatedShortages.length === 0 ? (
-                <p className="text-sm text-[#718078]">No product ran short repeatedly in this period.</p>
+                <p className="text-sm text-[#5E6B63]">No product ran short repeatedly in this period.</p>
               ) : (
                 <ul className="divide-y divide-[#EEF1ED] text-sm">
                   {pack.repeatedShortages.map((s) => (
-                    <li key={`${s.sapItemCode ?? s.name}`} className="flex justify-between gap-3 py-2"><span className="font-medium">{s.name}</span><span className="tabular-nums text-[#718078]">{s.demandCount} orders · {formatQuantity(s.unavailableQuantity, s.unit)}</span></li>
+                    <li key={`${s.sapItemCode ?? s.name}`} className="flex justify-between gap-3 py-2"><span className="font-medium">{s.name}</span><span className="tabular-nums text-[#5E6B63]">{s.demandCount} orders · {formatQuantity(s.unavailableQuantity, s.unit)}</span></li>
                   ))}
                 </ul>
               )}
             </SectionCard>
             <SectionCard title="Exceptions" description="Open items as at generation time.">
               {pack.exceptions.length === 0 ? (
-                <p className="text-sm text-[#718078]">No open exceptions.</p>
+                <p className="text-sm text-[#5E6B63]">No open exceptions.</p>
               ) : (
                 <ul className="divide-y divide-[#EEF1ED] text-sm">
                   {pack.exceptions.map((e) => (
@@ -177,10 +177,10 @@ export default async function ManagementPackPage({ searchParams }: { searchParam
           </section>
 
           <SectionCard title="Notes on these figures">
-            <ul className="list-disc space-y-1 pl-5 text-xs text-[#718078]">
+            <ul className="list-disc space-y-1 pl-5 text-xs text-[#5E6B63]">
               {pack.notes.map((n) => <li key={n}>{n}</li>)}
             </ul>
-            <p className="mt-3 text-[11px] text-[#A6AFA4]">Generated {new Date(pack.generatedAt).toUTCString()}</p>
+            <p className="mt-3 text-[11px] text-[#5E6B63]">Generated {new Date(pack.generatedAt).toUTCString()}</p>
           </SectionCard>
         </div>
       </main>

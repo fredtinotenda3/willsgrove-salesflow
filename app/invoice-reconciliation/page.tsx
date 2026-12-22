@@ -67,7 +67,7 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Invoice Reconciliation</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Invoice Reconciliation</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">SAP Invoice Reconciliation</h2>
           </div>
           <div className="flex items-center gap-2">
@@ -121,7 +121,7 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
           </section>
 
           <section className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Delivery:</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Delivery:</span>
             <Link
               href={`/invoice-reconciliation?page=1${statusQuery(reconciliationStatus)}`}
               className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${
@@ -148,7 +148,7 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
               <div className="px-6 py-14 text-center">
                 <Receipt size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing here</p>
-                <p className="mt-1 text-xs text-gray-400">
+                <p className="mt-1 text-xs text-gray-500">
                   No SAP invoices match this filter. Import an SAP invoice export to get started.
                 </p>
               </div>
@@ -157,14 +157,14 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">SAP invoice</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Customer</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Invoice date</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">SalesFlow order</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Total</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Lines</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Delivery</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">SAP invoice</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Customer</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Invoice date</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">SalesFlow order</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Total</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Lines</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Delivery</th>
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -173,7 +173,7 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
                       <tr key={invoice.id} className="border-b border-gray-50">
                         <td className="whitespace-nowrap px-6 py-4">
                           <p className="text-xs font-semibold text-[#173D2E]">{invoice.sapDocNum}</p>
-                          {invoice.sapDocEntry && <p className="text-[10px] text-gray-400">DocEntry {invoice.sapDocEntry}</p>}
+                          {invoice.sapDocEntry && <p className="text-[10px] text-gray-500">DocEntry {invoice.sapDocEntry}</p>}
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
@@ -199,7 +199,7 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
                               {invoice.matchedOrderReference}
                             </Link>
                           ) : (
-                            <span className="text-gray-400">
+                            <span className="text-gray-500">
                               {invoice.lineCount > invoice.unresolvedLineCount ? "Spans multiple orders" : "-"}
                             </span>
                           )}
@@ -254,7 +254,7 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
                 <ChevronLeft size={14} />
                 Previous
               </Link>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-500">
                 Page {pagination.page} of {pagination.totalPages}
               </p>
               <Link
@@ -270,7 +270,7 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
             </nav>
           )}
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

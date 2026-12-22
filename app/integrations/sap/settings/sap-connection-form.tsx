@@ -135,7 +135,7 @@ export default function SapConnectionForm({ initialConnection }: { initialConnec
       </div>
 
       {initialConnection.lastTestedAt && (
-        <p className="mt-3 text-[11px] text-gray-400">
+        <p className="mt-3 text-[11px] text-gray-500">
           Last tested {new Date(initialConnection.lastTestedAt).toLocaleString()} -- {initialConnection.lastTestOk ? "succeeded" : "failed"}
           {initialConnection.lastTestMessage ? `: ${initialConnection.lastTestMessage}` : ""}
         </p>

@@ -401,7 +401,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / Orders / PO intake / Review</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / Orders / PO intake / Review</p>
             <h1 className="mt-1 text-lg font-semibold">Review &amp; confirm (Milestone 2B)</h1>
           </div>
           <button
@@ -424,7 +424,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
           </Link>
 
           {loading && !session ? (
-            <p className="text-sm text-[#7D8981]">Loading…</p>
+            <p className="text-sm text-[#5E6B63]">Loading…</p>
           ) : loadError ? (
             <div className="flex items-start gap-2 rounded-xl border border-[#F1D9D9] bg-[#FFF6F6] px-4 py-3 text-sm text-[#9B3B3B]">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />
@@ -473,20 +473,20 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                 <section className="rounded-2xl border border-[#E8ECE7] bg-white p-6">
                   <div className="mb-3 flex items-center justify-between">
                     <h2 className="text-sm font-semibold">Customer</h2>
-                    <span className="text-xs text-[#89948D]">
+                    <span className="text-xs text-[#5E6B63]">
                       {matchSourceLabel(session.customerMatch.matchSource)}
                       {session.customerMatch.matchConfidence !== null && ` · ${confidencePct(session.customerMatch.matchConfidence)}`}
                     </span>
                   </div>
 
-                  <p className="mb-3 text-xs text-[#89948D]">
+                  <p className="mb-3 text-xs text-[#5E6B63]">
                     From the document: <span className="text-[#17251E]">{session.header.customerNameRaw ?? "—"}</span>
                     {session.header.storeOrBranchRaw && <> · {session.header.storeOrBranchRaw}</>}
                   </p>
 
                   <div className="relative">
                     <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3 py-2">
-                      <Search size={14} className="text-[#89948D]" />
+                      <Search size={14} className="text-[#5E6B63]" />
                       <input
                         value={customerPicker.query || customerLabel}
                         onChange={(event) => {
@@ -497,7 +497,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                         placeholder="Search customers by name or SAP code…"
                         className="w-full border-none text-sm outline-none"
                       />
-                      {customerPicker.loading && <Loader2 size={14} className="animate-spin text-[#89948D]" />}
+                      {customerPicker.loading && <Loader2 size={14} className="animate-spin text-[#5E6B63]" />}
                     </div>
                     {customerPicker.open && customerPicker.results.length > 0 && (
                       <div className="absolute z-10 mt-1 w-full rounded-lg border border-[#E5EAE4] bg-white shadow-lg">
@@ -514,7 +514,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                             className="block w-full px-3 py-2 text-left text-sm hover:bg-[#F7F8F6]"
                           >
                             {candidate.name}
-                            {candidate.sapCustomerCode && <span className="text-[#89948D]"> · {candidate.sapCustomerCode}</span>}
+                            {candidate.sapCustomerCode && <span className="text-[#5E6B63]"> · {candidate.sapCustomerCode}</span>}
                           </button>
                         ))}
                       </div>
@@ -585,7 +585,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                       onChange={(value) => setHeaderFields((prev) => ({ ...prev, currency: value }))}
                     />
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#89948D]">Salesperson</label>
+                      <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#5E6B63]">Salesperson</label>
                       <select
                         value={salespersonId}
                         onChange={(event) => setSalespersonId(event.target.value)}
@@ -639,7 +639,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                 <section className="rounded-2xl border border-[#E8ECE7] bg-white p-6">
                   <div className="mb-3 flex items-center justify-between">
                     <h2 className="text-sm font-semibold">Lines ({session.lines.length})</h2>
-                    <span className="text-xs text-[#89948D]">{acceptedCount} accepted</span>
+                    <span className="text-xs text-[#5E6B63]">{acceptedCount} accepted</span>
                   </div>
 
                   <div className="space-y-4">
@@ -653,7 +653,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                         >
                           <div className="mb-2 flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="text-xs text-[#89948D]">Line {line.lineNumber}</p>
+                              <p className="text-xs text-[#5E6B63]">Line {line.lineNumber}</p>
                               <p className="font-medium">{line.originalDescription}</p>
                               {line.extractionWarnings.length > 0 && (
                                 <p className="mt-0.5 text-xs text-[#9A6B10]">{line.extractionWarnings.join(" ")}</p>
@@ -680,12 +680,12 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                           {edit.decision === "ACCEPTED" && (
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_120px_100px]">
                               <div className="relative">
-                                <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#89948D]">
+                                <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#5E6B63]">
                                   Matched product ({matchSourceLabel(line.matchSource)}
                                   {line.matchConfidence !== null && ` · ${confidencePct(line.matchConfidence)}`})
                                 </label>
                                 <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3 py-2">
-                                  <Search size={13} className="text-[#89948D]" />
+                                  <Search size={13} className="text-[#5E6B63]" />
                                   <input
                                     value={activeProductPickerLineId === line.id ? productPicker.query : edit.productLabel}
                                     onChange={(event) => {
@@ -752,7 +752,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                               </div>
 
                               <div>
-                                <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#89948D]">Qty</label>
+                                <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#5E6B63]">Qty</label>
                                 <input
                                   value={edit.requestedQuantity}
                                   onChange={(event) => updateLine(line.id, { requestedQuantity: event.target.value })}
@@ -760,7 +760,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#89948D]">Unit</label>
+                                <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#5E6B63]">Unit</label>
                                 <input
                                   value={edit.requestedUnitCode}
                                   onChange={(event) => updateLine(line.id, { requestedUnitCode: event.target.value })}
@@ -792,7 +792,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                               ) : activeLineCustomerPickerLineId === line.id ? (
                                 <div className="relative">
                                   <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3 py-2">
-                                    <Search size={13} className="text-[#89948D]" />
+                                    <Search size={13} className="text-[#5E6B63]" />
                                     <input
                                       autoFocus
                                       value={lineCustomerPicker.query}
@@ -800,14 +800,14 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                                       placeholder="Search for the store this line actually belongs to…"
                                       className="w-full border-none text-sm outline-none"
                                     />
-                                    {lineCustomerPicker.loading && <Loader2 size={13} className="animate-spin text-[#89948D]" />}
+                                    {lineCustomerPicker.loading && <Loader2 size={13} className="animate-spin text-[#5E6B63]" />}
                                     <button
                                       type="button"
                                       onClick={() => {
                                         setActiveLineCustomerPickerLineId(null);
                                         lineCustomerPicker.setQuery("");
                                       }}
-                                      className="text-[#89948D] hover:text-[#17251E]"
+                                      className="text-[#5E6B63] hover:text-[#17251E]"
                                       aria-label="Cancel store assignment"
                                     >
                                       <X size={13} />
@@ -827,7 +827,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
                                           className="block w-full px-3 py-2 text-left text-sm hover:bg-[#F7F8F6]"
                                         >
                                           {candidate.name}
-                                          {candidate.sapCustomerCode && <span className="text-[#89948D]"> · {candidate.sapCustomerCode}</span>}
+                                          {candidate.sapCustomerCode && <span className="text-[#5E6B63]"> · {candidate.sapCustomerCode}</span>}
                                         </button>
                                       ))}
                                     </div>
@@ -848,7 +848,7 @@ export default function ReviewWorkspace({ documentId }: { documentId: string }) 
 
                           {edit.decision === "EXCLUDED" && (
                             <div>
-                              <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#89948D]">
+                              <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#5E6B63]">
                                 Why is this line excluded? (optional)
                               </label>
                               <input
@@ -905,7 +905,7 @@ function HeaderInput({
 }) {
   return (
     <div>
-      <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#89948D]">{label}</label>
+      <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-[#5E6B63]">{label}</label>
       <input
         type={type}
         value={value}

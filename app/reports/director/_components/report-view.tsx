@@ -5,7 +5,9 @@ import { CollapsibleCard, PagedTable } from "@/app/components/excel-table";
 import type { DirectorReport, DItem, DKpi, DSection } from "@/lib/director/types";
 import { DirectorChart } from "./director-chart";
 import { DirectorBriefView } from "./director-brief";
+import { StateBlock } from "@/components/system/state-block";
 import { ControlBar, DirectorAnalysisView } from "@/components/briefing/sections";
+import { periodTabs } from "@/lib/director/period-tabs";
 
 const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
 
@@ -41,11 +43,11 @@ function Kpi({ k, priorLabel }: { k: DKpi; priorLabel: string }) {
       <p className="mt-1 text-lg font-bold tabular-nums text-[#17251E]">{k.value}</p>
       {k.previous !== null ? (
         <p className="mt-0.5 flex items-center gap-1 text-[11px] text-gray-500" title={`Comparison: ${priorLabel}`}>
-          {k.change !== null && k.change !== 0 ? <Arrow size={12} className={good === null ? "text-gray-400" : good ? "text-emerald-600" : "text-red-600"} aria-hidden /> : null}
+          {k.change !== null && k.change !== 0 ? <Arrow size={12} className={good === null ? "text-gray-500" : good ? "text-emerald-600" : "text-red-600"} aria-hidden /> : null}
           <span>{priorLabel.split(",")[0]}: {k.previous}{k.change !== null ? ` (${k.change > 0 ? "+" : ""}${k.change}%)` : ""}</span>
         </p>
       ) : null}
-      <p className="mt-1 text-[10px] leading-snug text-gray-400">{k.basis}</p>
+      <p className="mt-1 text-[10px] leading-snug text-gray-500">{k.basis}</p>
     </div>
   );
 }
@@ -81,15 +83,25 @@ function Section({ s, priorLabel }: { s: DSection; priorLabel: string }) {
 
 export function DirectorReportView({ report }: { report: DirectorReport }) {
   if (report.future) {
-    return <section className={`${card} p-6 text-sm text-gray-600`}>{report.notes[0]}</section>;
+    return <StateBlock kind="empty" title="This period has not started yet" cause={report.notes[0] ?? "Nothing has happened to report."} fix={{ label: "Open today", href: "/reports/director" }} />;
   }
   return (
     <div className="space-y-5">
-      {report.brief ? <ControlBar printHref={`/reports/director/${report.view}/brief?week=${report.weekStart}`} periodLabel={report.currentLabel} /> : null}
+      {report.brief ? (
+        <ControlBar
+          periodLabel={report.currentLabel}
+          comparisonLabel={report.priorLabel}
+          generatedAt={report.generatedAt}
+          periods={periodTabs(report.view, report.date, new Date(report.generatedAt))}
+          completeness={{ percent: report.brief.completeness.percent, gaps: report.brief.completeness.tasks.length }}
+          exportHref={`/api/reports/director/${report.view}/export?week=${report.date}`}
+          printHref={`/reports/director/${report.view}/brief?week=${report.date}`}
+        />
+      ) : null}
       {report.brief ? <DirectorBriefView brief={report.brief} title={report.currentLabel} /> : null}
       {report.analysis ? <DirectorAnalysisView a={report.analysis} /> : null}
       {report.brief ? (
-        <div id="detail" className="scroll-mt-32 border-t border-stone-300 pt-5">
+        <div id="detail" className="scroll-mt-28 border-t border-stone-300 pt-5">
           <h2 className="text-base font-bold text-[#17251E]">Full detail</h2>
           <p className="text-xs text-stone-500">The complete period report: every table behind the brief, as before.</p>
         </div>
@@ -97,7 +109,7 @@ export function DirectorReportView({ report }: { report: DirectorReport }) {
       <section className={`${card} p-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] uppercase tracking-wider text-gray-400">{report.title}</p>
+            <p className="text-[11px] uppercase tracking-wider text-gray-500">{report.title}</p>
             <h2 className="text-lg font-bold text-[#17251E]">{report.currentLabel}</h2>
             <p className="text-xs text-gray-500">Compared with {report.priorLabel}. Generated {new Date(report.generatedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })} (Harare).</p>
           </div>

@@ -21,10 +21,15 @@ const CUSTOMERS = ["Sample Store A", "Sample Store B", "Sample Store C", "Sample
 export function fixtureBriefing(): { brief: DirectorBrief; analysis: DirectorAnalysis; title: string } {
   const scope = "on Monday 21 Dec (sample)";
   const needsYou = buildNeedsYou({
-    awaitingApproval: [
-      { id: "fx-o1", reference: "ORD-SAMPLE-0001", customer: CUSTOMERS[0], valueUsd: "1842.50", ageDays: 1 },
-      { id: "fx-o2", reference: "ORD-SAMPLE-0002", customer: CUSTOMERS[1], valueUsd: "612.00", ageDays: 0 },
-    ],
+    awaitingApproval: [],
+    approvalRequests: [{ id: "fx-a1", module: "QUOTATIONS", record: "QT-SAMPLE-0007 · Sample Store B", valueUsd: "612.00", ageDays: 1 }],
+    overdue: {
+      total: 2,
+      rows: [
+        { id: "fx-o1", reference: "ORD-SAMPLE-0001", customer: CUSTOMERS[0], due: "2026-12-18", daysLate: 3, valueUsd: "1842.50" },
+        { id: "fx-o2", reference: "ORD-SAMPLE-0002", customer: CUSTOMERS[1], due: "2026-12-20", daysLate: 1, valueUsd: "240.00" },
+      ],
+    },
     invoicingBacklog: { count: 3, oldestDays: 2, first: { id: "fx-o3", reference: "ORD-SAMPLE-0003", customer: CUSTOMERS[2] } },
     unsettled: [{ tripId: "fx-t1", reference: "TRP-SAMPLE-01", issuedUsd: "180.00", otherCurrencies: ["ZWG 1500.00"], ageHours: 52, overdue: true }],
     openClaims: { count: 2, exposureUsd: "96.40", oldestDays: 5 },
@@ -37,7 +42,7 @@ export function fixtureBriefing(): { brief: DirectorBrief; analysis: DirectorAna
   const completeness = buildCompleteness({ trips: { total: 5, complete: 3, partial: 1, notComputed: 1, provisional: 2 }, missingCostLines: 3, invoicesWithoutTripCost: 2, unpricedPickingLines: 0, unpricedOrderLines: 1, canSeeCosts: true });
   const brief: DirectorBrief = {
     sentences: buildBrief({ scope, priorLabel: "Monday 14 Dec (sample)", invoiced: { current: 5230.4, previous: 4810 }, ordersReceived: { current: 9, previous: 7 }, shortage: { unavailableUsd: 214.6, availabilityRate: 95.9, confirmedLostUsd: 64.6, awaitingUsd: 150 }, rejections: { deliveries: 1, rejectedUsd: 38.25 }, contribution: { completeTrips: 3, amountUsd: 1104.32, provisional: 2, partialTrips: 1 }, needsYou, completeness }),
-    ladder: buildLadder({ scope, ordered: { valueUsd: "6120.75", orders: 9, unpricedLines: 1, otherCurrencyOrders: 0 }, approved: { valueUsd: "5480.00", orders: 7, unpricedLines: 0, otherCurrencyOrders: 0 }, delivered: { valueUsd: "4975.10", deliveries: 4, unpricedLines: 0 }, invoiced: { valueUsd: "5230.40", invoices: 5, otherCurrencyInvoices: 1 } }),
+    ladder: buildLadder({ scope, approvalRecorded: false, ordered: { valueUsd: "6120.75", orders: 9, unpricedLines: 1, otherCurrencyOrders: 0 }, approved: { valueUsd: "5480.00", orders: 7, unpricedLines: 0, otherCurrencyOrders: 0 }, delivered: { valueUsd: "4975.10", deliveries: 4, unpricedLines: 0 }, invoiced: { valueUsd: "5230.40", invoices: 5, otherCurrencyInvoices: 1 } }),
     needsYou,
     money: buildMoney({ scope, invoiced: { usd: "5230.40", count: 5, otherCurrency: 1 }, contribution: { completeTrips: 3, amount: "1104.32", provisional: 2, partialTrips: 1, partialAmount: "210.00", notComputed: 1, trips: 5 }, lost: { confirmedUsd: "64.60", confirmedCount: 2, awaitingUsd: "150.00", awaitingCount: 4 }, claims: { raisedUsd: "40.00", raisedCount: 1, openNowUsd: "96.40", openNowCount: 2, otherCurrencies: [] }, returnsAtDeliveryUsd: "38.25", creditNotes: { usd: "0.00", count: 0, otherCurrency: 0 }, unsettledCashUsd: "180.00", unsettledTrips: 1 }),
     completeness,
@@ -46,14 +51,13 @@ export function fixtureBriefing(): { brief: DirectorBrief; analysis: DirectorAna
 
   const events: FlowEvent[] = [];
   const stageHours: [FlowEvent["stage"], number[]][] = [
-    ["approval", [2, 5, 9, 26, 30, 4, 7]],
-    ["to-picking", [1, 2, 1.5, 3, 2.5, 4]],
+    ["to-picking", [3, 6, 10.5, 29, 32.5, 8, 11]],
     ["picking", [0.5, 0.8, 1.2, 0.6, 0.9]],
     ["to-departure", [18, 22, 6, 30, 14, 20]],
     ["on-road", [3, 4, 2]],
   ];
   stageHours.forEach(([stage, hs]) => hs.forEach((h, i) => events.push({ stage, start: at(0), end: at(h), orderId: `fx-o${i + 1}`, reference: `ORD-SAMPLE-${String(i + 1).padStart(4, "0")}`, customer: CUSTOMERS[i % 4] })));
-  const flow = buildFlow(events, { approval: { count: 4, oldestHours: 30 }, "to-picking": { count: 2, oldestHours: 5 }, picking: { count: 1, oldestHours: 1 }, "to-departure": { count: 5, oldestHours: 41 }, "on-road": { count: 2, oldestHours: 6 } }, scope);
+  const flow = buildFlow(events, { "to-picking": { count: 6, oldestHours: 30 }, picking: { count: 1, oldestHours: 1 }, "to-departure": { count: 5, oldestHours: 41 }, "on-road": { count: 2, oldestHours: 6 } }, scope);
 
   const shorts: ShortLine[] = [
     { orderId: "fx-o1", reference: "ORD-SAMPLE-0001", customer: CUSTOMERS[0], product: "Sample Cabbage", unit: "EA", requested: 40, found: 25, unavailable: 15, priceUsd: 1.2 },
@@ -93,7 +97,7 @@ export function fixtureBriefing(): { brief: DirectorBrief; analysis: DirectorAna
     trips: trips.trips,
     routes: trips.routes,
     customers: buildCustomers(invoices, deliveries, shorts),
-    insights: buildInsights({ approvals: [], deliveries, shortLines: shorts, trips: trips.trips }, true),
+    insights: buildInsights({ starts: [], deliveries, shortLines: shorts, trips: trips.trips }, true),
     lookback: { from: new Date(T0 - 28 * 86_400_000).toISOString(), to: new Date(T0).toISOString() },
     canSeeCosts: true,
     scope,

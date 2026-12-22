@@ -46,7 +46,7 @@ function TooltipBody(props: { active?: boolean; payload?: Array<{ payload: Row }
 export function EarnedVsLostChart({ series, height = 240 }: { series: EarnedVsLostSeries[]; height?: number }) {
   const [currency, setCurrency] = useState(series[0]?.currency ?? "");
   const active = series.find((s) => s.currency === currency) ?? series[0];
-  if (!active) return <div className="p-10 text-center text-sm text-[#849087]">No invoiced sales or shortages in this period.</div>;
+  if (!active) return <div className="p-10 text-center text-sm text-[#5E6B63]">No invoiced sales or shortages in this period.</div>;
   return (
     <div className="space-y-2">
       {series.length > 1 && (

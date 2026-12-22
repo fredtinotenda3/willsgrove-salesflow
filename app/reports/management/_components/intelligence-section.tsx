@@ -19,7 +19,7 @@ type Assignee = { id: string; name: string; role: string };
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#718078]">{label}</dt>
+      <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#5E6B63]">{label}</dt>
       <dd className="mt-0.5 text-sm text-[#17251E]">{children}</dd>
     </div>
   );
@@ -36,7 +36,7 @@ export function FindingCard({ finding, tracked, assignees, reportName }: { findi
           <span className="rounded-full bg-[#F4F6F4] px-2.5 py-1 text-[#52605A]">{finding.timeframe}</span>
         </div>
       </header>
-      {reportName && <p className="mt-1 text-[11px] text-[#718078]">From: {reportName}</p>}
+      {reportName && <p className="mt-1 text-[11px] text-[#5E6B63]">From: {reportName}</p>}
       <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
         <Field label="Finding">{finding.finding}</Field>
         <Field label="Business impact">{finding.businessImpact}</Field>
@@ -46,7 +46,7 @@ export function FindingCard({ finding, tracked, assignees, reportName }: { findi
           <ul className="space-y-0.5 text-xs">
             {finding.evidence.map((e) => (
               <li key={`${e.label}:${e.value}`}>
-                <span className="text-[#718078]">{e.label}:</span> <span className="font-semibold tabular-nums">{e.value}</span>
+                <span className="text-[#5E6B63]">{e.label}:</span> <span className="font-semibold tabular-nums">{e.value}</span>
               </li>
             ))}
           </ul>

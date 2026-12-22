@@ -31,7 +31,7 @@ export default async function InvoiceReconciliationReportsPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Invoice Reconciliation / Reports</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Invoice Reconciliation / Reports</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Reconciliation Reports</h2>
           </div>
         </header>
@@ -57,7 +57,7 @@ export default async function InvoiceReconciliationReportsPage() {
           <InvoiceExceptionTable title="Unmatched SAP invoices" icon={HelpCircle} invoices={reports.unmatchedInvoices} />
           <InvoiceExceptionTable title="Reconciliation exceptions" icon={TriangleAlert} invoices={reports.reconciliationExceptions} />
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>
@@ -91,7 +91,7 @@ function StatTile({
       </div>
       <div>
         <p className="text-lg font-bold text-[#17251E]">{value}</p>
-        <p className="text-xs text-gray-400">{label}</p>
+        <p className="text-xs text-gray-500">{label}</p>
       </div>
     </div>
   );
@@ -102,26 +102,26 @@ function ReportTable({ title, rows, collapsedByDefault }: { title: string; rows:
     <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
       <div className="border-b border-gray-100 px-6 py-4">
         <h2 className="text-sm font-bold text-[#17251E]">
-          {title} <span className="text-gray-400">({rows.length})</span>
+          {title} <span className="text-gray-500">({rows.length})</span>
         </h2>
       </div>
       {rows.length === 0 ? (
-        <p className="px-6 py-6 text-xs text-gray-400">None.</p>
+        <p className="px-6 py-6 text-xs text-gray-500">None.</p>
       ) : (
         <details open={!collapsedByDefault}>
-          <summary className="cursor-pointer px-6 py-2 text-xs text-gray-400">
+          <summary className="cursor-pointer px-6 py-2 text-xs text-gray-500">
             {collapsedByDefault ? "Show rows" : "Hide rows"}
           </summary>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr className="border-y border-gray-100 bg-gray-50/70">
-                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Order</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Customer</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Product</th>
-                  <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Authorized</th>
-                  <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Invoiced</th>
-                  <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Remaining</th>
+                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Order</th>
+                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Customer</th>
+                  <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Product</th>
+                  <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Authorized</th>
+                  <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Invoiced</th>
+                  <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Remaining</th>
                 </tr>
               </thead>
               <tbody>
@@ -135,7 +135,7 @@ function ReportTable({ title, rows, collapsedByDefault }: { title: string; rows:
                     <td className="px-6 py-3 text-xs text-gray-600">{row.customerName}</td>
                     <td className="px-6 py-3 text-xs text-gray-600">
                       {row.productDescription}
-                      {row.sapItemCodeSnapshot && <span className="ml-1 text-[10px] text-gray-400">({row.sapItemCodeSnapshot})</span>}
+                      {row.sapItemCodeSnapshot && <span className="ml-1 text-[10px] text-gray-500">({row.sapItemCodeSnapshot})</span>}
                     </td>
                     <td className="whitespace-nowrap px-6 py-3 text-right text-xs text-gray-600">{row.authorizedQuantity}</td>
                     <td className="whitespace-nowrap px-6 py-3 text-right text-xs text-gray-600">{row.invoicedQuantity}</td>
@@ -165,19 +165,19 @@ function InvoiceExceptionTable({
       <div className="flex items-center gap-2 border-b border-gray-100 px-6 py-4">
         <Icon size={16} />
         <h2 className="text-sm font-bold text-[#17251E]">
-          {title} <span className="text-gray-400">({invoices.length})</span>
+          {title} <span className="text-gray-500">({invoices.length})</span>
         </h2>
       </div>
       {invoices.length === 0 ? (
-        <p className="px-6 py-6 text-xs text-gray-400">None.</p>
+        <p className="px-6 py-6 text-xs text-gray-500">None.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr className="border-y border-gray-100 bg-gray-50/70">
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">SAP invoice</th>
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Customer</th>
-                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
+                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">SAP invoice</th>
+                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Customer</th>
+                <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
                 <th className="px-6 py-3" />
               </tr>
             </thead>

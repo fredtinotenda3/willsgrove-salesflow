@@ -84,7 +84,7 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Invoice Claims / Dashboard</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Invoice Claims / Dashboard</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Claims Dashboard</h2>
           </div>
         </header>
@@ -143,11 +143,11 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
           </SectionCard>
 
           <form method="get" className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E7ECE7] bg-white p-4" aria-label="Date range for reason analysis">
-            <label className="text-xs font-semibold text-[#718078]">From<input type="date" name="dateFrom" defaultValue={dateFrom ?? ""} className="mt-1 block rounded-lg border border-[#E7ECE7] px-3 py-2 text-sm text-[#17251E]" /></label>
-            <label className="text-xs font-semibold text-[#718078]">To<input type="date" name="dateTo" defaultValue={dateTo ?? ""} className="mt-1 block rounded-lg border border-[#E7ECE7] px-3 py-2 text-sm text-[#17251E]" /></label>
+            <label className="text-xs font-semibold text-[#5E6B63]">From<input type="date" name="dateFrom" defaultValue={dateFrom ?? ""} className="mt-1 block rounded-lg border border-[#E7ECE7] px-3 py-2 text-sm text-[#17251E]" /></label>
+            <label className="text-xs font-semibold text-[#5E6B63]">To<input type="date" name="dateTo" defaultValue={dateTo ?? ""} className="mt-1 block rounded-lg border border-[#E7ECE7] px-3 py-2 text-sm text-[#17251E]" /></label>
             <button type="submit" className="rounded-lg bg-[#17251E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#223A2E]">Apply</button>
-            {(dateFrom || dateTo) && <Link href="/invoice-claims/dashboard" className="py-2 text-sm font-semibold text-[#718078] hover:text-[#17251E]">Clear</Link>}
-            <p className="basis-full text-[11px] text-[#718078]">The date range (by claim date) applies to the lost-sales and reason analysis below. The counts, composition and exposure tables above and below it show all claims.</p>
+            {(dateFrom || dateTo) && <Link href="/invoice-claims/dashboard" className="py-2 text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">Clear</Link>}
+            <p className="basis-full text-[11px] text-[#5E6B63]">The date range (by claim date) applies to the lost-sales and reason analysis below. The counts, composition and exposure tables above and below it show all claims.</p>
           </form>
 
           <UnifiedLostSalesSummary unified={unifiedReport.unified} periodLabel={periodLabel} />
@@ -157,7 +157,7 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
           <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <SectionCard title="Financial impact" description="Claimed vs approved vs actually credited by SAP, one chart per currency -- never blended">
               {dashboard.exposureByCurrency.length === 0 ? (
-                <p className="p-10 text-center text-sm text-[#849087]">No claims yet.</p>
+                <p className="p-10 text-center text-sm text-[#5E6B63]">No claims yet.</p>
               ) : (
                 <div className="space-y-4">
                   {dashboard.exposureByCurrency.map((row) => (
@@ -181,7 +181,7 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
                     <span className="font-semibold text-gray-700">{count}</span>
                   </li>
                 ))}
-                {categoryEntries.length === 0 && <li className="text-gray-400">No claims yet.</li>}
+                {categoryEntries.length === 0 && <li className="text-gray-500">No claims yet.</li>}
               </ul>
             </div>
 
@@ -194,7 +194,7 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
                     <span className="font-semibold text-gray-700">{row.claimCount}</span>
                   </li>
                 ))}
-                {dashboard.byCustomer.length === 0 && <li className="text-gray-400">No claims yet.</li>}
+                {dashboard.byCustomer.length === 0 && <li className="text-gray-500">No claims yet.</li>}
               </ul>
             </div>
 
@@ -207,7 +207,7 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
                     <span className="font-semibold text-gray-700">{row.claimLineCount} claim lines ({row.qualityIssueCount} quality)</span>
                   </li>
                 ))}
-                {dashboard.byProduct.length === 0 && <li className="text-gray-400">No disputed lines yet.</li>}
+                {dashboard.byProduct.length === 0 && <li className="text-gray-500">No disputed lines yet.</li>}
               </ul>
             </div>
 
@@ -220,18 +220,18 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
                     <span className="font-semibold text-gray-700">{row.claimCount}</span>
                   </li>
                 ))}
-                {dashboard.byResponsibleDepartment.length === 0 && <li className="text-gray-400">No resolution has named a responsible department yet.</li>}
+                {dashboard.byResponsibleDepartment.length === 0 && <li className="text-gray-500">No resolution has named a responsible department yet.</li>}
               </ul>
             </div>
           </section>
 
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
             <h3 className="text-sm font-bold text-[#17251E]">Financial exposure by currency</h3>
-            <p className="mt-1 text-[11px] text-gray-400">Never converted between currencies. &ldquo;Potential&rdquo; and &ldquo;approved&rdquo; are internal estimates; &ldquo;Actual SAP credited&rdquo; is the sum of credit notes recorded against these claims. Claims are not credit notes.</p>
+            <p className="mt-1 text-[11px] text-gray-500">Never converted between currencies. &ldquo;Potential&rdquo; and &ldquo;approved&rdquo; are internal estimates; &ldquo;Actual SAP credited&rdquo; is the sum of credit notes recorded against these claims. Claims are not credit notes.</p>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="text-gray-400">
+                  <tr className="text-gray-500">
                     <th className="py-2 pr-4 font-semibold uppercase tracking-wider">Currency</th>
                     <th className="py-2 pr-4 text-right font-semibold uppercase tracking-wider">Claims</th>
                     <th className="py-2 pr-4 text-right font-semibold uppercase tracking-wider">Potential credit exposure</th>
@@ -251,7 +251,7 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
                   ))}
                   {dashboard.exposureByCurrency.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="py-4 text-center text-gray-400">No claims yet.</td>
+                      <td colSpan={5} className="py-4 text-center text-gray-500">No claims yet.</td>
                     </tr>
                   )}
                 </tbody>
@@ -269,7 +269,7 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
             <div className="rounded-xl border border-[#E8EBE6] bg-white p-5">
               <h3 className="text-sm font-bold text-[#17251E]">Repeat complaints</h3>
               {dashboard.repeatComplaintCustomers.length === 0 ? (
-                <p className="mt-2 text-xs text-gray-400">No customer has filed more than one claim yet.</p>
+                <p className="mt-2 text-xs text-gray-500">No customer has filed more than one claim yet.</p>
               ) : (
                 <ul className="mt-2 space-y-1.5 text-xs">
                   {dashboard.repeatComplaintCustomers.slice(0, 10).map((row) => (
@@ -283,7 +283,7 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
             </div>
           </section>
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

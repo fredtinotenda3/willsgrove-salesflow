@@ -216,15 +216,15 @@ export default function OrdersPage() {
         {/* Header */}
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Sales Management / Orders</p>
+            <p className="text-xs text-gray-500">Workspace / Sales Management / Orders</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Orders</h2>
           </div>
 
           <div className="flex items-center gap-5">
-            <button className="text-gray-400 hover:text-gray-700">
+            <button className="text-gray-500 hover:text-gray-700">
               <Search size={19} />
             </button>
-            <button className="relative text-gray-400 hover:text-gray-700">
+            <button className="relative text-gray-500 hover:text-gray-700">
               <Bell size={19} />
               <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" />
             </button>
@@ -272,7 +272,7 @@ export default function OrdersPage() {
                     </div>
                   </div>
                   <h3 className="mt-4 text-3xl font-bold text-[#17251E]">{card.value === null ? "—" : card.value}</h3>
-                  <p className="mt-2 flex items-center gap-1 text-[11px] text-gray-400">
+                  <p className="mt-2 flex items-center gap-1 text-[11px] text-gray-500">
                     {card.note}
                     {card.href && <ArrowUpRight size={12} />}
                   </p>
@@ -296,7 +296,7 @@ export default function OrdersPage() {
             {/* Table heading */}
             <div className="p-6">
               <h2 className="text-[15px] font-bold text-[#17251E]">Customer Orders</h2>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-gray-500">
                 View and manage incoming customer purchase orders.
               </p>
             </div>
@@ -312,17 +312,17 @@ export default function OrdersPage() {
                   className={`shrink-0 border-b-2 py-4 text-xs font-medium transition ${
                     activeView === view
                       ? "border-[#28583F] text-[#28583F]"
-                      : "border-transparent text-gray-400 hover:text-gray-700"
+                      : "border-transparent text-gray-500 hover:text-gray-700"
                   }`}
                 >
                   {ORDER_VIEW_LABELS[view]}
                 </button>
               ))}
               <span className="h-5 w-px shrink-0 bg-gray-200" aria-hidden />
-              <Link href="/fulfilment" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-400 hover:text-gray-700">
+              <Link href="/fulfilment" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
                 Picking <ArrowUpRight size={12} />
               </Link>
-              <Link href="/deliveries" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-400 hover:text-gray-700">
+              <Link href="/deliveries" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
                 Dispatched <ArrowUpRight size={12} />
               </Link>
             </div>
@@ -330,17 +330,17 @@ export default function OrdersPage() {
             {/* Search bar */}
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-6 py-4">
               <div className="relative w-full max-w-md">
-                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
                 <input
                   type="text"
                   placeholder="Search by order reference, PO reference or customer..."
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-4 text-xs outline-none transition placeholder:text-gray-400 focus:border-[#7C9D87] focus:ring-2 focus:ring-green-50"
+                  className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-4 text-xs outline-none transition placeholder:text-gray-500 focus:border-[#7C9D87] focus:ring-2 focus:ring-green-50"
                 />
               </div>
 
-              <p className="whitespace-nowrap text-[11px] text-gray-400">
+              <p className="whitespace-nowrap text-[11px] text-gray-500">
                 {pagination.totalItems} order{pagination.totalItems === 1 ? "" : "s"} found
               </p>
             </div>
@@ -357,34 +357,34 @@ export default function OrdersPage() {
               <table className="w-full text-center">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/70">
-                    <th scope="col" className="w-12 px-3 py-4 text-center text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th scope="col" className="w-12 px-3 py-4 text-center text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       #
                     </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Order Reference
                     </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Customer
                     </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Received
                     </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Source
                     </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Order Date
                     </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Delivery
                     </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Amount
                     </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Status
                     </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Action
                     </th>
                   </tr>
@@ -394,7 +394,7 @@ export default function OrdersPage() {
                   {loading && (
                     <tr>
                       <td colSpan={10} className="px-6 py-16 text-center">
-                        <div className="flex flex-col items-center gap-2 text-gray-400">
+                        <div className="flex flex-col items-center gap-2 text-gray-500">
                           <Loader2 size={22} className="animate-spin" />
                           <p className="text-xs">Loading orders...</p>
                         </div>
@@ -421,7 +421,7 @@ export default function OrdersPage() {
                           </tr>
                         )}
                         <tr className="border-b border-gray-50 transition hover:bg-gray-50/70">
-                          <td className="w-12 px-3 py-4 text-center text-xs font-semibold tabular-nums text-gray-400">
+                          <td className="w-12 px-3 py-4 text-center text-xs font-semibold tabular-nums text-gray-500">
                             {rowNumber(pagination.page, pagination.pageSize, index)}
                           </td>
                           <td className="whitespace-nowrap px-6 py-4">
@@ -431,7 +431,7 @@ export default function OrdersPage() {
                             >
                               {order.reference}
                             </Link>
-                            <p className="mt-1 text-[10px] text-gray-400">
+                            <p className="mt-1 text-[10px] text-gray-500">
                               {order.lineCount} line item{order.lineCount === 1 ? "" : "s"}
                               {order.isDemo && " · Demo"}
                             </p>
@@ -511,7 +511,7 @@ export default function OrdersPage() {
                               href={`/orders/${order.id}`}
                               title={`View ${order.reference}`}
                               aria-label={`View order ${order.reference}`}
-                              className="inline-flex text-gray-400 transition hover:text-[#28583F]"
+                              className="inline-flex text-gray-500 transition hover:text-[#28583F]"
                             >
                               <Eye size={17} />
                             </Link>
@@ -527,7 +527,7 @@ export default function OrdersPage() {
                         <div className="flex flex-col items-center">
                           <Search size={25} className="text-gray-300" />
                           <p className="mt-3 text-sm font-semibold text-gray-600">No orders found</p>
-                          <p className="mt-1 text-xs text-gray-400">
+                          <p className="mt-1 text-xs text-gray-500">
                             Try another tab or search. Orders being picked are on{" "}
                             <Link href="/fulfilment" className="font-semibold text-[#28583F] hover:underline">Picking</Link>, dispatched ones on{" "}
                             <Link href="/deliveries" className="font-semibold text-[#28583F] hover:underline">Dispatch</Link> and{" "}
@@ -545,7 +545,7 @@ export default function OrdersPage() {
           </section>
 
           {/* Footer */}
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

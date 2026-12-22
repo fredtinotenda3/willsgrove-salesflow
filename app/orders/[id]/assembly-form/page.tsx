@@ -92,11 +92,11 @@ export default async function AssemblyFormPage({ params }: RouteParams) {
             <div>
               <h1 className="text-lg font-bold tracking-tight text-[#17251E]">{COMPANY_NAME}</h1>
               <p className="mt-0.5 text-xs text-gray-500">{COMPANY_ADDRESS}</p>
-              <p className="mt-0.5 text-[10px] text-gray-400">{COMPANY_TAGLINE}</p>
+              <p className="mt-0.5 text-[10px] text-gray-500">{COMPANY_TAGLINE}</p>
             </div>
             <div className="text-right">
               <p className="text-sm font-bold uppercase tracking-wide text-[#17251E]">Warehouse Assembly Form</p>
-              <p className="mt-1 text-[10px] text-gray-400">Not an invoice or SAP handover document</p>
+              <p className="mt-1 text-[10px] text-gray-500">Not an invoice or SAP handover document</p>
             </div>
           </header>
 
@@ -191,7 +191,7 @@ export default async function AssemblyFormPage({ params }: RouteParams) {
             </div>
           </section>
 
-          <footer className="mt-10 border-t border-gray-100 pt-3 text-[10px] text-gray-400">
+          <footer className="mt-10 border-t border-gray-100 pt-3 text-[10px] text-gray-500">
             Return this completed form to the salesperson. Found and unavailable quantities will be recorded in
             SalesFlow&apos;s Fulfilment section exactly as written here.
           </footer>

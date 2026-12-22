@@ -65,7 +65,7 @@ export default async function FinancialExposureReportPage({ searchParams }: Rout
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Invoice Claims &amp; Financial Exposure</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Invoice Claims &amp; Financial Exposure</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Invoice Claims &amp; Financial Exposure</h2>
           </div>
         </header>
@@ -130,7 +130,7 @@ export default async function FinancialExposureReportPage({ searchParams }: Rout
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="text-[11px] uppercase tracking-wide text-[#849087]">
+                    <thead className="text-[11px] uppercase tracking-wide text-[#5E6B63]">
                       <tr>
                         <th className="py-2 pr-4">Currency</th>
                         <th className="py-2 pr-4">Potential</th>
@@ -185,17 +185,17 @@ export default async function FinancialExposureReportPage({ searchParams }: Rout
 
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-6">
             <h2 className="text-sm font-bold text-[#17251E]">Lost sales, by source</h2>
-            <p className="mt-1 text-xs text-[#849087]">{report.lostSalesBySource.note}</p>
+            <p className="mt-1 text-xs text-[#5E6B63]">{report.lostSalesBySource.note}</p>
             <div className="mt-4 grid grid-cols-1 gap-6 xl:grid-cols-3">
               <div>
                 <p className="text-xs font-semibold text-[#17251E]">{report.lostSalesBySource.sourceA.label}</p>
-                <p className="mt-1 text-[11px] text-[#849087]">{report.lostSalesBySource.sourceA.description}</p>
+                <p className="mt-1 text-[11px] text-[#5E6B63]">{report.lostSalesBySource.sourceA.description}</p>
                 {report.lostSalesBySource.sourceA.exposureByCurrency.length === 0 ? (
                   <EmptyState message="No claim exposure recorded." />
                 ) : (
                   <div className="mt-3 overflow-x-auto">
                     <table className="w-full text-left text-sm">
-                      <thead className="text-[11px] uppercase tracking-wide text-[#849087]">
+                      <thead className="text-[11px] uppercase tracking-wide text-[#5E6B63]">
                         <tr>
                           <th className="py-2 pr-4">Currency</th>
                           <th className="py-2">Affected value (estimate/exposure)</th>
@@ -215,7 +215,7 @@ export default async function FinancialExposureReportPage({ searchParams }: Rout
               </div>
               <div>
                 <p className="text-xs font-semibold text-[#17251E]">{report.lostSalesBySource.sourceB.label}</p>
-                <p className="mt-1 text-[11px] text-[#849087]">{report.lostSalesBySource.sourceB.description}</p>
+                <p className="mt-1 text-[11px] text-[#5E6B63]">{report.lostSalesBySource.sourceB.description}</p>
                 <div className="mt-3 space-y-2 text-sm">
                   <Row label="Estimated supply lost sales value" value={formatCurrencyAmount("USD", report.lostSalesBySource.sourceB.estimatedValue)} />
                   <Row label="Lost-sale records priced" value={String(report.lostSalesBySource.sourceB.recordsWithEstimate)} />
@@ -224,13 +224,13 @@ export default async function FinancialExposureReportPage({ searchParams }: Rout
               </div>
               <div>
                 <p className="text-xs font-semibold text-[#17251E]">{report.lostSalesBySource.sourceC.label}</p>
-                <p className="mt-1 text-[11px] text-[#849087]">{report.lostSalesBySource.sourceC.description}</p>
+                <p className="mt-1 text-[11px] text-[#5E6B63]">{report.lostSalesBySource.sourceC.description}</p>
                 {report.lostSalesBySource.sourceC.byCurrency.length === 0 ? (
                   <EmptyState message="No confirmed-loss returns recorded." />
                 ) : (
                   <div className="mt-3 overflow-x-auto">
                     <table className="w-full text-left text-sm">
-                      <thead className="text-[11px] uppercase tracking-wide text-[#849087]">
+                      <thead className="text-[11px] uppercase tracking-wide text-[#5E6B63]">
                         <tr>
                           <th className="py-2 pr-4">Currency</th>
                           <th className="py-2">Confirmed loss value</th>

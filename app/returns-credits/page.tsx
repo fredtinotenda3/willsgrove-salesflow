@@ -48,7 +48,7 @@ export default async function ReturnsCreditsPage({ searchParams }: RouteParams) 
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Returns & Credits</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Returns & Credits</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Returns & Credit Notes</h2>
           </div>
           <div className="flex items-center gap-2">
@@ -106,7 +106,7 @@ export default async function ReturnsCreditsPage({ searchParams }: RouteParams) 
               <div className="px-6 py-14 text-center">
                 <Undo2 size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing here</p>
-                <p className="mt-1 text-xs text-gray-400">
+                <p className="mt-1 text-xs text-gray-500">
                   No credit notes match this filter. Record one against a claim, or import an SAP credit note export to get started.
                 </p>
               </div>
@@ -115,11 +115,11 @@ export default async function ReturnsCreditsPage({ searchParams }: RouteParams) 
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Credit note</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Base invoice</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Claim</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Amount</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Credit note</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Base invoice</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Claim</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Amount</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -128,7 +128,7 @@ export default async function ReturnsCreditsPage({ searchParams }: RouteParams) 
                       <tr key={creditNote.id} className="border-b border-gray-50">
                         <td className="whitespace-nowrap px-6 py-4">
                           <p className="text-xs font-semibold text-[#173D2E]">{creditNote.sapCreditNoteDocNum}</p>
-                          {creditNote.sapCreditNoteDocEntry && <p className="text-[10px] text-gray-400">DocEntry {creditNote.sapCreditNoteDocEntry}</p>}
+                          {creditNote.sapCreditNoteDocEntry && <p className="text-[10px] text-gray-500">DocEntry {creditNote.sapCreditNoteDocEntry}</p>}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">
                           {creditNote.sapInvoice ? (
@@ -136,7 +136,7 @@ export default async function ReturnsCreditsPage({ searchParams }: RouteParams) 
                               {creditNote.sapInvoice.sapDocNum}
                             </Link>
                           ) : (
-                            <span className="text-gray-400">Unresolved</span>
+                            <span className="text-gray-500">Unresolved</span>
                           )}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">
@@ -145,7 +145,7 @@ export default async function ReturnsCreditsPage({ searchParams }: RouteParams) 
                               {creditNote.claim.claimReference}
                             </Link>
                           ) : (
-                            <span className="text-gray-400">Not matched</span>
+                            <span className="text-gray-500">Not matched</span>
                           )}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">
@@ -185,7 +185,7 @@ export default async function ReturnsCreditsPage({ searchParams }: RouteParams) 
                 <ChevronLeft size={14} />
                 Previous
               </Link>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-500">
                 Page {safePage} of {totalPages}
               </p>
               <Link
@@ -201,7 +201,7 @@ export default async function ReturnsCreditsPage({ searchParams }: RouteParams) 
             </nav>
           )}
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

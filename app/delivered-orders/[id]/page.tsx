@@ -51,7 +51,7 @@ function formatDate(value: string | null): string {
 function Field({ label, value }: { label: string; value: string | null }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wide text-[#A4ACA4]">{label}</p>
+      <p className="text-[10px] uppercase tracking-wide text-[#5E6B63]">{label}</p>
       <p className="text-sm font-medium text-[#17251E]">{value ?? "Not Available"}</p>
     </div>
   );
@@ -98,7 +98,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
             {/* Part 3: breadcrumbs as real navigation, not plain text. */}
-            <nav aria-label="Breadcrumb" className="text-xs text-gray-400">
+            <nav aria-label="Breadcrumb" className="text-xs text-gray-500">
               <Link href="/" className="hover:text-[#173D2E] hover:underline">Workspace</Link>
               {" / "}
               <Link href="/delivered-orders" className="hover:text-[#173D2E] hover:underline">Delivered Orders</Link>
@@ -115,7 +115,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
             title={`Invoice ${invoice.sapDocNum}`}
             description="Complete lifecycle: purchase order, picking, invoicing, dispatch, delivery outcome and any claim raised against it."
             actions={
-              <Link href="/delivered-orders" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/delivered-orders" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 <ArrowLeft size={14} /> Back to Delivered Orders
               </Link>
             }
@@ -174,12 +174,12 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                 <Table className="table-fixed text-xs">
                   <TableHeader>
                     <TableRow className="bg-[#F7F8F6] hover:bg-[#F7F8F6]">
-                      <TableHead className="w-8 px-3 text-[10px] uppercase tracking-wide text-[#849087]">#</TableHead>
-                      <TableHead className="px-3 text-[10px] uppercase tracking-wide text-[#849087]">Product</TableHead>
-                      <TableHead className="w-24 px-3 text-right text-[10px] uppercase tracking-wide text-[#849087]">Qty</TableHead>
-                      <TableHead className="w-24 px-3 text-right text-[10px] uppercase tracking-wide text-[#849087]">Unit price</TableHead>
-                      <TableHead className="hidden w-24 px-3 text-right text-[10px] uppercase tracking-wide text-[#849087] md:table-cell">Tax</TableHead>
-                      <TableHead className="w-28 px-3 text-right text-[10px] uppercase tracking-wide text-[#849087]">Line total</TableHead>
+                      <TableHead className="w-8 px-3 text-[10px] uppercase tracking-wide text-[#5E6B63]">#</TableHead>
+                      <TableHead className="px-3 text-[10px] uppercase tracking-wide text-[#5E6B63]">Product</TableHead>
+                      <TableHead className="w-24 px-3 text-right text-[10px] uppercase tracking-wide text-[#5E6B63]">Qty</TableHead>
+                      <TableHead className="w-24 px-3 text-right text-[10px] uppercase tracking-wide text-[#5E6B63]">Unit price</TableHead>
+                      <TableHead className="hidden w-24 px-3 text-right text-[10px] uppercase tracking-wide text-[#5E6B63] md:table-cell">Tax</TableHead>
+                      <TableHead className="w-28 px-3 text-right text-[10px] uppercase tracking-wide text-[#5E6B63]">Line total</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -188,7 +188,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                         <TableCell className="px-3 align-top">{l.lineNumber}</TableCell>
                         <TableCell className="px-3 align-top whitespace-normal">
                           {l.description}
-                          {l.sapItemCode && <span className="ml-1 text-[#A4ACA4]">({l.sapItemCode})</span>}
+                          {l.sapItemCode && <span className="ml-1 text-[#5E6B63]">({l.sapItemCode})</span>}
                         </TableCell>
                         <TableCell className="px-3 text-right align-top tabular-nums">{l.requestedQuantity}</TableCell>
                         <TableCell className="px-3 text-right align-top tabular-nums">{l.unitPrice ?? "-"}</TableCell>
@@ -237,7 +237,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                     </div>
                     <div className="overflow-x-auto rounded-lg border border-[#F0F2EF]">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#849087]">
+                        <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#5E6B63]">
                           <tr>
                             <th className="px-3 py-2">Product</th>
                             <th className="px-3 py-2 text-right">Requested</th>
@@ -249,7 +249,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                         <tbody className="divide-y divide-[#F0F2EF]">
                           {session.lines.map((line, i) => (
                             <tr key={i}>
-                              <td className="px-3 py-2">{line.description} {line.sapItemCode && <span className="text-[#A4ACA4]">({line.sapItemCode})</span>}</td>
+                              <td className="px-3 py-2">{line.description} {line.sapItemCode && <span className="text-[#5E6B63]">({line.sapItemCode})</span>}</td>
                               <td className="px-3 py-2 text-right tabular-nums">{line.requestedQuantity}</td>
                               <td className="px-3 py-2 text-right tabular-nums">{line.foundQuantity ?? "-"}</td>
                               <td className="px-3 py-2 text-right tabular-nums">{line.unavailableQuantity ?? "-"}</td>
@@ -296,7 +296,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
             </div>
             <div className="overflow-x-auto rounded-lg border border-[#E7ECE7]">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#849087]">
+                <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#5E6B63]">
                   <tr>
                     <th className="px-3 py-2">#</th>
                     <th className="px-3 py-2">Product code</th>
@@ -344,7 +344,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                     </div>
                     <div className="overflow-x-auto rounded-lg border border-[#F0F2EF]">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#849087]">
+                        <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#5E6B63]">
                           <tr>
                             <th className="px-3 py-2">Product</th>
                             <th className="px-3 py-2 text-right">Invoiced qty</th>
@@ -359,7 +359,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                             const diff = invoiced !== null ? (dispatched - invoiced).toFixed(4) : null;
                             return (
                               <tr key={i}>
-                                <td className="px-3 py-2">{line.description} {line.sapItemCode && <span className="text-[#A4ACA4]">({line.sapItemCode})</span>}</td>
+                                <td className="px-3 py-2">{line.description} {line.sapItemCode && <span className="text-[#5E6B63]">({line.sapItemCode})</span>}</td>
                                 <td className="px-3 py-2 text-right tabular-nums">{line.invoicedQuantity ?? "Not Available"}</td>
                                 <td className="px-3 py-2 text-right tabular-nums">{line.dispatchedQuantity}</td>
                                 <td className={`px-3 py-2 text-right tabular-nums ${diff && Number(diff) !== 0 ? "font-semibold text-amber-700" : ""}`}>{diff ?? "Not Available"}</td>
@@ -370,7 +370,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                       </table>
                     </div>
                     <div className="mt-3 rounded-lg bg-[#FAFBF9] p-3">
-                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[#849087]">Physical delivery (truck/gate outcome)</p>
+                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[#5E6B63]">Physical delivery (truck/gate outcome)</p>
                       {dispatch.physicalDelivery ? (
                         <div className="space-y-2">
                           <div className="flex items-center gap-2">
@@ -392,7 +392,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                           )}
                         </div>
                       ) : (
-                        <p className="text-xs text-[#849087]">Not Available -- no physical delivery outcome was recorded for this dispatch.</p>
+                        <p className="text-xs text-[#5E6B63]">Not Available -- no physical delivery outcome was recorded for this dispatch.</p>
                       )}
                     </div>
                   </div>
@@ -428,14 +428,14 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                         </Link>
                         <span className="rounded-full bg-[#F2F6F1] px-2 py-0.5 text-[10px] font-semibold text-[#496A42]">{claim.status}</span>
                       </div>
-                      <span className="text-xs text-[#849087]">
+                      <span className="text-xs text-[#5E6B63]">
                         {claim.reportedByName} · {formatDate(claim.createdAt)} · {claim.attachmentCount} attachment(s)
                       </span>
                     </div>
                     <p className="mb-3 text-xs text-[#536158]">{claim.description}</p>
                     <div className="overflow-x-auto rounded-lg border border-[#F0F2EF]">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#849087]">
+                        <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#5E6B63]">
                           <tr>
                             <th className="px-3 py-2">Product</th>
                             <th className="px-3 py-2">Reason</th>
@@ -447,7 +447,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                         <tbody className="divide-y divide-[#F0F2EF]">
                           {claim.lines.map((line, i) => (
                             <tr key={i}>
-                              <td className="px-3 py-2">{line.description ?? "-"} {line.sapItemCode && <span className="text-[#A4ACA4]">({line.sapItemCode})</span>}</td>
+                              <td className="px-3 py-2">{line.description ?? "-"} {line.sapItemCode && <span className="text-[#5E6B63]">({line.sapItemCode})</span>}</td>
                               <td className="px-3 py-2">{line.reasonLabel ?? "Not categorised (historical)"}</td>
                               <td className="px-3 py-2 text-right tabular-nums">{line.rejectedQuantity ?? "-"}</td>
                               <td className="px-3 py-2 text-right tabular-nums">{(line.disputedAmount ? formatCurrencyAmount(invoice.currencyCode, line.disputedAmount) : null) ?? (line.disputedUnitPrice && line.rejectedQuantity ? "see unit price" : "-")}</td>
@@ -476,7 +476,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                   <ol className="space-y-2">
                     {purchaseOrder.statusHistory.map((entry) => (
                       <li key={entry.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#536158]">
-                        <span className="tabular-nums text-[#849087]">{formatDate(entry.createdAt)}</span>
+                        <span className="tabular-nums text-[#5E6B63]">{formatDate(entry.createdAt)}</span>
                         <Badge variant="outline">
                           {entry.fromStatus ? `${ORDER_STATUS_LABELS[entry.fromStatus as OrderStatusValue] ?? entry.fromStatus} → ` : ""}
                           {ORDER_STATUS_LABELS[entry.toStatus as OrderStatusValue] ?? entry.toStatus}
@@ -496,7 +496,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                       <li key={doc.id} className="flex items-center gap-3 px-3 py-2 text-xs">
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold text-[#17251E]" title={doc.originalFileName}>{doc.originalFileName}</p>
-                          <p className="truncate text-[10px] text-[#849087]">
+                          <p className="truncate text-[10px] text-[#5E6B63]">
                             {DOCUMENT_TYPE_LABELS[doc.documentType as DocumentTypeValue] ?? doc.documentType} · {formatFileSize(doc.fileSize)} · {doc.uploadedByName ?? "Not Available"} · {formatDate(doc.createdAt)}
                           </p>
                         </div>
@@ -521,7 +521,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {people.map((p, i) => (
                 <div key={i} className="rounded-lg bg-[#FAFBF9] p-3">
-                  <p className="text-[10px] uppercase tracking-wide text-[#A4ACA4]">{p.role}</p>
+                  <p className="text-[10px] uppercase tracking-wide text-[#5E6B63]">{p.role}</p>
                   <p className="text-sm font-medium text-[#17251E]">{p.name}</p>
                 </div>
               ))}
@@ -532,7 +532,7 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
           <SectionCard title="H. Lifecycle durations" description="Not Available wherever a required timestamp was never recorded -- never assumed to be zero">
             <div className="overflow-x-auto rounded-lg border border-[#E7ECE7]">
               <table className="w-full text-left text-sm">
-                <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#849087]">
+                <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#5E6B63]">
                   <tr>
                     <th className="px-3 py-2">Stage</th>
                     <th className="px-3 py-2">From</th>
@@ -544,9 +544,9 @@ export default async function DeliveredOrderDetailPage({ params }: { params: Pro
                   {durations.map((d, i) => (
                     <tr key={i} className={d.label.startsWith("Total") ? "bg-[#F2F6F1] font-semibold" : ""}>
                       <td className="px-3 py-2">{d.label}</td>
-                      <td className="px-3 py-2 text-[#849087]">{d.fromLabel}</td>
-                      <td className="px-3 py-2 text-[#849087]">{d.toLabel}</td>
-                      <td className={`px-3 py-2 text-right tabular-nums ${d.milliseconds === null ? "text-[#A4ACA4]" : "text-[#17251E]"}`}>{formatDuration(d.milliseconds)}</td>
+                      <td className="px-3 py-2 text-[#5E6B63]">{d.fromLabel}</td>
+                      <td className="px-3 py-2 text-[#5E6B63]">{d.toLabel}</td>
+                      <td className={`px-3 py-2 text-right tabular-nums ${d.milliseconds === null ? "text-[#5E6B63]" : "text-[#17251E]"}`}>{formatDuration(d.milliseconds)}</td>
                     </tr>
                   ))}
                 </tbody>

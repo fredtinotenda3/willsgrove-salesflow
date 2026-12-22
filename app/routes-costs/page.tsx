@@ -58,7 +58,7 @@ export default async function RoutesCostsPage({ searchParams }: { searchParams: 
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Management / Routes &amp; costs</p>
+            <p className="text-xs text-gray-500">Workspace / Management / Routes &amp; costs</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Routes &amp; costs</h2>
           </div>
         </header>
@@ -72,7 +72,7 @@ export default async function RoutesCostsPage({ searchParams }: { searchParams: 
           </section>
           <nav className="flex gap-5 overflow-x-auto border-b border-gray-200" aria-label="Routes and costs sections">
             {TABS.map((t) => (
-              <Link key={t.id} href={`/routes-costs?tab=${t.id}`} aria-current={tab === t.id ? "page" : undefined} className={`shrink-0 border-b-2 py-3 text-sm font-medium ${tab === t.id ? "border-[#28583F] text-[#28583F]" : "border-transparent text-gray-400 hover:text-gray-700"}`}>
+              <Link key={t.id} href={`/routes-costs?tab=${t.id}`} aria-current={tab === t.id ? "page" : undefined} className={`shrink-0 border-b-2 py-3 text-sm font-medium ${tab === t.id ? "border-[#28583F] text-[#28583F]" : "border-transparent text-gray-500 hover:text-gray-700"}`}>
                 {t.label}
               </Link>
             ))}
@@ -119,19 +119,19 @@ async function ProductsTab({ page, q, filter, href }: { page: number; q: string;
       <SearchForm tab="products" q={q} filter={filter} filters={[{ value: "all", label: "All products" }, { value: "missing", label: "Cost not loaded" }, { value: "loaded", label: "Cost loaded" }]} />
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+          <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
             <tr><th className="px-6 py-2.5">Product</th><th className="px-3 py-2.5">Unit</th><th className="px-3 py-2.5">Current USD cost</th><th className="px-3 py-2.5">Recent history</th><th className="px-6 py-2.5">Add</th></tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
             {rows.length === 0 ? <tr><td colSpan={5} className="px-6 py-6 text-center text-gray-500">No products match.</td></tr> : null}
             {rows.map((r) => (
               <tr key={r.id} className="align-top">
-                <td className="px-6 py-3"><p className="font-semibold text-[#17251E]">{r.itemName}</p><p className="text-gray-400">{r.sapItemCode}</p></td>
+                <td className="px-6 py-3"><p className="font-semibold text-[#17251E]">{r.itemName}</p><p className="text-gray-500">{r.sapItemCode}</p></td>
                 <td className="px-3 py-3">{r.unitOfMeasure ?? <span className="text-amber-700">none</span>}</td>
                 <td className="px-3 py-3 tabular-nums">
-                  {r.currentUsd ? <><span className="font-semibold">USD {r.currentUsd.unitCost}</span><br /><span className="text-gray-400">from {r.currentUsd.effectiveFrom} · {r.currentUsd.source === "IMPORT" ? "import" : "manual"} · {r.currentUsd.enteredBy}</span></> : <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold text-gray-500">Cost not loaded</span>}
+                  {r.currentUsd ? <><span className="font-semibold">USD {r.currentUsd.unitCost}</span><br /><span className="text-gray-500">from {r.currentUsd.effectiveFrom} · {r.currentUsd.source === "IMPORT" ? "import" : "manual"} · {r.currentUsd.enteredBy}</span></> : <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold text-gray-500">Cost not loaded</span>}
                   {r.nextUsd ? <p className="text-gray-500">Next: USD {r.nextUsd.unitCost} from {r.nextUsd.effectiveFrom}</p> : null}
-                  {r.otherCurrencies.length > 0 ? <p className="text-gray-400">Also in {r.otherCurrencies.join(", ")} (not used for USD margin)</p> : null}
+                  {r.otherCurrencies.length > 0 ? <p className="text-gray-500">Also in {r.otherCurrencies.join(", ")} (not used for USD margin)</p> : null}
                 </td>
                 <td className="px-3 py-3 text-gray-500">{r.history.length === 0 ? "—" : r.history.slice(0, 3).map((h) => <p key={h.id} className="tabular-nums">{h.effectiveFrom}: {h.currency} {h.unitCost}{h.note ? ` (${h.note})` : ""}</p>)}</td>
                 <td className="px-6 py-3"><AddProductCost productId={r.id} unit={r.unitOfMeasure} /></td>
@@ -171,24 +171,24 @@ async function CoverageTab({ page, days, href }: { page: number; days: string | 
       </div>
       <p className="border-t border-gray-100 px-6 py-3 text-xs text-gray-600">{coverage.total} product(s) sold: {coverage.costed} with a usable cost, {coverage.noCost} with no cost, {coverage.unitDiffers} with a cost in another unit.</p>
       {coverage.rows.length === 0 ? (
-        <p className="px-6 pb-5 text-xs text-gray-400">No product left on a trip in this period.</p>
+        <p className="px-6 pb-5 text-xs text-gray-500">No product left on a trip in this period.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+            <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
               <tr><th className="px-6 py-2.5 font-semibold">#</th><th className="px-3 py-2.5 font-semibold">Item code</th><th className="px-3 py-2.5 font-semibold">Product</th><th className="px-3 py-2.5 font-semibold">Sold per</th><th className="px-3 py-2.5 font-semibold">Lines</th><th className="px-3 py-2.5 font-semibold">Status</th><th className="px-3 py-2.5 font-semibold">Latest cost</th><th className="px-3 py-2.5 font-semibold">Cost date</th></tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
               {rows.map((r, i) => (
                 <tr key={`${r.productId}-${r.unit}`} className={r.status === "COSTED" ? "" : "bg-amber-50/40"}>
-                  <td className="px-6 py-2.5 tabular-nums text-gray-400">{(current - 1) * COVERAGE_PAGE + i + 1}</td>
+                  <td className="px-6 py-2.5 tabular-nums text-gray-500">{(current - 1) * COVERAGE_PAGE + i + 1}</td>
                   <td className="px-3 py-2.5">{r.itemCode ?? "—"}</td>
                   <td className="px-3 py-2.5">{r.name}</td>
                   <td className="px-3 py-2.5">{r.unit}</td>
                   <td className="px-3 py-2.5 tabular-nums">{r.lines}</td>
                   <td className="px-3 py-2.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.status === "COSTED" ? "bg-emerald-50 text-emerald-700" : "bg-amber-100 text-amber-800"}`}>{COVERAGE_LABEL[r.status]}</span></td>
                   <td className="px-3 py-2.5 tabular-nums">{r.unitCost ? `USD ${r.unitCost} per ${r.costUnit}` : "—"}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{r.costDate ?? "—"}{r.costAgeDays !== null ? <span className="block text-[10px] text-gray-400">{r.costAgeDays} day(s) old</span> : null}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{r.costDate ?? "—"}{r.costAgeDays !== null ? <span className="block text-[10px] text-gray-500">{r.costAgeDays} day(s) old</span> : null}</td>
                 </tr>
               ))}
             </tbody>
@@ -228,7 +228,7 @@ async function TripRatesTab({ page, filter, href, isAdmin }: { page: number; fil
         <div className="border-t border-gray-100 px-6 py-4"><NewRateForm routes={routes} today={rateDateFor(new Date())} /></div>
         <nav className="flex gap-4 border-t border-gray-100 px-6 pt-3 text-xs" aria-label="Show rates">
           {RATE_FILTERS.map((x) => (
-            <Link key={x.value} href={href({ filter: x.value, page: "1" })} aria-current={f === x.value ? "page" : undefined} className={f === x.value ? "font-semibold text-[#28583F]" : "text-gray-400 hover:text-gray-700"}>
+            <Link key={x.value} href={href({ filter: x.value, page: "1" })} aria-current={f === x.value ? "page" : undefined} className={f === x.value ? "font-semibold text-[#28583F]" : "text-gray-500 hover:text-gray-700"}>
               {x.label}{x.value !== "all" ? ` (${counts[x.value.toUpperCase() as RateStatus]})` : ""}
             </Link>
           ))}
@@ -302,7 +302,7 @@ async function FuelTab({ page, href }: { page: number; href: (e: Record<string, 
       </div>
       <AddFuelPrice />
       <table className="w-full text-left text-xs">
-        <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400"><tr><th className="px-6 py-2.5">Effective from</th><th className="px-3 py-2.5">Price per litre</th><th className="px-3 py-2.5">Note</th><th className="px-6 py-2.5">Entered</th></tr></thead>
+        <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500"><tr><th className="px-6 py-2.5">Effective from</th><th className="px-3 py-2.5">Price per litre</th><th className="px-3 py-2.5">Note</th><th className="px-6 py-2.5">Entered</th></tr></thead>
         <tbody className="divide-y divide-gray-50">
           {rows.length === 0 ? <tr><td colSpan={4} className="px-6 py-6 text-center text-gray-500">No fuel price recorded yet.</td></tr> : null}
           {rows.map((r) => <tr key={r.id}><td className="px-6 py-2.5 tabular-nums">{r.effectiveFrom}</td><td className="px-3 py-2.5 font-semibold tabular-nums">{r.currency} {r.pricePerLitre}</td><td className="px-3 py-2.5 text-gray-600">{r.note ?? "—"}</td><td className="px-6 py-2.5 text-gray-500">{r.enteredBy} · {new Date(r.enteredAt).toLocaleDateString("en-GB")}</td></tr>)}
@@ -323,13 +323,13 @@ async function VehiclesTab({ page, href }: { page: number; href: (e: Record<stri
       </div>
       <AddVehicleRate vehicles={vehicles} />
       <table className="w-full text-left text-xs">
-        <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400"><tr><th className="px-6 py-2.5">Vehicle</th><th className="px-3 py-2.5">Current and recent rates</th></tr></thead>
+        <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500"><tr><th className="px-6 py-2.5">Vehicle</th><th className="px-3 py-2.5">Current and recent rates</th></tr></thead>
         <tbody className="divide-y divide-gray-50">
           {rows.length === 0 ? <tr><td colSpan={2} className="px-6 py-6 text-center text-gray-500">No vehicles registered.</td></tr> : null}
           {rows.map((v) => (
             <tr key={v.id} className="align-top">
-              <td className="px-6 py-2.5"><p className="font-semibold text-[#17251E]">{v.registrationNumber}</p><p className="text-gray-400">{v.description ?? ""}</p></td>
-              <td className="px-3 py-2.5">{v.rates.length === 0 ? <span className="text-gray-400">No standards recorded</span> : v.rates.map((r) => <p key={r.id} className="tabular-nums">From {r.effectiveFrom}: {r.fuelLitresPer100Km ? `${r.fuelLitresPer100Km} L/100 km` : "fuel standard not set"} · {r.runningCostPerKm ? `${r.currency} ${r.runningCostPerKm}/km running` : "running cost not set"} <span className="text-gray-400">({r.enteredBy})</span></p>)}</td>
+              <td className="px-6 py-2.5"><p className="font-semibold text-[#17251E]">{v.registrationNumber}</p><p className="text-gray-500">{v.description ?? ""}</p></td>
+              <td className="px-3 py-2.5">{v.rates.length === 0 ? <span className="text-gray-500">No standards recorded</span> : v.rates.map((r) => <p key={r.id} className="tabular-nums">From {r.effectiveFrom}: {r.fuelLitresPer100Km ? `${r.fuelLitresPer100Km} L/100 km` : "fuel standard not set"} · {r.runningCostPerKm ? `${r.currency} ${r.runningCostPerKm}/km running` : "running cost not set"} <span className="text-gray-500">({r.enteredBy})</span></p>)}</td>
             </tr>
           ))}
         </tbody>

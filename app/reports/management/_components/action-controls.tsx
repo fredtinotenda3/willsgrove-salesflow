@@ -21,7 +21,7 @@ const STATUS_STYLE: Record<ActionStatus, string> = {
   ACKNOWLEDGED: "bg-blue-50 text-blue-800",
   IN_PROGRESS: "bg-amber-50 text-amber-800",
   COMPLETED: "bg-emerald-50 text-emerald-800",
-  DISMISSED: "bg-[#F4F6F4] text-[#718078]",
+  DISMISSED: "bg-[#F4F6F4] text-[#5E6B63]",
 };
 
 const btn = "rounded-lg border border-[#D8E0DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#17251E] hover:bg-[#F4F6F4] disabled:opacity-50";

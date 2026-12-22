@@ -130,7 +130,7 @@ export function LocationPins({ rows, depots, liveSearch }: { rows: PinRow[]; dep
                 <p className="truncate text-xs font-semibold text-[#17251E]">{r.customerName} -- {r.label}</p>
                 <p className="truncate text-[11px] text-gray-500">{r.address || "No address recorded"} · {r.orderCount} order(s)</p>
                 <p className="text-[11px]">
-                  {r.geoBasis === "ACTUAL_PIN" ? <span className="text-[#1F7A4D]">Confirmed pin{r.pinnedBy ? ` by ${r.pinnedBy}` : ""}</span> : r.geoBasis === "GEOCODED" ? <span className="text-amber-700">Geocoded guess{r.geoConfidence !== null ? ` (${Math.round(r.geoConfidence * 100)}%)` : ""} -- confirm it</span> : <span className="text-gray-400">Not pinned</span>}
+                  {r.geoBasis === "ACTUAL_PIN" ? <span className="text-[#1F7A4D]">Confirmed pin{r.pinnedBy ? ` by ${r.pinnedBy}` : ""}</span> : r.geoBasis === "GEOCODED" ? <span className="text-amber-700">Geocoded guess{r.geoConfidence !== null ? ` (${Math.round(r.geoConfidence * 100)}%)` : ""} -- confirm it</span> : <span className="text-gray-500">Not pinned</span>}
                 </p>
               </div>
               <Button size="sm" variant={editing?.id === r.id ? "default" : "outline"} type="button" onClick={() => start(r)}>{r.geoBasis === "GEOCODED" ? "Confirm" : r.latitude !== null ? "Move" : "Set pin"}</Button>

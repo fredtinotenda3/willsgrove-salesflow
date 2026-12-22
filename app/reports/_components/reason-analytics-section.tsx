@@ -53,7 +53,7 @@ export function ReasonAnalyticsSection({ breakdown, periodLabel, truncated }: { 
                     <td className="py-2 pr-4 text-right tabular-nums">{r.claimSharePercent === null ? "—" : `${r.claimSharePercent.toFixed(1)}%`}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">{r.openClaimCount}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">{r.concludedClaimCount}</td>
-                    <td className="py-2 text-xs text-[#718078]">
+                    <td className="py-2 text-xs text-[#5E6B63]">
                       {r.topProducts[0] ? `${r.topProducts[0].description ?? r.topProducts[0].sapItemCode ?? "Unknown product"} (${r.topProducts[0].claimLineCount})` : "—"}
                       {r.topCustomers[0] ? ` · ${r.topCustomers[0].customerName} (${r.topCustomers[0].claimLineCount})` : ""}
                       {r.claimCount > 0 && <> · <Link className="underline" href={`/invoice-claims?q=${encodeURIComponent(r.label)}`}>claims</Link></>}
@@ -62,14 +62,14 @@ export function ReasonAnalyticsSection({ breakdown, periodLabel, truncated }: { 
                 ))}
               </tbody>
             </table>
-            <p className="mt-2 text-[11px] text-[#718078]">A claim whose lines have several reasons is counted under each, so shares can add to more than 100%.</p>
+            <p className="mt-2 text-[11px] text-[#5E6B63]">A claim whose lines have several reasons is counted under each, so shares can add to more than 100%.</p>
           </div>
         )}
       </SectionCard>
 
       <SectionCard title="Financial exposure by reason" description="Disputed value at the real invoice unit price, one chart per currency. A claim is a dispute, not a credit note, and USD and ZWG are never added together.">
         {currencies.length === 0 ? (
-          <p className="p-6 text-center text-sm text-[#849087]">No priced disputed value in this period.</p>
+          <p className="p-6 text-center text-sm text-[#5E6B63]">No priced disputed value in this period.</p>
         ) : (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             {currencies.map((currency) => (
@@ -87,7 +87,7 @@ export function ReasonAnalyticsSection({ breakdown, periodLabel, truncated }: { 
 
       <SectionCard title="Rejected and returned quantity by reason" description="Rejected quantity and physically returned quantity are separate measures: a rejected product is not assumed to have come back. One chart per unit of measure.">
         {units.length === 0 ? (
-          <p className="p-6 text-center text-sm text-[#849087]">No rejected quantity in this period.</p>
+          <p className="p-6 text-center text-sm text-[#5E6B63]">No rejected quantity in this period.</p>
         ) : (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             {units.map(({ unit }) => (

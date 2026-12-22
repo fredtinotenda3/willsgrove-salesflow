@@ -765,7 +765,7 @@ export default function CustomersPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / Customers</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / Customers</p>
             <h1 className="mt-1 text-lg font-semibold">Customers</h1>
           </div>
 
@@ -781,14 +781,14 @@ export default function CustomersPage() {
                 <span className="rounded-full bg-[#EAF5EC] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#347447]">
                   Live data
                 </span>
-                <span className="text-xs text-[#89948D]">
+                <span className="text-xs text-[#5E6B63]">
                   Sales management
                 </span>
               </div>
               <h2 className="text-2xl font-semibold tracking-tight">
                 Customer directory
               </h2>
-              <p className="mt-1 text-sm text-[#7D8981]">
+              <p className="mt-1 text-sm text-[#5E6B63]">
                 Manage customer accounts and delivery locations.
               </p>
             </div>
@@ -848,13 +848,13 @@ export default function CustomersPage() {
                   className="rounded-xl border border-[#E8ECE7] bg-white p-5"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-[#7D8981]">{item.label}</span>
+                    <span className="text-sm text-[#5E6B63]">{item.label}</span>
                     <div className="rounded-lg bg-[#EFF4EF] p-2 text-[#315C43]">
                       <Icon size={18} />
                     </div>
                   </div>
                   <p className="mt-4 text-2xl font-semibold">{item.value}</p>
-                  <p className="mt-1 text-xs text-[#9AA39D]">{item.note}</p>
+                  <p className="mt-1 text-xs text-[#5E6B63]">{item.note}</p>
                 </div>
               );
             })}
@@ -864,7 +864,7 @@ export default function CustomersPage() {
             <div className="flex flex-col justify-between gap-4 border-b border-[#E8ECE7] p-5 lg:flex-row lg:items-center">
               <div>
                 <h3 className="font-semibold">All customers</h3>
-                <p className="mt-1 text-xs text-[#89948D]">
+                <p className="mt-1 text-xs text-[#5E6B63]">
                   {pagination
                     ? `${formatNumber(pagination.totalItems)} matching customer accounts`
                     : "Loading customers..."}
@@ -873,18 +873,18 @@ export default function CustomersPage() {
 
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3 py-2 sm:w-72">
-                  <Search size={16} className="text-[#89948D]" />
+                  <Search size={16} className="text-[#5E6B63]" />
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Search name, SAP code, email or phone..."
                     maxLength={100}
-                    className="w-full bg-transparent text-sm outline-none placeholder:text-[#A3ACA6]"
+                    className="w-full bg-transparent text-sm outline-none placeholder:text-[#5E6B63]"
                   />
                 </div>
 
                 <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3">
-                  <Filter size={15} className="text-[#89948D]" />
+                  <Filter size={15} className="text-[#5E6B63]" />
                   <select
                     value={categoryFilter}
                     onChange={(event) => {
@@ -923,7 +923,7 @@ export default function CustomersPage() {
                     className={`border-b-2 py-3 text-sm transition ${
                       statusFilter === status
                         ? "border-[#315C43] font-semibold text-[#315C43]"
-                        : "border-transparent text-[#89948D] hover:text-[#315C43]"
+                        : "border-transparent text-[#5E6B63] hover:text-[#315C43]"
                     }`}
                   >
                     {status}
@@ -950,7 +950,7 @@ export default function CustomersPage() {
               }`}
             >
               <table className="w-full min-w-[900px] text-left">
-                <thead className="bg-[#FAFBF9] text-xs text-[#89948D]">
+                <thead className="bg-[#FAFBF9] text-xs text-[#5E6B63]">
                   <tr>
                     <th className="px-5 py-3 font-medium">Customer</th>
                     <th className="px-5 py-3 font-medium">SAP code</th>
@@ -980,7 +980,7 @@ export default function CustomersPage() {
                           </span>
                         </button>
                       </td>
-                      <td className="px-5 py-4 font-mono text-xs text-[#7D8981]">
+                      <td className="px-5 py-4 font-mono text-xs text-[#5E6B63]">
                         {customer.sapCustomerCode ?? "-"}
                       </td>
                       <td className="px-5 py-4 text-sm text-[#59675E]">
@@ -988,13 +988,13 @@ export default function CustomersPage() {
                       </td>
                       <td className="px-5 py-4 text-sm text-[#59675E]">
                         {customer.phone ?? customer.email ?? (
-                          <span className="text-[#A3ACA6]">Not provided</span>
+                          <span className="text-[#5E6B63]">Not provided</span>
                         )}
                       </td>
                       <td className="px-5 py-4 text-sm text-[#59675E]">
                         {customer.primaryLocation ? (
                           <div className="flex items-center gap-1.5">
-                            <MapPin size={14} className="text-[#89948D]" />
+                            <MapPin size={14} className="text-[#5E6B63]" />
                             <span>
                               {customer.primaryLocation.label}
                               {customer.primaryLocation.city
@@ -1002,13 +1002,13 @@ export default function CustomersPage() {
                                 : ""}
                             </span>
                             {customer.activeLocationCount > 1 && (
-                              <span className="text-xs text-[#89948D]">
+                              <span className="text-xs text-[#5E6B63]">
                                 +{customer.activeLocationCount - 1} more
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span className="text-[#A3ACA6]">Not configured</span>
+                          <span className="text-[#5E6B63]">Not configured</span>
                         )}
                       </td>
                       <td className="px-5 py-4">
@@ -1016,7 +1016,7 @@ export default function CustomersPage() {
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                             customer.status === "ACTIVE"
                               ? "bg-[#EAF5EC] text-[#347447]"
-                              : "bg-[#F1F2F0] text-[#778078]"
+                              : "bg-[#F1F2F0] text-[#5E6B63]"
                           }`}
                         >
                           {statusLabel(customer.status)}
@@ -1034,7 +1034,7 @@ export default function CustomersPage() {
                           <button
                             onClick={() => openCustomer(customer.id)}
                             title="Edit customer"
-                            className="rounded-lg p-2 text-[#89948D] hover:bg-[#EFF4EF] hover:text-[#315C43]"
+                            className="rounded-lg p-2 text-[#5E6B63] hover:bg-[#EFF4EF] hover:text-[#315C43]"
                           >
                             <ArrowUpRight size={17} />
                           </button>
@@ -1047,7 +1047,7 @@ export default function CustomersPage() {
                     <tr>
                       <td
                         colSpan={7}
-                        className="px-5 py-12 text-center text-sm text-[#89948D]"
+                        className="px-5 py-12 text-center text-sm text-[#5E6B63]"
                       >
                         {data?.stats.total === 0
                           ? "No customers yet. Use Add Customer to create the first one."
@@ -1059,7 +1059,7 @@ export default function CustomersPage() {
               </table>
             </div>
 
-            <div className="flex flex-col items-start justify-between gap-3 border-t border-[#E8ECE7] px-5 py-4 text-xs text-[#89948D] sm:flex-row sm:items-center">
+            <div className="flex flex-col items-start justify-between gap-3 border-t border-[#E8ECE7] px-5 py-4 text-xs text-[#5E6B63] sm:flex-row sm:items-center">
               <span>
                 {pagination
                   ? `Showing ${formatNumber(rangeStart)}-${formatNumber(rangeEnd)} of ${formatNumber(pagination.totalItems)} customers`
@@ -1091,7 +1091,7 @@ export default function CustomersPage() {
               </div>
             </div>
 
-            <p className="border-t border-[#E8ECE7] px-5 py-3 text-xs text-[#9AA39D]">
+            <p className="border-t border-[#E8ECE7] px-5 py-3 text-xs text-[#5E6B63]">
               Customer records are stored in SalesFlow. Not connected to SAP.
             </p>
           </section>
@@ -1104,7 +1104,7 @@ export default function CustomersPage() {
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold">Add customer</h3>
-                <p className="mt-1 text-xs text-[#89948D]">
+                <p className="mt-1 text-xs text-[#5E6B63]">
                   Only the name is required. Add a delivery location now or
                   later.
                 </p>
@@ -1112,7 +1112,7 @@ export default function CustomersPage() {
               <button
                 onClick={() => setShowAdd(false)}
                 disabled={addSaving}
-                className="rounded-lg p-2 text-[#89948D] hover:bg-[#F1F3F0]"
+                className="rounded-lg p-2 text-[#5E6B63] hover:bg-[#F1F3F0]"
               >
                 <X size={19} />
               </button>
@@ -1174,14 +1174,14 @@ export default function CustomersPage() {
               <h3 className="text-lg font-semibold">Customer details</h3>
               <button
                 onClick={closePanel}
-                className="rounded-lg p-2 text-[#89948D] hover:bg-[#F1F3F0]"
+                className="rounded-lg p-2 text-[#5E6B63] hover:bg-[#F1F3F0]"
               >
                 <X size={19} />
               </button>
             </div>
 
             {detailLoading && (
-              <p className="text-sm text-[#89948D]">Loading customer...</p>
+              <p className="text-sm text-[#5E6B63]">Loading customer...</p>
             )}
 
             {detailError && (
@@ -1211,7 +1211,7 @@ export default function CustomersPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h4 className="truncate font-semibold">{detail.name}</h4>
-                    <p className="font-mono text-xs text-[#89948D]">
+                    <p className="font-mono text-xs text-[#5E6B63]">
                       {detail.sapCustomerCode ?? "No SAP customer code"}
                     </p>
                   </div>
@@ -1219,7 +1219,7 @@ export default function CustomersPage() {
                     className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                       detail.status === "ACTIVE"
                         ? "bg-[#EAF5EC] text-[#347447]"
-                        : "bg-[#F1F2F0] text-[#778078]"
+                        : "bg-[#F1F2F0] text-[#5E6B63]"
                     }`}
                   >
                     {statusLabel(detail.status)}
@@ -1271,14 +1271,14 @@ export default function CustomersPage() {
 
                         return (
                           <div key={item.label} className="flex gap-3">
-                            <Icon size={17} className="mt-0.5 text-[#89948D]" />
+                            <Icon size={17} className="mt-0.5 text-[#5E6B63]" />
                             <div>
-                              <p className="text-xs text-[#89948D]">
+                              <p className="text-xs text-[#5E6B63]">
                                 {item.label}
                               </p>
                               <p className="mt-1 text-sm font-medium">
                                 {item.value ?? (
-                                  <span className="font-normal text-[#A3ACA6]">
+                                  <span className="font-normal text-[#5E6B63]">
                                     Not provided
                                   </span>
                                 )}
@@ -1289,14 +1289,14 @@ export default function CustomersPage() {
                       })}
 
                       <div className="flex gap-3">
-                        <DollarSign size={17} className="mt-0.5 text-[#89948D]" />
+                        <DollarSign size={17} className="mt-0.5 text-[#5E6B63]" />
                         <div>
-                          <p className="text-xs text-[#89948D]">Price list</p>
+                          <p className="text-xs text-[#5E6B63]">Price list</p>
                           <p className="mt-1 text-sm font-medium">
                             {detail.priceList ? (
                               `${detail.priceList.code} (${detail.priceList.currencyCode})`
                             ) : (
-                              <span className="font-normal text-[#A3ACA6]">Not assigned</span>
+                              <span className="font-normal text-[#5E6B63]">Not assigned</span>
                             )}
                           </p>
                           <Link
@@ -1309,15 +1309,15 @@ export default function CustomersPage() {
                       </div>
 
                       <div>
-                        <p className="text-xs text-[#89948D]">Notes</p>
+                        <p className="text-xs text-[#5E6B63]">Notes</p>
                         <p className="mt-1 whitespace-pre-wrap text-sm">
                           {detail.notes ?? (
-                            <span className="text-[#A3ACA6]">No notes</span>
+                            <span className="text-[#5E6B63]">No notes</span>
                           )}
                         </p>
                       </div>
 
-                      <p className="text-xs text-[#89948D]">
+                      <p className="text-xs text-[#5E6B63]">
                         Orders on record: {formatNumber(detail.orderCount)}
                       </p>
                     </div>
@@ -1380,7 +1380,7 @@ export default function CustomersPage() {
                   )}
 
                   {detail.locations.length === 0 && !locationForm && (
-                    <p className="rounded-lg border border-dashed border-[#DCE5DC] px-4 py-6 text-center text-sm text-[#89948D]">
+                    <p className="rounded-lg border border-dashed border-[#DCE5DC] px-4 py-6 text-center text-sm text-[#5E6B63]">
                       No delivery locations yet.
                     </p>
                   )}
@@ -1461,7 +1461,7 @@ export default function CustomersPage() {
                                 </span>
                               )}
                               {!location.isActive && (
-                                <span className="rounded-full bg-[#F1F2F0] px-2 py-0.5 text-[10px] font-semibold text-[#778078]">
+                                <span className="rounded-full bg-[#F1F2F0] px-2 py-0.5 text-[10px] font-semibold text-[#5E6B63]">
                                   Inactive
                                 </span>
                               )}
@@ -1525,7 +1525,7 @@ export default function CustomersPage() {
 
                 <div className="mt-8 rounded-xl border border-[#E8ECE7] bg-[#FAFBF9] p-4">
                   <p className="text-sm font-semibold">Account status</p>
-                  <p className="mt-1 text-sm text-[#89948D]">
+                  <p className="mt-1 text-sm text-[#5E6B63]">
                     This customer account is currently{" "}
                     {statusLabel(detail.status).toLowerCase()}.
                   </p>
@@ -1540,7 +1540,7 @@ export default function CustomersPage() {
                   </button>
                 </div>
 
-                <p className="mt-6 text-xs leading-5 text-[#9AA39D]">
+                <p className="mt-6 text-xs leading-5 text-[#5E6B63]">
                   Order history and SAP account integration will be added in a
                   later stage.
                 </p>

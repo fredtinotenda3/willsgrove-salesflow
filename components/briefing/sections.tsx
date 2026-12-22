@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   AlertTriangle,
+  Download,
   ArrowRight,
   Lightbulb,
   Printer,
@@ -50,42 +51,72 @@ export const BRIEFING_NAV = [
   { id: "detail", label: "Full detail" },
 ] as const;
 
-/** The sticky control bar: jump to a section, print the brief. Sits under the page header (76px). */
-export function ControlBar({
-  printHref,
-  periodLabel,
-}: {
-  printHref: string;
+export type ControlBarProps = {
   periodLabel: string;
-}) {
+  comparisonLabel: string;
+  /** ISO instant the figures were read at. */
+  generatedAt: string;
+  periods: { key: string; label: string; href: string; active: boolean }[];
+  completeness: { percent: number | null; gaps: number } | null;
+  exportHref: string;
+  printHref: string;
+};
+
+function harareTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Africa/Harare", hour: "2-digit", minute: "2-digit" });
+}
+
+/**
+ * The sticky control bar (Milestone 43): period (Day / Week / Month), what it is compared with, when the figures were
+ * read, how complete the cost data is (links to the gaps), Export and Print brief; then jump links to every section.
+ */
+export function ControlBar(p: ControlBarProps) {
+  const pct = p.completeness?.percent ?? null;
   return (
-    <nav
-      aria-label="Briefing sections"
-      data-print-hide
-      className="sticky top-19 z-20 -mx-1 flex items-center gap-2 overflow-x-auto rounded-xl border border-stone-200 bg-white/95 px-2 py-1.5 shadow-sm backdrop-blur"
-    >
-      <span className="hidden shrink-0 px-2 text-xs font-semibold text-stone-500 lg:inline">
-        {periodLabel}
-      </span>
-      <ul className="flex shrink-0 items-center gap-1">
-        {BRIEFING_NAV.map((s) => (
-          <li key={s.id}>
-            <a
-              href={`#${s.id}`}
-              className="inline-flex min-h-[36px] items-center rounded-lg px-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F5135]"
-            >
-              {s.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-      <Link
-        href={printHref}
-        className="ml-auto inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-[#17251E] px-3 text-sm font-semibold text-white hover:bg-[#1F5135] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F5135] focus-visible:ring-offset-2"
-      >
-        <Printer className="h-4 w-4" aria-hidden /> Print brief
-      </Link>
-    </nav>
+    <div data-print-hide className="relative z-20 -mx-1 rounded-xl border sm:sticky sm:top-0 border-stone-200 bg-white/95 shadow-sm backdrop-blur">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
+        <nav aria-label="Period" className="inline-flex rounded-lg border border-stone-200 p-0.5">
+          {p.periods.map((t) => (
+            <Link key={t.key} href={t.href} aria-current={t.active ? "page" : undefined} className={`inline-flex min-h-[36px] min-w-[56px] items-center justify-center rounded-md px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E] ${t.active ? "bg-[#173D2E] text-white" : "text-stone-700 hover:bg-stone-100"}`}>
+              {t.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="min-w-0 text-xs leading-5 text-stone-700">
+          <p className="truncate font-semibold text-stone-900">{p.periodLabel}</p>
+          <p className="truncate">Compared with {p.comparisonLabel} · Updated {harareTime(p.generatedAt)} Harare</p>
+        </div>
+        {p.completeness ? (
+          <a href="#completeness" className="inline-flex min-h-[36px] items-center gap-2 rounded-lg px-2 text-xs font-semibold text-stone-800 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]" title="How complete the cost data is: open the list of gaps">
+            <span className="sr-only">Cost data completeness: </span>
+            <span className="h-2 w-16 overflow-hidden rounded-full bg-stone-200" aria-hidden>
+              {pct !== null ? <span className="block h-full rounded-full bg-[#173D2E]" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /> : null}
+            </span>
+            {pct === null ? "No trips" : `${pct}% costed`}
+            {p.completeness.gaps ? <span className="text-amber-800">· {p.completeness.gaps} gap{p.completeness.gaps === 1 ? "" : "s"}</span> : null}
+          </a>
+        ) : null}
+        <div className="ml-auto flex items-center gap-2">
+          <a href={p.exportHref} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]">
+            <Download className="h-4 w-4" aria-hidden /> Export
+          </a>
+          <Link href={p.printHref} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#173D2E] px-3 text-sm font-semibold text-white hover:bg-[#24543F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E] focus-visible:ring-offset-2">
+            <Printer className="h-4 w-4" aria-hidden /> Print brief
+          </Link>
+        </div>
+      </div>
+      <nav aria-label="Briefing sections" className="overflow-x-auto border-t border-stone-100 px-2 py-1">
+        <ul className="flex w-max items-center gap-1">
+          {BRIEFING_NAV.map((s) => (
+            <li key={s.id}>
+              <a href={`#${s.id}`} className="inline-flex min-h-[32px] items-center rounded-md px-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]">
+                {s.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
   );
 }
 
@@ -167,7 +198,7 @@ function SectionCard({
     <section
       id={id}
       aria-labelledby={`${id}-h`}
-      className="scroll-mt-32 rounded-xl border border-stone-200 bg-white p-4 sm:p-5"
+      className="scroll-mt-28 rounded-xl border border-stone-200 bg-white p-4 sm:p-5"
     >
       <h2
         id={`${id}-h`}

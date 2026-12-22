@@ -28,7 +28,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Pricing / Prices</p>
+            <p className="text-xs text-gray-500">Workspace / Pricing / Prices</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Prices</h2>
           </div>
         </header>

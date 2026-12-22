@@ -10,7 +10,7 @@ import { CompletenessMeter, MoneyLadder, MoneyPanel, NeedsYouList } from "@/comp
 export function DirectorBriefView({ brief, title }: { brief: DirectorBrief; title: string }) {
   return (
     <div className="space-y-5 rounded-2xl bg-[#F6F4EF] p-3 sm:p-5 print:bg-white print:p-0">
-      <section id="b-brief" aria-labelledby="brief-h" className="scroll-mt-32 rounded-xl border border-stone-200 bg-white p-4 sm:p-5">
+      <section id="b-brief" aria-labelledby="brief-h" className="scroll-mt-28 rounded-xl border border-stone-200 bg-white p-4 sm:p-5">
         <h2 id="brief-h" className="text-base font-bold text-[#17251E] sm:text-lg">Two-minute brief · {title}</h2>
         <ul className="mt-3 space-y-2">
           {brief.sentences.map((s, i) => (

@@ -203,7 +203,7 @@ export default function ItemMasterImportPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / SAP master data / Item master</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / SAP master data / Item master</p>
             <h1 className="mt-1 text-lg font-semibold">Item master import</h1>
           </div>
         </header>
@@ -216,7 +216,7 @@ export default function ItemMasterImportPage() {
 
           <div className="mb-7">
             <h2 className="text-2xl font-semibold tracking-tight">Import item unit, pack size &amp; VAT code</h2>
-            <p className="mt-1 text-sm text-[#7D8981]">
+            <p className="mt-1 text-sm text-[#5E6B63]">
               This extends products already on your Products page -- it never creates a new product. A CODE
               that doesn&apos;t match an existing product is reported, not silently dropped. Import tax codes
               first so VAT codes referenced here are recognized. Column layout:{" "}
@@ -237,7 +237,7 @@ export default function ItemMasterImportPage() {
                 <CheckCircle2 size={20} />
                 <h3 className="text-lg font-semibold">{result.message}</h3>
               </div>
-              <p className="mt-1 text-sm text-[#7D8981]">File: {result.fileName}</p>
+              <p className="mt-1 text-sm text-[#5E6B63]">File: {result.fileName}</p>
               <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <SummaryCard label="Updated" value={result.summary.updated} />
                 <SummaryCard label="Unchanged" value={result.summary.unchanged} />
@@ -302,7 +302,7 @@ export default function ItemMasterImportPage() {
                 <>
                   <section className="mt-6 rounded-2xl border border-[#E8ECE7] bg-white p-6">
                     <h3 className="text-base font-semibold">Preview: {preview.fileName}</h3>
-                    <p className="mt-1 text-sm text-[#7D8981]">The file is valid. Nothing has been saved yet.</p>
+                    <p className="mt-1 text-sm text-[#5E6B63]">The file is valid. Nothing has been saved yet.</p>
                     <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-5">
                       <SummaryCard label="Rows in file" value={preview.summary.totalRows} />
                       <SummaryCard label="Will update" value={preview.summary.changedItems} />
@@ -345,7 +345,7 @@ export default function ItemMasterImportPage() {
                       <h3 className="text-base font-semibold">Changes (sample)</h3>
                       <div className="mt-4 overflow-x-auto">
                         <table className="w-full min-w-[700px] text-left text-sm">
-                          <thead className="text-xs text-[#89948D]">
+                          <thead className="text-xs text-[#5E6B63]">
                             <tr>
                               <th className="py-2 pr-4 font-medium">Code</th>
                               <th className="py-2 pr-4 font-medium">Current</th>
@@ -411,7 +411,7 @@ export default function ItemMasterImportPage() {
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-xl border border-[#E8ECE7] bg-[#FAFBF9] px-4 py-3">
-      <p className="text-xs text-[#89948D]">{label}</p>
+      <p className="text-xs text-[#5E6B63]">{label}</p>
       <p className="mt-1 text-xl font-semibold">{formatNumber(value)}</p>
     </div>
   );
@@ -424,7 +424,7 @@ function ItemCell({ value }: { value: ItemSnapshot }) {
         Unit: <span className="font-mono">{display(value.unitOfMeasure, "-")}</span> · Pack:{" "}
         <span className="font-mono">{display(value.packSize, "-")}</span>
       </p>
-      <p className="text-xs text-[#89948D]">
+      <p className="text-xs text-[#5E6B63]">
         Variable weight: {value.isVariableWeight ? "Yes" : "No"} · VAT code:{" "}
         <span className="font-mono">{display(value.vatCode, "-")}</span>
       </p>

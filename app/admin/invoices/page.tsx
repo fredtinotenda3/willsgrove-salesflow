@@ -19,7 +19,7 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
   const { total, rows } = await listAdminInvoices({ q: list.q, status: list.get("status"), batchId: list.get("batch"), from: list.from, to: list.to, withUnmatchedLines: list.get("unmatchedLines") === "1" }, list.page, list.pageSize, list.sort);
   const columns: Column<Row>[] = [
     { key: "number", header: "SAP invoice", sortKey: "number", render: (i) => <Link href={`/admin/invoices/${i.id}`} className="font-semibold text-[#1F7A4D] hover:underline">{i.sapDocNum}</Link> },
-    { key: "customer", header: "Customer", sortKey: "customer", render: (i) => <div>{i.customerName}<div className="text-xs text-[#849087]">{i.customerSapCode}</div></div> },
+    { key: "customer", header: "Customer", sortKey: "customer", render: (i) => <div>{i.customerName}<div className="text-xs text-[#5E6B63]">{i.customerSapCode}</div></div> },
     { key: "date", header: "Invoice date", sortKey: "date", hideBelow: "md", render: (i) => fmtDate(i.invoiceDate) },
     { key: "total", header: "Total", sortKey: "total", align: "right", render: (i) => (i.total ? fmtMoney(i.currencyCode, i.total) : "—") },
     { key: "status", header: "Reconciliation", sortKey: "status", render: (i) => <div className="flex flex-wrap gap-1"><StatusBadge status={i.reconciliationStatus} />{i.isCancelledOrReversed ? <StatusBadge status="CANCELLED_REVERSED" /> : null}</div> },

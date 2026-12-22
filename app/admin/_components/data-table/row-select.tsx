@@ -94,12 +94,12 @@ export function BulkActionBar({ tableId, actions }: { tableId: string; actions: 
                 <label className="block text-xs font-semibold text-[#4B5B52]">Reason (recorded in the audit log) *
                   <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} className="mt-1 w-full rounded-lg border border-[#D5DCD4] px-3 py-2 text-sm font-normal" />
                 </label>
-                <p className="text-xs text-[#6B7B72]">You will see exactly what would change before anything is written.</p>
+                <p className="text-xs text-[#5E6B63]">You will see exactly what would change before anything is written.</p>
               </div>
             ) : (
               <div className="mt-4 space-y-3 text-sm">
                 <p className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-900"><strong>{preview.eligible.length}</strong> will change{preview.skipped.length ? <>; <strong>{preview.skipped.length}</strong> will be skipped.</> : "."}</p>
-                {preview.eligible.length ? <ul className="max-h-40 overflow-y-auto rounded-lg border border-[#E3E8E2] text-xs">{preview.eligible.slice(0, 50).map((i) => <li key={i.id} className="border-b border-[#EEF1ED] px-3 py-1.5 last:border-0">{i.label}{i.fromUserName !== undefined ? <span className="text-[#7A887F]"> · from {i.fromUserName ?? "unassigned"}</span> : null}</li>)}</ul> : null}
+                {preview.eligible.length ? <ul className="max-h-40 overflow-y-auto rounded-lg border border-[#E3E8E2] text-xs">{preview.eligible.slice(0, 50).map((i) => <li key={i.id} className="border-b border-[#EEF1ED] px-3 py-1.5 last:border-0">{i.label}{i.fromUserName !== undefined ? <span className="text-[#5E6B63]"> · from {i.fromUserName ?? "unassigned"}</span> : null}</li>)}</ul> : null}
                 {preview.skipped.length ? <div><p className="text-xs font-semibold text-amber-800">Skipped</p><ul className="max-h-32 overflow-y-auto rounded-lg border border-amber-200 bg-amber-50 text-xs">{preview.skipped.slice(0, 50).map((i) => <li key={i.id} className="border-b border-amber-100 px-3 py-1.5 last:border-0">{i.label} — {i.reason}</li>)}</ul></div> : null}
               </div>
             )}

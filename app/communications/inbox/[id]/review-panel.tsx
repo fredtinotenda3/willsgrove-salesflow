@@ -117,7 +117,7 @@ export default function ReviewPanel({ messageIntakeId }: { messageIntakeId: stri
   if (loading && !intake) {
     return (
       <section className="flex items-center justify-center rounded-xl border border-[#E8EBE6] bg-white p-12">
-        <Loader2 size={20} className="animate-spin text-gray-400" />
+        <Loader2 size={20} className="animate-spin text-gray-500" />
       </section>
     );
   }
@@ -140,7 +140,7 @@ export default function ReviewPanel({ messageIntakeId }: { messageIntakeId: stri
             <h1 className="text-lg font-bold text-[#17251E]">{intake.subject ?? "No subject"}</h1>
             <p className="mt-1 text-xs text-gray-500">
               {intake.channel} from {intake.fromDisplayName ? `${intake.fromDisplayName} ` : ""}
-              <span className="text-gray-400">{intake.fromAddress}</span> · {formatDateTime(intake.receivedAt)}
+              <span className="text-gray-500">{intake.fromAddress}</span> · {formatDateTime(intake.receivedAt)}
             </p>
           </div>
           <span className="rounded-full bg-gray-100 px-3 py-1.5 text-[11px] font-semibold text-gray-600">{intake.status}</span>
@@ -163,7 +163,7 @@ export default function ReviewPanel({ messageIntakeId }: { messageIntakeId: stri
             {intake.attachments.map((attachment) => (
               <div key={attachment.id} className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs">
                 <span className="text-gray-700">
-                  {attachment.originalFileName} <span className="text-gray-400">({formatBytes(attachment.fileSize)})</span>
+                  {attachment.originalFileName} <span className="text-gray-500">({formatBytes(attachment.fileSize)})</span>
                 </span>
                 <a
                   href={`/api/channels/intake/${intake.id}/attachments/${attachment.id}`}
@@ -185,7 +185,7 @@ export default function ReviewPanel({ messageIntakeId }: { messageIntakeId: stri
             {intake.status === "IGNORED" && "Ignored."}
             {intake.status === "DUPLICATE" && "Marked as a duplicate of an earlier message."}
           </p>
-          <p className="mt-1 text-[11px] text-gray-400">
+          <p className="mt-1 text-[11px] text-gray-500">
             {intake.reviewedBy ? `By ${intake.reviewedBy.name} on ${formatDateTime(intake.reviewedAt)}` : ""}
           </p>
           {intake.reviewNotes && <p className="mt-2 text-xs text-gray-600">&quot;{intake.reviewNotes}&quot;</p>}
@@ -215,7 +215,7 @@ export default function ReviewPanel({ messageIntakeId }: { messageIntakeId: stri
 
           <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
             <h2 className="text-[13px] font-bold text-[#17251E]">Convert to PO intake</h2>
-            <p className="mt-1 text-xs text-gray-400">
+            <p className="mt-1 text-xs text-gray-500">
               Sends the selected attachment (or the pasted message text, if there is no attachment) into the
               existing PO extraction pipeline, where it can be reviewed and confirmed into an order like any other
               intake.
@@ -252,7 +252,7 @@ export default function ReviewPanel({ messageIntakeId }: { messageIntakeId: stri
 
           <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
             <h2 className="text-[13px] font-bold text-[#17251E]">Link to an existing order or quotation</h2>
-            <p className="mt-1 text-xs text-gray-400">For a follow-up message about something that already exists -- never creates a new order.</p>
+            <p className="mt-1 text-xs text-gray-500">For a follow-up message about something that already exists -- never creates a new order.</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <select value={targetType} onChange={(e) => setTargetType(e.target.value as "ORDER" | "QUOTATION")} className="rounded-lg border border-gray-200 px-3 py-2 text-xs">
                 <option value="ORDER">Order</option>
@@ -285,7 +285,7 @@ export default function ReviewPanel({ messageIntakeId }: { messageIntakeId: stri
 
           <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
             <h2 className="text-[13px] font-bold text-[#17251E]">Mark as duplicate</h2>
-            <p className="mt-1 text-xs text-gray-400">For a message that re-delivers an earlier one this inbox already has.</p>
+            <p className="mt-1 text-xs text-gray-500">For a message that re-delivers an earlier one this inbox already has.</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <input
                 type="text"

@@ -26,7 +26,7 @@ export default async function AdminQuotationsPage({ searchParams }: { searchPara
     listActiveAssignees(),
   ]);
   const columns: Column<Row>[] = [
-    { key: "number", header: "Quotation", sortKey: "number", render: (q) => <div><Link href={`/admin/quotations/${q.id}`} className="font-semibold text-[#1F7A4D] hover:underline">{q.quotationNumber}</Link><div className="text-xs text-[#849087]">Rev {q.revisionNumber}</div></div> },
+    { key: "number", header: "Quotation", sortKey: "number", render: (q) => <div><Link href={`/admin/quotations/${q.id}`} className="font-semibold text-[#1F7A4D] hover:underline">{q.quotationNumber}</Link><div className="text-xs text-[#5E6B63]">Rev {q.revisionNumber}</div></div> },
     { key: "customer", header: "Customer", sortKey: "customer", render: (q) => <Link href={`/admin/customers/${q.customer.id}`} className="hover:underline">{q.customer.name}</Link> },
     { key: "status", header: "Status", sortKey: "status", render: (q) => <StatusBadge status={q.status} /> },
     { key: "salesperson", header: "Salesperson", sortKey: "salesperson", hideBelow: "md", render: (q) => q.salesperson.name },

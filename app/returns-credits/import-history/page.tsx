@@ -40,7 +40,7 @@ export default async function CreditNoteImportHistoryPage({ searchParams }: Rout
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Returns & Credits / Import history</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Returns & Credits / Import history</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Credit Note Import History</h2>
           </div>
         </header>
@@ -55,20 +55,20 @@ export default async function CreditNoteImportHistoryPage({ searchParams }: Rout
             {rows.length === 0 ? (
               <div className="px-6 py-14 text-center">
                 <p className="text-sm font-semibold text-gray-600">No imports yet</p>
-                <p className="mt-1 text-xs text-gray-400">Run an import to see its history here.</p>
+                <p className="mt-1 text-xs text-gray-500">Run an import to see its history here.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">File</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Uploaded by</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Rows</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Imported</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Duplicates</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Invalid</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">When</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">File</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Uploaded by</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Rows</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Imported</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Duplicates</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Invalid</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">When</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -80,7 +80,7 @@ export default async function CreditNoteImportHistoryPage({ searchParams }: Rout
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{batch.importedCreditNoteCount}</td>
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{batch.duplicateRowCount}</td>
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{batch.invalidRowCount}</td>
-                        <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-400">{new Date(batch.createdAt).toLocaleString()}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-500">{new Date(batch.createdAt).toLocaleString()}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -100,7 +100,7 @@ export default async function CreditNoteImportHistoryPage({ searchParams }: Rout
               >
                 Previous
               </Link>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-500">
                 Page {safePage} of {totalPages}
               </p>
               <Link
@@ -115,7 +115,7 @@ export default async function CreditNoteImportHistoryPage({ searchParams }: Rout
             </nav>
           )}
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

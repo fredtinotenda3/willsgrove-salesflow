@@ -215,7 +215,7 @@ export default async function ManagementReportDetailPage({ params, searchParams 
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Management Reports / {catalogueEntry.name}</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Management Reports / {catalogueEntry.name}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{catalogueEntry.name}</h2>
           </div>
         </header>
@@ -226,7 +226,7 @@ export default async function ManagementReportDetailPage({ params, searchParams 
             title={catalogueEntry.name}
             description={catalogueEntry.description}
             actions={
-              <Link href="/reports/management" className="text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/reports/management" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; All management reports
               </Link>
             }
@@ -241,7 +241,7 @@ export default async function ManagementReportDetailPage({ params, searchParams 
 
           {reportId === "operational-summary" && (
             <div className="flex items-center gap-2 rounded-2xl border border-[#E7ECE7] bg-white p-3 shadow-sm">
-              <span className="px-2 text-xs font-semibold text-[#718078]">Period</span>
+              <span className="px-2 text-xs font-semibold text-[#5E6B63]">Period</span>
               {VALID_PERIODS.map((p) => (
                 <Link
                   key={p}
@@ -279,7 +279,7 @@ export default async function ManagementReportDetailPage({ params, searchParams 
               {reportId === "quotations-performance" && <QuotationsPerformanceSections data={result.data as QuotationsPerformanceData} />}
               {reportId === "lost-sales" && <LostSalesSections data={result.data as LostSalesManagementReport} />}
               {reportId === "invoice-claims-exposure" && <FinancialExposureSections data={result.data as FinancialExposureReport} />}
-              <p className="text-center text-[11px] text-[#9AA59E]">
+              <p className="text-center text-[11px] text-[#5E6B63]">
                 Every figure above is also included, as a flat key/value list, in this report&apos;s CSV export.
               </p>
             </>
@@ -303,7 +303,7 @@ export default async function ManagementReportDetailPage({ params, searchParams 
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                    <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                       <tr>
                         {LIST_REPORT_CSV_COLUMNS[reportId]?.map((col) => (
                           <th key={col.key} className="px-5 py-3 font-semibold">

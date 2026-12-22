@@ -79,7 +79,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Lost Sales</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Lost Sales</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Lost-Sales Management</h2>
           </div>
           <div className="flex items-center gap-2">
@@ -121,7 +121,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
               </div>
               <div>
                 <p className="text-lg font-bold text-[#17251E]">{summary.totalUnavailableQuantity}</p>
-                <p className="text-xs text-gray-400">Total unavailable quantity (current)</p>
+                <p className="text-xs text-gray-500">Total unavailable quantity (current)</p>
               </div>
             </div>
             <div className="flex items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white p-4">
@@ -130,7 +130,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
               </div>
               <div>
                 <p className="text-lg font-bold text-[#17251E]">{summary.totalOutstandingQuantity}</p>
-                <p className="text-xs text-gray-400">Outstanding quantity awaiting fulfilment</p>
+                <p className="text-xs text-gray-500">Outstanding quantity awaiting fulfilment</p>
               </div>
             </div>
             <div className="flex items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white p-4">
@@ -139,7 +139,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
               </div>
               <div>
                 <p className="text-lg font-bold text-[#17251E]">{summary.totalConfirmedLostQuantity}</p>
-                <p className="text-xs text-gray-400">Confirmed lost quantity (all time)</p>
+                <p className="text-xs text-gray-500">Confirmed lost quantity (all time)</p>
               </div>
             </div>
             {/* Real-world fix: quantity alone doesn't tell a manager how
@@ -154,7 +154,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
               </div>
               <div>
                 <p className="text-lg font-bold text-[#17251E]">{formatCurrencyAmount("USD", automaticValue.estimatedValue)}</p>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-gray-500">
                   Lost Value (current)
                   {automaticValue.demandsWithoutEstimate > 0
                     ? ` -- excludes ${automaticValue.demandsWithoutEstimate} demand(s) with no resolvable price`
@@ -191,7 +191,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
               <div className="px-6 py-14 text-center">
                 <TrendingDown size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing here</p>
-                <p className="mt-1 text-xs text-gray-400">
+                <p className="mt-1 text-xs text-gray-500">
                   No unfulfilled-demand records match this filter. A record is created automatically whenever an
                   authorized picking session leaves part of an order unavailable.
                 </p>
@@ -201,16 +201,16 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Order</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Customer</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Product</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Requested</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Unavailable</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Outstanding</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Lost qty</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Unit price</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Lost Value</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Order</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Customer</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Product</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Requested</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Unavailable</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Outstanding</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Lost qty</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Unit price</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Lost Value</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -234,7 +234,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
                         </td>
                         <td className="px-6 py-4 text-xs text-gray-600">
                           <p className="font-medium text-gray-700">{demand.productDescriptionSnapshot}</p>
-                          {demand.sapItemCodeSnapshot && <p className="text-[10px] text-gray-400">{demand.sapItemCodeSnapshot}</p>}
+                          {demand.sapItemCodeSnapshot && <p className="text-[10px] text-gray-500">{demand.sapItemCodeSnapshot}</p>}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{demand.requestedQuantity}</td>
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{demand.unavailableQuantity}</td>
@@ -305,7 +305,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
                 <ChevronLeft size={14} />
                 Previous
               </Link>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-500">
                 Page {pagination.page} of {pagination.totalPages}
               </p>
               <Link
@@ -321,7 +321,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
             </nav>
           )}
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

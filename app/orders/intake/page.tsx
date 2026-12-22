@@ -257,7 +257,7 @@ export default function PoIntakePage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / Orders / PO intake</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / Orders / PO intake</p>
             <h1 className="mt-1 text-lg font-semibold">PO intake (Milestone 2A)</h1>
           </div>
           <button
@@ -278,7 +278,7 @@ export default function PoIntakePage() {
 
           <div className="mb-7">
             <h2 className="text-2xl font-semibold tracking-tight">Receive and extract a purchase order</h2>
-            <p className="mt-1 text-sm text-[#7D8981]">
+            <p className="mt-1 text-sm text-[#5E6B63]">
               Upload a PDF, image, Excel, or CSV purchase order, or paste WhatsApp/email text. Once a document
               is extracted, open its review workspace to resolve the customer/product matches and confirm it
               into a real order.
@@ -386,9 +386,9 @@ export default function PoIntakePage() {
               <div className="rounded-2xl border border-[#E8ECE7] bg-white">
                 <div className="border-b border-[#EEF1ED] px-5 py-3 text-sm font-semibold">Recent intake documents</div>
                 {listLoading && documents.length === 0 ? (
-                  <p className="px-5 py-6 text-sm text-[#7D8981]">Loading…</p>
+                  <p className="px-5 py-6 text-sm text-[#5E6B63]">Loading…</p>
                 ) : documents.length === 0 ? (
-                  <p className="px-5 py-6 text-sm text-[#7D8981]">No documents submitted yet.</p>
+                  <p className="px-5 py-6 text-sm text-[#5E6B63]">No documents submitted yet.</p>
                 ) : (
                   <div className="divide-y divide-[#EEF1ED]">
                     {documents.map((document) => (
@@ -400,10 +400,10 @@ export default function PoIntakePage() {
                         }`}
                       >
                         <span className="flex min-w-0 items-center gap-3">
-                          <FileText size={16} className="shrink-0 text-[#89948D]" />
+                          <FileText size={16} className="shrink-0 text-[#5E6B63]" />
                           <span className="min-w-0 truncate">
                             <span className="block truncate font-medium">{document.originalFileName}</span>
-                            <span className="block text-xs text-[#89948D]">
+                            <span className="block text-xs text-[#5E6B63]">
                               {document.sourceChannel ?? "—"} · {formatBytes(document.fileSize)} ·{" "}
                               {document.uploadedBy.name} · {new Date(document.createdAt).toLocaleString()}
                             </span>
@@ -419,7 +419,7 @@ export default function PoIntakePage() {
               {selectedId && (
                 <div className="mt-6 rounded-2xl border border-[#E8ECE7] bg-white p-6">
                   {detailLoading && !detail ? (
-                    <p className="text-sm text-[#7D8981]">Loading…</p>
+                    <p className="text-sm text-[#5E6B63]">Loading…</p>
                   ) : detailError ? (
                     <div className="flex items-start gap-2 rounded-lg border border-[#F1D9D9] bg-[#FFF6F6] px-3 py-2 text-xs text-[#9B3B3B]">
                       <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -430,7 +430,7 @@ export default function PoIntakePage() {
                       <div className="mb-4 flex items-start justify-between gap-4">
                         <div>
                           <h3 className="text-base font-semibold">{detail.originalFileName}</h3>
-                          <p className="mt-1 text-xs text-[#89948D]">
+                          <p className="mt-1 text-xs text-[#5E6B63]">
                             {detail.sourceChannel ?? "—"} · {detail.classification ?? "not yet classified"} ·{" "}
                             {formatBytes(detail.fileSize)}
                           </p>
@@ -459,7 +459,7 @@ export default function PoIntakePage() {
 
                       {latestRun && (
                         <>
-                          <p className="mb-4 text-xs text-[#89948D]">
+                          <p className="mb-4 text-xs text-[#5E6B63]">
                             Latest run: {latestRun.provider}
                             {latestRun.model ? ` (${latestRun.model})` : ""} · schema {latestRun.promptVersion} ·{" "}
                             {latestRun.processingTimeMs ?? "—"} ms
@@ -488,7 +488,7 @@ export default function PoIntakePage() {
                           {latestRun.extractedLines && latestRun.extractedLines.length > 0 && (
                             <div className="overflow-x-auto">
                               <table className="w-full min-w-[640px] text-left text-sm">
-                                <thead className="text-xs text-[#89948D]">
+                                <thead className="text-xs text-[#5E6B63]">
                                   <tr>
                                     <th className="py-2 pr-3 font-medium">#</th>
                                     <th className="py-2 pr-3 font-medium">Original description</th>
@@ -519,7 +519,7 @@ export default function PoIntakePage() {
                           )}
 
                           {latestRun.extractedLines && latestRun.extractedLines.length === 0 && latestRun.status === "SUCCEEDED" && (
-                            <p className="text-sm text-[#7D8981]">
+                            <p className="text-sm text-[#5E6B63]">
                               No order lines were extracted -- the document was classified as{" "}
                               <span className="font-medium">{detail.classification}</span>, not a customer order.
                             </p>
@@ -541,7 +541,7 @@ export default function PoIntakePage() {
 function HeaderField({ label, value }: { label: string; value: string | null }) {
   return (
     <div>
-      <p className="text-[11px] font-medium uppercase tracking-wide text-[#89948D]">{label}</p>
+      <p className="text-[11px] font-medium uppercase tracking-wide text-[#5E6B63]">{label}</p>
       <p className="mt-0.5 truncate">{value ?? "—"}</p>
     </div>
   );

@@ -221,7 +221,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Lost Sales / Analytics</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Lost Sales / Analytics</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Lost Sales Analytics</h2>
           </div>
         </header>
@@ -232,7 +232,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
             title="Lost Sales Analytics"
             description={`Unfulfilled demand, ${analytics.effectiveDateFrom} to ${analytics.effectiveDateTo}${analytics.dateRangeWasDefaulted ? " (default 30-day window -- set a date range below to change it)" : ""}. Figures use the same "current, non-superseded demand" scope throughout this page -- see the note on the Lost-Sales Management summary for how that differs from its own all-time confirmed-lost total.`}
             actions={
-              <Link href="/lost-sales" className="text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/lost-sales" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; Back to Lost Sales
               </Link>
             }
@@ -256,7 +256,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
           )}
 
           <div className="flex items-center gap-2 rounded-2xl border border-[#E7ECE7] bg-white p-3 shadow-sm">
-            <span className="px-2 text-xs font-semibold text-[#718078]">Trend period</span>
+            <span className="px-2 text-xs font-semibold text-[#5E6B63]">Trend period</span>
             {lostSalesAnalyticsPeriodValues.map((p) => (
               <Link
                 key={p}
@@ -391,13 +391,13 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
               )}
 
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#849087]">Confirmed lost value by currency (never summed across currencies)</p>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">Confirmed lost value by currency (never summed across currencies)</p>
                 {consolidated.valueByCurrency.length === 0 ? (
                   <EmptyState message="No priced confirmed losses in the selected range." />
                 ) : (
                   <div className="overflow-x-auto rounded-xl border border-[#EEF1ED]">
                     <table className="w-full text-left text-sm">
-                      <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                      <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                         <tr>
                           <th className="px-4 py-2 font-semibold">Currency</th>
                           <th className="px-4 py-2 text-right font-semibold">From shortages</th>
@@ -421,7 +421,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
               </div>
 
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#849087]">By source</p>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">By source</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {consolidated.bySource.map((row) => (
                     <Link
@@ -435,7 +435,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
                       <p className="mt-2 text-sm text-[#17251E]">
                         {row.recordCount.toLocaleString()} record(s) -- {formatQuantity(row.quantity)} unit(s)
                       </p>
-                      <p className="mt-1 text-[11px] text-[#9AA59E]">
+                      <p className="mt-1 text-[11px] text-[#5E6B63]">
                         {row.valueByCurrency.length === 0
                           ? "No priced records"
                           : row.valueByCurrency.map((v) => formatCurrencyAmount(v.currencyCode, v.value)).join(" · ")}
@@ -511,7 +511,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Source</th>
                       <th className="px-5 py-3 font-semibold">Date</th>
@@ -548,19 +548,19 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
                                 row.productDescriptionSnapshot
                               )
                             ) : (
-                              <span className="italic text-[#9AA59E]">Unspecified</span>
+                              <span className="italic text-[#5E6B63]">Unspecified</span>
                             )}
                           </p>
-                          {row.sapItemCodeSnapshot && <p className="text-[10px] text-gray-400">{row.sapItemCodeSnapshot}</p>}
+                          {row.sapItemCodeSnapshot && <p className="text-[10px] text-gray-500">{row.sapItemCodeSnapshot}</p>}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">
                           {formatQuantity(row.quantity)} {row.unitOfMeasure ?? ""}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">
-                          {row.unitPrice !== null ? money(row.unitPrice, row.currencyCode) : <span className="text-[#C3CBC5]">--</span>}
+                          {row.unitPrice !== null ? money(row.unitPrice, row.currencyCode) : <span className="text-[#5E6B63]">--</span>}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">
-                          {row.totalValue !== null ? money(row.totalValue, row.currencyCode) : <span className="text-[#C3CBC5]">--</span>}
+                          {row.totalValue !== null ? money(row.totalValue, row.currencyCode) : <span className="text-[#5E6B63]">--</span>}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3">
                           <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-gray-500">
@@ -710,7 +710,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
                       maxCount={Math.max(...analytics.lossReasonBreakdown.map((r) => r.recordCount))}
                       color="bg-[#2a78d6]"
                     />
-                    <p className="mt-1 text-[11px] text-[#9AA59E]">
+                    <p className="mt-1 text-[11px] text-[#5E6B63]">
                       {formatQuantity(row.totalQuantity)} unit(s) -- confirmed value {money(row.totalConfirmedValue)}
                     </p>
                   </Link>
@@ -740,7 +740,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Order</th>
                       <th className="px-5 py-3 font-semibold">Customer</th>
@@ -778,17 +778,17 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
                               demand.productDescriptionSnapshot
                             )}
                           </p>
-                          {demand.sapItemCodeSnapshot && <p className="text-[10px] text-gray-400">{demand.sapItemCodeSnapshot}</p>}
+                          {demand.sapItemCodeSnapshot && <p className="text-[10px] text-gray-500">{demand.sapItemCodeSnapshot}</p>}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">{demand.requestedQuantity}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">{demand.unavailableQuantity}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">{demand.outstandingQuantity}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">{demand.confirmedLostQuantity}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">
-                          {demand.estimatedUnitPrice !== null ? money(demand.estimatedUnitPrice, demand.currencyCode) : <span className="text-[#C3CBC5]">--</span>}
+                          {demand.estimatedUnitPrice !== null ? money(demand.estimatedUnitPrice, demand.currencyCode) : <span className="text-[#5E6B63]">--</span>}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right font-semibold text-[#17251E]">
-                          {demand.estimatedValue !== null ? money(demand.estimatedValue, demand.currencyCode) : <span className="text-[#C3CBC5]">--</span>}
+                          {demand.estimatedValue !== null ? money(demand.estimatedValue, demand.currencyCode) : <span className="text-[#5E6B63]">--</span>}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3">
                           <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${UNFULFILLED_DEMAND_STATUS_STYLES[demand.status] ?? "bg-gray-100 text-gray-500"}`}>
@@ -840,14 +840,14 @@ type TopLostRow = {
 function TopLostTable({ title, rows, emptyMessage }: { title: string; rows: TopLostRow[]; emptyMessage: string }) {
   return (
     <div className="overflow-hidden rounded-xl border border-[#EEF1ED]">
-      <p className="border-b border-[#EEF1ED] bg-[#F7F8F6] px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-[#849087]">{title}</p>
+      <p className="border-b border-[#EEF1ED] bg-[#F7F8F6] px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">{title}</p>
       {rows.length === 0 ? (
         <div className="p-4">
           <EmptyState message={emptyMessage} />
         </div>
       ) : (
         <table className="w-full table-fixed text-left text-sm">
-          <thead className="text-[10px] uppercase tracking-wide text-[#9AA59E]">
+          <thead className="text-[10px] uppercase tracking-wide text-[#5E6B63]">
             <tr>
               <th className="w-8 px-3 py-2 font-semibold">#</th>
               <th className="px-3 py-2 font-semibold">Name</th>
@@ -861,21 +861,21 @@ function TopLostTable({ title, rows, emptyMessage }: { title: string; rows: TopL
               const returnedPct = shareOf(row.returnedQuantity, row.quantity);
               return (
                 <tr key={row.key} className={row.active ? "bg-[#EEF3EF]" : "hover:bg-gray-50"}>
-                  <td className="px-3 py-2.5 align-top text-xs tabular-nums text-[#9AA59E]">{index + 1}</td>
+                  <td className="px-3 py-2.5 align-top text-xs tabular-nums text-[#5E6B63]">{index + 1}</td>
                   <td className="px-3 py-2.5 align-top">
                     <p className="truncate font-medium text-[#17251E]" title={row.label}>{row.label}</p>
-                    <p className="truncate text-[10px] text-gray-400">{[row.sublabel, row.detail].filter(Boolean).join(" · ")}</p>
-                    <p className="truncate text-[10px] text-[#9AA59E]">{row.value ?? "No priced records"}</p>
+                    <p className="truncate text-[10px] text-gray-500">{[row.sublabel, row.detail].filter(Boolean).join(" · ")}</p>
+                    <p className="truncate text-[10px] text-[#5E6B63]">{row.value ?? "No priced records"}</p>
                   </td>
                   <td className="px-3 py-2.5 align-top">
                     <p className="text-xs font-semibold tabular-nums text-[#17251E]">
-                      {formatQuantity(row.quantity)} <span className="font-normal text-gray-400">{row.unit ?? ""}</span>
+                      {formatQuantity(row.quantity)} <span className="font-normal text-gray-500">{row.unit ?? ""}</span>
                     </p>
                     <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-gray-100" aria-hidden>
                       <span className="bg-amber-400" style={{ width: `${shortagePct}%` }} />
                       <span className="bg-rose-400" style={{ width: `${returnedPct}%` }} />
                     </div>
-                    <p className="mt-1 text-[10px] tabular-nums text-gray-400">
+                    <p className="mt-1 text-[10px] tabular-nums text-gray-500">
                       shortage {formatQuantity(row.shortageQuantity)} · returned {formatQuantity(row.returnedQuantity)}
                     </p>
                   </td>
@@ -912,10 +912,10 @@ function DrillChips({
   clearCustomerHref: string;
   hint: string;
 }) {
-  if (!productLabel && !customerLabel) return <p className="text-[11px] text-[#9AA59E]">{hint}</p>;
+  if (!productLabel && !customerLabel) return <p className="text-[11px] text-[#5E6B63]">{hint}</p>;
   return (
     <div className="flex flex-wrap items-center gap-2 text-[11px]">
-      <span className="text-[#849087]">Drilled into:</span>
+      <span className="text-[#5E6B63]">Drilled into:</span>
       {customerLabel && (
         <Link href={clearCustomerHref} className="inline-flex items-center gap-1 rounded-full bg-[#EEF3EF] px-2.5 py-1 font-semibold text-[#173D2E] hover:bg-[#E1EAE3]" title="Clear customer">
           Customer: {customerLabel} <span aria-hidden>×</span>

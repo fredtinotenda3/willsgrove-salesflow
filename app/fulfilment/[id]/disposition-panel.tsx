@@ -51,7 +51,7 @@ export function DispositionPanel({ orderId, dispatchId }: { orderId: string; dis
   }, [orderId, dispatchId, apply]);
 
   if (error && !lines) return <p className="text-[11px] text-[#9B3B3B]">{error}</p>;
-  if (!lines) return <Loader2 size={14} className="animate-spin text-gray-400" />;
+  if (!lines) return <Loader2 size={14} className="animate-spin text-gray-500" />;
   if (lines.length === 0) return null;
 
   const setAll = (fn: (l: Line) => string) => setValues(Object.fromEntries(lines.map((l) => [l.deliveryLineId, fn(l)])));
@@ -92,7 +92,7 @@ export function DispositionPanel({ orderId, dispatchId }: { orderId: string; dis
           <div key={l.deliveryLineId} className="flex flex-wrap items-center gap-2 p-2">
             <span className="w-56 font-medium text-gray-700">#{l.lineNumber} {l.description}</span>
             <span className="text-gray-500">Rejected: {trim(l.rejectedQuantity)} {l.unit}</span>
-            <label className="text-[10px] text-gray-400">Thrown away
+            <label className="text-[10px] text-gray-500">Thrown away
               <Input value={values[l.deliveryLineId] ?? ""} inputMode="decimal" onChange={(e) => setValues((p) => ({ ...p, [l.deliveryLineId]: e.target.value }))} className="ml-1 inline-block h-8 w-24 text-xs" aria-label={`Quantity thrown away, line ${l.lineNumber}`} />
             </label>
             <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${l.state === "NOT_RECORDED" ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>{DISPOSITION_LABELS[l.state]}</span>

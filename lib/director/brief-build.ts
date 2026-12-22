@@ -4,7 +4,7 @@ import { localDate, type DirectorWindow } from "@/lib/director/period";
 import type { WindowFacts } from "@/lib/director/day-facts";
 import { livePositions } from "@/lib/director/day-facts";
 import { positions } from "@/lib/director/queries";
-import { ladderOrderValues, ordersAwaitingApproval, creditNotesIn } from "@/lib/director/brief-queries";
+import { approvalIsRecorded, creditNotesIn, ladderOrderValues, ordersAwaitingApproval, overdueDeliveries, pendingApprovalRequests } from "@/lib/director/brief-queries";
 import { buildBrief, buildCompleteness, buildLadder, buildMoney, buildNeedsYou, type DirectorBrief } from "@/lib/director/brief";
 
 /**
@@ -15,16 +15,23 @@ import { buildBrief, buildCompleteness, buildLadder, buildMoney, buildNeedsYou, 
 export async function assembleBrief(w: DirectorWindow, f: WindowFacts, p: WindowFacts, scope: string, now: Date, includeDemo: boolean, canSeeCosts: boolean): Promise<DirectorBrief> {
   const settings = await getSettingValues();
   const slippingDays = settings["management.outstandingOrderAgeDays"] ?? 14;
-  const [values, approvals, pos, live, credits] = await Promise.all([
+  const [values, approvals, pos, live, credits, approvalRecorded, approvalRequests, overdue] = await Promise.all([
     ladderOrderValues(w.current, includeDemo),
     ordersAwaitingApproval(now, includeDemo),
     positions(now, includeDemo, slippingDays),
     livePositions(includeDemo),
     creditNotesIn(includeDemo, localDate(w.current.from), localDate(new Date(w.current.to.getTime() - 1))),
+    approvalIsRecorded(includeDemo),
+    pendingApprovalRequests(now, includeDemo),
+    overdueDeliveries(localDate(now), includeDemo),
   ]);
 
   const s = f.contribution.summary;
-  const contribution = canSeeCosts ? { completeTrips: s.completeTrips, amount: s.completeAmount, provisional: s.provisionalTrips, partialTrips: s.partialTrips, partialAmount: s.partialAmount, notComputed: s.notComputedTrips, trips: s.trips } : null;
+  // The dates the buying costs of the fully costed trips were read as of (shown beside the figure).
+  const complete = f.contribution.trips.filter((t) => t.status === "COMPLETE");
+  const oldest = complete.map((t) => t.oldestCostDate).filter((d): d is string => d !== null).sort()[0] ?? null;
+  const newest = complete.map((t) => t.newestCostDate).filter((d): d is string => d !== null).sort().at(-1) ?? null;
+  const contribution = canSeeCosts ? { completeTrips: s.completeTrips, amount: s.completeAmount, provisional: s.provisionalTrips, partialTrips: s.partialTrips, partialAmount: s.partialAmount, notComputed: s.notComputedTrips, trips: s.trips, costDates: oldest && newest ? { oldest, newest } : null } : null;
 
   const unsettledUsd = pos.unsettled.rows.flatMap((r) => r.issued.filter((x) => x.currency === "USD")).reduce((a, x) => a + Number(x.amount), 0);
 
@@ -38,6 +45,8 @@ export async function assembleBrief(w: DirectorWindow, f: WindowFacts, p: Window
     missingCosts: canSeeCosts ? { lines: s.missingCostLines, trips: s.partialTrips } : null,
     recommendations: pos.recommendations,
     approvalUrgentDays: 1,
+    approvalRequests,
+    overdue,
   });
 
   const completeness = buildCompleteness({
@@ -51,6 +60,7 @@ export async function assembleBrief(w: DirectorWindow, f: WindowFacts, p: Window
 
   const ladder = buildLadder({
     scope,
+    approvalRecorded,
     ordered: values.ordered,
     approved: values.approved,
     delivered: { valueUsd: f.deliveries.salesUsd, deliveries: f.deliveries.count, unpricedLines: f.deliveries.unpricedLines },

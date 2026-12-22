@@ -273,7 +273,7 @@ export default function ProductImportPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">
+            <p className="text-xs text-[#5E6B63]">
               Workspace / Products / Import
             </p>
             <h1 className="mt-1 text-lg font-semibold">SAP product import</h1>
@@ -297,7 +297,7 @@ export default function ProductImportPage() {
             <h2 className="text-2xl font-semibold tracking-tight">
               Import SAP products
             </h2>
-            <p className="mt-1 text-sm text-[#7D8981]">
+            <p className="mt-1 text-sm text-[#5E6B63]">
               Upload the SAP product export saved as CSV with item codes kept
               as text. You will see a preview first; nothing is saved until you
               confirm. Products missing from the file are never deleted or
@@ -319,7 +319,7 @@ export default function ProductImportPage() {
                 <h3 className="text-lg font-semibold">{result.message}</h3>
               </div>
 
-              <p className="mt-1 text-sm text-[#7D8981]">
+              <p className="mt-1 text-sm text-[#5E6B63]">
                 File: {result.fileName}
               </p>
 
@@ -417,7 +417,7 @@ export default function ProductImportPage() {
                     <h3 className="text-base font-semibold">
                       Preview: {preview.fileName}
                     </h3>
-                    <p className="mt-1 text-sm text-[#7D8981]">
+                    <p className="mt-1 text-sm text-[#5E6B63]">
                       The file is valid. Nothing has been saved yet.
                     </p>
 
@@ -512,7 +512,7 @@ export default function ProductImportPage() {
 
                       <div className="mt-4 overflow-x-auto">
                         <table className="w-full min-w-[600px] text-left text-sm">
-                          <thead className="text-xs text-[#89948D]">
+                          <thead className="text-xs text-[#5E6B63]">
                             <tr>
                               <th className="py-2 pr-4 font-medium">
                                 SAP code
@@ -552,7 +552,7 @@ export default function ProductImportPage() {
 
                       {preview.summary.newProducts >
                         preview.newSample.length && (
-                        <p className="mt-3 text-xs text-[#89948D]">
+                        <p className="mt-3 text-xs text-[#5E6B63]">
                           Showing {preview.newSample.length} of{" "}
                           {formatNumber(preview.summary.newProducts)} new
                           products.
@@ -569,7 +569,7 @@ export default function ProductImportPage() {
 
                       <div className="mt-4 overflow-x-auto">
                         <table className="w-full min-w-[700px] text-left text-sm">
-                          <thead className="text-xs text-[#89948D]">
+                          <thead className="text-xs text-[#5E6B63]">
                             <tr>
                               <th className="py-2 pr-4 font-medium">
                                 SAP code
@@ -601,7 +601,7 @@ export default function ProductImportPage() {
 
                       {preview.summary.changedProducts >
                         preview.changedSample.length && (
-                        <p className="mt-3 text-xs text-[#89948D]">
+                        <p className="mt-3 text-xs text-[#5E6B63]">
                           Showing {preview.changedSample.length} of{" "}
                           {formatNumber(preview.summary.changedProducts)}{" "}
                           changed products.
@@ -661,7 +661,7 @@ export default function ProductImportPage() {
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-xl border border-[#E8ECE7] bg-[#FAFBF9] px-4 py-3">
-      <p className="text-xs text-[#89948D]">{label}</p>
+      <p className="text-xs text-[#5E6B63]">{label}</p>
       <p className="mt-1 text-xl font-semibold">{formatNumber(value)}</p>
     </div>
   );
@@ -675,7 +675,7 @@ function ProductCell({
   return (
     <div className="space-y-0.5">
       <p>{display(value.itemName, "No description")}</p>
-      <p className="text-xs text-[#89948D]">
+      <p className="text-xs text-[#5E6B63]">
         Barcode:{" "}
         <span className="font-mono">{display(value.barcode, "-")}</span>
         {" · "}

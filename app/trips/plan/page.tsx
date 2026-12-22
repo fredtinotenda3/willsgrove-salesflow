@@ -45,7 +45,7 @@ export default async function PlanTripPage({ searchParams }: { searchParams: Pro
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / <Link href="/trips" className="hover:underline">Trips</Link> / Plan trip</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / <Link href="/trips" className="hover:underline">Trips</Link> / Plan trip</p>
             <h1 className="mt-1 text-lg font-bold text-[#17251E]">Plan trip</h1>
           </div>
         </header>

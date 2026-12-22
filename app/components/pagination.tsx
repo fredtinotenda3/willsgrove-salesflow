@@ -31,7 +31,7 @@ export function PaginationLinks({ info, hrefFor, noun = "records" }: { info: Pag
         <nav aria-label="Pagination" className="flex flex-wrap items-center gap-1">
           {page > 1 ? <Link href={hrefFor(page - 1)} className={idle} aria-label="Previous page"><ChevronLeft size={14} /></Link> : <span className={disabled} aria-hidden><ChevronLeft size={14} /></span>}
           {pageWindow(page, totalPages).map((p, i) =>
-            p === "gap" ? <span key={`gap-${i}`} className="px-1 text-xs text-gray-400">…</span>
+            p === "gap" ? <span key={`gap-${i}`} className="px-1 text-xs text-gray-500">…</span>
             : p === page ? <span key={p} className={current} aria-current="page">{p}</span>
             : <Link key={p} href={hrefFor(p)} className={idle}>{p}</Link>
           )}
@@ -51,7 +51,7 @@ export function PaginationButtons({ info, onPage, noun = "records", disabled: bu
         <nav aria-label="Pagination" className="flex flex-wrap items-center gap-1">
           <button type="button" onClick={() => onPage(page - 1)} disabled={busy || page <= 1} className={page <= 1 ? disabled : idle} aria-label="Previous page"><ChevronLeft size={14} /></button>
           {pageWindow(page, totalPages).map((p, i) =>
-            p === "gap" ? <span key={`gap-${i}`} className="px-1 text-xs text-gray-400">…</span>
+            p === "gap" ? <span key={`gap-${i}`} className="px-1 text-xs text-gray-500">…</span>
             : <button key={p} type="button" onClick={() => onPage(p)} disabled={busy || p === page} aria-current={p === page ? "page" : undefined} className={p === page ? current : idle}>{p}</button>
           )}
           <button type="button" onClick={() => onPage(page + 1)} disabled={busy || page >= totalPages} className={page >= totalPages ? disabled : idle} aria-label="Next page"><ChevronRight size={14} /></button>

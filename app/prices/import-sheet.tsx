@@ -202,7 +202,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
               <label className="space-y-1"><span className={label}>Prices apply from</span><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} required aria-label="Prices apply from" /></label>
             </div>
             <label className="block space-y-1"><span className={label}>Price book</span>
-              <span className="flex items-center gap-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-sm text-gray-600"><FileSpreadsheet size={20} className="text-gray-400" />
+              <span className="flex items-center gap-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-sm text-gray-600"><FileSpreadsheet size={20} className="text-gray-500" />
                 <input type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label="Price book file" /></span></label>
             <p className="text-xs text-gray-500">The Buying Costs book (ItemCode, Description, Avg_Cost) is matched by SAP code; its Avg_Selling_Price column is never used. The Selling Prices book (Order Code, Name, Supplier, Nett Cost) is matched by description. A book loaded into the wrong tab is refused. Prices of zero, missing or below 0.05 are listed and never saved. Prices are in USD, as written, with no VAT change.</p>
             {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
@@ -243,7 +243,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
                       <tr key={r.rowNumber} className="align-top">
                         <td className="px-3 py-2">
                           <div className="font-medium text-[#17251E]">{r.name}</div>
-                          <div className="text-xs text-gray-400">Row {r.rowNumber}{r.code ? ` · ${isBuying ? "SAP" : "order"} code ${r.code}` : ""}{r.method ? ` · ${METHOD_TEXT[r.method]}` : ""}{r.confidence ? ` · ${r.confidence.toLowerCase()} confidence` : ""}</div>
+                          <div className="text-xs text-gray-500">Row {r.rowNumber}{r.code ? ` · ${isBuying ? "SAP" : "order"} code ${r.code}` : ""}{r.method ? ` · ${METHOD_TEXT[r.method]}` : ""}{r.confidence ? ` · ${r.confidence.toLowerCase()} confidence` : ""}</div>
                           {r.problem ? <div className="mt-0.5 text-xs text-red-700">{r.problem}</div> : null}
                           {r.outcome !== "APPLY" && r.reasons.length > 0 ? <ul className="mt-0.5 list-disc pl-4 text-xs text-gray-500">{r.reasons.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul> : null}
                           {r.flags.length > 0 ? <div className="mt-0.5 flex items-start gap-1 text-xs text-amber-800"><AlertTriangle size={12} className="mt-0.5 shrink-0" />{r.flags.join("; ")}</div> : null}
@@ -257,7 +257,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
                             <div className="flex items-center gap-2 text-xs text-gray-500">Left out <button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, null)}>Undo</button></div>
                           ) : product ? (
                             <div>
-                              <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{product.name}</span><span className="shrink-0 text-xs text-gray-400">{product.code}{product.unit ? ` · ${product.unit}` : ""}</span>{dupeRows.has(r.rowNumber) ? <span className="shrink-0 text-xs font-semibold text-amber-700">also set by row {(clashWith.get(r.rowNumber) ?? []).join(", ")}</span> : null}</span>
+                              <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CheckCircle2 size={14} className="shrink-0 text-emerald-600" /><span className="truncate">{product.name}</span><span className="shrink-0 text-xs text-gray-500">{product.code}{product.unit ? ` · ${product.unit}` : ""}</span>{dupeRows.has(r.rowNumber) ? <span className="shrink-0 text-xs font-semibold text-amber-700">also set by row {(clashWith.get(r.rowNumber) ?? []).join(", ")}</span> : null}</span>
                                 <span className="flex shrink-0 gap-2 text-xs"><button type="button" className="font-semibold text-[#28583F] underline" onClick={() => choose(r.rowNumber, c ? null : "skip")}>{c ? "Change" : "Leave out"}</button></span></div>
                               {c === undefined && r.equivalents.length > 0 ? (() => {
                                 const dropped = new Set((droppedEquivalents.get(r.rowNumber) ?? []).map((p) => p.id));
@@ -276,7 +276,7 @@ export function ImportSheet({ lists, onClose, onApplied }: { lists: PriceListOpt
                             <div className="space-y-1.5">
                               {[...(r.product ? [{ productId: r.product.id, code: r.product.code, name: r.product.name, unit: r.product.unit, why: "proposed" }] : []), ...r.suggestions.filter((s) => s.productId !== r.product?.id)].slice(0, 4).map((cand, i) => (
                                 <button key={cand.productId} type="button" onClick={() => choose(r.rowNumber, { id: cand.productId, code: cand.code, name: cand.name, unit: cand.unit })} className="flex w-full items-center justify-between gap-2 rounded-md border border-gray-200 px-2.5 py-1.5 text-left text-xs hover:border-[#28583F] hover:bg-emerald-50/40">
-                                  <span className="min-w-0"><span className="block truncate">{cand.name}<span className="text-gray-400"> · {cand.code}{cand.unit ? ` · ${cand.unit}` : ""}</span></span>{cand.why !== "proposed" ? <span className="block truncate text-[10px] text-gray-400">{cand.why}</span> : null}</span>
+                                  <span className="min-w-0"><span className="block truncate">{cand.name}<span className="text-gray-500"> · {cand.code}{cand.unit ? ` · ${cand.unit}` : ""}</span></span>{cand.why !== "proposed" ? <span className="block truncate text-[10px] text-gray-500">{cand.why}</span> : null}</span>
                                   <span className="shrink-0 font-semibold text-[#28583F]">{i === 0 && r.product ? "Confirm" : "Use"}</span>
                                 </button>
                               ))}

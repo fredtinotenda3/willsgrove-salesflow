@@ -13,6 +13,17 @@ import { utcDateToDateOnlyString } from "@/lib/dates";
 import { loadOrderProgress, type OrderProgress } from "@/lib/order-progress";
 import { getEffectiveOrderStatus } from "@/lib/order-display";
 import { sumDecimalStrings, formatScaledDecimal } from "@/lib/fulfilment/decimal";
+
+/**
+ * Milestone 43 -- the price a shortage is valued at: the order line's approved price, else the price on the order
+ * (the same `approvedUnitPrice ?? customerUnitPrice` convention as the rest of SalesFlow; no approval workflow sets
+ * approvedUnitPrice today, so reading it alone valued every line at nothing). USD orders only: another currency is
+ * counted as a line without a price, never added to USD.
+ */
+function usdOrderPrice(line: { approvedUnitPrice: { toString(): string } | null; customerUnitPrice: { toString(): string } | null; order: { currency: string } }): string | null {
+  if (line.order.currency.toUpperCase() !== "USD") return null;
+  return (line.approvedUnitPrice ?? line.customerUnitPrice)?.toString() ?? null;
+}
 import { multiplyDecimalStrings } from "@/lib/lost-sales/validation";
 
 /**
@@ -353,7 +364,7 @@ export type PickingShortageRow = {
   /**
    * Follow-up fix: "since now we have prices, the graphs should now have
    * prices too... the quantity should be associated with its price" --
-   * priced at this specific order line's own OrderLine.approvedUnitPrice
+   * priced at this specific order line's own price (Milestone 43: approved, else the order price; see usdOrderPrice)
    * (the actually-agreed price for THIS line, when one was ever set),
    * the same single real price lib/lost-sales/estimate-value.ts's
    * resolveEstimatedLostSaleValue already trusts as its first, most
@@ -408,8 +419,9 @@ export async function listPickingShortages(filters: ReportFilters, pagination: P
           select: {
             originalProductDescription: true,
             approvedUnitPrice: true,
+            customerUnitPrice: true,
             product: { select: { itemName: true } },
-            order: { select: { id: true, reference: true, customer: { select: { name: true } } } },
+            order: { select: { id: true, reference: true, currency: true, customer: { select: { name: true } } } },
           },
         },
       },
@@ -420,7 +432,7 @@ export async function listPickingShortages(filters: ReportFilters, pagination: P
   ]);
   return {
     rows: rows.map((line) => {
-      const unitPrice = line.orderLine.approvedUnitPrice?.toString() ?? null;
+      const unitPrice = usdOrderPrice(line.orderLine);
       const valueOf = (quantity: { toString(): string } | null): string | null =>
         unitPrice && quantity ? multiplyDecimalStrings(unitPrice, quantity.toString()) : null;
       return {
@@ -446,9 +458,9 @@ export type ProductShortageBreakdownRow = {
   productDescription: string;
   lineCount: number;
   totalUnavailableQuantity: string;
-  /** Follow-up fix: sum of each contributing line's own unavailableQuantity x that line's OrderLine.approvedUnitPrice -- see PickingShortageRow.unavailableValue's own comment on why no other price is ever substituted. Excludes lines with no approved price (see linesWithoutPrice below) rather than fabricating a zero for them. */
+  /** Follow-up fix: sum of each contributing line's own unavailableQuantity x that line's USD order price (approved, else the price on the order -- see usdOrderPrice). Excludes lines with no USD price (see linesWithoutPrice below) rather than fabricating a zero for them. */
   totalUnavailableValue: string;
-  /** How many of this product's lineCount had no OrderLine.approvedUnitPrice and are therefore excluded from totalUnavailableValue above -- never silently dropped from view. */
+  /** How many of this product's lineCount had no USD order price and are therefore excluded from totalUnavailableValue above -- never silently dropped from view. */
   linesWithoutPrice: number;
 };
 
@@ -471,7 +483,7 @@ export async function getPickingShortagesBreakdown(filters: ReportFilters): Prom
     where,
     select: {
       unavailableQuantity: true,
-      orderLine: { select: { originalProductDescription: true, approvedUnitPrice: true, product: { select: { itemName: true } } } },
+      orderLine: { select: { originalProductDescription: true, approvedUnitPrice: true, customerUnitPrice: true, product: { select: { itemName: true } }, order: { select: { currency: true } } } },
     },
   });
   const byProduct = new Map<string, { lineCount: number; quantities: string[]; values: string[]; linesWithoutPrice: number }>();
@@ -481,7 +493,7 @@ export async function getPickingShortagesBreakdown(filters: ReportFilters): Prom
     existing.lineCount += 1;
     if (row.unavailableQuantity) {
       existing.quantities.push(row.unavailableQuantity.toString());
-      const unitPrice = row.orderLine.approvedUnitPrice?.toString() ?? null;
+      const unitPrice = usdOrderPrice(row.orderLine);
       const value = unitPrice ? multiplyDecimalStrings(unitPrice, row.unavailableQuantity.toString()) : null;
       if (value !== null) {
         existing.values.push(value);

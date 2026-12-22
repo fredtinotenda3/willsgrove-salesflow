@@ -90,12 +90,12 @@ export default async function QuotationPrintPage({ params }: RouteParams) {
             <div>
               <h1 className="text-lg font-bold tracking-tight text-[#17251E]">{COMPANY_NAME}</h1>
               <p className="mt-0.5 text-xs text-gray-500">{COMPANY_ADDRESS}</p>
-              <p className="mt-0.5 text-[10px] text-gray-400">{COMPANY_TAGLINE}</p>
+              <p className="mt-0.5 text-[10px] text-gray-500">{COMPANY_TAGLINE}</p>
             </div>
             <div className="text-right">
               <p className="text-sm font-bold uppercase tracking-wide text-[#17251E]">Quotation</p>
               <p className="mt-1 text-xs font-semibold text-gray-700">{quotation.quotationNumber}</p>
-              {quotation.revisionNumber > 1 && <p className="mt-0.5 text-[10px] text-gray-400">Revision {quotation.revisionNumber}</p>}
+              {quotation.revisionNumber > 1 && <p className="mt-0.5 text-[10px] text-gray-500">Revision {quotation.revisionNumber}</p>}
             </div>
           </header>
 
@@ -157,7 +157,7 @@ export default async function QuotationPrintPage({ params }: RouteParams) {
               <tbody>
                 {quotation.lines.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="border border-gray-300 px-2 py-6 text-center text-gray-400">
+                    <td colSpan={8} className="border border-gray-300 px-2 py-6 text-center text-gray-500">
                       No lines.
                     </td>
                   </tr>
@@ -169,8 +169,8 @@ export default async function QuotationPrintPage({ params }: RouteParams) {
                       <td className="border border-gray-300 px-2 py-3 text-gray-500">{line.lineNumber}</td>
                       <td className="border border-gray-300 px-2 py-3 text-gray-700">
                         <p className="font-medium">{primary}</p>
-                        <p className="text-[10px] text-gray-400">{secondary}</p>
-                        {line.notes && <p className="mt-0.5 text-[10px] text-gray-400">{line.notes}</p>}
+                        <p className="text-[10px] text-gray-500">{secondary}</p>
+                        {line.notes && <p className="mt-0.5 text-[10px] text-gray-500">{line.notes}</p>}
                       </td>
                       <td className="border border-gray-300 px-2 py-3 text-right text-gray-700">{line.quantity.toString()}</td>
                       <td className="border border-gray-300 px-2 py-3 text-center text-gray-500">{line.unitOfMeasure ?? "—"}</td>
@@ -217,7 +217,7 @@ export default async function QuotationPrintPage({ params }: RouteParams) {
             </section>
           )}
 
-          <section className="mt-6 text-[10px] text-gray-400">
+          <section className="mt-6 text-[10px] text-gray-500">
             <p>This quotation is valid until {formatOrderDate(quotation.validUntil.toISOString())}. Prices are quoted in {quotation.currency} and are subject to availability at the time of order.</p>
           </section>
 
@@ -237,7 +237,7 @@ export default async function QuotationPrintPage({ params }: RouteParams) {
             </div>
           </section>
 
-          <footer className="mt-10 border-t border-gray-100 pt-3 text-[10px] text-gray-400">
+          <footer className="mt-10 border-t border-gray-100 pt-3 text-[10px] text-gray-500">
             Prepared by {quotation.preparedBy?.name ?? "—"} on behalf of {COMPANY_NAME}. Please return a signed copy to confirm acceptance of this quotation.
           </footer>
         </article>

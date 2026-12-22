@@ -106,7 +106,7 @@ export function LineCostCells({ orderId, lineId, lineNumber, quantity, currency,
             onBlur={() => totalDraft !== null && void save(unitDraft ?? saved)}
             onKeyDown={enterToSave(() => unitDraft ?? saved)}
           />
-          {saving && <Loader2 size={12} className="mr-1 shrink-0 animate-spin text-gray-400" aria-label="Saving" />}
+          {saving && <Loader2 size={12} className="mr-1 shrink-0 animate-spin text-gray-500" aria-label="Saving" />}
         </div>
       </td>
     </>

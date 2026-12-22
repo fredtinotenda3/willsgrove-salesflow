@@ -65,10 +65,10 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Sales Management / Quotations / {quotation.quotationNumber}</p>
+            <p className="text-xs text-gray-500">Workspace / Sales Management / Quotations / {quotation.quotationNumber}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">
               {quotation.quotationNumber}
-              {quotation.revisionNumber > 1 && <span className="ml-2 text-sm font-normal text-gray-400">revision {quotation.revisionNumber}</span>}
+              {quotation.revisionNumber > 1 && <span className="ml-2 text-sm font-normal text-gray-500">revision {quotation.revisionNumber}</span>}
             </h2>
           </div>
           <div className="flex items-center gap-2">
@@ -141,20 +141,20 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-y border-gray-100 bg-gray-50/70">
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">#</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Item</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Qty</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Unit</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Unit price</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Discount %</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">VAT %</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Line total</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">#</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Item</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Qty</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Unit</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Unit price</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Discount %</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">VAT %</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Line total</th>
                   </tr>
                 </thead>
                 <tbody>
                   {quotation.lines.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="px-6 py-10 text-center text-xs text-gray-400">
+                      <td colSpan={8} className="px-6 py-10 text-center text-xs text-gray-500">
                         No lines yet.
                       </td>
                     </tr>
@@ -166,7 +166,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
                         <td className="px-6 py-4 text-xs text-gray-500">{line.lineNumber}</td>
                         <td className="px-6 py-4 text-xs text-gray-700">
                           <p className="font-medium">{primary}</p>
-                          {secondary && <p className="text-[10px] text-gray-400">{secondary}</p>}
+                          {secondary && <p className="text-[10px] text-gray-500">{secondary}</p>}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{line.quantity.toString()}</td>
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{line.unitOfMeasure ?? "-"}</td>
@@ -246,7 +246,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
           {revisions && revisions.length > 1 && (
             <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
               <div className="mb-2 flex items-center gap-2">
-                <History size={14} className="text-gray-400" />
+                <History size={14} className="text-gray-500" />
                 <h2 className="text-sm font-bold text-[#17251E]">Revision history</h2>
               </div>
               <ul className="space-y-1.5">
@@ -255,7 +255,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
                     <Link href={`/quotations/${rev.id}`} className={`font-semibold hover:underline ${rev.id === quotation.id ? "text-[#173D2E]" : "text-gray-600"}`}>
                       Revision {rev.revisionNumber}{rev.id === quotation.id ? " (viewing)" : ""}
                     </Link>
-                    <span className="flex items-center gap-2 text-[10px] text-gray-400">
+                    <span className="flex items-center gap-2 text-[10px] text-gray-500">
                       {QUOTATION_STATUS_LABELS[rev.status] ?? rev.status}
                       {rev.supersededAt === null && <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">current</span>}
                     </span>
@@ -268,7 +268,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
             <h2 className="text-sm font-bold text-[#17251E]">Event history</h2>
             {quotation.events.length === 0 ? (
-              <p className="mt-2 text-xs text-gray-400">No events recorded yet.</p>
+              <p className="mt-2 text-xs text-gray-500">No events recorded yet.</p>
             ) : (
               <ul className="mt-3 space-y-2">
                 {quotation.events.map((event) => (
@@ -277,7 +277,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
                       <p className="font-semibold text-gray-700">{QUOTATION_EVENT_LABELS[event.eventType] ?? event.eventType}</p>
                       {event.notes && <p className="mt-0.5 text-gray-500">{event.notes}</p>}
                     </div>
-                    <p className="whitespace-nowrap text-[10px] text-gray-400">
+                    <p className="whitespace-nowrap text-[10px] text-gray-500">
                       {event.actor ? `${event.actor.name} · ` : ""}{new Date(event.createdAt).toLocaleString()}
                     </p>
                   </li>
@@ -310,7 +310,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
             }))}
           />
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>
@@ -323,7 +323,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
 function Field({ label, value, link }: { label: string; value: string; link?: string }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
       {link ? (
         <Link href={link} className="mt-0.5 block text-sm font-semibold text-[#173D2E] hover:underline">
           {value}

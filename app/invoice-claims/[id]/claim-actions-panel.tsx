@@ -265,7 +265,7 @@ export default function ClaimActionsPanel({ claimId, status, canApprove, pending
             Reason
             <textarea value={statusReason} onChange={(event) => setStatusReason(event.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs" />
           </label>
-          <p className="text-[10px] text-gray-400">Moving to Approved/Partially resolved/Resolved/Rejected/Closed requires a sales manager or administrator; the server enforces this regardless of what this form allows you to select.</p>
+          <p className="text-[10px] text-gray-500">Moving to Approved/Partially resolved/Resolved/Rejected/Closed requires a sales manager or administrator; the server enforces this regardless of what this form allows you to select.</p>
           <div className="flex justify-end gap-2">
             <button onClick={close} className="rounded-lg border border-gray-200 px-3 py-1.5 text-[11px] font-semibold text-gray-500">Cancel</button>
             <button onClick={submitStatusChange} disabled={submitting} className="flex items-center gap-1 rounded-lg bg-[#173D2E] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">
@@ -324,7 +324,7 @@ export default function ClaimActionsPanel({ claimId, status, canApprove, pending
             Approved credit amount (optional -- only if this resolution implies a credit)
             <input value={approvedCreditAmount} onChange={(event) => setApprovedCreditAmount(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs" placeholder="e.g. 125.0000" />
           </label>
-          <p className="mt-1 text-[10px] text-gray-400">Set this before clicking &ldquo;Approve pending resolution&rdquo; above if you are approving less (or more) than the full claimed value.</p>
+          <p className="mt-1 text-[10px] text-gray-500">Set this before clicking &ldquo;Approve pending resolution&rdquo; above if you are approving less (or more) than the full claimed value.</p>
         </div>
       )}
 
@@ -342,7 +342,7 @@ export default function ClaimActionsPanel({ claimId, status, canApprove, pending
               }}
             />
           </label>
-          {submitting && <p className="text-[11px] text-gray-400">Uploading…</p>}
+          {submitting && <p className="text-[11px] text-gray-500">Uploading…</p>}
         </div>
       )}
     </section>

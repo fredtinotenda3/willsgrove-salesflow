@@ -85,7 +85,7 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Approvals / {APPROVAL_ACTION_TYPE_LABELS[request.actionType] ?? request.actionType}</p>
+            <p className="text-xs text-gray-500">Workspace / Approvals / {APPROVAL_ACTION_TYPE_LABELS[request.actionType] ?? request.actionType}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{APPROVAL_ACTION_TYPE_LABELS[request.actionType] ?? request.actionType}</h2>
           </div>
           <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold ${APPROVAL_STATUS_STYLES[request.status] ?? "bg-gray-100 text-gray-500"}`}>
@@ -132,7 +132,7 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
           <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
             <div className="border-b border-gray-100 px-6 py-4">
               <h2 className="text-sm font-bold text-[#17251E]">Submitted values vs. current values</h2>
-              <p className="mt-1 text-[11px] text-gray-400">
+              <p className="mt-1 text-[11px] text-gray-500">
                 The exact figures this request was judged against, next to the target record&rsquo;s values right now. A
                 mismatch means the record has changed since submission -- this approval no longer covers it, and the
                 system automatically invalidates a live request as soon as this happens.
@@ -142,9 +142,9 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-y border-gray-100 bg-gray-50/70">
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Field</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Submitted</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Current</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Field</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Submitted</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Current</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -174,7 +174,7 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
             <h2 className="text-sm font-bold text-[#17251E]">Event history</h2>
             {request.events.length === 0 ? (
-              <p className="mt-2 text-xs text-gray-400">No events recorded yet.</p>
+              <p className="mt-2 text-xs text-gray-500">No events recorded yet.</p>
             ) : (
               <ul className="mt-3 space-y-2">
                 {request.events.map((event) => (
@@ -183,7 +183,7 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
                       <p className="font-semibold text-gray-700">{APPROVAL_EVENT_LABELS[event.eventType] ?? event.eventType}</p>
                       {event.notes && <p className="mt-0.5 text-gray-500">{event.notes}</p>}
                     </div>
-                    <p className="whitespace-nowrap text-[10px] text-gray-400">
+                    <p className="whitespace-nowrap text-[10px] text-gray-500">
                       {event.actorName ? `${event.actorName} · ` : ""}{new Date(event.createdAt).toLocaleString()}
                     </p>
                   </li>
@@ -194,7 +194,7 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
 
           <ApprovalActionsPanel requestId={request.id} status={request.status} canDecide={canDecide} canWithdraw={canWithdraw} canCancel={canCancel} />
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>
@@ -207,7 +207,7 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
 function Field({ label, value, link }: { label: string; value: string; link?: string }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
       {link ? (
         <Link href={link} className="mt-0.5 block text-sm font-semibold text-[#173D2E] hover:underline">
           {value}

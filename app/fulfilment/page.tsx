@@ -86,7 +86,7 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Picking &amp; Fulfilment</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Picking &amp; Fulfilment</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Picking &amp; Fulfilment</h2>
           </div>
         </header>
@@ -103,7 +103,7 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
             <div className="flex items-center gap-2 rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5">
               <ClipboardList size={16} className="text-[#173D2E]" />
               <span className="text-sm font-semibold text-[#17251E]">{pagination.totalItems}</span>
-              <span className="text-xs text-gray-400">order{pagination.totalItems === 1 ? "" : "s"}</span>
+              <span className="text-xs text-gray-500">order{pagination.totalItems === 1 ? "" : "s"}</span>
             </div>
           </section>
 
@@ -113,7 +113,7 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
               <div className="px-6 py-14 text-center">
                 <ClipboardList size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing waiting on picking</p>
-                <p className="mt-1 text-xs text-gray-400">No order is in Picking status right now.</p>
+                <p className="mt-1 text-xs text-gray-500">No order is in Picking status right now.</p>
               </div>
             ) : (
               <div className={`${XL.wrap} px-5`}>
@@ -186,7 +186,7 @@ export default async function FulfilmentQueuePage({ searchParams }: RouteParams)
             <PaginationLinks info={pagination} hrefFor={(p) => `/fulfilment?page=${p}`} noun="orders" />
           </CollapsibleCard>
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

@@ -116,10 +116,10 @@ export default async function ReportsHubPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports</p>
+            <p className="text-xs text-gray-500">Workspace / Reports</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Reports &amp; Analytics</h2>
           </div>
-          <p className="text-xs text-gray-400">{dashboard.periodLabel} · updated {formatAsOf(dashboard.asOf)}</p>
+          <p className="text-xs text-gray-500">{dashboard.periodLabel} · updated {formatAsOf(dashboard.asOf)}</p>
         </header>
 
         <div className="space-y-8 p-8">
@@ -133,7 +133,7 @@ export default async function ReportsHubPage() {
 
           {/* Executive overview */}
           <section aria-label="Executive overview">
-            <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-[#718078]">Executive overview</h2>
+            <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-[#5E6B63]">Executive overview</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {overviewCards.map((card) => (
                 <KpiCard key={card.title} {...card} />
@@ -144,7 +144,7 @@ export default async function ReportsHubPage() {
           {/* Needs attention */}
           <SectionCard title="Needs attention" description="Open work and risks right now, most pressing first.">
             {urgentQueues.length === 0 && dashboard.repeatedProductShortages.length === 0 && unresolvedExposure.length === 0 ? (
-              <p className="flex items-center gap-2 text-sm text-[#718078]"><CheckCircle2 size={16} className="text-emerald-600" /> Nothing needs attention right now.</p>
+              <p className="flex items-center gap-2 text-sm text-[#5E6B63]"><CheckCircle2 size={16} className="text-emerald-600" /> Nothing needs attention right now.</p>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {[...urgentQueues].sort((x, y) => (x.severity === y.severity ? y.count - x.count : x.severity === "urgent" ? -1 : 1)).map((item) => {
@@ -155,7 +155,7 @@ export default async function ReportsHubPage() {
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-[#17251E]">{item.label}</p>
                         <p className="mt-1 text-xl font-bold tabular-nums text-[#17251E]">{item.count}</p>
-                        <p className="mt-0.5 text-[11px] text-[#849087]">{item.drillDown.label}</p>
+                        <p className="mt-0.5 text-[11px] text-[#5E6B63]">{item.drillDown.label}</p>
                       </div>
                     </Link>
                   );
@@ -169,7 +169,7 @@ export default async function ReportsHubPage() {
                       {unresolvedExposure.map((row) => (
                         <p key={row.currency} className="mt-1 text-lg font-bold tabular-nums text-[#17251E]">{formatMoney(row.value, row.currency)}</p>
                       ))}
-                      <p className="mt-0.5 text-[11px] text-[#849087]">Disputed value, not a SAP credit note</p>
+                      <p className="mt-0.5 text-[11px] text-[#5E6B63]">Disputed value, not a SAP credit note</p>
                     </div>
                   </Link>
                 )}
@@ -180,7 +180,7 @@ export default async function ReportsHubPage() {
                     <div className="min-w-0">
                       <p className="truncate text-xs font-semibold text-[#17251E]">Repeated shortage: {product.name}</p>
                       <p className="mt-1 text-sm font-bold tabular-nums text-[#17251E]">{product.demandCount} orders short</p>
-                      <p className="mt-0.5 text-[11px] text-[#849087]">{formatQuantity(product.unavailableQuantity, product.unitOfMeasure)} unavailable</p>
+                      <p className="mt-0.5 text-[11px] text-[#5E6B63]">{formatQuantity(product.unavailableQuantity, product.unitOfMeasure)} unavailable</p>
                     </div>
                   </Link>
                 ))}
@@ -192,7 +192,7 @@ export default async function ReportsHubPage() {
           {groups.map((group) => (
             <section key={group.id} aria-labelledby={`group-${group.id}`}>
               <h2 id={`group-${group.id}`} className="text-lg font-bold text-[#17251E]">{group.title}</h2>
-              <p className="mb-3 mt-0.5 text-xs text-[#849087]">{group.description}</p>
+              <p className="mb-3 mt-0.5 text-xs text-[#5E6B63]">{group.description}</p>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {group.entries.map((entry) => {
                   const Icon = ICONS[entry.icon];
@@ -201,10 +201,10 @@ export default async function ReportsHubPage() {
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F2F6F1] text-[#496A42]"><Icon size={20} /></div>
                       <div className="min-w-0 flex-1">
                         <p className="font-bold text-[#17251E]">{entry.title}</p>
-                        <p className="mt-1 text-xs leading-5 text-[#849087]">{entry.description}</p>
-                        {entry.access === "management" && <p className="mt-2 text-[11px] font-medium text-[#718078]">Sales Manager / Administrator</p>}
+                        <p className="mt-1 text-xs leading-5 text-[#5E6B63]">{entry.description}</p>
+                        {entry.access === "management" && <p className="mt-2 text-[11px] font-medium text-[#5E6B63]">Sales Manager / Administrator</p>}
                       </div>
-                      <ArrowRight size={16} className="mt-1 shrink-0 text-[#A6AFA4] transition group-hover:text-[#17251E]" />
+                      <ArrowRight size={16} className="mt-1 shrink-0 text-[#5E6B63] transition group-hover:text-[#17251E]" />
                     </Link>
                   );
                 })}

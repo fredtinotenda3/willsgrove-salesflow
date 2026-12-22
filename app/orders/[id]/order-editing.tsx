@@ -59,7 +59,7 @@ function Field(props: { label: string; children: React.ReactNode; hint?: string 
     <div className="space-y-1">
       <Label className="text-[11px] font-semibold text-gray-600">{props.label}</Label>
       {props.children}
-      {props.hint && <p className="text-[10px] text-gray-400">{props.hint}</p>}
+      {props.hint && <p className="text-[10px] text-gray-500">{props.hint}</p>}
     </div>
   );
 }
@@ -186,7 +186,7 @@ export function OrderLineActions({ orderId, line, mode, lockedReason, currency }
         <Pencil size={13} />
       </Button>
       {structural && (
-        <Button type="button" variant="ghost" size="icon" className="size-7 text-gray-400 hover:text-red-600" aria-label={`Remove line ${line.lineNumber}`} title="Remove line" onClick={() => { setDeleteReason(""); setDeleteOpen(true); }}>
+        <Button type="button" variant="ghost" size="icon" className="size-7 text-gray-500 hover:text-red-600" aria-label={`Remove line ${line.lineNumber}`} title="Remove line" onClick={() => { setDeleteReason(""); setDeleteOpen(true); }}>
           <Trash2 size={13} />
         </Button>
       )}

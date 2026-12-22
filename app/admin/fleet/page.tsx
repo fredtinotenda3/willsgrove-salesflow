@@ -33,7 +33,7 @@ export default async function AdminFleetPage() {
         <div className="flex justify-end px-4 pt-3"><ActionDialog label="Add person" variant="primary" title="Add driver / assistant" endpoint="/api/personnel" askReason={false} blank="omit" confirmLabel="Add" fields={personFields()} /></div>
         {people.length === 0 ? <EmptyState message="No drivers or assistants recorded yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]"><tr><th className="px-4 py-2">Name</th><th className="px-4 py-2">Role</th><th className="px-4 py-2">Phone</th><th className="px-4 py-2">Dispatches</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Actions</th></tr></thead>
+            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">Name</th><th className="px-4 py-2">Role</th><th className="px-4 py-2">Phone</th><th className="px-4 py-2">Dispatches</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Actions</th></tr></thead>
             <tbody>{people.map((p) => (
               <tr key={p.id} className="border-t border-[#EEF1ED]">
                 <td className="px-4 py-2 font-medium">{p.name}</td><td className="px-4 py-2 text-xs">{p.role.replace(/_/g, " ")}{p.roleDetail ? ` — ${p.roleDetail}` : ""}</td><td className="px-4 py-2 text-xs">{p.phone ?? "—"}</td><td className="px-4 py-2">{p.dispatchHistoryCount}</td>
@@ -51,7 +51,7 @@ export default async function AdminFleetPage() {
         <div className="flex justify-end px-4 pt-3"><ActionDialog label="Add vehicle" variant="primary" title="Add vehicle" endpoint="/api/vehicles" askReason={false} blank="omit" confirmLabel="Add" fields={vehicleFields()} /></div>
         {vehicles.length === 0 ? <EmptyState message="No vehicles recorded yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]"><tr><th className="px-4 py-2">Registration</th><th className="px-4 py-2">Description</th><th className="px-4 py-2">Dispatches</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Actions</th></tr></thead>
+            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">Registration</th><th className="px-4 py-2">Description</th><th className="px-4 py-2">Dispatches</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Actions</th></tr></thead>
             <tbody>{vehicles.map((v) => (
               <tr key={v.id} className="border-t border-[#EEF1ED]">
                 <td className="px-4 py-2 font-mono text-xs font-semibold">{v.registrationNumber}</td><td className="px-4 py-2">{v.description ?? "—"}</td><td className="px-4 py-2">{v.dispatchHistoryCount}</td>

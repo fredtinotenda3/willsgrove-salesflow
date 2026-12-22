@@ -1,5 +1,6 @@
 import { auditFilterOptions, listAuditEvents } from "@/lib/admin/audit-queries";
 import { parseAuditFilters } from "@/lib/admin/audit-filters";
+import { AuditDiff } from "@/components/system/audit-diff";
 import { firstParam as one, readPaging } from "@/lib/admin/paging";
 import { PageHeader, Panel as SectionCard } from "../_components/ui";
 import { EmptyState, Pagination } from "../../reports/_components/ui";
@@ -33,14 +34,14 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
       <SectionCard title={`Events (${total})`}>
         {rows.length === 0 ? <EmptyState message="No audit events match these filters." /> : (
           <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]"><tr><th className="px-4 py-2">Time (UTC)</th><th className="px-4 py-2">Actor</th><th className="px-4 py-2">Action</th><th className="px-4 py-2">Record</th><th className="px-4 py-2">Change</th></tr></thead>
+            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">Time (UTC)</th><th className="px-4 py-2">Actor</th><th className="px-4 py-2">Action</th><th className="px-4 py-2">Record</th><th className="px-4 py-2">Change</th></tr></thead>
             <tbody>{rows.map((e) => (
               <tr key={e.id} className="border-t border-[#EEF1ED] align-top">
                 <td className="whitespace-nowrap px-4 py-2 text-xs">{e.createdAt.toISOString().slice(0, 19).replace("T", " ")}</td>
-                <td className="px-4 py-2">{e.actor?.name ?? <span className="text-[#849087]">System</span>}</td>
+                <td className="px-4 py-2">{e.actor?.name ?? <span className="text-[#5E6B63]">System</span>}</td>
                 <td className="px-4 py-2 text-xs font-semibold">{e.action}</td>
-                <td className="px-4 py-2 text-xs">{e.entityType}<div className="font-mono text-[10px] text-[#849087]">{e.entityId}</div></td>
-                <td className="max-w-md px-4 py-2 text-[11px] text-[#5F6F66]"><details><summary className="cursor-pointer">Before / after</summary><pre className="mt-1 whitespace-pre-wrap">{JSON.stringify({ before: e.beforeData, after: e.afterData }, null, 1)}</pre></details></td>
+                <td className="px-4 py-2 text-xs">{e.entityType}<div className="font-mono text-[10px] text-[#5E6B63]">{e.entityId}</div></td>
+                <td className="max-w-md px-4 py-2 text-[11px] text-[#5F6F66]"><details><summary className="cursor-pointer">Before / after</summary><div className="mt-1"><AuditDiff before={e.beforeData} after={e.afterData} /></div></details></td>
               </tr>))}</tbody>
           </table></div>
         )}

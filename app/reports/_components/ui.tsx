@@ -14,9 +14,9 @@ export function PageHeader({ breadcrumb, title, description, actions }: { breadc
   return (
     <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
       <div>
-        <p className="mb-2 text-sm text-[#718078]">{breadcrumb}</p>
+        <p className="mb-2 text-sm text-[#5E6B63]">{breadcrumb}</p>
         <h1 className="text-2xl font-bold tracking-tight text-[#17251E] md:text-3xl">{title}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-[#718078]">{description}</p>
+        <p className="mt-2 max-w-2xl text-sm text-[#5E6B63]">{description}</p>
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-3">{actions}</div>}
     </div>
@@ -29,7 +29,7 @@ export function SectionCard({ title, description, icon, children, className = ""
       <div className="mb-5 flex items-center justify-between gap-3">
         <div>
           <h2 className="font-bold text-[#17251E]">{title}</h2>
-          {description && <p className="mt-1 text-xs text-[#849087]">{description}</p>}
+          {description && <p className="mt-1 text-xs text-[#5E6B63]">{description}</p>}
         </div>
         {icon && <div className="rounded-xl bg-[#F2F6F1] p-2.5 text-[#496A42]">{icon}</div>}
       </div>
@@ -42,11 +42,11 @@ export function MetricCard({ title, value, description, dataQuality }: { title: 
   return (
     <div className="rounded-2xl border border-[#E7ECE7] bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium text-[#718078]">{title}</p>
+        <p className="text-sm font-medium text-[#5E6B63]">{title}</p>
         {dataQuality && <DataQualityBadge quality={dataQuality} />}
       </div>
       <p className="mt-3 text-2xl font-bold tracking-tight text-[#17251E]">{value}</p>
-      {description && <p className="mt-2 text-xs text-[#849087]">{description}</p>}
+      {description && <p className="mt-2 text-xs text-[#5E6B63]">{description}</p>}
     </div>
   );
 }
@@ -75,7 +75,7 @@ export function DataQualityBadge({ quality }: { quality: string }) {
 }
 
 export function EmptyState({ message }: { message: string }) {
-  return <div className="p-10 text-center text-sm text-[#849087]">{message}</div>;
+  return <div className="p-10 text-center text-sm text-[#5E6B63]">{message}</div>;
 }
 
 export function BarRow({ label, count, maxCount, color }: { label: string; count: number; maxCount: number; color: string }) {
@@ -97,9 +97,9 @@ export function BarRow({ label, count, maxCount, color }: { label: string; count
 export function RateStat({ label, ratePercent, sampleSize, sampleLabel = "records" }: { label: string; ratePercent: number | null; sampleSize: number; sampleLabel?: string }) {
   return (
     <div className="rounded-xl border border-[#E9EDE8] p-4">
-      <p className="text-xs font-medium text-[#849087]">{label}</p>
+      <p className="text-xs font-medium text-[#5E6B63]">{label}</p>
       <p className="mt-2 text-xl font-bold text-[#17251E]">{ratePercent === null ? "—" : `${ratePercent}%`}</p>
-      <p className="mt-1 text-[11px] text-[#9AA59E]">{sampleSize === 0 ? `No ${sampleLabel} in scope` : `Based on ${sampleSize} ${sampleLabel}`}</p>
+      <p className="mt-1 text-[11px] text-[#5E6B63]">{sampleSize === 0 ? `No ${sampleLabel} in scope` : `Based on ${sampleSize} ${sampleLabel}`}</p>
     </div>
   );
 }
@@ -146,7 +146,7 @@ export function Pagination({
   const start = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
   const end = Math.min(totalItems, page * pageSize);
   return (
-    <div className="flex flex-col items-center justify-between gap-3 border-t border-[#EEF1ED] px-5 py-4 text-xs text-[#849087] sm:flex-row">
+    <div className="flex flex-col items-center justify-between gap-3 border-t border-[#EEF1ED] px-5 py-4 text-xs text-[#5E6B63] sm:flex-row">
       <p>
         {totalItems === 0 ? "No records" : `Showing ${start}–${end} of ${totalItems}`}
       </p>

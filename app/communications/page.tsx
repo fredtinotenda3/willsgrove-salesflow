@@ -65,7 +65,7 @@ export default async function CommunicationsPage({ searchParams }: RouteParams) 
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Communications</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Communications</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Communications</h2>
           </div>
         </header>
@@ -82,7 +82,7 @@ export default async function CommunicationsPage({ searchParams }: RouteParams) 
             <div className="flex items-center gap-2 rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5">
               <Send size={16} className="text-[#173D2E]" />
               <span className="text-sm font-semibold text-[#17251E]">{pagination.totalItems}</span>
-              <span className="text-xs text-gray-400">message{pagination.totalItems === 1 ? "" : "s"}</span>
+              <span className="text-xs text-gray-500">message{pagination.totalItems === 1 ? "" : "s"}</span>
             </div>
           </section>
 
@@ -105,19 +105,19 @@ export default async function CommunicationsPage({ searchParams }: RouteParams) 
               <div className="px-6 py-14 text-center">
                 <Send size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">No messages here</p>
-                <p className="mt-1 text-xs text-gray-400">Nothing matches this filter yet.</p>
+                <p className="mt-1 text-xs text-gray-500">Nothing matches this filter yet.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Type</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Customer</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Channel</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">To</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Sent / Last Attempt</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Type</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Customer</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Channel</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">To</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Sent / Last Attempt</th>
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -138,7 +138,7 @@ export default async function CommunicationsPage({ searchParams }: RouteParams) 
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">
                           {formatDateTime(message.sentAt ?? message.lastAttemptAt)}
-                          {message.attemptCount > 1 && <span className="ml-1 text-gray-400">({message.attemptCount} attempts)</span>}
+                          {message.attemptCount > 1 && <span className="ml-1 text-gray-500">({message.attemptCount} attempts)</span>}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-right">
                           {message.status === "FAILED" && canResend && <ResendButton messageId={message.id} />}
@@ -163,7 +163,7 @@ export default async function CommunicationsPage({ searchParams }: RouteParams) 
                 <ChevronLeft size={14} />
                 Previous
               </Link>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-500">
                 Page {pagination.page} of {pagination.totalPages}
               </p>
               <Link
@@ -179,7 +179,7 @@ export default async function CommunicationsPage({ searchParams }: RouteParams) 
             </nav>
           )}
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

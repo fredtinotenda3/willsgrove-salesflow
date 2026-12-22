@@ -80,7 +80,7 @@ export default async function ProfitabilityPage({ searchParams }: { searchParams
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Profitability</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Profitability</p>
             <h1 className="mt-1 text-lg font-bold text-[#17251E]">Trip cost &amp; profitability</h1>
           </div>
           <div data-print-hide><PrintButton /></div>
@@ -88,7 +88,7 @@ export default async function ProfitabilityPage({ searchParams }: { searchParams
         <div className="space-y-5 p-8">
           <div className="flex flex-wrap items-end justify-between gap-3" data-print-hide>
             <nav className="flex flex-wrap gap-1 rounded-xl border border-[#E8EBE6] bg-white p-1" aria-label="Profitability sections">
-              {TABS.map((t) => <Link key={t.id} href={q(t.id)} aria-current={tab === t.id ? "page" : undefined} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === t.id ? "bg-[#17251E] text-white" : "text-[#718078] hover:bg-gray-100"}`}>{t.label}</Link>)}
+              {TABS.map((t) => <Link key={t.id} href={q(t.id)} aria-current={tab === t.id ? "page" : undefined} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === t.id ? "bg-[#17251E] text-white" : "text-[#5E6B63] hover:bg-gray-100"}`}>{t.label}</Link>)}
             </nav>
             <form action="/reports/profitability" className="flex items-end gap-2 text-xs">
               <input type="hidden" name="tab" value={tab} />
@@ -129,7 +129,7 @@ function Comparison({ label, now, before, series, polarity }: { label: string; n
       <p className="mt-1 text-lg font-bold tabular-nums text-[#17251E]">{usd(now)}</p>
       <p className={`text-[11px] ${good === null ? "text-gray-500" : good ? "text-emerald-700" : "text-red-700"}`}>was {usd(before)}{change !== null ? ` (${change > 0 ? "+" : ""}${change}%)` : ""}</p>
       <KpiSparkline points={series} label={`${label}, last 8 weeks`} />
-      <p className="text-[10px] text-gray-400">Line: last 8 weeks</p>
+      <p className="text-[10px] text-gray-500">Line: last 8 weeks</p>
     </div>
   );
 }
@@ -245,7 +245,7 @@ function Products({ r }: { r: ProfitabilityReport }) {
   const costed = r.products.filter((p) => p.trueMargin !== null).length;
   const h = r.heatmap;
   const cell = (product: string, corridor: string) => h.cells.find((c) => c.product === product && c.corridor === corridor);
-  const shade = (m: number | null) => (m === null ? "bg-gray-50 text-gray-400" : m < 0 ? "bg-red-100 text-red-900" : "bg-emerald-50 text-emerald-900");
+  const shade = (m: number | null) => (m === null ? "bg-gray-50 text-gray-500" : m < 0 ? "bg-red-100 text-red-900" : "bg-emerald-50 text-emerald-900");
   return (
     <div className="space-y-5">
       <ChartCard insight={rows.length === 0 ? "No product sold on a trip in this period" : `True margin is known for ${costed} of ${r.products.length} products`} howToRead="Each order's share of trip cost is split across its lines by line value. True margin only where every line of the product has a cost in the same unit as sold." badge={{ subject: "products", total: r.products.length, parts: [{ label: "fully costed", count: costed, tone: "good" }, { label: "cost not loaded or unit differs", count: r.products.length - costed, tone: "missing" }] }}>
@@ -258,7 +258,7 @@ function Products({ r }: { r: ProfitabilityReport }) {
         {h.products.length === 0 ? <p className="text-xs text-gray-500">Nothing to show.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[11px]">
-              <thead><tr><th scope="col" className="px-2 py-1 text-gray-400">Product</th>{h.corridors.map((c) => <th key={c} scope="col" className="px-2 py-1 text-gray-400">{c}</th>)}</tr></thead>
+              <thead><tr><th scope="col" className="px-2 py-1 text-gray-500">Product</th>{h.corridors.map((c) => <th key={c} scope="col" className="px-2 py-1 text-gray-500">{c}</th>)}</tr></thead>
               <tbody>
                 {h.products.map((p) => (
                   <tr key={p} className="border-t border-gray-50">

@@ -17,7 +17,19 @@ export default function DirectorFixturePage() {
       <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
         Sample data for layout checks only. Development build; this page does not exist in production.
       </p>
-      <ControlBar printHref="#b-brief" periodLabel={title} />
+      <ControlBar
+        periodLabel={title}
+        comparisonLabel="Monday 14 Dec (sample)"
+        generatedAt="2026-12-21T12:00:00.000Z"
+        periods={[
+          { key: "day", label: "Day", href: "#", active: true },
+          { key: "week", label: "Week", href: "#", active: false },
+          { key: "month", label: "Month", href: "#", active: false },
+        ]}
+        completeness={{ percent: brief.completeness.percent, gaps: brief.completeness.tasks.length }}
+        exportHref="#"
+        printHref="#b-brief"
+      />
       <DirectorBriefView brief={brief} title={title} />
       <DirectorAnalysisView a={analysis} />
     </main>

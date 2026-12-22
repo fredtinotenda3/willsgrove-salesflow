@@ -219,9 +219,10 @@ export type OrderLifecycleInput = {
   delivered: boolean;
 };
 
+// Milestone 43: no "Approval" step. SalesFlow records no order approval (orders go from received straight to
+// picking), so a step that was ticked "done" the moment picking started claimed something that never happened.
 const LIFECYCLE_STAGE_LABELS = [
   "Received",
-  "Approval",
   "Picking",
   "Ready for Invoice",
   "Invoiced",
@@ -241,15 +242,16 @@ export function getOrderLifecycleSteps(input: OrderLifecycleInput): OrderLifecyc
     // Deprecated status: the Pricing & Verification step no longer exists, so any
     // order still sitting in it simply shows as Received.
     PENDING_VERIFICATION: 0,
-    READY_FOR_APPROVAL: 1,
-    APPROVED: 1,
-    PICKING: 2,
-    READY_TO_INVOICE: 3,
+    // Not produced by any workflow today; an order carrying them has not reached picking, so it is still Received.
+    READY_FOR_APPROVAL: 0,
+    APPROVED: 0,
+    PICKING: 1,
+    READY_TO_INVOICE: 2,
   };
 
   let stageIndex = statusStageIndex[status] ?? 0;
-  if (hasMatchedInvoice) stageIndex = Math.max(stageIndex, 4);
-  if (dispatchStatuses.some((s) => s === "DEPARTED" || s === "DELIVERED")) stageIndex = Math.max(stageIndex, 5);
+  if (hasMatchedInvoice) stageIndex = Math.max(stageIndex, 3);
+  if (dispatchStatuses.some((s) => s === "DEPARTED" || s === "DELIVERED")) stageIndex = Math.max(stageIndex, 4);
   // An order is Delivered once EITHER the matched invoice's delivery outcome
   // has been recorded (`delivered`) OR every non-cancelled dispatch has been
   // physically delivered. The second signal matters for the native flow: the
@@ -258,7 +260,7 @@ export function getOrderLifecycleSteps(input: OrderLifecycleInput): OrderLifecyc
   // this, a physically delivered order with no recorded invoice outcome showed
   // a "Delivered" badge beside a stepper whose last step was still pending.
   const allDispatchesDelivered = dispatchStatuses.length > 0 && dispatchStatuses.every((s) => s === "DELIVERED");
-  if (delivered || allDispatchesDelivered) stageIndex = Math.max(stageIndex, 6);
+  if (delivered || allDispatchesDelivered) stageIndex = Math.max(stageIndex, 5);
 
   // Real-world fix ("7 Dispatched, 8 Delivered -- not ticking even when
   // marked Delivered"): every stage before `stageIndex` has always been

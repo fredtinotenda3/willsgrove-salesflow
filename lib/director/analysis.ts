@@ -46,10 +46,13 @@ const evidence = (columns: string[], rows: EvidenceRow[], cap = 25): Evidence =>
 
 // ------------------------------------------------------------------------------------------------------------------ flow
 
-export type FlowStageKey = "approval" | "to-picking" | "picking" | "to-departure" | "on-road";
+/**
+ * Milestone 43: the steps SalesFlow actually records. There is no order-approval step (orders go from received to
+ * picking), so the first step runs from the order being received to picking starting.
+ */
+export type FlowStageKey = "to-picking" | "picking" | "to-departure" | "on-road";
 export const FLOW_STAGES: { key: FlowStageKey; label: string; from: string; to: string }[] = [
-  { key: "approval", label: "Approval", from: "order received", to: "approved" },
-  { key: "to-picking", label: "Waiting to pick", from: "approved", to: "picking started" },
+  { key: "to-picking", label: "Waiting to pick", from: "order received", to: "picking started" },
   { key: "picking", label: "Picking", from: "picking started", to: "picking authorised" },
   { key: "to-departure", label: "Waiting to leave", from: "picking authorised", to: "truck departed" },
   { key: "on-road", label: "On the road", from: "truck departed", to: "delivery recorded" },
@@ -322,12 +325,12 @@ export type InsightRule = { id: string; title: string; rule: string; minSample: 
 
 export const INSIGHT_RULES: InsightRule[] = [
   {
-    id: "slow-approval",
-    title: "Approval is holding orders",
-    rule: "The median time from order received to approved, over the last 28 days, is 24 hours or more.",
-    minSample: "At least 10 approved orders in the 28 days.",
+    id: "slow-start",
+    title: "Orders wait long before picking starts",
+    rule: "The median time from order received to picking started, over the last 28 days, is 24 hours or more.",
+    minSample: "At least 10 orders whose picking started in the 28 days.",
     needsCosts: false,
-    evidenceQuery: "Orders with approvedAt in the 28 days ending with this period; time = approvedAt − receivedAt.",
+    evidenceQuery: "First picking session per order started in the 28 days ending with this period; time = picking startedAt − order receivedAt.",
   },
   {
     id: "customer-rejections",
@@ -358,7 +361,8 @@ export const INSIGHT_RULES: InsightRule[] = [
 export type Insight = { ruleId: string; title: string; finding: string; rule: string; minSample: string; sample: number; evidenceQuery: string; evidence: Evidence };
 
 export type InsightInputs = {
-  approvals: FlowEvent[];
+  /** "Waiting to pick" steps (received → picking started) over the lookback. */
+  starts: FlowEvent[];
   deliveries: DeliveryIn[];
   shortLines: ShortLine[];
   trips: TripRow[] | null;
@@ -372,7 +376,7 @@ export function buildInsights(i: InsightInputs, canSeeCosts: boolean): Insight[]
     return { ruleId: id, title: r.title, finding, rule: r.rule, minSample: r.minSample, sample, evidenceQuery: r.evidenceQuery, evidence: ev };
   };
 
-  const appr = i.approvals.filter((e) => e.end.getTime() >= e.start.getTime());
+  const appr = i.starts.filter((e) => e.end.getTime() >= e.start.getTime());
   if (appr.length >= 10) {
     const hrs = appr.map((e) => (e.end.getTime() - e.start.getTime()) / 3_600_000);
     const m = median(hrs)!;
@@ -381,7 +385,7 @@ export function buildInsights(i: InsightInputs, canSeeCosts: boolean): Insight[]
         .map((e) => ({ e, h: (e.end.getTime() - e.start.getTime()) / 3_600_000 }))
         .sort((a, b) => b.h - a.h)
         .map(({ e, h }) => ({ cells: [e.reference, e.customer, hoursLabel(h)], href: `/orders/${e.orderId}` }));
-      out.push(make("slow-approval", `Half of the ${appr.length} orders approved in the last 28 days waited ${hoursLabel(m)} or more for approval.`, appr.length, evidence(["Order", "Customer", "Waited"], rows)));
+      out.push(make("slow-start", `Half of the ${appr.length} orders picked in the last 28 days waited ${hoursLabel(m)} or more from being received to picking starting.`, appr.length, evidence(["Order", "Customer", "Waited"], rows)));
     }
   }
 
@@ -445,10 +449,11 @@ export function buildInsights(i: InsightInputs, canSeeCosts: boolean): Insight[]
 // ----------------------------------------------------------------------------------------------------------- methodology
 
 export const METHODOLOGY: { term: string; meaning: string }[] = [
-  { term: "Period", meaning: "A business day or a Monday-to-Sunday week in Harare time (UTC+2). Today's tab is partial until midnight." },
+  { term: "Period", meaning: "A business day, a Monday-to-Sunday week or a calendar month in Harare time (UTC+2). A day is compared with the same weekday a week earlier, a week with the previous week and a month with the previous month, each to the same point while the period is still running." },
+  { term: "Needs you", meaning: "Live now, whichever period is shown: pending approval requests, deliveries past the customer's requested date, unsettled trip cash, the invoicing backlog, open claims, customer decisions, slow orders and missing buying costs. Ranked urgent first, then by money at risk, then by age; at most 7 rows." },
   { term: "Ordered", meaning: "Orders received in the period, requested quantity at the order's prices. An order is not revenue." },
-  { term: "Approved", meaning: "Orders approved in the period, requested quantity at approved prices." },
-  { term: "Delivered", meaning: "Quantity the customer accepted at deliveries recorded in the period, at approved prices." },
+  { term: "Approved", meaning: "SalesFlow has no order-approval step today: orders go from received straight to picking. The Approved rung shows Unavailable until approvals are recorded. Pending approval requests (quotation price exceptions) appear in Needs you." },
+  { term: "Delivered", meaning: "Quantity the customer accepted at deliveries recorded in the period, at the order's prices (approved price where one exists)." },
   { term: "Invoiced", meaning: "SAP invoices dated in the period, USD, cancelled or reversed invoices excluded." },
   { term: "Collected", meaning: "Not tracked in SalesFlow. Shown as Unavailable, never as zero." },
   { term: "Contribution", meaning: "Selling value of a trip's priced lines, less their buying cost, less the trip's cash cost (fuel, tolls, allowances, and vehicle hire on a hired truck). Overheads are not deducted. Only fully costed trips are added; this is the Director contribution method, separate from the older trip-cost report." },

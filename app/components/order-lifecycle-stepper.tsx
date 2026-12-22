@@ -27,7 +27,7 @@ const STATE_LABEL: Record<OrderLifecycleStep["state"], string> = {
 
 export default function OrderLifecycleStepper({ steps }: { steps: OrderLifecycleStep[] }) {
   return (
-    <ol className="grid grid-cols-4 gap-2 lg:grid-cols-8" aria-label="Order lifecycle progress">
+    <ol className="grid grid-cols-3 gap-2 lg:grid-cols-6" aria-label="Order lifecycle progress">
       {steps.map((step, index) => (
         <li
           key={step.key}
@@ -52,7 +52,7 @@ export default function OrderLifecycleStepper({ steps }: { steps: OrderLifecycle
             >
               {step.state === "done" ? <Check size={11} /> : index + 1}
             </span>
-            <span className={`truncate text-[11px] font-semibold ${step.state === "upcoming" ? "text-gray-400" : "text-[#17251E]"}`}>
+            <span className={`truncate text-[11px] font-semibold ${step.state === "upcoming" ? "text-gray-500" : "text-[#17251E]"}`}>
               {step.label}
             </span>
           </div>

@@ -96,7 +96,7 @@ export default async function CustomerIntelligenceOverviewPage({ searchParams }:
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Reports / Customer Intelligence</p>
+            <p className="text-xs text-gray-500">Workspace / Reports / Customer Intelligence</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Customer Intelligence</h2>
           </div>
         </header>
@@ -107,7 +107,7 @@ export default async function CustomerIntelligenceOverviewPage({ searchParams }:
             title="Customer Intelligence"
             description={`Independent rankings by ${report.metricLabel.toLowerCase()} (within each currency, never combined), purchase frequency and recency, ${report.periodFrom} to ${report.periodTo} -- as-of ${report.asOfDate}. Management-only. No composite score or tier: a USD customer is never ranked against a ZWG customer, and there is no churn label or percentile segmentation in this milestone.`}
             actions={
-              <Link href="/reports/management" className="text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/reports/management" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; All management reports
               </Link>
             }
@@ -123,14 +123,14 @@ export default async function CustomerIntelligenceOverviewPage({ searchParams }:
           <ReportFilterBar viewAction={basePath} exportAction="/api/reports/customer-intelligence/export" searchParams={flatSearchParams} customers={[]} salespeople={[]} showCustomer={false} showCurrency />
 
           <div className="flex items-center gap-2 rounded-2xl border border-[#E7ECE7] bg-white p-3 shadow-sm">
-            <span className="px-2 text-xs font-semibold text-[#718078]">Population</span>
+            <span className="px-2 text-xs font-semibold text-[#5E6B63]">Population</span>
             <Link href={toggleHref(false)} className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${!minimumActivityOnly ? "bg-[#183B2D] text-white" : "text-[#536158] hover:bg-gray-50"}`}>
               All eligible customers
             </Link>
             <Link href={toggleHref(true)} className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${minimumActivityOnly ? "bg-[#183B2D] text-white" : "text-[#536158] hover:bg-gray-50"}`}>
               Only active in period
             </Link>
-            <span className="ml-2 text-xs text-[#9AA59E]">
+            <span className="ml-2 text-xs text-[#5E6B63]">
               Default: all eligible customers, including those with zero qualifying invoices in the selected period.
             </span>
           </div>
@@ -149,7 +149,7 @@ export default async function CustomerIntelligenceOverviewPage({ searchParams }:
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Customer</th>
                       <th className="px-5 py-3 font-semibold">{report.metricLabel} by currency (rank within currency)</th>
@@ -185,7 +185,7 @@ export default async function CustomerIntelligenceOverviewPage({ searchParams }:
             <Pagination basePath={basePath} searchParams={flatSearchParams} page={pagination.page} totalPages={totalPages} totalItems={totalItems} pageSize={pagination.pageSize} />
           </SectionCard>
 
-          <p className="text-xs leading-5 text-[#9AA59E]">
+          <p className="text-xs leading-5 text-[#5E6B63]">
             Rankings are independent per dimension and never merged into a composite score or tier. A customer absent from a currency&apos;s revenue ranking simply has no activity in that currency --
             it is never ranked against zero.
           </p>

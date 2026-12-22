@@ -206,7 +206,7 @@ export default function QuotationsPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Sales Management / Quotations</p>
+            <p className="text-xs text-gray-500">Workspace / Sales Management / Quotations</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Quotations</h2>
           </div>
         </header>
@@ -242,7 +242,7 @@ export default function QuotationsPage() {
                     </div>
                   </div>
                   <h3 className="mt-3 text-2xl font-bold text-[#17251E]">{card.value === null ? "—" : card.value}</h3>
-                  <p className="mt-1 text-[10px] text-gray-400">{card.note}</p>
+                  <p className="mt-1 text-[10px] text-gray-500">{card.note}</p>
                 </div>
               );
             })}
@@ -251,7 +251,7 @@ export default function QuotationsPage() {
           {counts && counts.valueByStatus.length > 0 && (
             <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
               <h2 className="text-sm font-bold text-[#17251E]">Quoted value by status &amp; currency</h2>
-              <p className="mt-1 text-[11px] text-gray-400">
+              <p className="mt-1 text-[11px] text-gray-500">
                 Proposed sales values from Sales-entered prices -- never revenue, and never summed across currencies.
               </p>
               <div className="mt-3 flex flex-wrap gap-3">
@@ -268,14 +268,14 @@ export default function QuotationsPage() {
           <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
             <Tabs value={activeStatus} onValueChange={(value) => { setActiveStatus(value as typeof activeStatus); setPage(1); }}>
               <TabsList className="h-auto w-full justify-start gap-4 overflow-x-auto rounded-none border-b border-gray-100 bg-transparent px-6 py-0">
-                <TabsTrigger value="ALL" className="h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 py-4 text-xs font-medium text-gray-400 shadow-none data-[state=active]:border-[#28583F] data-[state=active]:bg-transparent data-[state=active]:text-[#28583F] data-[state=active]:shadow-none">
+                <TabsTrigger value="ALL" className="h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 py-4 text-xs font-medium text-gray-500 shadow-none data-[state=active]:border-[#28583F] data-[state=active]:bg-transparent data-[state=active]:text-[#28583F] data-[state=active]:shadow-none">
                   All
                 </TabsTrigger>
                 {STATUS_VALUES.map((status) => (
                   <TabsTrigger
                     key={status}
                     value={status}
-                    className="h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 py-4 text-xs font-medium text-gray-400 shadow-none data-[state=active]:border-[#28583F] data-[state=active]:bg-transparent data-[state=active]:text-[#28583F] data-[state=active]:shadow-none"
+                    className="h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 py-4 text-xs font-medium text-gray-500 shadow-none data-[state=active]:border-[#28583F] data-[state=active]:bg-transparent data-[state=active]:text-[#28583F] data-[state=active]:shadow-none"
                   >
                     {QUOTATION_STATUS_LABELS[status]}
                   </TabsTrigger>
@@ -285,7 +285,7 @@ export default function QuotationsPage() {
 
             <div className="flex flex-wrap items-end gap-3 border-b border-gray-100 px-6 py-4">
               <div className="relative max-w-sm flex-1">
-                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
                 <Input
                   type="text"
                   placeholder="Search by number or customer..."
@@ -317,7 +317,7 @@ export default function QuotationsPage() {
                   setPage(1);
                 }}
               />
-              <p className="ml-auto whitespace-nowrap text-[11px] text-gray-400">
+              <p className="ml-auto whitespace-nowrap text-[11px] text-gray-500">
                 {pagination.totalItems} quotation{pagination.totalItems === 1 ? "" : "s"} found
               </p>
             </div>
@@ -333,20 +333,20 @@ export default function QuotationsPage() {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/70">
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Quotation</th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Customer</th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Salesperson</th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Valid Until</th>
-                    <th className="px-6 py-4 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Total</th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Action</th>
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Quotation</th>
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Customer</th>
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Salesperson</th>
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Valid Until</th>
+                    <th className="px-6 py-4 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Total</th>
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
+                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading && (
                     <tr>
                       <td colSpan={7} className="px-6 py-16 text-center">
-                        <div className="flex flex-col items-center gap-2 text-gray-400">
+                        <div className="flex flex-col items-center gap-2 text-gray-500">
                           <Loader2 size={22} className="animate-spin" />
                           <p className="text-xs">Loading quotations...</p>
                         </div>
@@ -362,9 +362,9 @@ export default function QuotationsPage() {
                           <td className="whitespace-nowrap px-6 py-4">
                             <Link href={`/quotations/${quotation.id}`} className="text-xs font-semibold text-[#28583F] transition hover:text-[#6A8D43] hover:underline">
                               {quotation.quotationNumber}
-                              {quotation.revisionNumber > 1 && <span className="ml-1 text-gray-400">rev {quotation.revisionNumber}</span>}
+                              {quotation.revisionNumber > 1 && <span className="ml-1 text-gray-500">rev {quotation.revisionNumber}</span>}
                             </Link>
-                            <p className="mt-1 text-[10px] text-gray-400">
+                            <p className="mt-1 text-[10px] text-gray-500">
                               {quotation.lineCount} line{quotation.lineCount === 1 ? "" : "s"}
                               {quotation.awaitingResponse && " · awaiting response"}
                               {quotation.isDemo && " · Demo"}
@@ -387,7 +387,7 @@ export default function QuotationsPage() {
                             </span>
                           </td>
                           <td className="px-6 py-4">
-                            <Link href={`/quotations/${quotation.id}`} title={`View ${quotation.quotationNumber}`} aria-label={`View quotation ${quotation.quotationNumber}`} className="inline-flex text-gray-400 transition hover:text-[#28583F]">
+                            <Link href={`/quotations/${quotation.id}`} title={`View ${quotation.quotationNumber}`} aria-label={`View quotation ${quotation.quotationNumber}`} className="inline-flex text-gray-500 transition hover:text-[#28583F]">
                               <Eye size={17} />
                             </Link>
                           </td>
@@ -401,7 +401,7 @@ export default function QuotationsPage() {
                         <div className="flex flex-col items-center">
                           <Search size={25} className="text-gray-300" />
                           <p className="mt-3 text-sm font-semibold text-gray-600">No quotations found</p>
-                          <p className="mt-1 text-xs text-gray-400">Try changing your search or filters.</p>
+                          <p className="mt-1 text-xs text-gray-500">Try changing your search or filters.</p>
                         </div>
                       </td>
                     </tr>
@@ -411,7 +411,7 @@ export default function QuotationsPage() {
             </div>
 
             <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4">
-              <p className="text-[11px] text-gray-400">
+              <p className="text-[11px] text-gray-500">
                 Page {pagination.page} of {pagination.totalPages} · {pagination.totalItems} total
               </p>
               <div className="flex items-center gap-2">
@@ -426,7 +426,7 @@ export default function QuotationsPage() {
             </div>
           </section>
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

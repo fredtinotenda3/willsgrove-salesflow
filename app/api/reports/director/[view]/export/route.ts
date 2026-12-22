@@ -3,7 +3,7 @@ import { requireManagementReportAccess } from "@/lib/reporting/access";
 import { recordReportExport } from "@/lib/reporting/export-csv";
 import { buildDirectorReport } from "@/lib/director/build";
 import { buildDirectorWorkbook } from "@/lib/director/xlsx";
-import { isDirectorView, resolveWeekStart } from "@/lib/director/period";
+import { isDirectorView, resolveDirectorPeriod } from "@/lib/director/period";
 
 /**
  * GET /api/reports/director/{mon..sun|week}/export?week=YYYY-MM-DD
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ vie
   const { view } = await context.params;
   if (!isDirectorView(view)) return NextResponse.json({ success: false, message: "Unknown view." }, { status: 404 });
   const now = new Date();
-  const weekStart = resolveWeekStart(request.nextUrl.searchParams.get("week"), now);
+  const { anchor: weekStart } = resolveDirectorPeriod(view, request.nextUrl.searchParams.get("week"), now);
   try {
     const report = await buildDirectorReport(view, weekStart, now, false);
     const buffer = await buildDirectorWorkbook(report);

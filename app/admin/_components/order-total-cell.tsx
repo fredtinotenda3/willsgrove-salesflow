@@ -14,7 +14,7 @@ export function OrderTotalCell({ total }: { total: OrderTotalSummary }) {
     <span title={total.warning ?? undefined}>
       <span className="tabular-nums">{fmtMoney(total.currency, total.amount)}</span>
       {total.basis === "PARTIAL" ? <span className="ml-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">partial</span> : null}
-      {total.basis === "CALCULATED" ? <span className="ml-1 text-[10px] text-[#849087]">calc.</span> : null}
+      {total.basis === "CALCULATED" ? <span className="ml-1 text-[10px] text-[#5E6B63]">calc.</span> : null}
     </span>
   );
 }

@@ -23,7 +23,7 @@ export default async function AdminReturnsPage({ searchParams }: { searchParams:
     { key: "qty", header: "Quantity", sortKey: "quantity", align: "right", render: (r) => r.receivedQuantity },
     { key: "condition", header: "Condition", sortKey: "condition", render: (r) => r.condition.replace(/_/g, " ").toLowerCase() },
     { key: "credit", header: "Credit note", hideBelow: "lg", render: (r) => r.creditNote?.sapCreditNoteDocNum ?? "—" },
-    { key: "received", header: "Received", sortKey: "received", hideBelow: "md", render: (r) => <>{fmtDate(r.receivedDate)}{r.receivedBy ? <div className="text-xs text-[#849087]">{r.receivedBy.name}</div> : null}</> },
+    { key: "received", header: "Received", sortKey: "received", hideBelow: "md", render: (r) => <>{fmtDate(r.receivedDate)}{r.receivedBy ? <div className="text-xs text-[#5E6B63]">{r.receivedBy.name}</div> : null}</> },
   ];
   return (
     <div className="space-y-4">

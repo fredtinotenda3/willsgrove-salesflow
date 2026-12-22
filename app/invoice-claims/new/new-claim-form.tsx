@@ -502,7 +502,7 @@ export default function NewClaimForm({ prefill }: { prefill?: NewClaimFormPrefil
               )}
             </div>
           ) : loadingOrder ? (
-            <p className="mt-4 text-xs text-gray-400">Loading order…</p>
+            <p className="mt-4 text-xs text-gray-500">Loading order…</p>
           ) : (
             <div className="mt-4 rounded-lg bg-gray-50 p-3 text-xs">
               <div className="flex items-center justify-between">
@@ -552,7 +552,7 @@ export default function NewClaimForm({ prefill }: { prefill?: NewClaimFormPrefil
             )}
           </div>
         ) : loadingInvoice ? (
-          <p className="mt-4 text-xs text-gray-400">Loading invoice…</p>
+          <p className="mt-4 text-xs text-gray-500">Loading invoice…</p>
         ) : (
           <div className="mt-4 rounded-lg bg-gray-50 p-3 text-xs">
             <div className="flex items-center justify-between">
@@ -633,7 +633,7 @@ export default function NewClaimForm({ prefill }: { prefill?: NewClaimFormPrefil
                     <label className="flex items-center gap-2 text-xs font-semibold text-gray-700">
                       <input type="checkbox" checked={draft.disputed} onChange={(event) => updateLine(line.id, { disputed: event.target.checked })} />
                       Line {line.lineNumber} -- {itemCode} {itemDescription ? `(${itemDescription})` : ""}
-                      <span className="ml-auto font-normal text-gray-400">
+                      <span className="ml-auto font-normal text-gray-500">
                         {quantityLabel} {quantity} {unitCode} {unitPrice ? `@ ${unitPrice}` : ""}
                       </span>
                     </label>

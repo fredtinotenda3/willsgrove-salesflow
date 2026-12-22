@@ -324,15 +324,15 @@ export default function NewQuotationForm({ defaultValidityDays }: { defaultValid
           <div className="mt-3 flex items-center justify-between rounded-lg border border-gray-100 px-4 py-3">
             <div>
               <p className="text-xs font-semibold text-gray-700">{selectedCustomer.name}</p>
-              {selectedCustomer.sapCustomerCode && <p className="text-[10px] text-gray-400">SAP code: {selectedCustomer.sapCustomerCode}</p>}
+              {selectedCustomer.sapCustomerCode && <p className="text-[10px] text-gray-500">SAP code: {selectedCustomer.sapCustomerCode}</p>}
             </div>
-            <button type="button" onClick={() => { setSelectedCustomer(null); setCustomerQuery(""); }} className="text-[11px] font-semibold text-gray-400 hover:text-red-600">
+            <button type="button" onClick={() => { setSelectedCustomer(null); setCustomerQuery(""); }} className="text-[11px] font-semibold text-gray-500 hover:text-red-600">
               Change
             </button>
           </div>
         ) : (
           <div className="relative mt-3">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
             <input
               type="text"
               value={customerQuery}
@@ -343,11 +343,11 @@ export default function NewQuotationForm({ defaultValidityDays }: { defaultValid
             />
             {showCustomerResults && customerQuery.trim() !== "" && (
               <div className="absolute z-10 mt-1 w-full rounded-lg border border-gray-100 bg-white shadow-lg">
-                {customerResults.length === 0 && <p className="px-4 py-3 text-xs text-gray-400">No customers found.</p>}
+                {customerResults.length === 0 && <p className="px-4 py-3 text-xs text-gray-500">No customers found.</p>}
                 {customerResults.map((customer) => (
                   <button key={customer.id} type="button" onClick={() => { setSelectedCustomer(customer); setShowCustomerResults(false); for (const line of lines) { if (line.productId && line.unitPrice.trim() === "") lookupPriceListPrice(line.key, customer.id, line.productId); } }} className="block w-full px-4 py-3 text-left text-xs hover:bg-gray-50">
                     <p className="font-medium text-gray-700">{customer.name}</p>
-                    {customer.sapCustomerCode && <p className="text-[10px] text-gray-400">{customer.sapCustomerCode}</p>}
+                    {customer.sapCustomerCode && <p className="text-[10px] text-gray-500">{customer.sapCustomerCode}</p>}
                   </button>
                 ))}
               </div>
@@ -416,7 +416,7 @@ export default function NewQuotationForm({ defaultValidityDays }: { defaultValid
           {lines.map((line, index) => (
             <div key={line.key} className="rounded-xl border border-gray-100 p-4">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold text-gray-400">Line {index + 1}</p>
+                <p className="text-[11px] font-semibold text-gray-500">Line {index + 1}</p>
                 <div className="flex items-center gap-3">
                   <label className="flex items-center gap-1.5 text-[11px] font-medium text-gray-600">
                     <input
@@ -437,7 +437,7 @@ export default function NewQuotationForm({ defaultValidityDays }: { defaultValid
               <div className="mt-2 grid grid-cols-4 gap-3">
                 {line.isUnlistedItem ? (
                   <div className="relative col-span-2">
-                    <label className="text-[10px] font-semibold text-gray-400">Description (as the customer asked for it) *</label>
+                    <label className="text-[10px] font-semibold text-gray-500">Description (as the customer asked for it) *</label>
                     <input
                       type="text"
                       value={line.unlistedItemDescription}
@@ -448,7 +448,7 @@ export default function NewQuotationForm({ defaultValidityDays }: { defaultValid
                   </div>
                 ) : (
                   <div className="relative col-span-2">
-                    <label className="text-[10px] font-semibold text-gray-400">SAP product (search by code, name or barcode) *</label>
+                    <label className="text-[10px] font-semibold text-gray-500">SAP product (search by code, name or barcode) *</label>
                     <input
                       type="text"
                       value={line.productQuery}
@@ -462,7 +462,7 @@ export default function NewQuotationForm({ defaultValidityDays }: { defaultValid
                         {line.suggestions.map((product) => (
                           <button key={product.id} type="button" onClick={() => selectProduct(line.key, product)} className="block w-full px-3 py-2 text-left text-xs hover:bg-gray-50">
                             <p className="font-medium text-gray-700">{product.itemName}</p>
-                            {product.sapItemCode && <p className="text-[10px] text-gray-400">{product.sapItemCode}</p>}
+                            {product.sapItemCode && <p className="text-[10px] text-gray-500">{product.sapItemCode}</p>}
                           </button>
                         ))}
                       </div>
@@ -472,24 +472,24 @@ export default function NewQuotationForm({ defaultValidityDays }: { defaultValid
                 )}
 
                 <div>
-                  <label className="text-[10px] font-semibold text-gray-400">Quantity *</label>
+                  <label className="text-[10px] font-semibold text-gray-500">Quantity *</label>
                   <input type="text" inputMode="decimal" value={line.quantity} onChange={(event) => updateLine(line.key, { quantity: event.target.value })} placeholder="10" className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-3 text-xs outline-none focus:border-[#7C9D87]" />
                 </div>
                 <div>
-                  <label className="text-[10px] font-semibold text-gray-400">Unit</label>
+                  <label className="text-[10px] font-semibold text-gray-500">Unit</label>
                   <input type="text" value={line.unitOfMeasure} onChange={(event) => updateLine(line.key, { unitOfMeasure: event.target.value })} placeholder="KG / EA / BOX" className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-3 text-xs outline-none focus:border-[#7C9D87]" />
                 </div>
                 <div>
-                  <label className="text-[10px] font-semibold text-gray-400">Unit price *</label>
+                  <label className="text-[10px] font-semibold text-gray-500">Unit price *</label>
                   <input type="text" inputMode="decimal" value={line.unitPrice} onChange={(event) => updateLine(line.key, { unitPrice: event.target.value, priceListHint: null })} placeholder="0.0000" className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-3 text-xs outline-none focus:border-[#7C9D87]" />
                   {line.priceListHint && <p className="mt-1 text-[10px] text-green-600">{line.priceListHint}</p>}
                 </div>
                 <div>
-                  <label className="text-[10px] font-semibold text-gray-400">Discount % (optional)</label>
+                  <label className="text-[10px] font-semibold text-gray-500">Discount % (optional)</label>
                   <input type="text" inputMode="decimal" value={line.discountPercent} onChange={(event) => updateLine(line.key, { discountPercent: event.target.value })} placeholder="0" className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-3 text-xs outline-none focus:border-[#7C9D87]" />
                 </div>
                 <div className="col-span-2">
-                  <label className="text-[10px] font-semibold text-gray-400">Notes (optional)</label>
+                  <label className="text-[10px] font-semibold text-gray-500">Notes (optional)</label>
                   <input type="text" value={line.notes} onChange={(event) => updateLine(line.key, { notes: event.target.value })} className="mt-1 h-9 w-full rounded-lg border border-gray-200 px-3 text-xs outline-none focus:border-[#7C9D87]" />
                 </div>
               </div>

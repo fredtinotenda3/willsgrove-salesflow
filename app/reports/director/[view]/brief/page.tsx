@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { buildDirectorReport } from "@/lib/director/build";
-import { isDirectorView, resolveWeekStart } from "@/lib/director/period";
+import { isDirectorView, resolveDirectorPeriod } from "@/lib/director/period";
 import { hasPricePermission } from "@/lib/pricing/access";
 import { loadPriceActor } from "@/lib/pricing/guard";
 import { PrintButton } from "@/app/reports/management/pack/print-button";
@@ -34,15 +34,15 @@ export default async function DirectorBriefPrintPage({ params, searchParams }: {
   if (!isDirectorView(view)) notFound();
   const sp = await searchParams;
   const now = new Date();
-  const weekStart = resolveWeekStart(sp.week ?? null, now);
+  const { anchor, weekStart } = resolveDirectorPeriod(view, sp.week ?? null, now);
   const actor = await loadPriceActor(user.id);
   const canSeeCosts = actor !== null && actor.status === "ACTIVE" && hasPricePermission(actor);
-  const report = await buildDirectorReport(view, weekStart, now, false, { canSeeCosts });
+  const report = await buildDirectorReport(view, anchor, now, false, { canSeeCosts });
   return (
     <main className="mx-auto max-w-[960px] bg-white p-4 sm:p-8 print:max-w-none print:p-0">
       <style>{PRINT_CSS}</style>
       <div className="mb-4 flex items-center justify-between gap-2" data-print-hide>
-        <Link href={`/reports/director/${view}?week=${weekStart}`} className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#1F5135]">
+        <Link href={`/reports/director/${view}?week=${view === "month" ? anchor : weekStart}`} className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#1F5135]">
           <ArrowLeft className="h-4 w-4" aria-hidden /> Back to the Director page
         </Link>
         <PrintButton />

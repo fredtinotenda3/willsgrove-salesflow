@@ -510,7 +510,7 @@ export default function QuotationActionsPanel({
                 {suggestions.map((product) => (
                   <button key={product.id} type="button" onClick={() => selectProduct(product)} className="block w-full px-3 py-2 text-left text-xs hover:bg-gray-50">
                     <p className="font-medium text-gray-700">{product.itemName}</p>
-                    {product.sapItemCode && <p className="text-[10px] text-gray-400">{product.sapItemCode}</p>}
+                    {product.sapItemCode && <p className="text-[10px] text-gray-500">{product.sapItemCode}</p>}
                   </button>
                 ))}
               </div>
@@ -627,7 +627,7 @@ export default function QuotationActionsPanel({
                 #{line.lineNumber} -- {line.isUnlistedItem ? line.unlistedItemDescription : line.sapItemCodeSnapshot} ({line.quantity} {line.unitOfMeasure ?? ""} @ {line.unitPrice})
               </span>
               <span className="flex items-center gap-2">
-                <button onClick={() => startEditLine(line)} className="text-gray-400 hover:text-[#173D2E]">
+                <button onClick={() => startEditLine(line)} className="text-gray-500 hover:text-[#173D2E]">
                   <Pencil size={13} />
                 </button>
                 <button onClick={() => removeLine(line.id)} className="text-gray-300 hover:text-red-600">
@@ -661,7 +661,7 @@ export default function QuotationActionsPanel({
             Notes (optional)
             <textarea value={responseNotes} onChange={(event) => setResponseNotes(event.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs" />
           </label>
-          <p className="text-[10px] text-gray-400">This records a fact reported by the customer -- it never creates an order or any SAP/financial record by itself.</p>
+          <p className="text-[10px] text-gray-500">This records a fact reported by the customer -- it never creates an order or any SAP/financial record by itself.</p>
           <div className="flex justify-end gap-2">
             <button onClick={close} className="rounded-lg border border-gray-200 px-3 py-1.5 text-[11px] font-semibold text-gray-500">Cancel</button>
             <button onClick={submitRespond} disabled={submitting} className="flex items-center gap-1 rounded-lg bg-[#173D2E] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">

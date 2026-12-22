@@ -24,7 +24,7 @@ export function AuditTrail({ events, title = "Activity & audit trail" }: { event
             id: e.id,
             title: <>{humanize(e.action)}{outcome && outcome !== "SUCCESS" ? <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">{outcome}</span> : null}</>,
             meta: <>{e.actor?.name ?? "System"} · {fmtDateTime(e.createdAt)}</>,
-            body: <>{reason ? <p>Reason: {reason}</p> : null}{keys.length ? <ul className="mt-1 space-y-0.5">{keys.slice(0, 8).map((k) => <li key={k}><span className="font-medium">{humanize(k)}:</span> {k in before ? <span className="text-[#849087] line-through">{short(before[k])}</span> : null}{k in before && k in after ? " → " : ""}{k in after ? short(after[k]) : null}</li>)}</ul> : null}</>,
+            body: <>{reason ? <p>Reason: {reason}</p> : null}{keys.length ? <ul className="mt-1 space-y-0.5">{keys.slice(0, 8).map((k) => <li key={k}><span className="font-medium">{humanize(k)}:</span> {k in before ? <span className="text-[#5E6B63] line-through">{short(before[k])}</span> : null}{k in before && k in after ? " → " : ""}{k in after ? short(after[k]) : null}</li>)}</ul> : null}</>,
           };
         })} />
       </div>
@@ -37,7 +37,7 @@ export function MiniTable({ head, rows, empty }: { head: string[]; rows: ReactNo
   if (rows.length === 0) return <EmptyState compact message={empty} />;
   return (
     <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]"><tr>{head.map((h) => <th key={h} className="whitespace-nowrap px-4 py-2 font-semibold">{h}</th>)}</tr></thead>
+      <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr>{head.map((h) => <th key={h} className="whitespace-nowrap px-4 py-2 font-semibold">{h}</th>)}</tr></thead>
       <tbody>{rows.map((r, i) => <tr key={i} className="border-t border-[#EEF1ED]">{r.map((c, j) => <td key={j} className="px-4 py-2 align-top">{c}</td>)}</tr>)}</tbody>
     </table></div>
   );

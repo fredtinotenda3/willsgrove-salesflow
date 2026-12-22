@@ -115,7 +115,7 @@ export function KpiDelta({ change, polarity = "neutral", comparisonLabel }: { ch
       <Icon size={14} aria-hidden="true" />
       <span aria-hidden="true">{direction === "flat" ? "0.0%" : `${Math.abs(change).toFixed(1)}%`}</span>
       {comparisonLabel && (
-        <span aria-hidden="true" className="font-normal text-gray-400">
+        <span aria-hidden="true" className="font-normal text-gray-500">
           {comparisonLabel}
         </span>
       )}
@@ -198,8 +198,8 @@ export function KpiCard(props: KpiCardProps) {
 
   const header = (
     <div className="flex items-start justify-between gap-2">
-      <p className="text-sm font-medium text-[#718078]">{title}</p>
-      {href && <ArrowRight size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-[#A6AFA4] transition group-hover:text-[#17251E]" />}
+      <p className="text-sm font-medium text-[#5E6B63]">{title}</p>
+      {href && <ArrowRight size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-[#5E6B63] transition group-hover:text-[#17251E]" />}
     </div>
   );
 
@@ -225,7 +225,7 @@ export function KpiCard(props: KpiCardProps) {
       <CardShell title={title} href={href} hrefLabel={hrefLabel} className={className}>
         {header}
         <p className="mt-3 text-2xl font-bold tracking-tight text-gray-300" aria-hidden="true">—</p>
-        <p role={effective === "error" ? "alert" : undefined} className={`mt-2 flex items-start gap-1.5 text-xs ${effective === "error" ? "text-red-600" : "text-[#849087]"}`}>
+        <p role={effective === "error" ? "alert" : undefined} className={`mt-2 flex items-start gap-1.5 text-xs ${effective === "error" ? "text-red-600" : "text-[#5E6B63]"}`}>
           {effective === "error" && <AlertCircle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />}
           {text}
         </p>
@@ -248,7 +248,7 @@ export function KpiCard(props: KpiCardProps) {
       {showDelta && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3">
           <KpiDelta change={change} polarity={polarity} comparisonLabel={comparisonLabel} />
-          {previousValue && (variant === "comparison" || change !== undefined) && <span className="text-[11px] text-gray-400">was {previousValue}</span>}
+          {previousValue && (variant === "comparison" || change !== undefined) && <span className="text-[11px] text-gray-500">was {previousValue}</span>}
         </div>
       )}
 
@@ -266,8 +266,8 @@ export function KpiCard(props: KpiCardProps) {
         </p>
       )}
 
-      {description && <p className="mt-2 text-xs text-[#849087]">{description}</p>}
-      {asOfText && <p className="mt-2 text-[10px] text-gray-400">Updated {asOfText}</p>}
+      {description && <p className="mt-2 text-xs text-[#5E6B63]">{description}</p>}
+      {asOfText && <p className="mt-2 text-[10px] text-gray-500">Updated {asOfText}</p>}
     </CardShell>
   );
 }

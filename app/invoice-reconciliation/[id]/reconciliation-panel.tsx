@@ -190,9 +190,9 @@ export default function ReconciliationPanel({ invoiceId, lineId, matchStatus, ma
           {!matchedCustomerId ? (
             <p className="text-[11px] text-amber-600">This invoice has no resolved customer to match against.</p>
           ) : loadingCandidates ? (
-            <p className="text-[11px] text-gray-400">Loading candidate orders…</p>
+            <p className="text-[11px] text-gray-500">Loading candidate orders…</p>
           ) : candidates.length === 0 ? (
-            <p className="text-[11px] text-gray-400">No outstanding authorized order lines for this customer.</p>
+            <p className="text-[11px] text-gray-500">No outstanding authorized order lines for this customer.</p>
           ) : (
             <select
               value={selectedOrderLineId}

@@ -86,7 +86,7 @@ export default function ManualIntakeForm() {
   return (
     <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
       <h2 className="text-[13px] font-bold text-[#17251E]">Log a message manually</h2>
-      <p className="mt-1 text-xs text-gray-400">
+      <p className="mt-1 text-xs text-gray-500">
         For a call, walk-in, or a message read on a personal phone/inbox with no webhook configured.
       </p>
 

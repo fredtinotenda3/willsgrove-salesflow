@@ -48,7 +48,7 @@ const VALUE_CHART_CONFIG: ChartConfig = {
 const AXIS_TICK_STYLE = { fontSize: 11, fill: "var(--chart-muted-ink)" };
 
 function TrendEmptyState({ message }: { message: string }) {
-  return <div className="p-10 text-center text-sm text-[#849087]">{message}</div>;
+  return <div className="p-10 text-center text-sm text-[#5E6B63]">{message}</div>;
 }
 
 /**

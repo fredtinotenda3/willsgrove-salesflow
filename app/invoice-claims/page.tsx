@@ -97,7 +97,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Invoice Claims</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Invoice Claims</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Invoice Claims Management</h2>
           </div>
           <div className="flex items-center gap-2">
@@ -175,7 +175,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
                           <td className="whitespace-nowrap px-6 py-3 text-xs text-gray-700">{row.customerName}</td>
                           <td className="px-6 py-3 text-xs text-gray-700">
                             {row.description}
-                            {row.sapItemCode && <span className="ml-1.5 text-[10px] text-gray-400">({row.sapItemCode})</span>}
+                            {row.sapItemCode && <span className="ml-1.5 text-[10px] text-gray-500">({row.sapItemCode})</span>}
                           </td>
                           <td className="whitespace-nowrap px-6 py-3 text-right text-xs font-semibold text-amber-700">{row.rejectedQuantity}</td>
                           <td className="whitespace-nowrap px-6 py-3 text-xs text-gray-700">{row.rejectionReason ?? "Not recorded"}</td>
@@ -225,20 +225,20 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
               <div className="px-6 py-14 text-center">
                 <FileWarning size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing here</p>
-                <p className="mt-1 text-xs text-gray-400">No claims match this filter.</p>
+                <p className="mt-1 text-xs text-gray-500">No claims match this filter.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Claim</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Customer</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Invoice / Order</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Category</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Priority</th>
-                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Lines</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Claim</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Customer</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Invoice / Order</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Category</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Priority</th>
+                      <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Lines</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -247,7 +247,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
                       <tr key={claim.id} className="border-b border-gray-50">
                         <td className="whitespace-nowrap px-6 py-4">
                           <p className="text-xs font-semibold text-[#173D2E]">{claim.claimReference}</p>
-                          <p className="text-[10px] text-gray-400">{new Date(claim.claimDate).toLocaleDateString()}</p>
+                          <p className="text-[10px] text-gray-500">{new Date(claim.claimDate).toLocaleDateString()}</p>
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
@@ -299,7 +299,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
                 <ChevronLeft size={14} />
                 Previous
               </Link>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-500">
                 Page {page} of {totalPages}
               </p>
               <Link
@@ -315,7 +315,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
             </nav>
           )}
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

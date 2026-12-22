@@ -69,12 +69,15 @@ describe.skipIf(!RUN)("M42 Director analysis on the database", () => {
     await prisma.user.deleteMany({ where: { id: adminId } });
   });
 
-  it("measures approval, waiting to pick and picking from record timestamps", async () => {
+  it("measures waiting to pick (received -> picking started) and picking from record timestamps", async () => {
     const { flowEvents } = await import("@/lib/director/analysis-queries");
     const mine = (await flowEvents(w, true)).filter((e) => e.orderId === orderId);
-    const approval = mine.find((e) => e.stage === "approval")!;
-    expect((approval.end.getTime() - approval.start.getTime()) / 3_600_000).toBeCloseTo(1, 5);
-    expect(mine.some((e) => e.stage === "to-picking")).toBe(true);
+    // M43: no approval step is measured -- SalesFlow does not record one.
+    expect(mine.map((e) => e.stage).sort()).toEqual(["picking", "to-picking"]);
+    const wait = mine.find((e) => e.stage === "to-picking")!;
+    const hours = (wait.end.getTime() - wait.start.getTime()) / 3_600_000;
+    expect(hours).toBeGreaterThan(3.9); // received 4 h before the test started picking
+    expect(hours).toBeLessThan(4.5);
     expect(mine.some((e) => e.stage === "picking")).toBe(true);
     // Demo rows are excluded unless asked.
     expect((await flowEvents(w, false)).some((e) => e.orderId === orderId)).toBe(false);

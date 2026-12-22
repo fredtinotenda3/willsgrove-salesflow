@@ -62,7 +62,7 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Lost Sales / {demand.orderReference}</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Lost Sales / {demand.orderReference}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{demand.productDescriptionSnapshot}</h2>
           </div>
           <Link
@@ -84,7 +84,7 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
               </div>
               <div>
                 <h1 className="text-xl font-bold tracking-tight text-[#17251E]">{demand.customerName}</h1>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-gray-500">
                   Order{" "}
                   <Link href={`/orders/${demand.orderId}`} className="font-semibold text-[#173D2E] hover:underline">
                     {demand.orderReference}
@@ -114,7 +114,7 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
             ].map(([label, value]) => (
               <div key={label} className="rounded-xl border border-[#E8EBE6] bg-white p-3 text-center">
                 <p className="text-sm font-bold text-[#17251E]">{value}</p>
-                <p className="mt-0.5 text-[10px] uppercase tracking-wide text-gray-400">{label}</p>
+                <p className="mt-0.5 text-[10px] uppercase tracking-wide text-gray-500">{label}</p>
               </div>
             ))}
           </section>
@@ -161,7 +161,7 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
 
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
             <h2 className="text-sm font-bold text-[#17251E]">Lost Value (automatic)</h2>
-            <p className="mt-1 text-[11px] text-gray-400">
+            <p className="mt-1 text-[11px] text-gray-500">
               Calculated automatically the moment this shortage was recorded -- Unavailable Quantity x Applicable
               Selling Price. This is the same quantity that was automatically cancelled and confirmed lost below --
               see Confirmed Lost Sales for the actually-confirmed record.
@@ -182,7 +182,7 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
               <h2 className="text-sm font-bold text-[#17251E]">Confirmed Lost Sales (automatic)</h2>
             </div>
             {demand.lostSaleRecords.length === 0 ? (
-              <p className="px-6 py-8 text-center text-xs text-gray-400">
+              <p className="px-6 py-8 text-center text-xs text-gray-500">
                 No lost sale was recorded for this shortage -- see Lost Value above if a price could not be resolved.
               </p>
             ) : (
@@ -193,7 +193,7 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
                       <p className="text-xs font-semibold text-[#17251E]">
                         {record.quantity} -- {LOST_SALE_REASON_LABELS[record.reason] ?? record.reason}
                       </p>
-                      <p className="text-[10px] text-gray-400">{formatOrderDateTime(record.confirmedAt)}</p>
+                      <p className="text-[10px] text-gray-500">{formatOrderDateTime(record.confirmedAt)}</p>
                     </div>
                     <p className="mt-1 text-[11px] text-gray-500">
                       Confirmed by {record.confirmedByName} · Source: {DECISION_SOURCE_LABELS[record.decisionSource] ?? record.decisionSource}
@@ -207,8 +207,8 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
                           }) -- estimate only`
                         : "No Lost Value available (unpriced -- not treated as zero) -- no historically valid price resolved for this product."}
                     </p>
-                    {record.reasonDetail && <p className="mt-1 text-[11px] text-gray-400">{record.reasonDetail}</p>}
-                    {record.remarks && <p className="mt-1 text-[11px] text-gray-400">{record.remarks}</p>}
+                    {record.reasonDetail && <p className="mt-1 text-[11px] text-gray-500">{record.reasonDetail}</p>}
+                    {record.remarks && <p className="mt-1 text-[11px] text-gray-500">{record.remarks}</p>}
                   </li>
                 ))}
               </ul>

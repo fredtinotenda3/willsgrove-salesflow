@@ -33,7 +33,7 @@ export default async function AdminReportsPage() {
       <PageHeader title="Reports" description="The existing reports, grouped for administrators. They are linked, not copied, so every number comes from the same calculation everywhere." />
       {REPORTS.map((g) => (
         <Panel key={g.group} title={g.group}>
-          <ul className="grid gap-px bg-[#EEF1ED] sm:grid-cols-2">{g.items.map((i) => <li key={i.href} className="bg-white"><Link href={i.href} className="block px-4 py-3 hover:bg-[#F7F8F6]"><span className="text-sm font-semibold text-[#1F7A4D]">{i.label}</span><span className="mt-0.5 block text-xs text-[#6B7B72]">{i.description}</span></Link></li>)}</ul>
+          <ul className="grid gap-px bg-[#EEF1ED] sm:grid-cols-2">{g.items.map((i) => <li key={i.href} className="bg-white"><Link href={i.href} className="block px-4 py-3 hover:bg-[#F7F8F6]"><span className="text-sm font-semibold text-[#1F7A4D]">{i.label}</span><span className="mt-0.5 block text-xs text-[#5E6B63]">{i.description}</span></Link></li>)}</ul>
         </Panel>
       ))}
     </div>

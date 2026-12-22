@@ -70,13 +70,13 @@ export default function StatusPanel({ recommendationId, currentStatus, allowedNe
   return (
     <section className="rounded-2xl border border-[#E7ECE7] bg-white p-5 shadow-sm md:p-6">
       <h2 className="font-bold text-[#17251E]">Update status</h2>
-      <p className="mt-1 text-xs text-[#849087]">
+      <p className="mt-1 text-xs text-[#5E6B63]">
         Current status: <span className="font-semibold text-[#17251E]">{statusLabels[currentStatus] ?? currentStatus}</span>. Every change is recorded in the status history below with your name and the time.
       </p>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-[#718078]">New status</span>
+          <span className="mb-1.5 block text-xs font-medium text-[#5E6B63]">New status</span>
           <select value={nextStatus} onChange={(event) => setNextStatus(event.target.value)} className="h-[38px] w-full min-w-[180px] rounded-lg border border-[#E1E7E2] bg-white px-3 text-sm text-[#17251E] outline-none focus:border-[#78964A] sm:w-auto">
             {allowedNextStatuses.map((status) => (
               <option key={status} value={status}>
@@ -87,7 +87,7 @@ export default function StatusPanel({ recommendationId, currentStatus, allowedNe
         </label>
 
         <label className="block flex-1">
-          <span className="mb-1.5 block text-xs font-medium text-[#718078]">Note (optional)</span>
+          <span className="mb-1.5 block text-xs font-medium text-[#5E6B63]">Note (optional)</span>
           <input type="text" value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} className="h-[38px] w-full rounded-lg border border-[#E1E7E2] bg-white px-3 text-sm text-[#17251E] outline-none focus:border-[#78964A]" />
         </label>
 

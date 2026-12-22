@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { getSettingValues } from "@/lib/admin/settings-store";
 import { suggestTripStopOrder } from "@/lib/maps/trip-route";
-import { DAY_KEYS, DAY_NAMES, addDays, directorWindow, localDate, startOfLocalDay, paceToTarget, percentChange, BUSINESS_TIME_ZONE_LABEL, type DayKey, type DirectorView, type Window } from "@/lib/director/period";
+import { DAY_KEYS, DAY_NAMES, addDays, directorWindow, localDate, monthLabel, startOfLocalDay, paceToTarget, percentChange, BUSINESS_TIME_ZONE_LABEL, type DayKey, type DirectorView, type Window } from "@/lib/director/period";
 import { livePositions, windowFacts, type WindowFacts } from "@/lib/director/day-facts";
 import { positions } from "@/lib/director/queries";
 import { buildAttention, buildChanges, type Comparable } from "@/lib/director/summary";
@@ -46,9 +46,9 @@ function headline(f: WindowFacts, p: WindowFacts | null, scope: string): DKpi[] 
   const ch = (a: number | null, b: number | null) => (a === null || b === null ? null : percentChange(a, b));
   return [
     kpi("Orders received", n(f.orders.received), p ? n(p.orders.received) : null, p ? percentChange(f.orders.received, p.orders.received) : null, "up-good", `Orders received ${scope}`),
-    kpi("Order approval rate", pct(f.orders.approvalRate), p ? pct(p.orders.approvalRate) : null, ch(f.orders.approvalRate, p?.orders.approvalRate ?? null), "up-good", `Of the ${f.orders.received} order(s) received ${scope}, the share now approved or further along`),
+    kpi("Orders started", pct(f.orders.approvalRate), p ? pct(p.orders.approvalRate) : null, ch(f.orders.approvalRate, p?.orders.approvalRate ?? null), "up-good", `Of the ${f.orders.received} order(s) received ${scope}, the share now in picking or further along (SalesFlow records no separate approval step)`),
     kpi("Picking availability rate", pct(f.picking.availabilityRate), p ? pct(p.picking.availabilityRate) : null, ch(f.picking.availabilityRate, p?.picking.availabilityRate ?? null), "up-good", `Found / requested quantity, ${f.picking.lines} picking line(s) started ${scope}`),
-    kpi("Orders awaiting fulfilment", n(f.orders.awaitingFulfilment), p ? n(p.orders.awaitingFulfilment) : null, null, "down-good", `Orders received ${scope} that are approved but not yet dispatched`),
+    kpi("Orders awaiting fulfilment", n(f.orders.awaitingFulfilment), p ? n(p.orders.awaitingFulfilment) : null, null, "down-good", `Orders received ${scope} that are in picking but not yet dispatched`),
     kpi("Delivery acceptance rate", pct(f.deliveries.acceptanceRate), p ? pct(p.deliveries.acceptanceRate) : null, ch(f.deliveries.acceptanceRate, p?.deliveries.acceptanceRate ?? null), "up-good", `Accepted / dispatched quantity, ${f.deliveries.count} delivery(ies) recorded ${scope}`),
     kpi("Money invoiced", money(f.invoiced.usdTotal), p ? money(p.invoiced.usdTotal) : null, p ? percentChange(num(f.invoiced.usdTotal), num(p.invoiced.usdTotal)) : null, "up-good", `${f.invoiced.usdCount} USD invoice(s) dated ${scope}${f.invoiced.otherCurrency ? `; ${f.invoiced.otherCurrency} in other currencies not added` : ""}`, "money-in"),
     kpi("Lost through unavailability", money(f.picking.unavailableValue), p ? money(p.picking.unavailableValue) : null, p ? percentChange(num(f.picking.unavailableValue), num(p.picking.unavailableValue)) : null, "down-good", `Requested but not found at picking ${scope}, at order prices; of lines raised, ${money(f.lost.confirmed.value)} confirmed lost and ${money(f.lost.awaiting.value)} awaiting the customer`, "money-out"),
@@ -249,17 +249,23 @@ function routeSection(f: WindowFacts, planned: Awaited<ReturnType<typeof planned
   };
 }
 
-function scopeOf(view: DirectorView, partial: boolean): string {
+function scopeOf(view: DirectorView, partial: boolean, anchor = ""): string {
   if (view === "week") return partial ? "this week" : "that week";
+  if (view === "month") return partial ? "this month" : `in ${monthLabel(anchor)}`;
   return partial ? "today" : `on ${DAY_NAMES[view]}`;
 }
 
-export async function buildDayReport(view: DayKey, weekStart: string, now: Date, includeDemo: boolean, brief: { canSeeCosts: boolean } | null = null): Promise<DirectorReport> {
+/**
+ * One business day, or (Milestone 43) one calendar month: the same sections over a different window. For the month
+ * view `weekStart` is the 1st of the month (see resolveDirectorPeriod).
+ */
+export async function buildDayReport(view: DayKey | "month", weekStart: string, now: Date, includeDemo: boolean, brief: { canSeeCosts: boolean } | null = null): Promise<DirectorReport> {
   const w = directorWindow(view, weekStart, now);
-  const scope = scopeOf(view, w.partial);
-  const base = { view, title: `${DAY_NAMES[view]} report`, weekStart, date: w.date, generatedAt: now.toISOString(), currentLabel: w.current.label, priorLabel: w.comparison.label, partial: w.partial, future: w.future };
+  const scope = scopeOf(view, w.partial, w.date);
+  const name = view === "month" ? monthLabel(w.date) : DAY_NAMES[view];
+  const base = { view, title: view === "month" ? "Monthly summary" : `${DAY_NAMES[view]} report`, weekStart, date: w.date, generatedAt: now.toISOString(), currentLabel: w.current.label, priorLabel: w.comparison.label, partial: w.partial, future: w.future };
   if (w.future) {
-    return { ...base, completeness: { subject: "events", total: 0, parts: [] }, headline: [], attention: [], changes: [], sections: [], notes: [`${DAY_NAMES[view]} ${w.date} has not started yet. Nothing has happened to report.`] };
+    return { ...base, completeness: { subject: "events", total: 0, parts: [] }, headline: [], attention: [], changes: [], sections: [], notes: [`${name}${view === "month" ? "" : ` ${w.date}`} has not started yet. Nothing has happened to report.`] };
   }
   const [f, p, planned] = await Promise.all([windowFacts(w.current, includeDemo), windowFacts(w.comparison, includeDemo), plannedTripsIn(w.current, includeDemo)]);
   const live = w.partial ? await Promise.all([livePositions(includeDemo), positions(now, includeDemo, (await getSettingValues())["management.outstandingOrderAgeDays"] ?? 14)]) : null;
@@ -294,7 +300,7 @@ export async function buildDayReport(view: DayKey, weekStart: string, now: Date,
       howToRead: `What happened to orders ${scope}: received, approved, picked, invoiced, dispatched and delivered are each counted when that step happened ${scope}. The chart follows the orders RECEIVED ${scope} to where they are now.`,
       kpis: [
         kpi("Received", n(f.orders.received), n(p.orders.received), percentChange(f.orders.received, p.orders.received), "up-good", "Orders received"),
-        kpi("Approved", n(f.orders.approvedInWindow), n(p.orders.approvedInWindow), null, "up-good", "Approvals recorded (any receipt date)"),
+        kpi("Approved", f.orders.approvedInWindow || p.orders.approvedInWindow ? n(f.orders.approvedInWindow) : "not recorded", f.orders.approvedInWindow || p.orders.approvedInWindow ? n(p.orders.approvedInWindow) : null, null, "up-good", "SalesFlow has no order-approval step: orders go from received to picking"),
         kpi("Picked", n(f.orders.pickedInWindow), n(p.orders.pickedInWindow), null, "up-good", "Picking authorised"),
         kpi("Invoiced", n(f.invoiced.count), n(p.invoiced.count), null, "up-good", "SAP invoices dated"),
         kpi("Dispatched", n(f.orders.dispatchedInWindow), n(p.orders.dispatchedInWindow), null, "up-good", "Orders whose truck left"),
@@ -364,7 +370,7 @@ export async function buildWeekReport(weekStart: string, now: Date, includeDemo:
 
   const metricRows: [string, (x: WindowFacts) => string][] = [
     ["Orders received", (x) => n(x.orders.received)],
-    ["Order approval rate", (x) => pct(x.orders.approvalRate)],
+    ["Orders started (picking or further)", (x) => pct(x.orders.approvalRate)],
     ["Orders awaiting fulfilment (of those received)", (x) => n(x.orders.awaitingFulfilment)],
     ["Picking availability rate", (x) => pct(x.picking.availabilityRate)],
     ["Value requested at picking", (x) => money(x.picking.requestedValue)],
@@ -390,7 +396,7 @@ export async function buildWeekReport(weekStart: string, now: Date, includeDemo:
   const dp = paceToTarget(f.deliveries.count, dropsTarget, elapsed);
 
   const charts: DChart[] = [
-    { kind: "bars", title: "Orders received and approval rate, day by day", howToRead: "Bars: orders received each day. Line (right axis): the share of that day's orders now approved or further along.", format: "count", rightFormat: "percent", series: [{ key: "orders", label: "Orders received", color: COLORS.orders }, { key: "rate", label: "Approval rate", color: COLORS.rate, kind: "line", axis: "right" }], rows: cols.map((c) => ({ label: label(c.key), values: { orders: c.facts.orders.received, rate: c.facts.orders.approvalRate }, highlight: highlight(c.key) })), emptyText: "No orders this week." },
+    { kind: "bars", title: "Orders received and orders started, day by day", howToRead: "Bars: orders received each day. Line (right axis): the share of that day's orders now in picking or further along.", format: "count", rightFormat: "percent", series: [{ key: "orders", label: "Orders received", color: COLORS.orders }, { key: "rate", label: "Started", color: COLORS.rate, kind: "line", axis: "right" }], rows: cols.map((c) => ({ label: label(c.key), values: { orders: c.facts.orders.received, rate: c.facts.orders.approvalRate }, highlight: highlight(c.key) })), emptyText: "No orders this week." },
     { kind: "bars", title: "Requested against unavailable (trend)", howToRead: "Value requested at picking each day (blue) and the part that was unavailable (red), at order prices. Line (right axis): picking availability rate.", format: "usd", rightFormat: "percent", series: [{ key: "requested", label: "Requested", color: COLORS.requested }, { key: "unavailable", label: "Unavailable", color: COLORS.unavailable }, { key: "rate", label: "Availability rate", color: COLORS.rate, kind: "line", axis: "right" }], rows: cols.map((c) => ({ label: label(c.key), values: { requested: num(c.facts.picking.requestedValue), unavailable: num(c.facts.picking.unavailableValue), rate: c.facts.picking.availabilityRate }, highlight: highlight(c.key) })), emptyText: "No picking this week." },
     { kind: "bars", title: "Money invoiced against money lost through unavailability", howToRead: "Each day: invoiced (green) beside value unavailable at picking (red) and confirmed lost (dark red). Never added together.", format: "usd", series: [{ key: "invoiced", label: "Invoiced", color: COLORS.moneyIn }, { key: "unavailable", label: "Unavailable at picking", color: COLORS.unavailable }, { key: "lost", label: "Confirmed lost", color: COLORS.confirmedLost }], rows: cols.map((c) => ({ label: label(c.key), values: { invoiced: num(c.facts.invoiced.usdTotal), unavailable: num(c.facts.picking.unavailableValue), lost: num(c.facts.lost.confirmed.value) }, highlight: highlight(c.key) })), emptyText: "No money moved this week." },
     { kind: "bars", title: "Money we get against lost sales", howToRead: "Each day: value delivered and accepted (green) against lost sales -- confirmed lost (dark red) and awaiting the customer's decision (amber, not lost yet).", format: "usd", series: [{ key: "delivered", label: "Delivered (accepted)", color: COLORS.moneyIn }, { key: "lost", label: "Confirmed lost", color: COLORS.confirmedLost }, { key: "awaiting", label: "Awaiting decision", color: COLORS.awaiting }], rows: cols.map((c) => ({ label: label(c.key), values: { delivered: num(c.facts.deliveries.salesUsd), lost: num(c.facts.lost.confirmed.value), awaiting: num(c.facts.lost.awaiting.value) }, highlight: highlight(c.key) })), emptyText: "No deliveries or lost sales this week." },
@@ -469,7 +475,7 @@ function notes(partial: boolean): string[] {
   return [
     `Days are ${BUSINESS_TIME_ZONE_LABEL}, Monday to Sunday. A day tab counts only what happened that day; the comparison is the same weekday of the previous week.${partial ? " The period is still running: figures are to the time shown." : ""}`,
     "Money is USD at prices as entered (no VAT adjustment). Figures in other currencies are counted and named, never converted or added.",
-    "Rates use their own cohort: approval rate = of the orders received in the period, the share approved now; awaiting fulfilment = of those orders, the ones approved but not dispatched.",
+    "Rates use their own cohort: orders started = of the orders received in the period, the share now in picking or further; awaiting fulfilment = of those orders, the ones in picking but not dispatched. SalesFlow records no separate order-approval step.",
     "Trip cost is actual once a trip is settled (cash plus fuel on the company fuel account); before that it is the advance issued, which is provisional.",
     "Demo data is excluded.",
   ];

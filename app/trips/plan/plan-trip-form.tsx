@@ -273,7 +273,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
                             {r.name}
                           </label>
                         ))}
-                        {planRates.routes.length === 0 && <span className="text-gray-400">No routes set up yet (Routes &amp; costs → Trip cash rates).</span>}
+                        {planRates.routes.length === 0 && <span className="text-gray-500">No routes set up yet (Routes &amp; costs → Trip cash rates).</span>}
                       </div>
                     </fieldset>
                     {routeChoice && <Button type="button" size="xs" variant="outline" onClick={() => setRouteChoice(null)}>Use suggested routes</Button>}
@@ -332,8 +332,8 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
               <tbody className="divide-y divide-gray-50">
                 {chosen.slice(0, 30).map((o, i) => (
                   <tr key={o.orderId}>
-                    <td className="w-10 px-3 py-2 tabular-nums text-gray-400">{i + 1}</td>
-                    <td className="px-3 py-2"><span className="font-semibold text-[#173D2E]">{o.reference}</span> · {o.customerName}<span className="block text-[10px] text-gray-400">{o.locationLabel ?? "address not recorded"}</span></td>
+                    <td className="w-10 px-3 py-2 tabular-nums text-gray-500">{i + 1}</td>
+                    <td className="px-3 py-2"><span className="font-semibold text-[#173D2E]">{o.reference}</span> · {o.customerName}<span className="block text-[10px] text-gray-500">{o.locationLabel ?? "address not recorded"}</span></td>
                     <td className="w-32 px-3 py-2">
                       <FormSelect value={String(drops[o.orderId])} onValueChange={(v) => setDropOverride({ ...drops, [o.orderId]: Number(v) })} options={Array.from({ length: chosen.length }, (_, k) => ({ value: String(k + 1), label: `Drop ${k + 1}` }))} className="h-8 w-full text-xs" aria-label={`Drop for ${o.reference}`} />
                     </td>
@@ -362,7 +362,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
               <span className="text-gray-500"> = sales {estimate.sales} − goods cost {estimate.goodsCost} − cash given {estimate.cash}{estimate.vehicleHire ? ` − vehicle hire ${estimate.vehicleHire}` : ""}. Provisional: it uses the advance, not the settled spend, and write-offs are not known yet. Overheads are not included.</span>
             </p>
           ) : (
-            <p className="mt-1 text-gray-400">Estimated contribution not shown: {estimate.reason}</p>
+            <p className="mt-1 text-gray-500">Estimated contribution not shown: {estimate.reason}</p>
           )}
           {error && <p className="mt-1 text-[#9B3B3B]">{error}</p>}
         </div>

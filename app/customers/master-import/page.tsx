@@ -242,7 +242,7 @@ export default function CustomerMasterImportPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / SAP master data / Customer master</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / SAP master data / Customer master</p>
             <h1 className="mt-1 text-lg font-semibold">Customer master import</h1>
           </div>
         </header>
@@ -255,7 +255,7 @@ export default function CustomerMasterImportPage() {
 
           <div className="mb-7">
             <h2 className="text-2xl font-semibold tracking-tight">Import customer master</h2>
-            <p className="mt-1 text-sm text-[#7D8981]">
+            <p className="mt-1 text-sm text-[#5E6B63]">
               SAP code, name, TIN, VAT number, currency, price list, terms, branch and store code, plus one
               primary contact and address. Updating an existing customer only changes these master-data
               fields -- existing locations and contacts are left as they are. Column layout:{" "}
@@ -269,7 +269,7 @@ export default function CustomerMasterImportPage() {
                 <ShieldAlert size={20} />
                 <h3 className="text-lg font-semibold">You don&apos;t have permission to import customers</h3>
               </div>
-              <p className="mt-2 text-sm text-[#7D8981]">
+              <p className="mt-2 text-sm text-[#5E6B63]">
                 Importing customer master data is restricted to sales managers and administrators. If you believe
                 you should have access, ask an administrator to update your role.
               </p>
@@ -291,7 +291,7 @@ export default function CustomerMasterImportPage() {
                     <CheckCircle2 size={20} />
                     <h3 className="text-lg font-semibold">{result.message}</h3>
                   </div>
-                  <p className="mt-1 text-sm text-[#7D8981]">File: {result.fileName}</p>
+                  <p className="mt-1 text-sm text-[#5E6B63]">File: {result.fileName}</p>
                   <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <SummaryCard label="Created" value={result.summary.created} />
                     <SummaryCard label="Updated" value={result.summary.updated} />
@@ -370,9 +370,9 @@ export default function CustomerMasterImportPage() {
                     <>
                       <section className="mt-6 rounded-2xl border border-[#E8ECE7] bg-white p-6">
                         <h3 className="text-base font-semibold">Preview: {preview.fileName}</h3>
-                        <p className="mt-1 text-sm text-[#7D8981]">The file is valid. Nothing has been saved yet.</p>
+                        <p className="mt-1 text-sm text-[#5E6B63]">The file is valid. Nothing has been saved yet.</p>
                         {preview.layoutNote && (
-                          <p className="mt-1 text-sm text-[#7D8981]">{preview.layoutNote}</p>
+                          <p className="mt-1 text-sm text-[#5E6B63]">{preview.layoutNote}</p>
                         )}
                         <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
                           <SummaryCard label="New customers" value={preview.summary.newCustomers} />
@@ -397,7 +397,7 @@ export default function CustomerMasterImportPage() {
                           <h3 className="text-base font-semibold">New customers (sample)</h3>
                           <div className="mt-4 overflow-x-auto">
                             <table className="w-full min-w-[700px] text-left text-sm">
-                              <thead className="text-xs text-[#89948D]">
+                              <thead className="text-xs text-[#5E6B63]">
                                 <tr>
                                   <th className="py-2 pr-4 font-medium">SAP code</th>
                                   <th className="py-2 pr-4 font-medium">Name</th>
@@ -420,7 +420,7 @@ export default function CustomerMasterImportPage() {
                             </table>
                           </div>
                           {preview.summary.newCustomers > preview.newSample.length && (
-                            <p className="mt-3 text-xs text-[#89948D]">
+                            <p className="mt-3 text-xs text-[#5E6B63]">
                               Showing {preview.newSample.length} of {formatNumber(preview.summary.newCustomers)} new customers.
                             </p>
                           )}
@@ -470,7 +470,7 @@ export default function CustomerMasterImportPage() {
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-xl border border-[#E8ECE7] bg-[#FAFBF9] px-4 py-3">
-      <p className="text-xs text-[#89948D]">{label}</p>
+      <p className="text-xs text-[#5E6B63]">{label}</p>
       <p className="mt-1 text-xl font-semibold">{formatNumber(value)}</p>
     </div>
   );

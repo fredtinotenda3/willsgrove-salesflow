@@ -45,7 +45,7 @@ export default async function DeliveredHistoryPage({ searchParams }: RouteParams
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Dispatch &amp; Delivery / Delivered History</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Dispatch &amp; Delivery / Delivered History</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Delivered History</h2>
           </div>
           <Link
@@ -68,7 +68,7 @@ export default async function DeliveredHistoryPage({ searchParams }: RouteParams
             <div className="flex items-center gap-2 rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5">
               <Truck size={16} className="text-[#173D2E]" />
               <span className="text-sm font-semibold text-[#17251E]">{pagination.totalItems}</span>
-              <span className="text-xs text-gray-400">order{pagination.totalItems === 1 ? "" : "s"}</span>
+              <span className="text-xs text-gray-500">order{pagination.totalItems === 1 ? "" : "s"}</span>
             </div>
           </section>
 
@@ -77,18 +77,18 @@ export default async function DeliveredHistoryPage({ searchParams }: RouteParams
               <div className="px-6 py-14 text-center">
                 <Truck size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">No delivered orders yet</p>
-                <p className="mt-1 text-xs text-gray-400">Orders appear here once every one of their dispatches is confirmed delivered.</p>
+                <p className="mt-1 text-xs text-gray-500">Orders appear here once every one of their dispatches is confirmed delivered.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-y border-gray-100 bg-gray-50/70">
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Order</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Customer</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Requested Delivery</th>
-                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Delivered</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Order</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Customer</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Status</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Requested Delivery</th>
+                      <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Delivered</th>
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -138,7 +138,7 @@ export default async function DeliveredHistoryPage({ searchParams }: RouteParams
             <PaginationLinks info={pagination} hrefFor={(p) => `/deliveries/history?page=${p}`} noun="orders" />
           </div>
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

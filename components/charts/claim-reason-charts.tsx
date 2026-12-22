@@ -24,7 +24,7 @@ function num(value: string | number): number {
   return Number.isFinite(n) ? n : 0;
 }
 function Empty({ message }: { message: string }) {
-  return <div className="p-10 text-center text-sm text-[#849087]">{message}</div>;
+  return <div className="p-10 text-center text-sm text-[#5E6B63]">{message}</div>;
 }
 type TipProps = { active?: boolean; payload?: readonly { payload?: unknown }[] };
 

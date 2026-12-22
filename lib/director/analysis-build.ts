@@ -78,7 +78,7 @@ export async function assembleAnalysis(w: DirectorWindow, f: WindowFacts, scope:
     trips: periodTrips.trips,
     routes: periodTrips.routes,
     customers: buildCustomers(f.invoiced.rows, deliveries, shorts),
-    insights: buildInsights({ approvals: lbEvents.filter((e) => e.stage === "approval"), deliveries: lbDeliveries, shortLines: lbShorts, trips: lookbackTrips }, canSeeCosts),
+    insights: buildInsights({ starts: lbEvents.filter((e) => e.stage === "to-picking"), deliveries: lbDeliveries, shortLines: lbShorts, trips: lookbackTrips }, canSeeCosts),
     lookback: { from: lookback.from.toISOString(), to: lookback.to.toISOString() },
     canSeeCosts,
     scope,

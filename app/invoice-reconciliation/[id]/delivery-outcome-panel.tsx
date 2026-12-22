@@ -276,7 +276,7 @@ export default function DeliveryOutcomePanel({
   if (loading) {
     return (
       <section className="flex items-center justify-center rounded-xl border border-[#E8EBE6] bg-white p-10">
-        <Loader2 size={18} className="animate-spin text-gray-400" />
+        <Loader2 size={18} className="animate-spin text-gray-500" />
       </section>
     );
   }
@@ -297,7 +297,7 @@ export default function DeliveryOutcomePanel({
           <h2 className="text-sm font-bold text-[#17251E]">Delivery outcome</h2>
           <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${badge.style}`}>{badge.label}</span>
         </div>
-        <p className="mt-2 text-[11px] text-gray-400">
+        <p className="mt-2 text-[11px] text-gray-500">
           Recorded by {record.recordedByName} · {new Date(record.recordedAt).toLocaleString()}
         </p>
         {/* Part 3: once a delivery outcome exists, this invoice has moved
@@ -316,7 +316,7 @@ export default function DeliveryOutcomePanel({
         {record.notes && <p className="mt-1 text-xs text-gray-600">Notes: {record.notes}</p>}
         {record.claims.length > 0 && (
           <div className="mt-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Linked claims</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Linked claims</p>
             <ul className="mt-2 space-y-1">
               {record.claims.map((claim) => (
                 <li key={claim.id}>
@@ -416,7 +416,7 @@ export default function DeliveryOutcomePanel({
                     <label className="flex items-center gap-2 text-xs font-semibold text-gray-700">
                       <input type="checkbox" checked={draft.disputed} onChange={(e) => updateLine(line.id, { disputed: e.target.checked })} />
                       Line {line.lineNumber} -- {line.sapItemCode ?? "?"} {line.sapItemDescription ? `(${line.sapItemDescription})` : ""}
-                      <span className="ml-auto font-normal text-gray-400">
+                      <span className="ml-auto font-normal text-gray-500">
                         Invoiced {line.quantityInvoiced} {line.unitOfMeasure ?? ""}
                       </span>
                     </label>

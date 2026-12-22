@@ -7,7 +7,7 @@ import { classifyAvailability, type AvailabilityStatus } from "@/lib/picking/val
 import { CollapsibleCard, PagedRowsTable, XL } from "@/app/components/excel-table";
 
 // A cell-filling input, like typing into a spreadsheet cell.
-const XL_INPUT = "h-8 w-full border-0 bg-transparent px-2 text-center text-xs tabular-nums outline-none focus:bg-[#FFFBE6] focus:ring-2 focus:ring-inset focus:ring-[#28583F] disabled:bg-gray-50 disabled:text-gray-400";
+const XL_INPUT = "h-8 w-full border-0 bg-transparent px-2 text-center text-xs tabular-nums outline-none focus:bg-[#FFFBE6] focus:ring-2 focus:ring-inset focus:ring-[#28583F] disabled:bg-gray-50 disabled:text-gray-500";
 
 /**
  * Milestone 3B (SAP Invoice Handover Specification -- warehouse
@@ -144,7 +144,7 @@ const AVAILABILITY_BADGE: Record<AvailabilityStatus, { label: string; style: str
   FULLY_AVAILABLE: { label: "Fully Available", style: "bg-emerald-50 text-emerald-700" },
   PARTIALLY_AVAILABLE: { label: "Partially Available", style: "bg-amber-50 text-amber-700" },
   COMPLETELY_UNAVAILABLE: { label: "Unavailable", style: "bg-red-50 text-red-700" },
-  PENDING: { label: "Not yet recorded", style: "bg-gray-100 text-gray-400" },
+  PENDING: { label: "Not yet recorded", style: "bg-gray-100 text-gray-500" },
 };
 
 export default function PickingPanel({
@@ -399,7 +399,7 @@ export default function PickingPanel({
   if (loading && !session) {
     return (
       <section className="flex items-center justify-center rounded-xl border border-[#E8EBE6] bg-white p-12">
-        <Loader2 size={20} className="animate-spin text-gray-400" />
+        <Loader2 size={20} className="animate-spin text-gray-500" />
       </section>
     );
   }
@@ -419,7 +419,7 @@ export default function PickingPanel({
       <section className="space-y-4">
         <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
           <h2 className="text-[15px] font-bold text-[#17251E]">Start picking</h2>
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-gray-500">
             {lines.length} line{lines.length === 1 ? "" : "s"} will be set up for picking, with the requested quantity
             snapshotted for each.
           </p>
@@ -474,14 +474,14 @@ export default function PickingPanel({
           <button
             type="button"
             onClick={() => setShowCorrectionPanel(true)}
-            className="text-[11px] font-medium text-gray-400 underline-offset-2 transition hover:text-gray-600 hover:underline"
+            className="text-[11px] font-medium text-gray-500 underline-offset-2 transition hover:text-gray-600 hover:underline"
           >
             Picking needs a correction?
           </button>
         ) : (
           <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-5">
             <h2 className="text-[13px] font-semibold text-gray-700">Start a new picking session</h2>
-            <p className="mt-1 text-xs text-gray-400">
+            <p className="mt-1 text-xs text-gray-500">
               {dispatchHasDepartedOrDelivered
                 ? "This order already has a dispatch that has departed or been delivered, so picking can no longer be restarted -- the earlier, authorized session's history is kept exactly as recorded."
                 : "A new session is a correction/re-pick -- the earlier, authorized session's history is kept, not overwritten."}
@@ -522,7 +522,7 @@ export default function PickingPanel({
               <button
                 type="button"
                 onClick={() => setShowCorrectionPanel(false)}
-                className="text-[11px] font-medium text-gray-400 transition hover:text-gray-600"
+                className="text-[11px] font-medium text-gray-500 transition hover:text-gray-600"
               >
                 Cancel
               </button>
@@ -681,7 +681,7 @@ export default function PickingPanel({
             Complete picking
           </button>
           {!allLinesAccountedFor && (
-            <p className="mt-2 text-[11px] text-gray-400">
+            <p className="mt-2 text-[11px] text-gray-500">
               Every line needs found + unavailable to add up to its requested quantity before this will succeed.
             </p>
           )}

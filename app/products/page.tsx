@@ -165,7 +165,7 @@ export default function ProductsPage() {
       <main className="min-w-0 flex-1 md:ml-65">
         <header className="flex h-19 items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / Products</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / Products</p>
             <h1 className="mt-1 text-lg font-semibold">Products</h1>
           </div>
 
@@ -180,14 +180,14 @@ export default function ProductsPage() {
               <span className="rounded-full bg-[#EAF5EC] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#347447]">
                 SAP product master
               </span>
-              <span className="text-xs text-[#89948D]">Read-only</span>
+              <span className="text-xs text-[#5E6B63]">Read-only</span>
             </div>
 
             <h2 className="text-2xl font-semibold tracking-tight">
               Product catalogue
             </h2>
 
-            <p className="mt-1 text-sm text-[#7D8981]">
+            <p className="mt-1 text-sm text-[#5E6B63]">
               Products imported from the SAP Business One product export.
             </p>
 
@@ -234,7 +234,7 @@ export default function ProductsPage() {
                   className="rounded-xl border border-[#E8ECE7] bg-white p-5"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-[#7D8981]">
+                    <span className="text-sm text-[#5E6B63]">
                       {item.label}
                     </span>
 
@@ -245,7 +245,7 @@ export default function ProductsPage() {
 
                   <p className="mt-4 text-2xl font-semibold">{item.value}</p>
 
-                  <p className="mt-1 text-xs text-[#9AA39D]">{item.note}</p>
+                  <p className="mt-1 text-xs text-[#5E6B63]">{item.note}</p>
                 </div>
               );
             })}
@@ -255,7 +255,7 @@ export default function ProductsPage() {
             <div className="flex flex-col justify-between gap-4 border-b border-[#E8ECE7] p-5 lg:flex-row lg:items-center">
               <div>
                 <h3 className="font-semibold">Products</h3>
-                <p className="mt-1 text-xs text-[#89948D]">
+                <p className="mt-1 text-xs text-[#5E6B63]">
                   {pagination
                     ? `${formatNumber(pagination.totalItems)} products match`
                     : "Loading products..."}
@@ -264,18 +264,18 @@ export default function ProductsPage() {
 
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3 py-2 sm:w-72">
-                  <Search size={16} className="text-[#89948D]" />
+                  <Search size={16} className="text-[#5E6B63]" />
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Search description, code or barcode..."
                     maxLength={100}
-                    className="w-full bg-transparent text-sm outline-none placeholder:text-[#A3ACA6]"
+                    className="w-full bg-transparent text-sm outline-none placeholder:text-[#5E6B63]"
                   />
                 </div>
 
                 <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3">
-                  <Filter size={15} className="text-[#89948D]" />
+                  <Filter size={15} className="text-[#5E6B63]" />
 
                   <select
                     value={categoryFilter}
@@ -308,7 +308,7 @@ export default function ProductsPage() {
                     className={`border-b-2 py-3 text-sm transition ${
                       statusFilter === status
                         ? "border-[#315C43] font-semibold text-[#315C43]"
-                        : "border-transparent text-[#89948D] hover:text-[#315C43]"
+                        : "border-transparent text-[#5E6B63] hover:text-[#315C43]"
                     }`}
                   >
                     {status}
@@ -335,7 +335,7 @@ export default function ProductsPage() {
               }`}
             >
               <table className="w-full min-w-[850px] text-left">
-                <thead className="bg-[#FAFBF9] text-xs text-[#89948D]">
+                <thead className="bg-[#FAFBF9] text-xs text-[#5E6B63]">
                   <tr>
                     <th className="px-5 py-3 font-medium">Product</th>
                     <th className="px-5 py-3 font-medium">SAP code</th>
@@ -365,7 +365,7 @@ export default function ProductsPage() {
                               {product.itemName}
                             </span>
                           ) : (
-                            <span className="text-sm italic text-[#A3ACA6]">
+                            <span className="text-sm italic text-[#5E6B63]">
                               No description
                             </span>
                           )}
@@ -388,7 +388,7 @@ export default function ProductsPage() {
                             Invalid in SAP
                           </span>
                         ) : (
-                          <span className="text-[#A3ACA6]">—</span>
+                          <span className="text-[#5E6B63]">—</span>
                         )}
                       </td>
 
@@ -397,7 +397,7 @@ export default function ProductsPage() {
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                             product.status === "ACTIVE"
                               ? "bg-[#EAF5EC] text-[#347447]"
-                              : "bg-[#F1F2F0] text-[#778078]"
+                              : "bg-[#F1F2F0] text-[#5E6B63]"
                           }`}
                         >
                           {statusLabel(product.status)}
@@ -408,7 +408,7 @@ export default function ProductsPage() {
                         <button
                           onClick={() => setSelectedProduct(product)}
                           title="View product"
-                          className="rounded-lg p-2 text-[#89948D] hover:bg-[#EFF4EF] hover:text-[#315C43]"
+                          className="rounded-lg p-2 text-[#5E6B63] hover:bg-[#EFF4EF] hover:text-[#315C43]"
                         >
                           <Eye size={17} />
                         </button>
@@ -420,7 +420,7 @@ export default function ProductsPage() {
                     <tr>
                       <td
                         colSpan={6}
-                        className="px-5 py-12 text-center text-sm text-[#89948D]"
+                        className="px-5 py-12 text-center text-sm text-[#5E6B63]"
                       >
                         No products match your search or filters.
                       </td>
@@ -431,7 +431,7 @@ export default function ProductsPage() {
                     <tr>
                       <td
                         colSpan={6}
-                        className="px-5 py-12 text-center text-sm text-[#89948D]"
+                        className="px-5 py-12 text-center text-sm text-[#5E6B63]"
                       >
                         Loading products...
                       </td>
@@ -441,7 +441,7 @@ export default function ProductsPage() {
               </table>
             </div>
 
-            <div className="flex flex-col items-start justify-between gap-3 border-t border-[#E8ECE7] px-5 py-4 text-xs text-[#89948D] sm:flex-row sm:items-center">
+            <div className="flex flex-col items-start justify-between gap-3 border-t border-[#E8ECE7] px-5 py-4 text-xs text-[#5E6B63] sm:flex-row sm:items-center">
               <span>
                 {pagination && pagination.totalItems > 0
                   ? `Showing ${formatNumber(firstShown)}–${formatNumber(
@@ -506,7 +506,7 @@ export default function ProductsPage() {
 
               <button
                 onClick={() => setSelectedProduct(null)}
-                className="rounded-lg p-2 text-[#89948D] hover:bg-[#F1F3F0]"
+                className="rounded-lg p-2 text-[#5E6B63] hover:bg-[#F1F3F0]"
               >
                 <X size={19} />
               </button>
@@ -521,11 +521,11 @@ export default function ProductsPage() {
                 {selectedProduct.itemName ? (
                   <h4 className="font-semibold">{selectedProduct.itemName}</h4>
                 ) : (
-                  <h4 className="font-semibold italic text-[#A3ACA6]">
+                  <h4 className="font-semibold italic text-[#5E6B63]">
                     No description
                   </h4>
                 )}
-                <p className="font-mono text-xs text-[#89948D]">
+                <p className="font-mono text-xs text-[#5E6B63]">
                   {selectedProduct.sapItemCode}
                 </p>
               </div>
@@ -553,9 +553,9 @@ export default function ProductsPage() {
 
                 return (
                   <div key={detail.label} className="flex gap-3">
-                    <Icon size={17} className="mt-0.5 text-[#89948D]" />
+                    <Icon size={17} className="mt-0.5 text-[#5E6B63]" />
                     <div>
-                      <p className="text-xs text-[#89948D]">{detail.label}</p>
+                      <p className="text-xs text-[#5E6B63]">{detail.label}</p>
                       <p className="mt-1 text-sm font-medium">
                         {detail.value}
                       </p>
@@ -583,7 +583,7 @@ export default function ProductsPage() {
 
             <div className="mt-8 rounded-xl border border-[#E8ECE7] bg-[#FAFBF9] p-4">
               <p className="text-sm font-semibold">Product status</p>
-              <p className="mt-1 text-sm text-[#89948D]">
+              <p className="mt-1 text-sm text-[#5E6B63]">
                 This product is currently{" "}
                 {statusLabel(selectedProduct.status).toLowerCase()}.
               </p>
@@ -596,7 +596,7 @@ export default function ProductsPage() {
               View full product profile
             </Link>
 
-            <p className="mt-6 text-xs leading-5 text-[#9AA39D]">
+            <p className="mt-6 text-xs leading-5 text-[#5E6B63]">
               Read-only SAP product record. Approved selling prices, stock
               balances and units will be added in later stages.
             </p>

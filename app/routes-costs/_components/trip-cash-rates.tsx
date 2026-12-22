@@ -63,11 +63,11 @@ export function RoutesPanel({ routes }: { routes: RouteView[] }) {
         {error ? <p role="alert" className="w-full text-xs text-red-700">{error}</p> : null}
       </form>
       {routes.length === 0 ? (
-        <p className="px-6 pb-5 text-xs text-gray-400">No routes yet.</p>
+        <p className="px-6 pb-5 text-xs text-gray-500">No routes yet.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+            <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
               <tr><th className="px-6 py-2.5 font-semibold">Route</th><th className="px-3 py-2.5 font-semibold">Also found by (the name always counts)</th><th className="px-3 py-2.5 font-semibold">State</th><th className="px-3 py-2.5" /></tr>
             </thead>
             <tbody className="divide-y divide-gray-50">{routes.map((r) => <RouteRow key={`${r.id}-${r.name}-${r.isActive}-${r.matchTerms.join(",")}`} route={r} />)}</tbody>
@@ -155,25 +155,25 @@ function RateActions({ row, routes, isAdmin }: { row: RateRow; routes: RouteView
 }
 
 export function RatesTable({ rows, routes, isAdmin }: { rows: RateRow[]; routes: RouteView[]; isAdmin: boolean }) {
-  if (rows.length === 0) return <p className="px-6 pb-5 text-xs text-gray-400">No rates here.</p>;
+  if (rows.length === 0) return <p className="px-6 pb-5 text-xs text-gray-500">No rates here.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
-        <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-400">
+        <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
           <tr><th className="px-6 py-2.5 font-semibold">Cost</th><th className="px-3 py-2.5 font-semibold">Route</th><th className="px-3 py-2.5 font-semibold">Amount (USD)</th><th className="px-3 py-2.5 font-semibold">Valid</th><th className="px-3 py-2.5 font-semibold">Status</th><th className="px-3 py-2.5 font-semibold">Source and history</th><th className="px-3 py-2.5" /></tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
           {rows.map((r) => (
             <tr key={`${r.id}-${r.status}-${r.amountUsd}-${r.validFrom}-${r.validTo}`} className="align-top">
-              <td className="px-6 py-2.5"><span className="font-medium text-[#17251E]">{RATE_KIND_LABELS[r.kind]}</span><span className="block text-[10px] text-gray-400">{RATE_KIND_BASIS[r.kind]}</span></td>
-              <td className="px-3 py-2.5">{r.routeName ?? <span className="text-gray-400">Any route</span>}</td>
+              <td className="px-6 py-2.5"><span className="font-medium text-[#17251E]">{RATE_KIND_LABELS[r.kind]}</span><span className="block text-[10px] text-gray-500">{RATE_KIND_BASIS[r.kind]}</span></td>
+              <td className="px-3 py-2.5">{r.routeName ?? <span className="text-gray-500">Any route</span>}</td>
               <td className="px-3 py-2.5 font-semibold tabular-nums">{r.amountUsd}</td>
               <td className="px-3 py-2.5 tabular-nums">{r.validTo ? `${formatDay(r.validFrom)} – ${formatDay(r.validTo)}` : `From ${formatDay(r.validFrom)}`}</td>
               <td className="px-3 py-2.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${STATUS_STYLE[r.status]}`}>{r.status === "DRAFT" ? "Draft" : r.status === "APPROVED" ? "Approved" : "Retired"}</span></td>
               <td className="max-w-72 px-3 py-2.5 text-[11px] text-gray-500">
                 {r.evidence ? <p>{r.evidence}</p> : null}
                 {r.note ? <p>{r.note}</p> : null}
-                <p className="text-gray-400">Proposed by {r.createdBy}{r.approvedBy ? ` · approved by ${r.approvedBy}${r.approvedAt ? ` on ${new Date(r.approvedAt).toLocaleDateString("en-GB")}` : ""}` : ""}{r.retiredBy ? ` · retired by ${r.retiredBy}: ${r.retireReason ?? ""}` : ""}{r.usedOnLines > 0 ? ` · used on ${r.usedOnLines} cash line(s)` : ""}</p>
+                <p className="text-gray-500">Proposed by {r.createdBy}{r.approvedBy ? ` · approved by ${r.approvedBy}${r.approvedAt ? ` on ${new Date(r.approvedAt).toLocaleDateString("en-GB")}` : ""}` : ""}{r.retiredBy ? ` · retired by ${r.retiredBy}: ${r.retireReason ?? ""}` : ""}{r.usedOnLines > 0 ? ` · used on ${r.usedOnLines} cash line(s)` : ""}</p>
               </td>
               <td className="px-3 py-2.5"><RateActions row={r} routes={routes} isAdmin={isAdmin} /></td>
             </tr>

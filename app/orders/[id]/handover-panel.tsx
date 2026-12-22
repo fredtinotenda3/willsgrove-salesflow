@@ -207,7 +207,7 @@ export default function HandoverPanel({ orderId, readyToInvoice, canSeeCosts = f
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-[15px] font-bold text-[#17251E]">SAP Invoice Handover</h2>
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-gray-500">
             Generate the order&apos;s authorized picked quantities, with official SAP descriptions, for the invoice
             team.
           </p>
@@ -274,14 +274,14 @@ export default function HandoverPanel({ orderId, readyToInvoice, canSeeCosts = f
       {generateError && <p className="mt-2 text-[11px] text-[#9B3B3B]">{generateError}</p>}
 
       <div className="mt-5 border-t border-gray-100 pt-4">
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">Past handovers</p>
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-500">Past handovers</p>
 
         {loading && !handovers ? (
-          <p className="text-xs text-gray-400">Loading…</p>
+          <p className="text-xs text-gray-500">Loading…</p>
         ) : listError ? (
           <p className="text-xs text-[#9B3B3B]">{listError}</p>
         ) : !handovers || handovers.length === 0 ? (
-          <p className="text-xs text-gray-400">No handovers generated yet.</p>
+          <p className="text-xs text-gray-500">No handovers generated yet.</p>
         ) : (
           <ul className="space-y-2">
             {handovers.map((handover) => (
@@ -289,10 +289,10 @@ export default function HandoverPanel({ orderId, readyToInvoice, canSeeCosts = f
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-gray-700">
                     {formatLabel(handover.format)}
-                    {handover.fileSize !== null && <span className="font-normal text-gray-400"> · {formatFileSize(handover.fileSize)}</span>}
+                    {handover.fileSize !== null && <span className="font-normal text-gray-500"> · {formatFileSize(handover.fileSize)}</span>}
                   </p>
                   {handover.reference && <p className="mt-0.5 text-[10px] font-medium text-gray-500">{handover.reference}</p>}
-                  <p className="mt-0.5 text-[10px] text-gray-400">
+                  <p className="mt-0.5 text-[10px] text-gray-500">
                     {handover.lineCount} line{handover.lineCount === 1 ? "" : "s"}
                     {handover.unmatchedLineCount > 0 && (
                       <span className="text-[#9A6B10]"> · {handover.unmatchedLineCount} unmatched</span>
@@ -342,7 +342,7 @@ export default function HandoverPanel({ orderId, readyToInvoice, canSeeCosts = f
                     )}
                   </div>
                 ) : (
-                  <span className="shrink-0 text-[10px] text-gray-400">Not stored</span>
+                  <span className="shrink-0 text-[10px] text-gray-500">Not stored</span>
                 )}
                 {emailingId === handover.id && !handover.includesCost && (
                   <form

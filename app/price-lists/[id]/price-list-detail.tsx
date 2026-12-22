@@ -151,7 +151,7 @@ export default function PriceListDetail({ id }: { id: string }) {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / Price lists</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / Price lists</p>
             <h1 className="mt-1 text-lg font-semibold">{priceList ? `${priceList.code} -- ${priceList.name}` : "Price list"}</h1>
           </div>
         </header>
@@ -182,10 +182,10 @@ export default function PriceListDetail({ id }: { id: string }) {
               <div className="flex flex-col justify-between gap-4 border-b border-[#E8ECE7] p-5 lg:flex-row lg:items-center">
                 <div>
                   <h3 className="font-semibold">Entries</h3>
-                  <p className="mt-1 text-xs text-[#89948D]">{formatNumber(totalItems)} item(s) in {priceList?.currencyCode ?? ""}</p>
+                  <p className="mt-1 text-xs text-[#5E6B63]">{formatNumber(totalItems)} item(s) in {priceList?.currencyCode ?? ""}</p>
                 </div>
                 <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3 py-2 sm:w-64">
-                  <Search size={16} className="text-[#89948D]" />
+                  <Search size={16} className="text-[#5E6B63]" />
                   <Input
                     value={search}
                     onChange={(event) => {
@@ -207,7 +207,7 @@ export default function PriceListDetail({ id }: { id: string }) {
                   table. */}
               <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-[#FAFBF9] text-[11px] uppercase tracking-wide text-[#89948D]">
+                <thead className="bg-[#FAFBF9] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                   <tr>
                     <th className="px-5 py-3">Item code</th>
                     <th className="px-5 py-3">Item name</th>
@@ -219,12 +219,12 @@ export default function PriceListDetail({ id }: { id: string }) {
                 <tbody>
                   {loading && (
                     <tr>
-                      <td colSpan={5} className="px-5 py-6 text-center text-xs text-[#9AA39D]">Loading...</td>
+                      <td colSpan={5} className="px-5 py-6 text-center text-xs text-[#5E6B63]">Loading...</td>
                     </tr>
                   )}
                   {!loading && entries.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="px-5 py-6 text-center text-xs text-[#9AA39D]">No entries match.</td>
+                      <td colSpan={5} className="px-5 py-6 text-center text-xs text-[#5E6B63]">No entries match.</td>
                     </tr>
                   )}
                   {!loading &&
@@ -246,7 +246,7 @@ export default function PriceListDetail({ id }: { id: string }) {
                           )}
                           {rowError?.id === entry.id && <p className="mt-1 text-[10px] text-red-600">{rowError.message}</p>}
                         </td>
-                        <td className="px-5 py-3 text-xs text-[#89948D]">{entry.validFrom.slice(0, 10)}</td>
+                        <td className="px-5 py-3 text-xs text-[#5E6B63]">{entry.validFrom.slice(0, 10)}</td>
                         <td className="px-5 py-3 text-right">
                           {editingId === entry.id ? (
                             <div className="flex justify-end gap-2">
@@ -278,7 +278,7 @@ export default function PriceListDetail({ id }: { id: string }) {
               </div>
 
               {totalPages > 1 && (
-                <div className="flex items-center justify-between border-t border-[#E8ECE7] px-5 py-3 text-xs text-[#89948D]">
+                <div className="flex items-center justify-between border-t border-[#E8ECE7] px-5 py-3 text-xs text-[#5E6B63]">
                   <span>Page {page} of {totalPages}</span>
                   <div className="flex gap-2">
                     <Button type="button" variant="outline" size="xs" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>

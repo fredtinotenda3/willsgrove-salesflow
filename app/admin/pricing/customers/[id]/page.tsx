@@ -55,7 +55,7 @@ export default async function CustomerPricingPage({ params, searchParams }: { pa
             <button className="rounded-lg bg-[#173D2E] px-3 py-1.5 text-sm font-semibold text-white">Filter</button>
           </form>}>
           <PriceEditor customerId={id} rows={view.rows} effectiveCurrency={view.effectiveCurrency} />
-          <div className="flex items-center justify-between border-t border-[#EEF1ED] px-4 py-2 text-xs text-[#849087]">
+          <div className="flex items-center justify-between border-t border-[#EEF1ED] px-4 py-2 text-xs text-[#5E6B63]">
             <span>Page {page} of {pages}</span>
             <span className="flex gap-3">{page > 1 ? <Link href={qs({ page: page - 1 })} className="font-semibold text-[#1F7A4D]">Previous</Link> : null}{page < pages ? <Link href={qs({ page: page + 1 })} className="font-semibold text-[#1F7A4D]">Next</Link> : null}</span>
           </div>
@@ -71,9 +71,9 @@ async function History({ customerId }: { customerId: string }) {
   const rows = await listCustomerPriceHistory(customerId, null, 100);
   return (
     <Panel title="Price change history" description="Append-only. Most recent 100 changes." flush>
-      {rows.length === 0 ? <p className="p-6 text-center text-sm text-[#849087]">No changes recorded.</p> : (
+      {rows.length === 0 ? <p className="p-6 text-center text-sm text-[#5E6B63]">No changes recorded.</p> : (
         <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]"><tr><th className="px-4 py-2">When</th><th className="px-4 py-2">Item</th><th className="px-4 py-2">Change</th><th className="px-4 py-2">Old</th><th className="px-4 py-2">New</th><th className="px-4 py-2">By</th><th className="px-4 py-2">Via</th></tr></thead>
+          <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">When</th><th className="px-4 py-2">Item</th><th className="px-4 py-2">Change</th><th className="px-4 py-2">Old</th><th className="px-4 py-2">New</th><th className="px-4 py-2">By</th><th className="px-4 py-2">Via</th></tr></thead>
           <tbody>{rows.map((h) => (
             <tr key={h.id} className="border-t border-[#EEF1ED]"><td className="px-4 py-2 text-xs">{fmtDateTime(h.createdAt)}</td><td className="px-4 py-2 font-mono text-xs">{h.sapItemCode ?? h.productId}</td><td className="px-4 py-2 text-xs font-semibold">{h.changeType}</td><td className="px-4 py-2 tabular-nums">{h.oldUnitPrice ? formatCurrencyAmount(h.currencyCode, h.oldUnitPrice, 4) : "—"}</td><td className="px-4 py-2 tabular-nums">{h.newUnitPrice ? formatCurrencyAmount(h.currencyCode, h.newUnitPrice, 4) : "—"}</td><td className="px-4 py-2 text-xs">{h.actorName ?? "—"}</td><td className="px-4 py-2 text-xs">{h.source}{h.reason ? ` · ${h.reason}` : ""}</td></tr>))}</tbody>
         </table></div>

@@ -48,14 +48,14 @@ function fmt(iso: string | null): string {
 }
 
 const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
-const th = "px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400";
+const th = "px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500";
 const td = "px-4 py-2.5 text-xs";
 
 const ADVANCE_STATE_STYLE: Record<string, string> = {
   ISSUED: "bg-emerald-50 text-emerald-700",
   PENDING_APPROVAL: "bg-amber-50 text-amber-700",
   NOT_ISSUED: "bg-gray-100 text-gray-500",
-  VOIDED: "bg-gray-100 text-gray-400 line-through",
+  VOIDED: "bg-gray-100 text-gray-500 line-through",
 };
 
 export default async function TripPage({ params }: Params) {
@@ -102,7 +102,7 @@ export default async function TripPage({ params }: Params) {
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-gray-500">
               Workspace / Operations / <Link href="/trips" className="hover:underline">Trips</Link>
             </p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{trip.reference}</h2>
@@ -115,13 +115,13 @@ export default async function TripPage({ params }: Params) {
           <section className={`${card} p-6`}>
             <dl className="grid grid-cols-2 gap-4 text-xs md:grid-cols-4">
               <div>
-                <dt className="text-gray-400">Vehicle</dt>
+                <dt className="text-gray-500">Vehicle</dt>
                 <dd className="mt-1 font-semibold text-[#17251E]">{trip.vehicle.registrationNumber}</dd>
-                {trip.vehicle.description && <dd className="text-[11px] text-gray-400">{trip.vehicle.description}</dd>}
+                {trip.vehicle.description && <dd className="text-[11px] text-gray-500">{trip.vehicle.description}</dd>}
                 {(() => {
                   // Milestone 40: a hired truck carries a live "Vehicle hire" cost line.
                   const hire = trip.costLines.filter((l) => l.category === "VEHICLE_HIRE" && l.voidedAt === null);
-                  if (hire.length === 0) return <dd className="mt-1 text-[11px] text-gray-400">Our truck</dd>;
+                  if (hire.length === 0) return <dd className="mt-1 text-[11px] text-gray-500">Our truck</dd>;
                   return (
                     <dd className="mt-1 rounded-md border border-amber-400 bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
                       <span className="font-bold">Hired truck</span>
@@ -136,19 +136,19 @@ export default async function TripPage({ params }: Params) {
                 })()}
               </div>
               <div>
-                <dt className="text-gray-400">Crew</dt>
+                <dt className="text-gray-500">Crew</dt>
                 <dd className="mt-1 font-semibold text-[#17251E]">{trip.driver.name}</dd>
-                <dd className="text-[11px] text-gray-400">{trip.secondAssistant ? "Assistants" : "Assistant"}: {[trip.assistant.name, trip.secondAssistant?.name].filter(Boolean).join(" & ")}</dd>
+                <dd className="text-[11px] text-gray-500">{trip.secondAssistant ? "Assistants" : "Assistant"}: {[trip.assistant.name, trip.secondAssistant?.name].filter(Boolean).join(" & ")}</dd>
               </div>
               <div>
-                <dt className="text-gray-400">Departed · returned</dt>
+                <dt className="text-gray-500">Departed · returned</dt>
                 <dd className="mt-1">{fmt(trip.departedAt)}{trip.departedBy ? ` by ${trip.departedBy}` : ""}</dd>
-                <dd className="text-[11px] text-gray-400">{fmt(trip.returnedAt)}{trip.returnedBy ? ` by ${trip.returnedBy}` : ""}</dd>
+                <dd className="text-[11px] text-gray-500">{fmt(trip.returnedAt)}{trip.returnedBy ? ` by ${trip.returnedBy}` : ""}</dd>
               </div>
               <div>
-                <dt className="text-gray-400">Distance</dt>
+                <dt className="text-gray-500">Distance</dt>
                 <dd className="mt-1 font-semibold text-[#17251E]">{trip.distanceKm ? `${trip.distanceKm} km` : "missing"}</dd>
-                <dd className="text-[11px] text-gray-400">
+                <dd className="text-[11px] text-gray-500">
                   Basis: {trip.distanceKm ? "actual (odometer)" : "no odometer pair"} · {trip.odometerStartKm ?? "—"} → {trip.odometerEndKm ?? "—"}
                 </dd>
               </div>
@@ -177,7 +177,7 @@ export default async function TripPage({ params }: Params) {
           <section className={card}>
             <div className="px-6 py-4">
               <h3 className="text-sm font-bold text-[#17251E]">Drops and orders</h3>
-              <p className="mt-1 text-xs text-gray-400">In the order they were added. Route order and distances per leg come with maps (Stage 17B).</p>
+              <p className="mt-1 text-xs text-gray-500">In the order they were added. Route order and distances per leg come with maps (Stage 17B).</p>
             </div>
             {trip.status === "PLANNED" && (
               <div className="px-6 pb-4">
@@ -194,14 +194,14 @@ export default async function TripPage({ params }: Params) {
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {trip.stops.map((s) => (
-                  <tr key={s.id} className={s.active ? "" : "text-gray-400"}>
+                  <tr key={s.id} className={s.active ? "" : "text-gray-500"}>
                     <td className={`${td} tabular-nums`}>{s.sequence}</td>
                     <td className={td}>{s.label}{!s.active && <span className="ml-2 text-[10px]">(all dispatches cancelled)</span>}</td>
                     <td className={td}>
                       {s.dispatches.map((d) => (
                         <span key={d.id} className="mr-3 inline-block">
                           <Link href={`/fulfilment/${d.orderId}`} className="font-semibold text-[#173D2E] hover:underline">{d.orderReference}</Link>
-                          <span className="ml-1 text-[10px] text-gray-400">{d.status.toLowerCase()}</span>
+                          <span className="ml-1 text-[10px] text-gray-500">{d.status.toLowerCase()}</span>
                         </span>
                       ))}
                     </td>
@@ -216,11 +216,11 @@ export default async function TripPage({ params }: Params) {
             <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4">
               <div>
                 <h3 className="text-sm font-bold text-[#17251E]">Cash advance</h3>
-                <p className="mt-1 text-xs text-gray-400">Basis: {COST_BASIS_LABELS.ADVANCE}. Only issued lines count as cash out.</p>
+                <p className="mt-1 text-xs text-gray-500">Basis: {COST_BASIS_LABELS.ADVANCE}. Only issued lines count as cash out.</p>
               </div>
             </div>
             {trip.advances.length === 0 ? (
-              <p className="px-6 pb-5 text-xs text-gray-400">No cash advance recorded for this trip.</p>
+              <p className="px-6 pb-5 text-xs text-gray-500">No cash advance recorded for this trip.</p>
             ) : (
               <table className="w-full text-left">
                 <thead className="border-y border-gray-100 bg-gray-50/70">
@@ -245,7 +245,7 @@ export default async function TripPage({ params }: Params) {
                         {a.approvalRequestId && (
                           <Link href={`/approvals/${a.approvalRequestId}`} className="ml-2 text-[10px] font-semibold text-[#173D2E] hover:underline">approval</Link>
                         )}
-                        {a.voidReason && <p className="mt-1 text-[10px] text-gray-400">Voided by {a.voidedBy}: {a.voidReason}</p>}
+                        {a.voidReason && <p className="mt-1 text-[10px] text-gray-500">Voided by {a.voidedBy}: {a.voidReason}</p>}
                       </td>
                       <td className={`${td} text-right`}>
                         {canCash && !a.voidedAt && ["PLANNED", "DEPARTED", "COMPLETED"].includes(trip.status) && <VoidButton url={`/api/trips/${trip.id}/advances/${a.id}/void`} what="advance line" />}
@@ -259,7 +259,7 @@ export default async function TripPage({ params }: Params) {
               <div className="border-t border-gray-100 px-6 py-4">
                 <h4 className="text-xs font-semibold text-[#17251E]">Against the standard (USD){trip.nightsAway ? ` · ${trip.nightsAway} night(s) away` : ""}</h4>
                 <table className="mt-2 w-full text-left text-xs">
-                  <thead className="text-[10px] uppercase tracking-wider text-gray-400">
+                  <thead className="text-[10px] uppercase tracking-wider text-gray-500">
                     <tr><th className="py-1.5 pr-3 font-semibold">For</th><th className="py-1.5 pr-3 font-semibold">Standard</th><th className="py-1.5 pr-3 font-semibold">Given</th><th className="py-1.5 pr-3 font-semibold">Spent</th><th className="py-1.5 font-semibold">Spent vs standard</th></tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
@@ -274,14 +274,14 @@ export default async function TripPage({ params }: Params) {
                             {Number(v.givenVsStandard) !== 0 ? <span className="ml-1 text-amber-800">({Number(v.givenVsStandard) > 0 ? "+" : ""}{v.givenVsStandard})</span> : null}
                             {v.reasons.length > 0 ? <span className="block text-[10px] text-gray-500">{v.reasons.join("; ")}</span> : null}
                           </td>
-                          <td className="py-1.5 pr-3 tabular-nums">{v.actual ?? <span className="text-gray-400">after settlement</span>}</td>
+                          <td className="py-1.5 pr-3 tabular-nums">{v.actual ?? <span className="text-gray-500">after settlement</span>}</td>
                           <td className={`py-1.5 tabular-nums ${off ? "font-semibold text-amber-800" : "text-gray-500"}`}>{v.actualVsStandard === null ? "—" : `${Number(v.actualVsStandard) > 0 ? "+" : ""}${v.actualVsStandard}${off ? (Number(v.actualVsStandard) > 0 ? " over" : " under") : " on standard"}`}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
-                <p className="mt-1 text-[10px] text-gray-400">Standards come from approved rates at the time the cash was given. Only issued cash counts; spend is every settlement line of that purpose, whoever paid.</p>
+                <p className="mt-1 text-[10px] text-gray-500">Standards come from approved rates at the time the cash was given. Only issued cash counts; spend is every settlement line of that purpose, whoever paid.</p>
               </div>
             )}
             {canCash && (trip.status === "PLANNED" || trip.status === "DEPARTED") && (
@@ -295,7 +295,7 @@ export default async function TripPage({ params }: Params) {
           <section className={card}>
             <div className="px-6 py-4">
               <h3 className="text-sm font-bold text-[#17251E]">Settlement</h3>
-              <p className="mt-1 text-xs text-gray-400">After the return: actual spend, cash brought back, and what is still unaccounted for. Per currency.</p>
+              <p className="mt-1 text-xs text-gray-500">After the return: actual spend, cash brought back, and what is still unaccounted for. Per currency.</p>
             </div>
             {trip.cash.length > 0 && (
               <table className="w-full text-left">
@@ -315,10 +315,10 @@ export default async function TripPage({ params }: Params) {
                     <tr key={c.currency}>
                       <td className={`${td} font-semibold`}>{c.currency}</td>
                       <td className={`${td} tabular-nums`}>{c.advanceIssued}</td>
-                      <td className={`${td} tabular-nums text-gray-400`}>{c.advancePending}</td>
-                      <td className={`${td} tabular-nums`}>{settled ? c.cashSpent : <span className="text-gray-400">not settled</span>}</td>
-                      <td className={`${td} tabular-nums`}>{settled ? c.fuelCardSpent : <span className="text-gray-400">—</span>}</td>
-                      <td className={`${td} tabular-nums`}>{settled ? c.cashReturned : <span className="text-gray-400">—</span>}</td>
+                      <td className={`${td} tabular-nums text-gray-500`}>{c.advancePending}</td>
+                      <td className={`${td} tabular-nums`}>{settled ? c.cashSpent : <span className="text-gray-500">not settled</span>}</td>
+                      <td className={`${td} tabular-nums`}>{settled ? c.fuelCardSpent : <span className="text-gray-500">—</span>}</td>
+                      <td className={`${td} tabular-nums`}>{settled ? c.cashReturned : <span className="text-gray-500">—</span>}</td>
                       <td className={`${td} tabular-nums font-semibold`}>
                         {settled ? (
                           c.outcome === "BALANCED" ? (
@@ -329,7 +329,7 @@ export default async function TripPage({ params }: Params) {
                             <span className="text-amber-700">{c.unaccounted.replace("-", "")} · overage (owed to crew)</span>
                           )
                         ) : (
-                          <span className="text-gray-400">after settlement</span>
+                          <span className="text-gray-500">after settlement</span>
                         )}
                       </td>
                     </tr>
@@ -402,14 +402,14 @@ export default async function TripPage({ params }: Params) {
                 )}
               </div>
             )}
-            {(trip.status === "PLANNED" || trip.status === "DEPARTED") && <p className="border-t border-gray-100 px-6 py-4 text-xs text-gray-400">Settlement opens once the return is recorded.</p>}
+            {(trip.status === "PLANNED" || trip.status === "DEPARTED") && <p className="border-t border-gray-100 px-6 py-4 text-xs text-gray-500">Settlement opens once the return is recorded.</p>}
           </section>
 
           {/* Other costs */}
           <section className={card}>
             <div className="px-6 py-4">
               <h3 className="text-sm font-bold text-[#17251E]">Other trip costs</h3>
-              <p className="mt-1 text-xs text-gray-400">Costs not paid from the cash advance -- vehicle hire (a hired truck), vehicle running, maintenance allocation, loading labour, refrigeration. Each line is Actual or Standard (quantity × rate). Vehicle hire is part of the trip cost in the contribution; to change it, void the line and add the right amount.</p>
+              <p className="mt-1 text-xs text-gray-500">Costs not paid from the cash advance -- vehicle hire (a hired truck), vehicle running, maintenance allocation, loading labour, refrigeration. Each line is Actual or Standard (quantity × rate). Vehicle hire is part of the trip cost in the contribution; to change it, void the line and add the right amount.</p>
             </div>
             {trip.costLines.length > 0 && (
               <table className="w-full text-left">
@@ -424,7 +424,7 @@ export default async function TripPage({ params }: Params) {
                 </thead>
                 <tbody className="divide-y divide-gray-50">
                   {trip.costLines.map((l) => (
-                    <tr key={l.id} className={l.voidedAt ? "text-gray-400 line-through" : ""}>
+                    <tr key={l.id} className={l.voidedAt ? "text-gray-500 line-through" : ""}>
                       <td className={td}>{TRIP_COST_CATEGORY_LABELS[l.category]}{l.description ? ` · ${l.description}` : ""}</td>
                       <td className={td}>{l.basis === "STANDARD" ? `Standard: ${l.quantity} ${l.unit} × ${l.rate}` : "Actual"}</td>
                       <td className={`${td} tabular-nums font-semibold`}>{l.currency} {l.amount}</td>
@@ -446,7 +446,7 @@ export default async function TripPage({ params }: Params) {
             <section className={card}>
               <div className="px-6 pt-4">
                 <h3 className="text-sm font-bold text-[#17251E]">Route, map and suggestions</h3>
-                <p className="mt-1 text-xs text-gray-400">Management only. Distances say whether they are actual (odometer), routed (road engine) or estimated (straight line). Suggestions change nothing until applied.</p>
+                <p className="mt-1 text-xs text-gray-500">Management only. Distances say whether they are actual (odometer), routed (road engine) or estimated (straight line). Suggestions change nothing until applied.</p>
               </div>
               <TripRoutePanel data={routePanel.data} corridors={routePanel.corridors} depots={routePanel.depots} />
             </section>
@@ -457,7 +457,7 @@ export default async function TripPage({ params }: Params) {
             <div className="flex flex-wrap items-start justify-between gap-4 px-6 py-4">
               <div>
                 <h3 className="text-sm font-bold text-[#17251E]">What this trip cost, and how it splits across the orders</h3>
-                <p className="mt-1 text-xs text-gray-400">
+                <p className="mt-1 text-xs text-gray-500">
                   Per currency. Trip cash is Actual once settled, otherwise the Advance (provisional). Trip cash includes fuel drawn on the company fuel account (a cost, not drawn from the advance). Sales value = accepted quantity × approved price (prices as entered, USD) once delivered, else dispatched quantity × price (provisional).
                 </p>
               </div>
@@ -472,7 +472,7 @@ export default async function TripPage({ params }: Params) {
               />
             </div>
             <div className="px-6 pb-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Allocation method</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Allocation method</p>
               {canCash && trip.status !== "CANCELLED" ? (
                 <div className="mt-1"><AllocationMethodPicker tripId={trip.id} current={trip.allocationMethod} /></div>
               ) : (
@@ -480,7 +480,7 @@ export default async function TripPage({ params }: Params) {
               )}
             </div>
             {trip.cost.length === 0 ? (
-              <p className="border-t border-gray-100 px-6 py-5 text-xs text-gray-400">{COST_BASIS_LABELS.MISSING}.</p>
+              <p className="border-t border-gray-100 px-6 py-5 text-xs text-gray-500">{COST_BASIS_LABELS.MISSING}.</p>
             ) : (
               trip.cost.map((c) => {
                 const block = trip.allocation.find((a) => a.currency === c.currency);
@@ -499,7 +499,7 @@ export default async function TripPage({ params }: Params) {
                     {block && !block.result.ok && <p className="mt-2 text-xs text-amber-800">Not allocated: {block.result.reason}</p>}
                     {block && block.result.ok && (
                       <>
-                        <p className="mt-1 text-[11px] text-gray-400">{block.result.explanation}</p>
+                        <p className="mt-1 text-[11px] text-gray-500">{block.result.explanation}</p>
                         <table className="mt-2 w-full text-left">
                           <thead className="border-y border-gray-100 bg-gray-50/70">
                             <tr>
@@ -514,12 +514,12 @@ export default async function TripPage({ params }: Params) {
                               <tr key={r.orderId}>
                                 <td className={td}>
                                   <span className="font-semibold">{r.orderReference}</span>
-                                  <span className="ml-1 text-gray-400">{r.customerName}</span>
+                                  <span className="ml-1 text-gray-500">{r.customerName}</span>
                                 </td>
-                                <td className={`${td} tabular-nums`}>{r.salesValue ?? "missing"} <span className="text-[10px] text-gray-400">{r.valueBasis}</span></td>
+                                <td className={`${td} tabular-nums`}>{r.salesValue ?? "missing"} <span className="text-[10px] text-gray-500">{r.valueBasis}</span></td>
                                 <td className={`${td} tabular-nums`}>{r.allocated ?? "—"}</td>
                                 <td className={`${td} tabular-nums font-semibold`}>
-                                  {r.deliveryAdjusted !== null ? <span className={r.deliveryAdjusted.startsWith("-") ? "text-red-700" : ""}>{r.deliveryAdjusted}</span> : <span className="text-[11px] font-normal text-gray-400">{r.note ?? "—"}</span>}
+                                  {r.deliveryAdjusted !== null ? <span className={r.deliveryAdjusted.startsWith("-") ? "text-red-700" : ""}>{r.deliveryAdjusted}</span> : <span className="text-[11px] font-normal text-gray-500">{r.note ?? "—"}</span>}
                                 </td>
                               </tr>
                             ))}

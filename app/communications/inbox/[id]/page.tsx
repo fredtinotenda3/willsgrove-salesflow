@@ -35,7 +35,7 @@ export default async function MessageIntakeReviewPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Message Inbox / Review</p>
+            <p className="text-xs text-gray-500">Workspace / Message Inbox / Review</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Review Message</h2>
           </div>
           <Link
@@ -50,7 +50,7 @@ export default async function MessageIntakeReviewPage({ params }: RouteParams) {
         <div className="space-y-6 p-8">
           <ReviewPanel messageIntakeId={id} />
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

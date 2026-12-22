@@ -42,7 +42,7 @@ export function ReassignPanel({ entityType, rows, assignees, rowActions }: { ent
     <div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]">
+          <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]">
             <tr>
               <th className="px-4 py-2"><input type="checkbox" aria-label="Select all on this page" checked={allOnPage} onChange={() => { setPlan(null); setSelected(allOnPage ? new Set() : new Set(rows.map((r) => r.id))); }} /></th>
               <th className="px-4 py-2">Record</th><th className="px-4 py-2">Customer / detail</th><th className="px-4 py-2">Current owner</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Idle</th>{rowActions ? <th className="px-4 py-2">Actions</th> : null}

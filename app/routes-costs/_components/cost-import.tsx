@@ -102,7 +102,7 @@ export function CostImport() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[11px]">
-              <thead className="text-gray-400"><tr>{inspect.headers.map((h, i) => <th key={i} className="px-2 py-1 font-semibold">{h}</th>)}</tr></thead>
+              <thead className="text-gray-500"><tr>{inspect.headers.map((h, i) => <th key={i} className="px-2 py-1 font-semibold">{h}</th>)}</tr></thead>
               <tbody>{inspect.firstRows.map((r, i) => <tr key={i} className="border-t border-gray-100">{inspect.headers.map((_, c) => <td key={c} className="px-2 py-1 text-gray-600">{r[c] ?? ""}</td>)}</tr>)}</tbody>
             </table>
           </div>

@@ -27,7 +27,7 @@ export default async function AdminIntegrationsPage({ searchParams }: { searchPa
   const jobCols: Column<J>[] = [
     { key: "type", header: "Job", render: (j) => humanize(j.jobType) },
     { key: "status", header: "Status", render: (j) => <StatusBadge status={j.status} /> },
-    { key: "trigger", header: "Trigger", hideBelow: "md", render: (j) => <>{humanize(j.trigger)}{j.triggeredBy ? <div className="text-xs text-[#849087]">{j.triggeredBy.name}</div> : null}</> },
+    { key: "trigger", header: "Trigger", hideBelow: "md", render: (j) => <>{humanize(j.trigger)}{j.triggeredBy ? <div className="text-xs text-[#5E6B63]">{j.triggeredBy.name}</div> : null}</> },
     { key: "started", header: "Started", hideBelow: "md", render: (j) => (j.startedAt ? fmtDateTime(j.startedAt) : "—") },
     { key: "completed", header: "Completed", hideBelow: "lg", render: (j) => (j.completedAt ? fmtDateTime(j.completedAt) : "—") },
     { key: "error", header: "Detail", hideBelow: "lg", render: (j) => (j.errorMessage ? <span className="text-red-700">{j.errorMessage.slice(0, 120)}</span> : j.summary ? <span className="text-xs text-[#5E6B63]">{JSON.stringify(j.summary).slice(0, 120)}</span> : "—") },

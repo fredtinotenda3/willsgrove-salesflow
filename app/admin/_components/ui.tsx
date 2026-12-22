@@ -28,7 +28,7 @@ export function Panel({ title, description, actions, children, flush = false, cl
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF1ED] px-4 py-3">
           <div className="min-w-0">
             {title ? <h2 className="text-sm font-semibold text-[#14211B]">{title}</h2> : null}
-            {description ? <p className="mt-0.5 text-xs text-[#7A887F]">{description}</p> : null}
+            {description ? <p className="mt-0.5 text-xs text-[#5E6B63]">{description}</p> : null}
           </div>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
@@ -45,9 +45,9 @@ const TONE_TEXT: Record<Tone, string> = { neutral: "text-[#14211B]", good: "text
 export function Stat({ label, value, hint, href, tone = "neutral", delta }: { label: string; value: string; hint?: string; href?: string; tone?: Tone; delta?: { pct: number | null; goodWhen: "up" | "down" } }) {
   const inner = (
     <div className={`h-full rounded-xl border border-[#E3E8E2] bg-white p-4 shadow-[0_1px_2px_rgba(20,33,27,0.04)] ${href ? "transition hover:border-[#1F7A4D]/50 hover:shadow-md" : ""}`}>
-      <p className="text-xs font-medium text-[#6B7B72]">{label}</p>
+      <p className="text-xs font-medium text-[#5E6B63]">{label}</p>
       <p className={`mt-1.5 text-2xl font-semibold tabular-nums tracking-tight ${TONE_TEXT[tone]}`}>{value}</p>
-      <div className="mt-1 flex items-center gap-2 text-xs text-[#7A887F]">
+      <div className="mt-1 flex items-center gap-2 text-xs text-[#5E6B63]">
         {delta && delta.pct !== null ? <DeltaChip pct={delta.pct} goodWhen={delta.goodWhen} /> : null}
         {hint ? <span className="truncate">{hint}</span> : null}
       </div>
@@ -74,7 +74,7 @@ export function KeyValueGrid({ items, columns = 2 }: { items: { label: string; v
     <dl className={`grid grid-cols-1 gap-x-6 gap-y-3 text-sm ${cols}`}>
       {items.map((i) => (
         <div key={i.label} className="min-w-0">
-          <dt className="text-xs font-medium text-[#7A887F]">{i.label}</dt>
+          <dt className="text-xs font-medium text-[#5E6B63]">{i.label}</dt>
           <dd className="mt-0.5 break-words text-[#14211B]">{i.value ?? "—"}</dd>
         </div>
       ))}
@@ -93,7 +93,7 @@ export function Tabs({ tabs, active, basePath, params = {} }: { tabs: { key: str
         const href = q.size ? `${basePath}?${q}` : basePath;
         const on = t.key === active;
         return (
-          <Link key={t.key} href={href} scroll={false} aria-current={on ? "page" : undefined} className={`-mb-px rounded-t-md border-b-2 px-3 py-2 text-sm font-medium transition ${on ? "border-[#1F7A4D] text-[#14211B]" : "border-transparent text-[#6B7B72] hover:text-[#14211B]"}`}>
+          <Link key={t.key} href={href} scroll={false} aria-current={on ? "page" : undefined} className={`-mb-px rounded-t-md border-b-2 px-3 py-2 text-sm font-medium transition ${on ? "border-[#1F7A4D] text-[#14211B]" : "border-transparent text-[#5E6B63] hover:text-[#14211B]"}`}>
             {t.label}
             {t.count !== undefined ? <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${on ? "bg-[#E6F2EA] text-[#1F7A4D]" : "bg-slate-100 text-slate-600"}`}>{t.count}</span> : null}
           </Link>
@@ -110,7 +110,7 @@ export function Timeline({ items, empty = "Nothing recorded yet." }: { items: { 
       {items.map((i) => (
         <li key={i.id} className="relative">
           <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-[#1F7A4D] ring-4 ring-white" aria-hidden />
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className="font-medium text-[#14211B]">{i.title}</span>{i.meta ? <span className="text-xs text-[#7A887F]">{i.meta}</span> : null}</div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className="font-medium text-[#14211B]">{i.title}</span>{i.meta ? <span className="text-xs text-[#5E6B63]">{i.meta}</span> : null}</div>
           {i.body ? <div className="mt-0.5 text-xs text-[#5F6F66]">{i.body}</div> : null}
         </li>
       ))}
@@ -121,9 +121,9 @@ export function Timeline({ items, empty = "Nothing recorded yet." }: { items: { 
 export function EmptyState({ message, title, action, compact = false }: { message: string; title?: string; action?: ReactNode; compact?: boolean }) {
   return (
     <div className={`flex flex-col items-center justify-center text-center ${compact ? "py-6" : "py-12"}`}>
-      <div className="mb-2 rounded-full bg-[#F1F4F0] p-2.5 text-[#7A887F]"><Inbox size={compact ? 16 : 20} aria-hidden /></div>
+      <div className="mb-2 rounded-full bg-[#F1F4F0] p-2.5 text-[#5E6B63]"><Inbox size={compact ? 16 : 20} aria-hidden /></div>
       {title ? <p className="text-sm font-semibold text-[#14211B]">{title}</p> : null}
-      <p className="mt-0.5 max-w-sm text-sm text-[#7A887F]">{message}</p>
+      <p className="mt-0.5 max-w-sm text-sm text-[#5E6B63]">{message}</p>
       {action ? <div className="mt-3">{action}</div> : null}
     </div>
   );

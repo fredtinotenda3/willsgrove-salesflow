@@ -394,7 +394,7 @@ export function UnavailableQuantityDistribution({ distribution }: { distribution
           <Bar dataKey="count" fill="var(--color-count)" radius={3} maxBarSize={32} />
         </BarChart>
       </ChartContainer>
-      <p className="text-[11px] text-[#9AA59E]">Based on {distribution.sampleSize} demand records&apos; unavailable quantity.</p>
+      <p className="text-[11px] text-[#5E6B63]">Based on {distribution.sampleSize} demand records&apos; unavailable quantity.</p>
     </div>
   );
 }
@@ -402,7 +402,7 @@ export function UnavailableQuantityDistribution({ distribution }: { distribution
 function PercentileTile({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-xl border border-[#E9EDE8] p-3 text-center">
-      <p className="text-[11px] font-medium text-[#849087]">{label}</p>
+      <p className="text-[11px] font-medium text-[#5E6B63]">{label}</p>
       <p className="mt-1 text-lg font-bold tabular-nums text-[#17251E]">{value.toFixed(2)}</p>
     </div>
   );

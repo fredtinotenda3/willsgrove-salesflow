@@ -29,7 +29,7 @@ export default async function AdminApprovalsPage({ searchParams }: { searchParam
     { key: "approver", header: "Required approver", hideBelow: "lg", render: (a) => humanize(a.requiredApproverRole) },
     { key: "requestedBy", header: "Requested by", hideBelow: "md", render: (a) => a.requestedBy?.name ?? "—" },
     { key: "submitted", header: "Submitted", sortKey: "submitted", hideBelow: "md", render: (a) => fmtDateTime(a.submittedAt) },
-    { key: "decided", header: "Decision", sortKey: "decided", hideBelow: "lg", render: (a) => (a.decidedAt ? <>{fmtDateTime(a.decidedAt)}<div className="text-xs text-[#849087]">{a.decidedBy?.name}{a.decisionReason ? ` — ${a.decisionReason}` : ""}</div></> : "—") },
+    { key: "decided", header: "Decision", sortKey: "decided", hideBelow: "lg", render: (a) => (a.decidedAt ? <>{fmtDateTime(a.decidedAt)}<div className="text-xs text-[#5E6B63]">{a.decidedBy?.name}{a.decisionReason ? ` — ${a.decisionReason}` : ""}</div></> : "—") },
   ];
   return (
     <div className="space-y-4">
@@ -46,7 +46,7 @@ export default async function AdminApprovalsPage({ searchParams }: { searchParam
       ) : (
         <Panel title="Approval policies" description="Policies are edited on the approval policies screen, where changes are versioned by effective date. Policies in use are deactivated, not deleted." actions={<Link href="/approvals/policies" className="text-xs font-semibold text-[#1F7A4D]">Manage policies →</Link>} flush>
           {policies.length === 0 ? <Notice tone="info">No approval policies are defined.</Notice> : (
-            <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]"><tr><th className="px-4 py-2">Policy</th><th className="px-4 py-2">Module</th><th className="px-4 py-2">Rule</th><th className="px-4 py-2">Threshold</th><th className="px-4 py-2">Approver</th><th className="px-4 py-2">Effective</th><th className="px-4 py-2">Requests</th><th className="px-4 py-2">Status</th></tr></thead>
+            <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">Policy</th><th className="px-4 py-2">Module</th><th className="px-4 py-2">Rule</th><th className="px-4 py-2">Threshold</th><th className="px-4 py-2">Approver</th><th className="px-4 py-2">Effective</th><th className="px-4 py-2">Requests</th><th className="px-4 py-2">Status</th></tr></thead>
               <tbody>{policies.map((p) => <tr key={p.id} className="border-t border-[#EEF1ED]"><td className="px-4 py-2 font-medium">{p.name}</td><td className="px-4 py-2">{humanize(p.module)}</td><td className="px-4 py-2">{humanize(p.actionType)}</td><td className="px-4 py-2">{p.thresholdPercent ? `${p.thresholdPercent.toString()}%` : p.thresholdAmount ? `${p.currency ?? ""} ${p.thresholdAmount.toString()}` : "—"}</td><td className="px-4 py-2">{humanize(p.requiredApproverRole)}{p.allowRequesterSelfApprove ? " (self-approval allowed)" : ""}</td><td className="px-4 py-2">{fmtDate(p.effectiveFrom)}{p.effectiveTo ? ` – ${fmtDate(p.effectiveTo)}` : ""}</td><td className="px-4 py-2">{p._count.requests}</td><td className="px-4 py-2"><StatusBadge status={p.active ? "ACTIVE" : "INACTIVE"} /></td></tr>)}</tbody></table></div>
           )}
         </Panel>

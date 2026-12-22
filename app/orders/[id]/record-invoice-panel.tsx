@@ -264,7 +264,7 @@ export default function RecordInvoicePanel({ orderId, readOnly = false }: { orde
             </span>
           )}
         </span>
-        {expanded ? <ChevronUp size={16} className="text-gray-400" /> : <ChevronDown size={16} className="text-gray-400" />}
+        {expanded ? <ChevronUp size={16} className="text-gray-500" /> : <ChevronDown size={16} className="text-gray-500" />}
       </button>
 
       {expanded && (
@@ -363,7 +363,7 @@ export default function RecordInvoicePanel({ orderId, readOnly = false }: { orde
                       onChange={(event) => updateDraft(line.orderLineId, { include: event.target.checked })}
                     />
                     Line {line.lineNumber} -- {line.sapItemCode ?? "?"} ({line.description})
-                    <span className="ml-auto font-normal text-gray-400">
+                    <span className="ml-auto font-normal text-gray-500">
                       Picked {line.pickedQuantity} {line.unitCode}
                       {Number(line.alreadyInvoicedQuantity) > 0 ? ` -- ${line.alreadyInvoicedQuantity} already invoiced` : ""}
                     </span>

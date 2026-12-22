@@ -51,6 +51,11 @@ export type LadderInput = {
   delivered: { valueUsd: string; deliveries: number; unpricedLines: number };
   invoiced: { valueUsd: string; invoices: number; otherCurrencyInvoices: number };
   scope: string;
+  /**
+   * Milestone 43: whether SalesFlow records order approval at all. It does not today (orders go from received to
+   * picking), and then the Approved rung is Unavailable -- never a measured-looking zero. Defaults to true.
+   */
+  approvalRecorded?: boolean;
 };
 
 function gaps(parts: string[]): string {
@@ -69,7 +74,17 @@ export function buildLadder(i: LadderInput): LadderStep[] {
       note: `${n(i.ordered.orders)} order(s) received ${i.scope}, requested quantity at order prices. An order is not revenue.${gaps([i.ordered.unpricedLines ? `${i.ordered.unpricedLines} line(s) without a price` : "", i.ordered.otherCurrencyOrders ? `${i.ordered.otherCurrencyOrders} order(s) in other currencies` : ""])}`,
       href: "/orders",
     },
-    {
+    i.approvalRecorded === false
+      ? {
+          key: "approved",
+          label: "Approved",
+          value: null,
+          count: null,
+          basis: "UNAVAILABLE",
+          note: "SalesFlow does not record order approval: orders go from received straight to picking. Not zero, just not a step that exists yet.",
+          href: null,
+        }
+      : {
       key: "approved",
       label: "Approved",
       value: toNum(i.approved.valueUsd).toFixed(2),
@@ -84,7 +99,7 @@ export function buildLadder(i: LadderInput): LadderStep[] {
       value: toNum(i.delivered.valueUsd).toFixed(2),
       count: i.delivered.deliveries,
       basis: i.delivered.unpricedLines > 0 ? "ESTIMATED" : "ACTUAL",
-      note: `Accepted by the customer at ${n(i.delivered.deliveries)} delivery(ies) recorded ${i.scope}, at approved prices.${gaps([i.delivered.unpricedLines ? `${i.delivered.unpricedLines} line(s) without a USD price` : ""])}`,
+      note: `Accepted by the customer at ${n(i.delivered.deliveries)} delivery(ies) recorded ${i.scope}, at the order's prices.${gaps([i.delivered.unpricedLines ? `${i.delivered.unpricedLines} line(s) without a USD price` : ""])}`,
       href: "/deliveries/history",
     },
     {
@@ -110,7 +125,7 @@ export function buildLadder(i: LadderInput): LadderStep[] {
 
 // ------------------------------------------------------------------------------------------------------------- needs you
 
-export type NeedsYouKind = "order-approval" | "invoicing-backlog" | "unsettled-cash" | "open-claims" | "customer-decisions" | "slipping-orders" | "missing-costs" | "recommendation";
+export type NeedsYouKind = "order-approval" | "approval-request" | "overdue-delivery" | "invoicing-backlog" | "unsettled-cash" | "open-claims" | "customer-decisions" | "slipping-orders" | "missing-costs" | "recommendation";
 
 export type NeedsYouRow = {
   kind: NeedsYouKind;
@@ -155,7 +170,14 @@ export type NeedsYouInput = {
   recommendations: { id: string; priority: "CRITICAL" | "HIGH"; title: string }[];
   /** An approval older than this many days is urgent rather than "watch". */
   approvalUrgentDays: number;
+  /** Milestone 43: pending approval requests (price exceptions on quotations, order and trip approvals). */
+  approvalRequests?: { id: string; module: string; record: string; valueUsd: string | null; ageDays: number }[];
+  /** Milestone 43: orders past their requested delivery date and not delivered; most valuable first. */
+  overdue?: { total: number; rows: { id: string; reference: string; customer: string; due: string; daysLate: number; valueUsd: string | null }[] };
 };
+
+const MODULE_LABEL: Record<string, string> = { QUOTATIONS: "Quotation price exception", ORDERS: "Order approval", TRIPS: "Trip approval" };
+const MAX_OVERDUE_ROWS = 5;
 
 export function buildNeedsYou(i: NeedsYouInput): NeedsYouRow[] {
   const rows: NeedsYouRow[] = [];
@@ -171,6 +193,39 @@ export function buildNeedsYou(i: NeedsYouInput): NeedsYouRow[] {
       action: "Review and approve",
       href: `/orders/${o.id}`,
     });
+  }
+  for (const a of i.approvalRequests ?? []) {
+    rows.push({
+      kind: "approval-request",
+      severity: a.ageDays >= i.approvalUrgentDays ? "urgent" : "watch",
+      title: `${MODULE_LABEL[a.module] ?? "Approval"} waiting for a decision`,
+      record: a.record,
+      ageDays: a.ageDays,
+      impactUsd: a.valueUsd,
+      // The value of the quotation the decision is about: pending, not money lost or won.
+      impactBasis: a.valueUsd === null ? "UNAVAILABLE" : "PENDING",
+      action: "Decide",
+      href: `/approvals/${a.id}`,
+    });
+  }
+  const overdueRows = i.overdue?.rows ?? [];
+  for (const o of overdueRows.slice(0, MAX_OVERDUE_ROWS)) {
+    rows.push({
+      kind: "overdue-delivery",
+      severity: o.daysLate >= 2 ? "urgent" : "watch",
+      title: `Delivery overdue by ${n(o.daysLate)} day${o.daysLate === 1 ? "" : "s"}`,
+      record: `${o.reference} · ${o.customer} · due ${o.due}`,
+      // The title already says how late it is; an "age" beside it would repeat it as if it were something else.
+      ageDays: null,
+      impactUsd: o.valueUsd,
+      impactBasis: o.valueUsd === null ? "MISSING" : "ESTIMATED",
+      action: "Open the order",
+      href: `/orders/${o.id}`,
+    });
+  }
+  if (i.overdue && i.overdue.total > Math.min(MAX_OVERDUE_ROWS, overdueRows.length)) {
+    const more = i.overdue.total - Math.min(MAX_OVERDUE_ROWS, overdueRows.length);
+    rows.push({ kind: "overdue-delivery", severity: "watch", title: `${n(more)} more overdue deliver${more === 1 ? "y" : "ies"}`, record: "Past the customer's requested delivery date, not yet delivered", ageDays: null, impactUsd: null, impactBasis: "UNAVAILABLE", action: "See open orders", href: "/orders" });
   }
   for (const t of i.unsettled) {
     rows.push({
@@ -356,7 +411,7 @@ export type MoneyFigure = {
 export type MoneyInput = {
   scope: string;
   invoiced: { usd: string; count: number; otherCurrency: number };
-  contribution: { completeTrips: number; amount: string; provisional: number; partialTrips: number; partialAmount: string; notComputed: number; trips: number } | null;
+  contribution: { completeTrips: number; amount: string; provisional: number; partialTrips: number; partialAmount: string; notComputed: number; trips: number; costDates?: { oldest: string; newest: string } | null } | null;
   lost: { confirmedUsd: string; confirmedCount: number; awaitingUsd: string; awaitingCount: number };
   claims: { raisedUsd: string; raisedCount: number; openNowUsd: string; openNowCount: number; otherCurrencies: string[] };
   returnsAtDeliveryUsd: string;
@@ -375,14 +430,14 @@ export function buildMoney(i: MoneyInput): MoneyFigure[] {
     out.push(
       c.completeTrips === 0
         ? { key: "contribution", label: "Contribution after goods and delivery", value: null, basis: c.trips === 0 ? "UNAVAILABLE" : "MISSING", note: c.trips === 0 ? `No trip left ${i.scope}.` : `No trip ${i.scope} has every line costed (${n(c.partialTrips)} partial, ${n(c.notComputed)} not computed).`, href: "#contribution", tone: "in" }
-        : { key: "contribution", label: "Contribution after goods and delivery", value: toNum(c.amount).toFixed(2), basis: c.provisional > 0 ? "PROVISIONAL" : "SETTLED", note: `${n(c.completeTrips)} fully costed trip(s)${c.provisional ? `, ${n(c.provisional)} not settled (trip cost = cash advance)` : ""}. ${c.partialTrips ? `${n(c.partialTrips)} partial trip(s) (${money(toNum(c.partialAmount))} on costed lines) are not added. ` : ""}Overheads are not deducted: this is the contribution, not the bottom line.`, href: "#contribution", tone: "in" }
+        : { key: "contribution", label: "Contribution after goods and delivery", value: toNum(c.amount).toFixed(2), basis: c.provisional > 0 ? "PROVISIONAL" : "SETTLED", note: `${n(c.completeTrips)} fully costed trip(s)${c.provisional ? `, ${n(c.provisional)} not settled (trip cost = cash advance)` : ""}.${c.costDates ? ` Buying costs as of ${c.costDates.oldest === c.costDates.newest ? c.costDates.oldest : `${c.costDates.oldest} to ${c.costDates.newest}`}.` : ""} ${c.partialTrips ? `${n(c.partialTrips)} partial trip(s) (${money(toNum(c.partialAmount))} on costed lines) are not added. ` : ""}Overheads are not deducted: this is the contribution, not the bottom line.`, href: "#contribution", tone: "in" }
     );
   }
   out.push(
     { key: "lost-confirmed", label: "Lost sales, confirmed", value: toNum(i.lost.confirmedUsd).toFixed(2), basis: "ACTUAL", note: `${n(i.lost.confirmedCount)} unavailable line(s) raised ${i.scope} that the customer will not take.`, href: "/lost-sales/analytics", tone: "out" },
     { key: "lost-awaiting", label: "Awaiting the customer", value: toNum(i.lost.awaitingUsd).toFixed(2), basis: "PENDING", note: `${n(i.lost.awaitingCount)} unavailable line(s) raised ${i.scope}: not lost yet, may become a substitute or back order.`, href: "/lost-sales", tone: "neutral" },
     { key: "claims", label: "Claims exposure (open now)", value: toNum(i.claims.openNowUsd).toFixed(2), basis: "PENDING", note: `${n(i.claims.openNowCount)} open claim(s): potential credit, not a confirmed loss. Raised ${i.scope}: ${n(i.claims.raisedCount)} claim(s), ${money(toNum(i.claims.raisedUsd))}.${i.claims.otherCurrencies.length ? ` Also ${i.claims.otherCurrencies.join(", ")} (not added).` : ""}`, href: "/invoice-claims", tone: "out" },
-    { key: "returns", label: "Returned at delivery", value: toNum(i.returnsAtDeliveryUsd).toFixed(2), basis: "ACTUAL", note: `Quantity rejected by customers at deliveries recorded ${i.scope}, at approved prices.`, href: "/deliveries/history", tone: "out" },
+    { key: "returns", label: "Returned at delivery", value: toNum(i.returnsAtDeliveryUsd).toFixed(2), basis: "ACTUAL", note: `Quantity rejected by customers at deliveries recorded ${i.scope}, at the order's prices.`, href: "/deliveries/history", tone: "out" },
     { key: "credit-notes", label: "Credit notes", value: toNum(i.creditNotes.usd).toFixed(2), basis: "ACTUAL", note: `${n(i.creditNotes.count)} SAP credit note(s) dated ${i.scope}.${i.creditNotes.otherCurrency ? ` ${n(i.creditNotes.otherCurrency)} in other currencies are not added.` : ""}`, href: "/returns-credits", tone: "out" },
     { key: "unsettled-cash", label: "Trip cash not yet settled (now)", value: i.unsettledCashUsd === null ? null : toNum(i.unsettledCashUsd).toFixed(2), basis: "PROVISIONAL", note: `${n(i.unsettledTrips)} trip(s) with cash handed out and no settlement. A cash advance is not an expense until the trip is settled.`, href: "/trips?status=UNSETTLED", tone: "neutral" }
   );

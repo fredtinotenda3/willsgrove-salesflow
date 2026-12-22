@@ -33,7 +33,7 @@ export default async function SapIntegrationPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Integrations / SAP Business One</p>
+            <p className="text-xs text-gray-500">Workspace / Integrations / SAP Business One</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">SAP Business One</h2>
           </div>
           {isAdmin && (
@@ -78,7 +78,7 @@ export default async function SapIntegrationPage() {
             <div className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
               {(["PRODUCT_IMPORT", "CUSTOMER_IMPORT", "INVOICE_IMPORT", "CREDIT_NOTE_IMPORT"] as const).map((jobType) => (
                 <div key={jobType}>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">{JOB_TYPE_LABELS[jobType]}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{JOB_TYPE_LABELS[jobType]}</p>
                   <p className="mt-1 text-sm text-[#17251E]">{formatLastSyncAt(summary.lastCompletedSyncAt[jobType])}</p>
                 </div>
               ))}
@@ -93,15 +93,15 @@ export default async function SapIntegrationPage() {
           <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
             <div className="border-b border-[#E8EBE6] px-5 py-3">
               <h2 className="text-sm font-bold text-[#17251E]">Needs attention</h2>
-              <p className="text-xs text-gray-400">Sales-order submissions that failed, or whose outcome could not be confirmed.</p>
+              <p className="text-xs text-gray-500">Sales-order submissions that failed, or whose outcome could not be confirmed.</p>
             </div>
             {summary.attentionNeeded.length === 0 ? (
-              <div className="px-6 py-10 text-center text-sm text-gray-400">Nothing needs attention right now.</div>
+              <div className="px-6 py-10 text-center text-sm text-gray-500">Nothing needs attention right now.</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-[#E8EBE6] text-[11px] uppercase tracking-wider text-gray-400">
+                    <tr className="border-b border-[#E8EBE6] text-[11px] uppercase tracking-wider text-gray-500">
                       <th className="px-5 py-2 font-medium">Order</th>
                       <th className="px-5 py-2 font-medium">Customer</th>
                       <th className="px-5 py-2 font-medium">Status</th>
@@ -122,7 +122,7 @@ export default async function SapIntegrationPage() {
                         </td>
                         <td className="px-5 py-3 text-xs text-gray-500">
                           {op.lastErrorCategory ? ERROR_CATEGORY_LABELS[op.lastErrorCategory] ?? op.lastErrorCategory : "-"}
-                          {op.lastErrorMessage && <p className="mt-0.5 text-[11px] text-gray-400">{op.lastErrorMessage}</p>}
+                          {op.lastErrorMessage && <p className="mt-0.5 text-[11px] text-gray-500">{op.lastErrorMessage}</p>}
                         </td>
                         <td className="px-5 py-3 text-gray-500">{op.attemptCount}</td>
                         <td className="px-5 py-3">
@@ -141,12 +141,12 @@ export default async function SapIntegrationPage() {
               <h2 className="text-sm font-bold text-[#17251E]">Recent sync jobs</h2>
             </div>
             {summary.recentJobs.length === 0 ? (
-              <div className="px-6 py-10 text-center text-sm text-gray-400">No sync jobs have run yet.</div>
+              <div className="px-6 py-10 text-center text-sm text-gray-500">No sync jobs have run yet.</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-[#E8EBE6] text-[11px] uppercase tracking-wider text-gray-400">
+                    <tr className="border-b border-[#E8EBE6] text-[11px] uppercase tracking-wider text-gray-500">
                       <th className="px-5 py-2 font-medium">Type</th>
                       <th className="px-5 py-2 font-medium">Trigger</th>
                       <th className="px-5 py-2 font-medium">Status</th>
@@ -194,7 +194,7 @@ export default async function SapIntegrationPage() {
 function Counter({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
   return (
     <div className={`rounded-xl border p-4 ${warn ? "border-red-200 bg-red-50/40" : "border-[#E8EBE6] bg-white"}`}>
-      <p className="text-[10px] uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
       <p className={`mt-1 text-xl font-bold ${warn ? "text-red-700" : "text-[#17251E]"}`}>{value}</p>
     </div>
   );

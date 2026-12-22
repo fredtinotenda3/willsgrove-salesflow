@@ -91,7 +91,7 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     prisma.dispatchRecord.findMany({ where: { departedAt: range, status: { not: "CANCELLED" }, ...demo }, select: { orderId: true }, distinct: ["orderId"] }),
     prisma.deliveryRecord.findMany({
       where: { recordedAt: range, ...demo },
-      select: { outcome: true, dispatchRecord: { select: { order: { select: { currency: true } } } }, lines: { select: { acceptedQuantity: true, rejectedQuantity: true, dispatchLine: { select: { dispatchedQuantity: true, orderLine: { select: { approvedUnitPrice: true } } } } } } },
+      select: { outcome: true, dispatchRecord: { select: { order: { select: { currency: true } } } }, lines: { select: { acceptedQuantity: true, rejectedQuantity: true, dispatchLine: { select: { dispatchedQuantity: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true } } } } } } },
     }),
     prisma.unfulfilledDemand.findMany({ where: { createdAt: range, ...demo }, select: { status: true, confirmedLostQuantity: true, outstandingQuantity: true, estimatedUnitPrice: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true } } } }),
     prisma.invoiceClaim.findMany({ where: { claimDate: { gte: fromDate, lte: toDate }, ...demo }, select: { id: true, status: true } }),
@@ -155,7 +155,8 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     for (const l of d.lines) {
       dispatchedQty = dispatchedQty.plus(l.dispatchLine.dispatchedQuantity);
       acceptedQty = acceptedQty.plus(l.acceptedQuantity);
-      const price = l.dispatchLine.orderLine.approvedUnitPrice;
+      // Milestone 43: approved price, else the price on the order (no approval workflow sets the approved price).
+      const price = l.dispatchLine.orderLine.approvedUnitPrice ?? l.dispatchLine.orderLine.customerUnitPrice;
       if (price === null || d.dispatchRecord.order.currency !== "USD") {
         deliveryUnpriced += 1;
         continue;

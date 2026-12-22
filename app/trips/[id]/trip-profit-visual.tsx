@@ -183,7 +183,7 @@ export function TripProfitVisual({ trip, orders, invoices, canSeeCosts = false }
       <div className="border-t border-gray-100">
         <div className="px-6 py-3">
           <h4 className="text-xs font-bold text-[#17251E]">Each invoice: drop, TSP, TPP, goods margin, trip cost share and contribution</h4>
-          <p className="mt-0.5 text-[11px] text-gray-400">Goods margin = TSP − TPP. Contribution = goods margin{showWriteOff ? " − written off" : ""} − its share of the trip cost. Click an invoice to open its order.</p>
+          <p className="mt-0.5 text-[11px] text-gray-500">Goods margin = TSP − TPP. Contribution = goods margin{showWriteOff ? " − written off" : ""} − its share of the trip cost. Click an invoice to open its order.</p>
         </div>
         <PagedRowsTable
           noun="invoices"
@@ -218,7 +218,7 @@ export function TripProfitVisual({ trip, orders, invoices, canSeeCosts = false }
             <tr key={r.orderId} className={XL.row}>
               <td className={`${tdLeft} font-semibold`}>
                 <Link href={`/orders/${r.orderId}`} className="text-[#173D2E] underline decoration-[#173D2E]/30 underline-offset-2 hover:decoration-[#173D2E]">{r.invoice}</Link>
-                <span className="block text-[10px] font-normal text-gray-400">{r.reference}</span>
+                <span className="block text-[10px] font-normal text-gray-500">{r.reference}</span>
               </td>
               <td className={tdLeft}>
                 <span className="font-semibold">Drop {r.drop}</span>

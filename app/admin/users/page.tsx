@@ -17,7 +17,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
   const list = parseListParams(await searchParams, { filterKeys: ["q", "role", "status", "department", "mustChange"], sortKeys: Object.keys(USER_SORTS), fallbackSort: { key: "name", dir: "asc" } });
   const { total, rows } = await listAdminUsers({ q: list.q, role: list.get("role"), status: list.get("status"), department: list.get("department"), mustChange: list.get("mustChange") === "1" }, list.page, list.pageSize, list.sort);
   const columns: Column<Row>[] = [
-    { key: "name", header: "Name", sortKey: "name", render: (u) => <div><Link href={`/admin/users/${u.id}`} className="font-semibold text-[#1F7A4D] hover:underline">{u.name}</Link><div className="text-xs text-[#849087]">{u.email}</div></div> },
+    { key: "name", header: "Name", sortKey: "name", render: (u) => <div><Link href={`/admin/users/${u.id}`} className="font-semibold text-[#1F7A4D] hover:underline">{u.name}</Link><div className="text-xs text-[#5E6B63]">{u.email}</div></div> },
     { key: "role", header: "Role", sortKey: "role", render: (u) => humanize(u.role) },
     { key: "department", header: "Department", sortKey: "department", hideBelow: "md", render: (u) => (u.department ? humanize(u.department) : "—") },
     { key: "status", header: "Status", sortKey: "status", render: (u) => <div className="flex flex-wrap items-center gap-1.5"><StatusBadge status={u.status} />{u.mustChangePassword ? <span className="text-xs text-amber-700">password change pending</span> : null}</div> },

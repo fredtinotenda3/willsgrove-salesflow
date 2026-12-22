@@ -46,7 +46,7 @@ export default async function CreditNoteDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Returns & Credits / {creditNote.sapCreditNoteDocNum}</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Returns & Credits / {creditNote.sapCreditNoteDocNum}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Credit Note {creditNote.sapCreditNoteDocNum}</h2>
           </div>
           <span
@@ -88,13 +88,13 @@ export default async function CreditNoteDetailPage({ params }: RouteParams) {
             <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
               {creditNote.notes && (
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider text-gray-400">Notes</p>
+                  <p className="text-[10px] uppercase tracking-wider text-gray-500">Notes</p>
                   <p className="mt-1 text-sm text-gray-600">{creditNote.notes}</p>
                 </div>
               )}
               {creditNote.matchNote && (
                 <div className="mt-3">
-                  <p className="text-[10px] uppercase tracking-wider text-gray-400">Match note</p>
+                  <p className="text-[10px] uppercase tracking-wider text-gray-500">Match note</p>
                   <p className="mt-1 text-sm text-gray-600">{creditNote.matchNote}</p>
                 </div>
               )}
@@ -123,11 +123,11 @@ export default async function CreditNoteDetailPage({ params }: RouteParams) {
                 sapInvoiceId={creditNote.sapInvoiceId}
               />
             ) : (
-              <p className="mt-2 text-xs text-gray-400">Only a sales manager or administrator may change how this credit note is matched.</p>
+              <p className="mt-2 text-xs text-gray-500">Only a sales manager or administrator may change how this credit note is matched.</p>
             )}
           </section>
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>
@@ -140,7 +140,7 @@ export default async function CreditNoteDetailPage({ params }: RouteParams) {
 function Field({ label, value, sub, link }: { label: string; value: string; sub?: string | null; link?: string }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
       {link ? (
         <Link href={link} className="mt-0.5 block text-sm font-semibold text-[#173D2E] hover:underline">
           {value}
@@ -148,7 +148,7 @@ function Field({ label, value, sub, link }: { label: string; value: string; sub?
       ) : (
         <p className="mt-0.5 text-sm font-semibold text-gray-700">{value}</p>
       )}
-      {sub && <p className="text-[10px] text-gray-400">{sub}</p>}
+      {sub && <p className="text-[10px] text-gray-500">{sub}</p>}
     </div>
   );
 }

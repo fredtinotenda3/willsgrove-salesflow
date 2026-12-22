@@ -96,7 +96,7 @@ export default async function DeliveredOrdersPage({ searchParams }: RouteParams)
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Delivered Orders</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Delivered Orders</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Delivered Orders</h2>
           </div>
         </header>
@@ -107,7 +107,7 @@ export default async function DeliveredOrdersPage({ searchParams }: RouteParams)
             title="Delivered Orders"
             description="Every invoice whose delivery outcome has been recorded, with the complete PO-to-delivery history behind it. Once an outcome is recorded, an order moves here permanently and disappears from the active Ready-for-Invoice queue."
             actions={
-              <Link href="/invoice-reconciliation" className="text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/invoice-reconciliation" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; Back to Reconciliation Queue
               </Link>
             }
@@ -176,7 +176,7 @@ export default async function DeliveredOrdersPage({ searchParams }: RouteParams)
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Invoice</th>
                       <th className="px-5 py-3 font-semibold">Customer</th>
@@ -217,7 +217,7 @@ export default async function DeliveredOrdersPage({ searchParams }: RouteParams)
                         <td className="whitespace-nowrap px-5 py-3 text-[#17251E]">{row.salespersonName ?? "-"}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-[#17251E]">
                           {row.driverNames.length > 0 ? row.driverNames.join(", ") : "-"}
-                          {row.vehicleRegistrations.length > 0 && <span className="text-gray-400"> · {row.vehicleRegistrations.join(", ")}</span>}
+                          {row.vehicleRegistrations.length > 0 && <span className="text-gray-500"> · {row.vehicleRegistrations.join(", ")}</span>}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-[#17251E]">{new Date(row.recordedAt).toLocaleString()}</td>
                         <td className="whitespace-nowrap px-5 py-3">
@@ -254,7 +254,7 @@ export default async function DeliveredOrdersPage({ searchParams }: RouteParams)
             />
           </SectionCard>
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p className="flex items-center gap-1.5"><PackageCheck size={12} /> Willsgrove SalesFlow &copy; 2026</p>
             <p>Sales Operations Platform &middot; Harare</p>
           </footer>

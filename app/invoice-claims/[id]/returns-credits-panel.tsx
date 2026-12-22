@@ -136,7 +136,7 @@ export default function ReturnsCreditsPanel({ claimId, claimStatus, canRecordCre
     return (
       <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
         <h2 className="text-sm font-bold text-[#17251E]">Returns & credit notes</h2>
-        <p className="mt-2 text-xs text-gray-400">
+        <p className="mt-2 text-xs text-gray-500">
           A resolution must be approved before a physical return or credit note can be recorded against this claim.
         </p>
       </section>
@@ -146,7 +146,7 @@ export default function ReturnsCreditsPanel({ claimId, claimStatus, canRecordCre
   return (
     <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
       <h2 className="text-sm font-bold text-[#17251E]">Returns & credit notes</h2>
-      <p className="mt-1 text-[11px] text-gray-400">
+      <p className="mt-1 text-[11px] text-gray-500">
         SAP Business One remains the system of record -- recording a credit note here never creates one in SAP; it
         only records that SAP already issued one.
       </p>
@@ -247,7 +247,7 @@ export default function ReturnsCreditsPanel({ claimId, claimStatus, canRecordCre
             Notes
             <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs" />
           </label>
-          <p className="text-[10px] text-gray-400">This records that SAP has already issued this credit note -- it does not create one in SAP.</p>
+          <p className="text-[10px] text-gray-500">This records that SAP has already issued this credit note -- it does not create one in SAP.</p>
           <div className="flex justify-end gap-2">
             <button onClick={close} className="rounded-lg border border-gray-200 px-3 py-1.5 text-[11px] font-semibold text-gray-500">Cancel</button>
             <button onClick={submitCreditNote} disabled={submitting} className="flex items-center gap-1 rounded-lg bg-[#173D2E] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">

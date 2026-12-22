@@ -83,7 +83,7 @@ function ComparisonLine({ comparison }: { comparison: DashboardKpi["comparison"]
 
   const delta = comparison.deltaPercent;
   const DeltaIcon = delta === null ? Minus : delta > 0 ? TrendingUp : delta < 0 ? TrendingDown : Minus;
-  const deltaColor = delta === null || delta === 0 ? "text-gray-400" : delta > 0 ? "text-emerald-600" : "text-rose-600";
+  const deltaColor = delta === null || delta === 0 ? "text-gray-500" : delta > 0 ? "text-emerald-600" : "text-rose-600";
 
   return (
     <span className="inline-flex items-center gap-2">
@@ -91,7 +91,7 @@ function ComparisonLine({ comparison }: { comparison: DashboardKpi["comparison"]
         <DeltaIcon size={12} />
         {delta === null ? "n/a" : `${Math.abs(delta)}%`}
       </span>
-      <span className="text-gray-400">{comparison.periodLabel}</span>
+      <span className="text-gray-500">{comparison.periodLabel}</span>
     </span>
   );
 }
@@ -119,14 +119,14 @@ function KpiCard({ kpi }: { kpi: DashboardKpi }) {
       </div>
 
       {kpi.currencyBreakdown && kpi.currencyBreakdown.length > 1 && (
-        <p className="mt-1 text-[10px] text-gray-400">
+        <p className="mt-1 text-[10px] text-gray-500">
           {kpi.currencyBreakdown.map((b) => formatCurrencyAmount(b.currencyCode, b.amount)).join(" · ")}
         </p>
       )}
 
       <div className="mt-3 flex items-center justify-between text-[11px]">
         <ComparisonLine comparison={kpi.comparison} />
-        {sampleSize !== undefined && <span className="text-gray-400">n={sampleSize}</span>}
+        {sampleSize !== undefined && <span className="text-gray-500">n={sampleSize}</span>}
       </div>
     </Link>
   );
@@ -171,7 +171,7 @@ function SectionHeading({
           {title}
         </h2>
 
-        <p className="mt-1 text-xs text-gray-400">
+        <p className="mt-1 text-xs text-gray-500">
           {description}
         </p>
       </div>
@@ -268,7 +268,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
 
           <div>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-gray-500">
               Workspace / Dashboard
             </p>
 
@@ -279,11 +279,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
           <div className="flex items-center gap-5">
 
-            <Button type="button" variant="ghost" size="icon" className="text-gray-400 hover:text-gray-700" aria-label="Search">
+            <Button type="button" variant="ghost" size="icon" className="text-gray-500 hover:text-gray-700" aria-label="Search">
               <Search size={19} />
             </Button>
 
-            <Button type="button" variant="ghost" size="icon" className="relative text-gray-400 hover:text-gray-700" aria-label="Notifications">
+            <Button type="button" variant="ghost" size="icon" className="relative text-gray-500 hover:text-gray-700" aria-label="Notifications">
               <Bell size={19} />
 
               <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />
@@ -301,12 +301,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                   {user.name ?? user.email}
                 </p>
 
-                <p className="text-[10px] text-gray-400">
+                <p className="text-[10px] text-gray-500">
                   {user.role}
                 </p>
               </div>
 
-              <ChevronDown size={14} className="text-gray-400" />
+              <ChevronDown size={14} className="text-gray-500" />
             </Button>
 
           </div>
@@ -354,7 +354,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               no fabricated targets, no metric shown merely because it exists. */}
           <section>
             <div className="mb-3 flex items-center justify-between">
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-500">
                 {visibleKpis.length} key metrics · period {dashboard.dateFrom} to {dashboard.dateTo}
               </p>
             </div>
@@ -466,7 +466,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
               <div className="mt-7 flex items-center justify-between border-t border-gray-100 pt-5">
 
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-gray-500">
                   Figures are independent per-stage counts, not a funnel total -- an order can count in more than one stage.
                 </p>
 
@@ -542,7 +542,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                   Recent Orders
                 </h2>
 
-                <p className="mt-1 text-xs text-gray-400">
+                <p className="mt-1 text-xs text-gray-500">
                   The 5 most recently received customer orders
                 </p>
               </div>
@@ -568,31 +568,31 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 <thead>
                   <tr className="border-y border-gray-100 bg-gray-50/70">
 
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Order Reference
                     </th>
 
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Customer
                     </th>
 
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Order Date
                     </th>
 
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Requested Delivery
                     </th>
 
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Amount
                     </th>
 
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       Status
                     </th>
 
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                     </th>
 
                   </tr>
@@ -602,7 +602,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
                   {recentOrders.orders.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="px-6 py-10 text-center text-xs text-gray-400">
+                      <td colSpan={7} className="px-6 py-10 text-center text-xs text-gray-500">
                         No orders recorded yet.
                       </td>
                     </tr>
@@ -700,7 +700,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
                         <td className="px-6 py-4">
 
-                          <Link href={`/orders/${order.id}`} className="text-gray-400 transition hover:text-gray-700">
+                          <Link href={`/orders/${order.id}`} className="text-gray-500 transition hover:text-gray-700">
                             <MoreHorizontal size={17} />
                           </Link>
 
@@ -718,7 +718,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
             <div className="flex items-center justify-between px-6 py-4">
 
-              <p className="text-[11px] text-gray-400">
+              <p className="text-[11px] text-gray-500">
                 Showing {recentOrders.orders.length} of {recentOrders.pagination.totalItems} orders
               </p>
 
@@ -731,7 +731,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           </section>
 
           {/* Footer */}
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
 
             <p>
               Willsgrove SalesFlow © 2026

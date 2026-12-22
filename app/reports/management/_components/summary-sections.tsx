@@ -88,10 +88,10 @@ function RankedList({ title, description, rows, empty }: { title: string; descri
           {rows.map((row, i) => (
             <li key={i} className="flex items-center justify-between gap-3 border-b border-[#F0F2EF] pb-2 last:border-0 last:pb-0">
               <span className="font-medium text-[#17251E]">
-                <span className="mr-2 text-[#A4ACA4]">{i + 1}.</span>
+                <span className="mr-2 text-[#5E6B63]">{i + 1}.</span>
                 {row.label}
               </span>
-              <span className="whitespace-nowrap text-xs text-[#849087]">{row.detail}</span>
+              <span className="whitespace-nowrap text-xs text-[#5E6B63]">{row.detail}</span>
             </li>
           ))}
         </ol>
@@ -144,7 +144,7 @@ export function PipelineFunnelSections({ pipeline }: { pipeline: SalesPipelineRe
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+              <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                 <tr>
                   <th className="px-4 py-2 font-semibold">Transition</th>
                   <th className="px-4 py-2 text-right font-semibold">Average days</th>
@@ -156,7 +156,7 @@ export function PipelineFunnelSections({ pipeline }: { pipeline: SalesPipelineRe
                   <tr key={b.transition}>
                     <td className="px-4 py-2 text-[#17251E]">{b.transition}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{b.averageDays === null ? "Not available" : b.averageDays}</td>
-                    <td className="px-4 py-2 text-right tabular-nums text-[#849087]">{b.sampleSize === 0 ? "No data" : `${b.sampleSize} record(s)`}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-[#5E6B63]">{b.sampleSize === 0 ? "No data" : `${b.sampleSize} record(s)`}</td>
                   </tr>
                 ))}
               </tbody>
@@ -287,7 +287,7 @@ export function CommunicationsSections({ communications }: { communications: Com
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#849087]">Intake by channel</p>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">Intake by channel</p>
           {intake.byChannel.length === 0 ? (
             <EmptyState message="No inbound messages in scope." />
           ) : (
@@ -299,13 +299,13 @@ export function CommunicationsSections({ communications }: { communications: Com
           )}
         </div>
         <div>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#849087]">Outbound delivery</p>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">Outbound delivery</p>
           <div className="space-y-3">
             {outboundBreakdown.map(([label, count]) => (
               <BarRow key={label} label={label} count={count} maxCount={maxOutbound} color={label === "Failed" ? "bg-red-500" : "bg-[#78964A]"} />
             ))}
           </div>
-          <p className="mt-3 text-[11px] text-[#9AA59E]">
+          <p className="mt-3 text-[11px] text-[#5E6B63]">
             {communications.exceptions.deliveryExceptionsWithNoSuccessfulNotification} delivery exception(s) never reached the customer via a successful notification.
           </p>
         </div>
@@ -417,14 +417,14 @@ export function FinancialExposureSections({ data }: { data: FinancialExposureRep
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="rounded-xl border border-[#E9EDE8] p-4">
             <p className="text-sm font-semibold text-[#17251E]">{lostSales.sourceA.label}</p>
-            <p className="mt-1 text-xs text-[#849087]">{lostSales.sourceA.description}</p>
+            <p className="mt-1 text-xs text-[#5E6B63]">{lostSales.sourceA.description}</p>
             <div className="mt-3 space-y-2">
               {lostSales.sourceA.exposureByCurrency.length === 0 ? (
-                <p className="text-xs text-[#9AA59E]">No priced exposure.</p>
+                <p className="text-xs text-[#5E6B63]">No priced exposure.</p>
               ) : (
                 lostSales.sourceA.exposureByCurrency.map((bucket) => (
                   <p key={bucket.currencyCode} className="text-sm tabular-nums text-[#17251E]">
-                    {money(bucket.potentialCreditExposure, bucket.currencyCode)} <span className="text-xs text-[#849087]">({bucket.claimCount} claims)</span>
+                    {money(bucket.potentialCreditExposure, bucket.currencyCode)} <span className="text-xs text-[#5E6B63]">({bucket.claimCount} claims)</span>
                   </p>
                 ))
               )}
@@ -432,9 +432,9 @@ export function FinancialExposureSections({ data }: { data: FinancialExposureRep
           </div>
           <div className="rounded-xl border border-[#E9EDE8] p-4">
             <p className="text-sm font-semibold text-[#17251E]">{lostSales.sourceB.label}</p>
-            <p className="mt-1 text-xs text-[#849087]">{lostSales.sourceB.description}</p>
+            <p className="mt-1 text-xs text-[#5E6B63]">{lostSales.sourceB.description}</p>
             <p className="mt-3 text-xl font-bold tabular-nums text-[#17251E]">{money(lostSales.sourceB.estimatedValue)}</p>
-            <p className="mt-1 text-[11px] text-[#9AA59E]">
+            <p className="mt-1 text-[11px] text-[#5E6B63]">
               {lostSales.sourceB.recordsWithEstimate} record(s) priced
               {lostSales.sourceB.recordsWithoutEstimate > 0 && ` · ${lostSales.sourceB.recordsWithoutEstimate} record(s) have no resolvable price and are excluded from this total`}
             </p>
@@ -485,7 +485,7 @@ export function QuotationsPerformanceSections({ data }: { data: QuotationsPerfor
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {[...valueByCurrency.entries()].map(([currency, rows]) => (
               <div key={currency}>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#849087]">{currency}</p>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">{currency}</p>
                 <table className="w-full text-left text-sm">
                   <tbody className="divide-y divide-[#F0F2EF]">
                     {rows.map((row) => (
@@ -539,7 +539,7 @@ export function LostSalesSections({ data }: { data: LostSalesManagementReport })
             {data.lossReasonBreakdown.map((row) => (
               <div key={row.reason}>
                 <BarRow label={LOST_SALE_REASON_LABELS[row.reason] ?? row.reason} count={row.recordCount} maxCount={maxReason} color="bg-[#2a78d6]" />
-                <p className="mt-1 text-[11px] text-[#9AA59E]">{quantity(row.totalQuantity)} unit(s)</p>
+                <p className="mt-1 text-[11px] text-[#5E6B63]">{quantity(row.totalQuantity)} unit(s)</p>
               </div>
             ))}
           </div>
@@ -619,7 +619,7 @@ export function ProductShortageBreakdownSection({
         detail: `${quantity(p.totalUnavailableQuantity)} units short, ${p.lineCount} line(s)${
           p.totalUnavailableValue !== undefined
             ? ` -- ≈ ${quantity(p.totalUnavailableValue)} in value${
-                p.linesWithoutPrice ? ` (${p.linesWithoutPrice} line(s) with no approved price excluded)` : ""
+                p.linesWithoutPrice ? ` (${p.linesWithoutPrice} line(s) with no USD price excluded)` : ""
               }`
             : ""
         }`,
@@ -653,7 +653,7 @@ export function CommunicationFailureBreakdownSection({ data }: { data: { byChann
     <SectionCard title="Breakdown by channel and message type" description="Across every matching failed message, not just the current page">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#849087]">By channel</p>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">By channel</p>
           {data.byChannel.length === 0 ? <EmptyState message="No matching failures." /> : (
             <div className="space-y-3">
               {data.byChannel.map((c) => (
@@ -663,7 +663,7 @@ export function CommunicationFailureBreakdownSection({ data }: { data: { byChann
           )}
         </div>
         <div>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#849087]">By message type</p>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">By message type</p>
           {data.byType.length === 0 ? <EmptyState message="No matching failures." /> : (
             <div className="space-y-3">
               {data.byType.map((t) => (

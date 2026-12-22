@@ -77,7 +77,7 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
             {/* Part 3: breadcrumbs as real navigation, not plain text. */}
-            <nav aria-label="Breadcrumb" className="text-xs text-gray-400">
+            <nav aria-label="Breadcrumb" className="text-xs text-gray-500">
               <Link href="/" className="hover:text-[#173D2E] hover:underline">Workspace</Link>
               {" / "}
               <Link href="/fulfilment" className="hover:text-[#173D2E] hover:underline">Picking &amp; Fulfilment</Link>
@@ -106,7 +106,7 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
                 </div>
                 <div>
                   <h1 className="text-xl font-bold tracking-tight text-[#17251E]">{customerName}</h1>
-                  <p className="text-xs text-gray-400">
+                  <p className="text-xs text-gray-500">
                     {order.customerPoReference ? `PO ${order.customerPoReference}` : "No customer PO reference"}
                   </p>
                 </div>
@@ -183,10 +183,10 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
 
           {notPickable ? (
             <section className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-6">
-              <Ban size={18} className="mt-0.5 shrink-0 text-gray-400" />
+              <Ban size={18} className="mt-0.5 shrink-0 text-gray-500" />
               <div>
                 <p className="text-sm font-semibold text-gray-700">This order isn&apos;t eligible for picking</p>
-                <p className="mt-1 text-xs text-gray-400">
+                <p className="mt-1 text-xs text-gray-500">
                   Its status is &quot;{statusLabel}&quot;. Only an order that isn&apos;t a draft, cancelled, or
                   rejected can be picked.
                 </p>
@@ -225,7 +225,7 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
             locked={order.completed || (order.dispatchStatuses.length > 0 && order.dispatchStatuses.every((status) => status === "DELIVERED" || status === "CANCELLED") && order.dispatchStatuses.some((status) => status === "DELIVERED"))}
           />
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>

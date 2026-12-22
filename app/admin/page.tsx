@@ -38,14 +38,14 @@ export default async function AdminCommandCentrePage({ searchParams }: { searchP
       </Panel>
 
       <section aria-label="Activity" className="space-y-2">
-        <h2 className="text-sm font-semibold text-[#14211B]">Activity <span className="font-normal text-[#7A887F]">· {span} vs the previous {c.preset === "mtd" || c.preset === "ytd" ? "equal-length period" : "period"}</span></h2>
+        <h2 className="text-sm font-semibold text-[#14211B]">Activity <span className="font-normal text-[#5E6B63]">· {span} vs the previous {c.preset === "mtd" || c.preset === "ytd" ? "equal-length period" : "period"}</span></h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {act("Orders created", c.activity.ordersCreated)}{act("Quotations created", c.activity.quotationsCreated)}{act("Claims raised", c.activity.claimsRaised, "down")}{act("SAP invoices imported", c.activity.invoicesImported)}
         </div>
       </section>
 
       <section aria-label="Open queues" className="space-y-2">
-        <h2 className="text-sm font-semibold text-[#14211B]">Open queues <span className="font-normal text-[#7A887F]">· as of now</span></h2>
+        <h2 className="text-sm font-semibold text-[#14211B]">Open queues <span className="font-normal text-[#5E6B63]">· as of now</span></h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
           {queue("Open orders", c.queues.openOrders)}{queue("Awaiting approval", c.queues.awaitingApproval, "warn")}{queue("Open quotations", c.queues.openQuotations)}{queue("Open claims", c.queues.openClaims)}{queue("Pending approvals", c.queues.pendingApprovals, "warn")}
         </div>
@@ -54,7 +54,7 @@ export default async function AdminCommandCentrePage({ searchParams }: { searchP
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Value by currency" description="USD and ZWG are never combined. Orders exclude cancelled; quotations exclude cancelled and superseded revisions.">
           {c.money.ordersByCurrency.length === 0 && c.money.quotedByCurrency.length === 0 ? <EmptyState compact message="No orders or quotations in this period." /> : (
-            <table className="w-full text-sm"><thead className="text-left text-xs text-[#7A887F]"><tr><th className="px-4 py-2 font-medium">Currency</th><th className="px-4 py-2 text-right font-medium">Orders</th><th className="px-4 py-2 text-right font-medium">Order value</th><th className="px-4 py-2 text-right font-medium">Quoted</th></tr></thead>
+            <table className="w-full text-sm"><thead className="text-left text-xs text-[#5E6B63]"><tr><th className="px-4 py-2 font-medium">Currency</th><th className="px-4 py-2 text-right font-medium">Orders</th><th className="px-4 py-2 text-right font-medium">Order value</th><th className="px-4 py-2 text-right font-medium">Quoted</th></tr></thead>
               <tbody>{Array.from(new Set([...c.money.ordersByCurrency.map((r) => r.currency), ...c.money.quotedByCurrency.map((r) => r.currency)])).sort().map((cur) => {
                 const o = c.money.ordersByCurrency.find((r) => r.currency === cur); const q = c.money.quotedByCurrency.find((r) => r.currency === cur);
                 return <tr key={cur} className="border-t border-[#EEF1ED]"><td className="px-4 py-2 font-semibold">{cur}</td><td className="px-4 py-2 text-right tabular-nums">{o?.count ?? 0}</td><td className="px-4 py-2 text-right tabular-nums">{fmtMoney(cur, o?.total ?? 0)}</td><td className="px-4 py-2 text-right tabular-nums">{fmtMoney(cur, q?.total ?? 0)}</td></tr>;
@@ -63,7 +63,7 @@ export default async function AdminCommandCentrePage({ searchParams }: { searchP
         </Panel>
         <Panel title="Open claim exposure" description="Calculated by the same routine as the claims dashboard." actions={<Link href="/invoice-claims/dashboard" className="text-xs font-semibold text-[#1F7A4D]">Claims dashboard →</Link>}>
           {c.money.claimExposure.length === 0 ? <EmptyState compact message="No open claims carry financial exposure." /> : (
-            <table className="w-full text-sm"><thead className="text-left text-xs text-[#7A887F]"><tr><th className="px-4 py-2 font-medium">Currency</th><th className="px-4 py-2 text-right font-medium">Potential</th><th className="px-4 py-2 text-right font-medium">Approved</th><th className="px-4 py-2 text-right font-medium">Credited in SAP</th></tr></thead>
+            <table className="w-full text-sm"><thead className="text-left text-xs text-[#5E6B63]"><tr><th className="px-4 py-2 font-medium">Currency</th><th className="px-4 py-2 text-right font-medium">Potential</th><th className="px-4 py-2 text-right font-medium">Approved</th><th className="px-4 py-2 text-right font-medium">Credited in SAP</th></tr></thead>
               <tbody>{c.money.claimExposure.map((e) => <tr key={e.currencyCode} className="border-t border-[#EEF1ED]"><td className="px-4 py-2 font-semibold">{e.currencyCode}</td><td className="px-4 py-2 text-right tabular-nums">{fmtMoney(e.currencyCode, e.potentialCreditExposure)}</td><td className="px-4 py-2 text-right tabular-nums">{fmtMoney(e.currencyCode, e.approvedCreditExposure)}</td><td className="px-4 py-2 text-right tabular-nums">{fmtMoney(e.currencyCode, e.actualSapCreditedAmount)}</td></tr>)}</tbody></table>
           )}
         </Panel>
@@ -79,7 +79,7 @@ export default async function AdminCommandCentrePage({ searchParams }: { searchP
         </Panel>
         <Panel title="Recent administrative activity" actions={<Link href="/admin/audit" className="text-xs font-semibold text-[#1F7A4D]">Audit log →</Link>} flush>
           {c.recent.length === 0 ? <EmptyState compact message="No activity recorded yet." /> : (
-            <ul className="divide-y divide-[#EEF1ED] text-sm">{c.recent.map((e) => <li key={e.id} className="flex justify-between gap-3 px-4 py-2"><span>{humanize(e.action)} <span className="text-[#849087]">· {e.entityType}</span></span><span className="shrink-0 text-xs text-[#849087]">{e.actor?.name ?? "System"} · {fmtDateTime(e.createdAt)}</span></li>)}</ul>
+            <ul className="divide-y divide-[#EEF1ED] text-sm">{c.recent.map((e) => <li key={e.id} className="flex justify-between gap-3 px-4 py-2"><span>{humanize(e.action)} <span className="text-[#5E6B63]">· {e.entityType}</span></span><span className="shrink-0 text-xs text-[#5E6B63]">{e.actor?.name ?? "System"} · {fmtDateTime(e.createdAt)}</span></li>)}</ul>
           )}
         </Panel>
       </div>

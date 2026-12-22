@@ -15,7 +15,7 @@ export default async function AdminInvoiceImportsPage({ searchParams }: { search
   const { total, rows } = await listImportBatches(list.page, list.pageSize);
   const columns: Column<Row>[] = [
     { key: "file", header: "File", render: (b) => <Link href={`/admin/invoices?batch=${b.id}`} className="font-semibold text-[#1F7A4D] hover:underline">{b.originalFileName}</Link> },
-    { key: "when", header: "Imported", render: (b) => <>{fmtDateTime(b.createdAt)}<div className="text-xs text-[#849087]">{b.uploadedBy?.name ?? "—"}</div></> },
+    { key: "when", header: "Imported", render: (b) => <>{fmtDateTime(b.createdAt)}<div className="text-xs text-[#5E6B63]">{b.uploadedBy?.name ?? "—"}</div></> },
     { key: "rows", header: "Rows", align: "right", hideBelow: "md", render: (b) => fmtInt(b.totalRows) },
     { key: "inv", header: "Invoices", align: "right", render: (b) => fmtInt(b.importedInvoiceCount) },
     { key: "lines", header: "Lines", align: "right", hideBelow: "md", render: (b) => fmtInt(b.importedLineCount) },

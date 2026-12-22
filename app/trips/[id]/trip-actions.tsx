@@ -292,7 +292,7 @@ export function AddAdvance({ tripId, crew, defaultCurrency }: { tripId: string; 
           Record advance
         </Button>
       </div>
-      <p className="mt-2 text-[11px] text-gray-400">Above an approval policy&apos;s limit for that currency, the advance waits for approval and is not counted as issued until approved.</p>
+      <p className="mt-2 text-[11px] text-gray-500">Above an approval policy&apos;s limit for that currency, the advance waits for approval and is not counted as issued until approved.</p>
       {error && <p className="mt-2 text-[11px] text-[#9B3B3B]">{error}</p>}
     </div>
   );
@@ -590,7 +590,7 @@ export function AddCostLine({ tripId, defaultCurrency, distanceKm }: { tripId: s
           Add cost
         </Button>
       </div>
-      {basis === "STANDARD" && <p className="mt-2 text-[11px] text-gray-400">The amount is computed on the server as quantity × rate and labelled Standard.{distanceKm ? ` Odometer distance for this trip: ${distanceKm} km.` : ""}</p>}
+      {basis === "STANDARD" && <p className="mt-2 text-[11px] text-gray-500">The amount is computed on the server as quantity × rate and labelled Standard.{distanceKm ? ` Odometer distance for this trip: ${distanceKm} km.` : ""}</p>}
       {error && <p className="mt-2 text-[11px] text-[#9B3B3B]">{error}</p>}
     </div>
   );

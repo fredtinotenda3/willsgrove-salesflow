@@ -61,7 +61,7 @@ export function DataTable<T>({ id, columns, rows, rowId, rowLabel, total, page, 
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="bg-[#F7F9F6] text-[11px] font-semibold uppercase tracking-wide text-[#6B7B72]">
+            <thead className="bg-[#F7F9F6] text-[11px] font-semibold uppercase tracking-wide text-[#5E6B63]">
               <tr>
                 {selectable ? <th scope="col" className="w-10 px-3 py-2.5"><SelectAllCheckbox tableId={id} ids={rows.map(rowId)} /></th> : null}
                 {columns.map((c) => {
@@ -96,7 +96,7 @@ export function DataTable<T>({ id, columns, rows, rowId, rowLabel, total, page, 
           </table>
         </div>
       )}
-      <div className="flex flex-col gap-2 border-t border-[#EEF1ED] px-3 py-2.5 text-xs text-[#6B7B72] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 border-t border-[#EEF1ED] px-3 py-2.5 text-xs text-[#5E6B63] sm:flex-row sm:items-center sm:justify-between">
         <span className="tabular-nums">{total === 0 ? "0 records" : `Showing ${first}–${last} of ${total}`}</span>
         <div className="flex items-center gap-3">
           <nav aria-label="Pagination" className="flex items-center gap-1">

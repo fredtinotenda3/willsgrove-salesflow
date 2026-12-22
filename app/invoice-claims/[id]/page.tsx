@@ -66,7 +66,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Operations / Invoice Claims / {claim.claimReference}</p>
+            <p className="text-xs text-gray-500">Workspace / Operations / Invoice Claims / {claim.claimReference}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Claim {claim.claimReference}</h2>
           </div>
           <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold ${CLAIM_STATUS_STYLES[claim.status] ?? "bg-gray-100 text-gray-500"}`}>
@@ -109,7 +109,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
           {financialSummary && (
             <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
               <h2 className="text-sm font-bold text-[#17251E]">Financial exposure</h2>
-              <p className="mt-1 text-[11px] text-gray-400">
+              <p className="mt-1 text-[11px] text-gray-500">
                 All figures in {financialSummary.currencyCode ?? "an unknown currency"} -- never converted. &ldquo;Actual SAP credited&rdquo; is a live sum of every credit note recorded/matched against this claim, never an estimate.
               </p>
               <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
@@ -131,15 +131,15 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-y border-gray-100 bg-gray-50/70">
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">SAP item</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Dispute type</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Reason category</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">SAP item</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Dispute type</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Reason category</th>
                     {/* Real-world fix (native Invoice Claims): for a native line there's no "invoiced" quantity -- the order line's own requestedQuantity is the closest equivalent, shown in the same column rather than adding a second one. */}
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Invoiced / Ordered</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Accepted</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Rejected/disputed</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Claimed value</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Reason / outcome</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Invoiced / Ordered</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Accepted</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Rejected/disputed</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Claimed value</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Reason / outcome</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -167,7 +167,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                         <td className="px-6 py-4 text-xs text-gray-600">
                           <p className="font-mono font-medium text-gray-700">{itemCode}</p>
                           {itemDescription && (
-                            <p className="text-[10px] text-gray-400">{itemDescription}</p>
+                            <p className="text-[10px] text-gray-500">{itemDescription}</p>
                           )}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{CLAIM_LINE_DISPUTE_TYPE_LABELS[line.disputeType] ?? line.disputeType}</td>
@@ -180,7 +180,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{value ?? "unpriced"}</td>
                         <td className="px-6 py-4 text-xs text-gray-600">
                           <p>{line.reason}</p>
-                          {line.evidenceNotes && <p className="mt-1 text-[10px] text-gray-400">Evidence: {line.evidenceNotes}</p>}
+                          {line.evidenceNotes && <p className="mt-1 text-[10px] text-gray-500">Evidence: {line.evidenceNotes}</p>}
                           {line.investigationOutcome && <p className="mt-1 text-[10px] text-emerald-700">Outcome: {line.investigationOutcome}</p>}
                         </td>
                       </tr>
@@ -193,11 +193,11 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
 
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
             <div className="mb-3 flex items-center gap-2">
-              <Paperclip size={14} className="text-gray-400" />
+              <Paperclip size={14} className="text-gray-500" />
               <h2 className="text-sm font-bold text-[#17251E]">Attachments</h2>
             </div>
             {claim.attachments.length === 0 ? (
-              <p className="text-xs text-gray-400">No evidence attached yet.</p>
+              <p className="text-xs text-gray-500">No evidence attached yet.</p>
             ) : (
               <ul className="space-y-1.5">
                 {claim.attachments.map((attachment) => (
@@ -205,7 +205,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                     <a href={`/api/invoice-claims/attachments/${attachment.id}`} className="font-medium text-[#173D2E] hover:underline">
                       {attachment.originalFileName}
                     </a>
-                    <span className="text-[10px] text-gray-400">
+                    <span className="text-[10px] text-gray-500">
                       {attachment.uploadedBy.name} · {new Date(attachment.uploadedAt).toLocaleString()}
                     </span>
                   </li>
@@ -216,11 +216,11 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
 
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
             <h2 className="text-sm font-bold text-[#17251E]">Investigation & resolution history</h2>
-            <p className="mt-1 text-[11px] text-gray-400">
+            <p className="mt-1 text-[11px] text-gray-500">
               Append-only -- every recommendation ever recorded stays visible here, including one a manager rejected. Approving a recommendation is a separate, explicit step; recording one never issues a credit or return by itself.
             </p>
             {claim.resolutions.length === 0 ? (
-              <p className="mt-3 text-xs text-gray-400">No resolution has been recorded yet.</p>
+              <p className="mt-3 text-xs text-gray-500">No resolution has been recorded yet.</p>
             ) : (
               <ul className="mt-3 space-y-3">
                 {claim.resolutions.map((resolution) => (
@@ -242,7 +242,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                     {resolution.responsibleDepartment && <p className="mt-1 text-gray-600">Responsible department: {resolution.responsibleDepartment}</p>}
                     {resolution.customerResponse && <p className="mt-1 text-gray-600">Customer response: {resolution.customerResponse}</p>}
                     {resolution.decisionDetail && <p className="mt-1 text-gray-600">Detail: {resolution.decisionDetail}</p>}
-                    <p className="mt-2 text-[10px] text-gray-400">
+                    <p className="mt-2 text-[10px] text-gray-500">
                       Recorded by {resolution.recordedBy.name} · {new Date(resolution.recordedAt).toLocaleString()}
                       {resolution.approvedBy && <> · Approved by {resolution.approvedBy.name}{resolution.approvedCreditAmount ? ` (credit: ${resolution.approvedCreditAmount.toString()})` : ""}</>}
                       {resolution.rejectedBy && <> · Rejected by {resolution.rejectedBy.name}: {resolution.rejectionReason}</>}
@@ -256,7 +256,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
             <h2 className="text-sm font-bold text-[#17251E]">Physical returns</h2>
             {claimReturns.length === 0 ? (
-              <p className="mt-2 text-xs text-gray-400">No physical return has been recorded yet.</p>
+              <p className="mt-2 text-xs text-gray-500">No physical return has been recorded yet.</p>
             ) : (
               <ul className="mt-3 space-y-2">
                 {claimReturns.map((ret) => (
@@ -282,7 +282,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                           : " (value not available -- no invoiced price on record for this line)"}
                       </p>
                     ) : null}
-                    <p className="mt-2 text-[10px] text-gray-400">
+                    <p className="mt-2 text-[10px] text-gray-500">
                       Received {new Date(ret.receivedDate).toLocaleDateString()} by {ret.receivedBy.name} · recorded {new Date(ret.receivedAt).toLocaleString()}
                     </p>
                   </li>
@@ -294,7 +294,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
             <h2 className="text-sm font-bold text-[#17251E]">Credit notes</h2>
             {creditNotes.length === 0 ? (
-              <p className="mt-2 text-xs text-gray-400">No credit note has been recorded or matched yet.</p>
+              <p className="mt-2 text-xs text-gray-500">No credit note has been recorded or matched yet.</p>
             ) : (
               <ul className="mt-3 space-y-2">
                 {creditNotes.map((cn) => (
@@ -307,7 +307,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                     </div>
                     <p className="mt-1 text-gray-600">Amount: {formatCurrencyAmount(cn.currencyCode, cn.amount.toString())}</p>
                     {cn.notes && <p className="mt-1 text-gray-600">Notes: {cn.notes}</p>}
-                    <p className="mt-2 text-[10px] text-gray-400">
+                    <p className="mt-2 text-[10px] text-gray-500">
                       Recorded by {cn.recordedBy.name} · {new Date(cn.recordedAt).toLocaleString()}
                       {cn.importBatch && <> · imported from {cn.importBatch.originalFileName}</>}
                       {cn.matchedBy && <> · matched by {cn.matchedBy.name}</>}
@@ -335,7 +335,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
             pendingResolution={claim.resolutions.find((r) => !r.approvedById && !r.rejectedById) ? { id: claim.resolutions.find((r) => !r.approvedById && !r.rejectedById)!.id } : null}
           />
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>
@@ -348,7 +348,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
 function Field({ label, value, sub, link, badgeClass }: { label: string; value: string; sub?: string | null; link?: string; badgeClass?: string }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
       {link ? (
         <Link href={link} className="mt-0.5 block text-sm font-semibold text-[#173D2E] hover:underline">
           {value}
@@ -358,7 +358,7 @@ function Field({ label, value, sub, link, badgeClass }: { label: string; value: 
       ) : (
         <p className="mt-0.5 text-sm font-semibold text-gray-700">{value}</p>
       )}
-      {sub && <p className="text-[10px] text-gray-400">{sub}</p>}
+      {sub && <p className="text-[10px] text-gray-500">{sub}</p>}
     </div>
   );
 }
@@ -366,8 +366,8 @@ function Field({ label, value, sub, link, badgeClass }: { label: string; value: 
 function Metric({ label, value, warn, warnLabel, muted }: { label: string; value: string; warn?: boolean; warnLabel?: string; muted?: boolean }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-gray-400">{label}</p>
-      <p className={`mt-0.5 text-sm font-semibold ${muted ? "text-gray-400" : "text-gray-700"}`}>{value}</p>
+      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
+      <p className={`mt-0.5 text-sm font-semibold ${muted ? "text-gray-500" : "text-gray-700"}`}>{value}</p>
       {warn && warnLabel && <p className="mt-0.5 text-[10px] text-amber-600">{warnLabel}</p>}
     </div>
   );

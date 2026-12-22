@@ -111,7 +111,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Products / {product.sapItemCode}</p>
+            <p className="text-xs text-gray-500">Workspace / Products / {product.sapItemCode}</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{product.itemName}</h2>
           </div>
         </header>
@@ -122,7 +122,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
             title={product.itemName}
             description={`SAP item code ${product.sapItemCode}${product.category ? ` · ${product.category}` : ""} · ${titleCase(product.status)}`}
             actions={
-              <Link href="/products" className="flex items-center gap-1.5 text-sm font-semibold text-[#718078] hover:text-[#17251E]">
+              <Link href="/products" className="flex items-center gap-1.5 text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 <ArrowLeft size={15} />
                 Product catalogue
               </Link>
@@ -178,14 +178,14 @@ export default async function ProductProfilePage({ params, searchParams }: Route
               </div>
             )}
             <div className="mt-5">
-              <p className="mb-2 text-xs font-semibold text-[#718078]">Quantity invoiced, by unit of measure as recorded on the invoice line (never Product-master UoM)</p>
+              <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Quantity invoiced, by unit of measure as recorded on the invoice line (never Product-master UoM)</p>
               {revenue.quantityByUnit.length === 0 ? (
                 <EmptyState message="No quantity recorded in the selected period." />
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {revenue.quantityByUnit.map((row) => (
                     <div key={row.unitOfMeasure} className="rounded-xl border border-[#E9EDE8] p-4">
-                      <p className="text-xs font-medium text-[#849087]">{row.unitOfMeasure}</p>
+                      <p className="text-xs font-medium text-[#5E6B63]">{row.unitOfMeasure}</p>
                       <p className="mt-1 text-sm font-semibold text-[#17251E]">{row.quantityTotal}</p>
                     </div>
                   ))}
@@ -226,7 +226,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Customer</th>
                       <th className="px-5 py-3 font-semibold">Purchase frequency</th>
@@ -251,7 +251,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
           <SectionCard title="Requested demand" description="Quotations and orders, kept separate from invoiced demand above -- this schema has no direct quotation-to-order-to-invoice link, so no conversion rate is computed (never guessed).">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Quotations (selected period)</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Quotations (selected period)</p>
                 <div className="grid grid-cols-1 gap-3">
                   <MetricCard title="Quotation lines" value={String(requestedDemand.quotationLineCount)} dataQuality="actual" />
                   <MetricCard title="Distinct quoting customers" value={String(requestedDemand.distinctQuotingCustomerCount)} dataQuality="actual" />
@@ -261,7 +261,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
                 </div>
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Orders (selected period)</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Orders (selected period)</p>
                 <div className="grid grid-cols-1 gap-3">
                   <MetricCard title="Order lines" value={String(requestedDemand.orderLineCount)} dataQuality="actual" />
                   <MetricCard title="Distinct ordering customers" value={String(requestedDemand.distinctOrderingCustomerCount)} dataQuality="actual" />
@@ -285,7 +285,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
               <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {Object.entries(lostSales.byReason).map(([reason, data]) => (
                   <div key={reason} className="rounded-xl border border-[#E9EDE8] p-4">
-                    <p className="text-xs font-medium text-[#849087]">{LOST_SALE_REASON_LABELS[reason] ?? titleCase(reason)}</p>
+                    <p className="text-xs font-medium text-[#5E6B63]">{LOST_SALE_REASON_LABELS[reason] ?? titleCase(reason)}</p>
                     <p className="mt-1 text-sm font-semibold text-[#17251E]">
                       {data.count} record(s) · {data.quantity} units
                     </p>
@@ -295,7 +295,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
             )}
             {lostSales.estimatedValueByCurrency.length > 0 && (
               <div className="mt-5">
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Lost Value (never authoritative SAP data)</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Lost Value (never authoritative SAP data)</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {lostSales.estimatedValueByCurrency.map((row) => (
                     <MetricCard
@@ -339,10 +339,10 @@ export default async function ProductProfilePage({ params, searchParams }: Route
 
             {commercialHealth.claims.exposureByCurrency.length > 0 && (
               <div className="mt-5">
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Claim exposure by currency (all-time, current state -- single-product claims only)</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Claim exposure by currency (all-time, current state -- single-product claims only)</p>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#849087]">
+                    <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
                       <tr>
                         <th className="px-5 py-2 font-semibold">Currency</th>
                         <th className="px-5 py-2 font-semibold">Claims</th>
@@ -369,11 +369,11 @@ export default async function ProductProfilePage({ params, searchParams }: Route
 
             {commercialHealth.returns.inPeriodByCondition.length > 0 && (
               <div className="mt-5">
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Physical returns by condition (selected period, attributable to this product)</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Physical returns by condition (selected period, attributable to this product)</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {commercialHealth.returns.inPeriodByCondition.map((row) => (
                     <div key={row.condition} className="rounded-xl border border-[#E9EDE8] p-4">
-                      <p className="text-xs font-medium text-[#849087]">{RETURN_CONDITION_LABELS[row.condition] ?? titleCase(row.condition)}</p>
+                      <p className="text-xs font-medium text-[#5E6B63]">{RETURN_CONDITION_LABELS[row.condition] ?? titleCase(row.condition)}</p>
                       <p className="mt-1 text-sm font-semibold text-[#17251E]">{row.count} return(s)</p>
                     </div>
                   ))}
@@ -383,7 +383,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
 
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Actual credit notes -- in period</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Actual credit notes -- in period</p>
                 {commercialHealth.actualCreditNotes.inPeriodByCurrency.length === 0 ? (
                   <EmptyState message="No attributable credit notes with a date inside the selected period." />
                 ) : (
@@ -395,7 +395,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
                 )}
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Actual credit notes -- all-time cumulative</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Actual credit notes -- all-time cumulative</p>
                 <div className="space-y-2">
                   {commercialHealth.actualCreditNotes.allTimeCumulativeByCurrency.map((row) => (
                     <MetricCard key={row.currency} title={`${row.currency} (cumulative)`} value={row.total} dataQuality="actual" />
@@ -403,7 +403,7 @@ export default async function ProductProfilePage({ params, searchParams }: Route
                 </div>
               </div>
             </div>
-            <p className="mt-4 text-xs leading-5 text-[#9AA59E]">
+            <p className="mt-4 text-xs leading-5 text-[#5E6B63]">
               {commercialHealth.actualCreditNotes.excludedFromPeriodNoDateCount} credit note(s) excluded from the in-period figure (no recorded date, still in the cumulative total) ·{" "}
               {commercialHealth.actualCreditNotes.unattributableCreditNoteCount} credit note(s) exist but span more than one product -- never guessed or split.
             </p>
@@ -413,30 +413,30 @@ export default async function ProductProfilePage({ params, searchParams }: Route
           <SectionCard title="Fulfilment & delivery performance" description={`${fulfilment.periodFrom} to ${fulfilment.periodTo}. Line-level delivery outcomes only -- never the header-level DeliveryRecord.outcome, which can span several products in one shipment.`}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Dispatched quantity by unit</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Dispatched quantity by unit</p>
                 {fulfilment.dispatchedQuantityByUnit.length === 0 ? <EmptyState message="None recorded." /> : fulfilment.dispatchedQuantityByUnit.map((q) => (
                   <MetricCard key={q.unitOfMeasure} title={q.unitOfMeasure} value={q.quantityTotal} dataQuality="actual" />
                 ))}
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Delivered & accepted quantity by unit</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Delivered & accepted quantity by unit</p>
                 {fulfilment.deliveredAcceptedQuantityByUnit.length === 0 ? <EmptyState message="None recorded." /> : fulfilment.deliveredAcceptedQuantityByUnit.map((q) => (
                   <MetricCard key={q.unitOfMeasure} title={q.unitOfMeasure} value={q.quantityTotal} dataQuality="actual" />
                 ))}
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#718078]">Delivered & rejected quantity by unit</p>
+                <p className="mb-2 text-xs font-semibold text-[#5E6B63]">Delivered & rejected quantity by unit</p>
                 {fulfilment.deliveredRejectedQuantityByUnit.length === 0 ? <EmptyState message="None recorded." /> : fulfilment.deliveredRejectedQuantityByUnit.map((q) => (
                   <MetricCard key={q.unitOfMeasure} title={q.unitOfMeasure} value={q.quantityTotal} dataQuality="actual" />
                 ))}
               </div>
             </div>
-            <p className="mt-4 text-xs font-semibold text-[#718078]">{fulfilment.deliveryLinesWithRejectionCount} delivery line(s) with a recorded rejection (an event count, never a rate)</p>
+            <p className="mt-4 text-xs font-semibold text-[#5E6B63]">{fulfilment.deliveryLinesWithRejectionCount} delivery line(s) with a recorded rejection (an event count, never a rate)</p>
             {fulfilment.rejectionReasons.length > 0 && (
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {fulfilment.rejectionReasons.map((r) => (
                   <div key={r.reason} className="rounded-xl border border-[#E9EDE8] p-4">
-                    <p className="text-xs font-medium text-[#849087]">{r.reason}</p>
+                    <p className="text-xs font-medium text-[#5E6B63]">{r.reason}</p>
                     <p className="mt-1 text-sm font-semibold text-[#17251E]">{r.count} occurrence(s)</p>
                   </div>
                 ))}
@@ -454,14 +454,14 @@ export default async function ProductProfilePage({ params, searchParams }: Route
                   <div key={idx} className="rounded-xl border border-[#E9EDE8] p-4">
                     <p className="text-xs font-semibold text-[#496A42]">{INSIGHT_CATEGORY_LABELS[insight.category] ?? titleCase(insight.category)}</p>
                     <p className="mt-1 text-sm text-[#17251E]">{insight.reason}</p>
-                    {insight.dataLimitations && <p className="mt-2 text-xs text-[#9AA59E]">{insight.dataLimitations}</p>}
+                    {insight.dataLimitations && <p className="mt-2 text-xs text-[#5E6B63]">{insight.dataLimitations}</p>}
                   </div>
                 ))}
               </div>
             )}
           </SectionCard>
 
-          <p className="text-xs leading-5 text-[#9AA59E]">
+          <p className="text-xs leading-5 text-[#5E6B63]">
             <DataQualityBadge quality="actual" /> actual recorded values &middot; <DataQualityBadge quality="calculated" /> derived from recorded data &middot;{" "}
             <DataQualityBadge quality="provisional" /> estimated, not authoritative SAP data &middot; <DataQualityBadge quality="missing" /> data-quality gap, never silently hidden.
           </p>

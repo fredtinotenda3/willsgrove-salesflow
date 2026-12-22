@@ -1367,7 +1367,7 @@ export default function NewOrderPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-[11px] text-gray-600">{upload.file.name}</span>
                       {upload.status === "uploading" && (
-                        <Loader2 size={13} className="shrink-0 animate-spin text-gray-400" />
+                        <Loader2 size={13} className="shrink-0 animate-spin text-gray-500" />
                       )}
                       {upload.status === "success" && (
                         <span className="shrink-0 text-[11px] font-semibold text-green-600">Uploaded</span>
@@ -1416,14 +1416,14 @@ export default function NewOrderPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <p className="text-xs text-gray-400">Workspace / Sales Management / Orders / New</p>
+            <p className="text-xs text-gray-500">Workspace / Sales Management / Orders / New</p>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Receive New Order</h2>
           </div>
           <div className="flex items-center gap-5">
-<Button type="button" variant="ghost" size="icon" className="text-gray-400 hover:text-gray-700" aria-label="Search">
+<Button type="button" variant="ghost" size="icon" className="text-gray-500 hover:text-gray-700" aria-label="Search">
               <Search size={19} />
             </Button>
-            <Button type="button" variant="ghost" size="icon" className="relative text-gray-400 hover:text-gray-700" aria-label="Notifications">
+            <Button type="button" variant="ghost" size="icon" className="relative text-gray-500 hover:text-gray-700" aria-label="Notifications">
               <Bell size={19} />
               <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />
             </Button>
@@ -1470,7 +1470,7 @@ export default function NewOrderPage() {
             >
               <span className="flex items-center gap-2 text-[13px] font-semibold text-[#17251E]">
                 Original Message &amp; Documents
-                <Badge variant="secondary" className="text-[10px] font-medium text-gray-400">Optional</Badge>
+                <Badge variant="secondary" className="text-[10px] font-medium text-gray-500">Optional</Badge>
                 {(pastedText.trim() || selectedFiles.length > 0) && (
                   <Badge variant="secondary" className="bg-[#F0F5EF] text-[10px] font-semibold text-[#315C43]">
                     {[pastedText.trim() ? "Message" : null, selectedFiles.length > 0 ? `${selectedFiles.length} file${selectedFiles.length === 1 ? "" : "s"}` : null]
@@ -1479,7 +1479,7 @@ export default function NewOrderPage() {
                   </Badge>
                 )}
               </span>
-              {messageDocsExpanded ? <ChevronUp size={15} className="text-gray-400" /> : <ChevronDown size={15} className="text-gray-400" />}
+              {messageDocsExpanded ? <ChevronUp size={15} className="text-gray-500" /> : <ChevronDown size={15} className="text-gray-500" />}
 </Button>
 
             {messageDocsExpanded && (
@@ -1531,7 +1531,7 @@ export default function NewOrderPage() {
                     Attach file(s)
                   </Label>
                   <Label className="mt-1 flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-200 py-3 text-center hover:border-[#7C9D87]">
-                    <Upload size={15} className="text-gray-400" />
+                    <Upload size={15} className="text-gray-500" />
                     <span className="text-xs font-medium text-gray-600">
                       {selectedFiles.length > 0 ? "Click to add more" : "PDF, Excel (.xlsx), CSV, photo or text -- up to 20 MB each"}
                     </span>
@@ -1556,7 +1556,7 @@ export default function NewOrderPage() {
                             variant="ghost"
                             size="icon-xs"
                             onClick={() => removeSelectedFile(index)}
-                            className="size-4 shrink-0 text-gray-400 hover:text-red-600"
+                            className="size-4 shrink-0 text-gray-500 hover:text-red-600"
                             aria-label={`Remove ${file.name}`}
                           >
                             <X size={11} />
@@ -1641,7 +1641,7 @@ export default function NewOrderPage() {
                 <div>
                   <p className="text-xs font-semibold text-gray-700">{selectedCustomer.name}</p>
                   {selectedCustomer.sapCustomerCode && (
-                    <p className="text-[10px] text-gray-400">SAP code: {selectedCustomer.sapCustomerCode}</p>
+                    <p className="text-[10px] text-gray-500">SAP code: {selectedCustomer.sapCustomerCode}</p>
                   )}
                 </div>
 <Button
@@ -1652,14 +1652,14 @@ export default function NewOrderPage() {
                     setSelectedCustomer(null);
                     setCustomerQuery("");
                   }}
-                  className="font-semibold text-gray-400 hover:text-red-600"
+                  className="font-semibold text-gray-500 hover:text-red-600"
                 >
                   Change
                 </Button>
               </div>
             ) : (
               <div className="relative mt-4">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
 <Input
                   type="text"
                   value={customerQuery}
@@ -1674,10 +1674,10 @@ export default function NewOrderPage() {
                 {showCustomerResults && customerQuery.trim() !== "" && (
                   <div className="absolute z-30 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
                     {customerSearchLoading && (
-                      <p className="px-4 py-3 text-xs text-gray-400">Searching...</p>
+                      <p className="px-4 py-3 text-xs text-gray-500">Searching...</p>
                     )}
                     {!customerSearchLoading && customerResults.length === 0 && (
-                      <p className="px-4 py-3 text-xs text-gray-400">No customers found.</p>
+                      <p className="px-4 py-3 text-xs text-gray-500">No customers found.</p>
                     )}
                     {!customerSearchLoading &&
                       groupCustomersByChain(customerResults).map((group) => (
@@ -1726,9 +1726,9 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
               <div className="mt-4">
                 <Label className="text-[11px] font-semibold text-gray-500">Delivery Location</Label>
                 {locationsLoading ? (
-                  <p className="mt-1 text-xs text-gray-400">Loading locations...</p>
+                  <p className="mt-1 text-xs text-gray-500">Loading locations...</p>
                 ) : locations.length === 0 ? (
-                  <p className="mt-1 text-xs text-gray-400">No saved locations for this customer.</p>
+                  <p className="mt-1 text-xs text-gray-500">No saved locations for this customer.</p>
                 ) : (
 <Select value={customerLocationId || NONE} onValueChange={(value) => { const id = value === NONE ? "" : value; setCustomerLocationId(id); fillAddressFromLocation(locations.find((loc) => loc.id === id) ?? null); }}>
                     <SelectTrigger className="mt-1 h-10 w-full text-xs">
@@ -1815,7 +1815,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                   </SelectContent>
                 </Select>
                 {fieldErrors.salespersonId && <p className="mt-1 text-[11px] text-red-600">{fieldErrors.salespersonId}</p>}
-                <p className="mt-1 text-[10px] text-gray-400">
+                <p className="mt-1 text-[10px] text-gray-500">
                   Who this order&apos;s deal belongs to, not who&apos;s typing it in.
                 </p>
               </div>
@@ -1852,7 +1852,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-[15px] font-bold text-[#17251E]">Order Lines</h2>
-                <p className="mt-1 text-xs text-gray-400">Search by SAP code, name or barcode, or enter a line exactly as written on the PO.</p>
+                <p className="mt-1 text-xs text-gray-500">Search by SAP code, name or barcode, or enter a line exactly as written on the PO.</p>
               </div>
 <Button type="button" variant="outline" size="sm" onClick={addLine}>
                 <Plus size={14} />
@@ -1885,7 +1885,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                   <col style={{ width: 32 }} />
                 </colgroup>
                 <TableHeader className="bg-[#FAFBF9]">
-                  <TableRow className="border-b border-gray-200 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                  <TableRow className="border-b border-gray-200 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
                     <TableHead className="border-r border-gray-200 px-2 py-2" />
                     <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Catalogue search</TableHead>
                     <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Description (PO) *</TableHead>
@@ -1902,7 +1902,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                   {lines.map((line, index) => (
                     <Fragment key={line.key}>
                       <TableRow id={`order-line-${line.key}`} className="scroll-mt-24 border-b border-gray-100 align-top">
-                        <TableCell className="border-r border-gray-100 bg-gray-50 px-2 py-2 text-center text-[10px] text-gray-400">
+                        <TableCell className="border-r border-gray-100 bg-gray-50 px-2 py-2 text-center text-[10px] text-gray-500">
                           {index + 1}
                         </TableCell>
                         <TableCell className="relative border-r border-gray-100 p-0">
@@ -1938,7 +1938,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                                       : `${productSearchMeta[line.key]!.total} product${productSearchMeta[line.key]!.total === 1 ? "" : "s"} match "${productSearchMeta[line.key]!.query}"`}
                                   </span>
                                   {!productSearchMeta[line.key]!.loading && productSearchMeta[line.key]!.total > line.suggestions.length && (
-                                    <span className="normal-case tracking-normal text-gray-400">best {line.suggestions.length} shown -- add a word to narrow</span>
+                                    <span className="normal-case tracking-normal text-gray-500">best {line.suggestions.length} shown -- add a word to narrow</span>
                                   )}
                                 </p>
                               )}
@@ -2079,7 +2079,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             {!effectiveUnitCost(line).auto && line.unitCost.trim() === "" && line.costOnFile && (
                               <p className="truncate px-2 pb-1 text-[9px] text-amber-600">Cost on file is per {line.costOnFile.unitOfMeasure}. Enter the cost for {line.requestedUnitCode.trim() || "this unit"}.</p>
                             )}
-                            {!line.costOnFile && line.unitCost.trim() === "" && line.costNote && <p className="truncate px-2 pb-1 text-[9px] text-gray-400" title={line.costNote}>{line.costNote}</p>}
+                            {!line.costOnFile && line.unitCost.trim() === "" && line.costNote && <p className="truncate px-2 pb-1 text-[9px] text-gray-500" title={line.costNote}>{line.costNote}</p>}
                             {costAbovePrice(line.customerUnitPrice, effectiveUnitCost(line).value) && (
                               <p role="alert" className="whitespace-normal px-2 pb-1 text-[9px] font-semibold text-red-700">Cost is above the unit price.</p>
                             )}

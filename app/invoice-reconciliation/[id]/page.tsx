@@ -56,7 +56,7 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
             {/* Part 3: breadcrumbs as real navigation, not plain text. */}
-            <nav aria-label="Breadcrumb" className="text-xs text-gray-400">
+            <nav aria-label="Breadcrumb" className="text-xs text-gray-500">
               <Link href="/" className="hover:text-[#173D2E] hover:underline">Workspace</Link>
               {" / "}
               <Link href="/invoice-reconciliation" className="hover:text-[#173D2E] hover:underline">Invoice Reconciliation</Link>
@@ -100,12 +100,12 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-y border-gray-100 bg-gray-50/70">
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">SAP item</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Invoiced qty</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Authorized</th>
-                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-400">Remaining</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Order line status</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Match status</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">SAP item</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Invoiced qty</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Authorized</th>
+                    <th className="px-6 py-3 text-right text-[10px] font-semibold uppercase tracking-wider text-gray-500">Remaining</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Order line status</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Match status</th>
                     <th className="px-6 py-3" />
                   </tr>
                 </thead>
@@ -114,7 +114,7 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
                     <tr key={line.id} className="border-b border-gray-50">
                       <td className="px-6 py-4 text-xs text-gray-600">
                         <p className="font-mono font-medium text-gray-700">{line.sapItemCode ?? "-"}</p>
-                        {line.sapItemDescription && <p className="text-[10px] text-gray-400">{line.sapItemDescription}</p>}
+                        {line.sapItemDescription && <p className="text-[10px] text-gray-500">{line.sapItemDescription}</p>}
                       </td>
                       <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{line.quantityInvoiced}</td>
                       <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{line.authorizedQuantity ?? "-"}</td>
@@ -131,13 +131,13 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
                           {INVOICE_LINE_MATCH_STATUS_LABELS[line.matchStatus] ?? line.matchStatus}
                         </span>
                         {line.matchedOrderReference && (
-                          <p className="mt-1 text-[10px] text-gray-400">
+                          <p className="mt-1 text-[10px] text-gray-500">
                             <Link href={`/orders/${line.matchedOrderId}`} className="hover:underline">
                               {line.matchedOrderReference}
                             </Link>
                           </p>
                         )}
-                        {line.matchNote && <p className="mt-1 text-[10px] text-gray-400">{line.matchNote}</p>}
+                        {line.matchNote && <p className="mt-1 text-[10px] text-gray-500">{line.matchNote}</p>}
                         {line.matchedByName && line.matchedAt && (
                           <p className="text-[10px] text-gray-300">
                             {line.matchedByName} · {new Date(line.matchedAt).toLocaleString()}
@@ -172,7 +172,7 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
             )}
           </section>
 
-          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-400">
+          <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">
             <p>Willsgrove SalesFlow © 2026</p>
             <p>Sales Operations Platform · Harare</p>
           </footer>
@@ -185,7 +185,7 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
 function Field({ label, value, sub, link }: { label: string; value: string; sub?: string | null; link?: string }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
       {link ? (
         <Link href={link} className="mt-0.5 block text-sm font-semibold text-[#173D2E] hover:underline">
           {value}
@@ -193,7 +193,7 @@ function Field({ label, value, sub, link }: { label: string; value: string; sub?
       ) : (
         <p className="mt-0.5 text-sm font-semibold text-gray-700">{value}</p>
       )}
-      {sub && <p className="text-[10px] text-gray-400">{sub}</p>}
+      {sub && <p className="text-[10px] text-gray-500">{sub}</p>}
     </div>
   );
 }

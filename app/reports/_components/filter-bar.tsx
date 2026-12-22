@@ -149,12 +149,12 @@ export function ReportFilterBar({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
         {/* shadcn calendar + popover; hidden inputs keep this a plain GET form. Not wrapped in <label> (a label would re-dispatch clicks to the trigger). */}
         <div className="block">
-          <Label className="mb-1.5 block text-xs font-medium text-[#718078]">From</Label>
+          <Label className="mb-1.5 block text-xs font-medium text-[#5E6B63]">From</Label>
           <DatePicker name="dateFrom" defaultValue={get("dateFrom")} placeholder="From" aria-label="From date" />
         </div>
 
         <div className="block">
-          <Label className="mb-1.5 block text-xs font-medium text-[#718078]">To</Label>
+          <Label className="mb-1.5 block text-xs font-medium text-[#5E6B63]">To</Label>
           <DatePicker name="dateTo" defaultValue={get("dateTo")} placeholder="To" aria-label="To date" />
         </div>
 
@@ -255,7 +255,7 @@ export function ReportFilterBar({
         <Button type="submit" className="bg-[#183B2D] hover:bg-[#24513D]">
           Apply filters
         </Button>
-        <Button asChild variant="link" className="text-[#718078] hover:text-[#17251E]">
+        <Button asChild variant="link" className="text-[#5E6B63] hover:text-[#17251E]">
           <a href={viewAction}>Reset</a>
         </Button>
         {exportAction && (
@@ -272,9 +272,9 @@ export function ReportFilterBar({
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="block">
-      <Label className="mb-1.5 block text-xs font-medium text-[#718078]">{label}</Label>
+      <Label className="mb-1.5 block text-xs font-medium text-[#5E6B63]">{label}</Label>
       {children}
-      {hint && <span className="mt-1 block text-[10px] text-[#A6AFA4]">{hint}</span>}
+      {hint && <span className="mt-1 block text-[10px] text-[#5E6B63]">{hint}</span>}
     </div>
   );
 }

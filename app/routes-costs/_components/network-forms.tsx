@@ -68,7 +68,7 @@ export function DepotEditor({ depots }: { depots: Depot[] }) {
           {depots.length === 0 ? <li className="p-2 text-gray-500">No depot yet. Routes cannot be computed until one exists.</li> : null}
           {depots.slice((page - 1) * PAGE, page * PAGE).map((d) => (
             <li key={d.id} className="flex items-center justify-between p-2">
-              <span>{d.name}{d.isDefault ? <span className="ml-2 rounded bg-[#E8F3EC] px-1.5 text-[10px] font-semibold text-[#1F7A4D]">Default</span> : null}{!d.isActive ? <span className="ml-2 text-gray-400">inactive</span> : null}</span>
+              <span>{d.name}{d.isDefault ? <span className="ml-2 rounded bg-[#E8F3EC] px-1.5 text-[10px] font-semibold text-[#1F7A4D]">Default</span> : null}{!d.isActive ? <span className="ml-2 text-gray-500">inactive</span> : null}</span>
               <Button size="sm" variant="ghost" type="button" onClick={() => edit(d)}>Edit</Button>
             </li>
           ))}
@@ -109,7 +109,7 @@ export function CorridorEditor({ corridors }: { corridors: Corridor[] }) {
       </form>
       {error ? <p role="alert" className="text-xs text-red-700">{error}</p> : null}
       <table className="w-full text-left text-xs">
-        <thead className="text-[10px] uppercase tracking-wider text-gray-400"><tr><th className="py-2">Corridor</th><th>Description</th><th>Trips</th><th>Status</th><th /></tr></thead>
+        <thead className="text-[10px] uppercase tracking-wider text-gray-500"><tr><th className="py-2">Corridor</th><th>Description</th><th>Trips</th><th>Status</th><th /></tr></thead>
         <tbody className="divide-y divide-gray-100">
           {corridors.length === 0 ? <tr><td colSpan={5} className="py-3 text-gray-500">No corridors yet. Route profitability by corridor needs trips assigned to one.</td></tr> : null}
           {corridors.slice((page - 1) * PAGE, page * PAGE).map((c) => (

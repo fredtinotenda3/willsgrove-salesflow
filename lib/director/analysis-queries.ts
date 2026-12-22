@@ -13,13 +13,11 @@ const H = 3_600_000;
 
 export async function flowEvents(w: Window, includeDemo: boolean): Promise<FlowEvent[]> {
   // A step belongs to an order: demo exclusion goes by the ORDER's flag (picking and dispatch rows do not always carry their own).
-  const demo = includeDemo ? {} : { isDemo: false };
   const demoOrder = includeDemo ? {} : { order: { isDemo: false } };
   const range = { gte: w.from, lt: w.to };
   const orderSel = { id: true, reference: true, customer: { select: { name: true } } } as const;
-  const [approved, started, authorized, departed, delivered] = await Promise.all([
-    prisma.customerOrder.findMany({ where: { approvedAt: range, ...demo }, select: { ...orderSel, receivedAt: true, createdAt: true, approvedAt: true } }),
-    prisma.pickingSession.findMany({ where: { startedAt: range, ...demoOrder }, select: { startedAt: true, order: { select: { ...orderSel, approvedAt: true } } }, orderBy: { startedAt: "asc" } }),
+  const [started, authorized, departed, delivered] = await Promise.all([
+    prisma.pickingSession.findMany({ where: { startedAt: range, ...demoOrder }, select: { startedAt: true, order: { select: { ...orderSel, receivedAt: true, createdAt: true } } }, orderBy: { startedAt: "asc" } }),
     prisma.pickingSession.findMany({ where: { authorizedAt: range, ...demoOrder }, select: { startedAt: true, authorizedAt: true, order: { select: orderSel } } }),
     prisma.dispatchRecord.findMany({ where: { departedAt: range, status: { not: "CANCELLED" }, ...demoOrder }, select: { departedAt: true, pickingSession: { select: { authorizedAt: true } }, order: { select: orderSel } } }),
     prisma.deliveryRecord.findMany({ where: { recordedAt: range, ...(includeDemo ? {} : { dispatchRecord: { order: { isDemo: false } } }) }, select: { recordedAt: true, dispatchRecord: { select: { departedAt: true, order: { select: orderSel } } } } }),
@@ -30,8 +28,7 @@ export async function flowEvents(w: Window, includeDemo: boolean): Promise<FlowE
   const firstStart = new Map<string, (typeof started)[number]>();
   for (const s of started) if (!firstStart.has(s.order.id)) firstStart.set(s.order.id, s);
   return [
-    ...approved.flatMap((o) => ev("approval", o.receivedAt ?? o.createdAt, o.approvedAt, o)),
-    ...[...firstStart.values()].flatMap((s) => ev("to-picking", s.order.approvedAt, s.startedAt, s.order)),
+    ...[...firstStart.values()].flatMap((s) => ev("to-picking", s.order.receivedAt ?? s.order.createdAt, s.startedAt, s.order)),
     ...authorized.flatMap((s) => ev("picking", s.startedAt, s.authorizedAt, s.order)),
     ...departed.flatMap((d) => ev("to-departure", d.pickingSession?.authorizedAt ?? null, d.departedAt, d.order)),
     ...delivered.flatMap((d) => ev("on-road", d.dispatchRecord.departedAt, d.recordedAt, d.dispatchRecord.order)),
@@ -43,9 +40,8 @@ export async function flowWip(now: Date, includeDemo: boolean): Promise<FlowWip>
   const demo = includeDemo ? {} : { isDemo: false };
   const demoOrder = includeDemo ? {} : { order: { isDemo: false } };
   const notOut = { dispatchRecords: { none: { status: { in: ["DEPARTED", "DELIVERED"] as ("DEPARTED" | "DELIVERED")[] } } } };
-  const [approval, toPick, picking, toLeave, onRoad] = await Promise.all([
-    prisma.customerOrder.findMany({ where: { status: { in: ["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL"] }, ...demo }, select: { receivedAt: true, createdAt: true } }),
-    prisma.customerOrder.findMany({ where: { status: "APPROVED", ...notOut, ...demo }, select: { approvedAt: true } }),
+  const [toPick, picking, toLeave, onRoad] = await Promise.all([
+    prisma.customerOrder.findMany({ where: { status: { in: ["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED"] }, ...notOut, ...demo }, select: { receivedAt: true, createdAt: true } }),
     prisma.pickingSession.findMany({ where: { status: { in: ["IN_PROGRESS", "COMPLETED"] }, order: { status: "PICKING", ...(includeDemo ? {} : { isDemo: false }) } }, select: { startedAt: true } }),
     prisma.customerOrder.findMany({ where: { status: "READY_TO_INVOICE", ...notOut, ...demo }, select: { pickingSessions: { where: { authorizedAt: { not: null } }, select: { authorizedAt: true }, orderBy: { authorizedAt: "desc" }, take: 1 } } }),
     prisma.dispatchRecord.findMany({ where: { status: "DEPARTED", deliveryRecord: null, ...demoOrder }, select: { departedAt: true } }),
@@ -55,8 +51,7 @@ export async function flowWip(now: Date, includeDemo: boolean): Promise<FlowWip>
     return t.length ? Math.round(((now.getTime() - Math.min(...t)) / H) * 10) / 10 : null;
   };
   return {
-    approval: { count: approval.length, oldestHours: oldest(approval.map((o) => o.receivedAt ?? o.createdAt)) },
-    "to-picking": { count: toPick.length, oldestHours: oldest(toPick.map((o) => o.approvedAt)) },
+    "to-picking": { count: toPick.length, oldestHours: oldest(toPick.map((o) => o.receivedAt ?? o.createdAt)) },
     picking: { count: picking.length, oldestHours: oldest(picking.map((s) => s.startedAt)) },
     "to-departure": { count: toLeave.length, oldestHours: oldest(toLeave.map((o) => o.pickingSessions[0]?.authorizedAt)) },
     "on-road": { count: onRoad.length, oldestHours: oldest(onRoad.map((d) => d.departedAt)) },
@@ -100,7 +95,7 @@ export async function deliveriesIn(w: Window, includeDemo: boolean): Promise<Del
       id: true,
       outcome: true,
       dispatchRecord: { select: { order: { select: { id: true, reference: true, currency: true, customer: { select: { name: true } } } } } },
-      lines: { select: { acceptedQuantity: true, rejectedQuantity: true, dispatchLine: { select: { dispatchedQuantity: true, orderLine: { select: { approvedUnitPrice: true } } } } } },
+      lines: { select: { acceptedQuantity: true, rejectedQuantity: true, dispatchLine: { select: { dispatchedQuantity: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true } } } } } },
     },
     take: 5000,
   });
@@ -111,7 +106,7 @@ export async function deliveriesIn(w: Window, includeDemo: boolean): Promise<Del
     let rejected = 0;
     let unpriced = 0;
     for (const l of d.lines) {
-      const price = l.dispatchLine.orderLine.approvedUnitPrice;
+      const price = l.dispatchLine.orderLine.approvedUnitPrice ?? l.dispatchLine.orderLine.customerUnitPrice;
       if (price === null || !isUsd) {
         unpriced += 1;
         continue;

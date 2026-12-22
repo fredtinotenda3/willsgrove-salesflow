@@ -98,3 +98,67 @@ export async function creditNotesIn(includeDemo: boolean, localFrom: string, loc
   }
   return { usd: usd.toFixed(2), usdCount, otherCurrency: other };
 }
+
+/**
+ * Milestone 43 -- whether SalesFlow has ever recorded an order approval. No workflow sets `approvedAt` today (orders go
+ * from received to picking), so the "Approved" rung is shown as Unavailable rather than as a zero that looks measured.
+ */
+export async function approvalIsRecorded(includeDemo: boolean): Promise<boolean> {
+  const hit = await prisma.customerOrder.findFirst({ where: { approvedAt: { not: null }, ...(includeDemo ? {} : { isDemo: false }) }, select: { id: true } });
+  return hit !== null;
+}
+
+/** Milestone 43 -- pending approval requests (quotation price exceptions, order and trip approvals), oldest first. */
+export async function pendingApprovalRequests(now: Date, includeDemo: boolean, take = 20) {
+  const rows = await prisma.approvalRequest.findMany({
+    where: { status: "PENDING", ...(includeDemo ? {} : { isDemo: false }) },
+    select: {
+      id: true,
+      module: true,
+      createdAt: true,
+      quotation: { select: { quotationNumber: true, currency: true, total: true, customer: { select: { name: true } } } },
+      customerOrder: { select: { reference: true, customer: { select: { name: true } } } },
+      trip: { select: { reference: true } },
+    },
+    orderBy: { createdAt: "asc" },
+    take,
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    module: r.module,
+    record: r.quotation ? `${r.quotation.quotationNumber} · ${r.quotation.customer.name}` : r.customerOrder ? `${r.customerOrder.reference} · ${r.customerOrder.customer.name}` : r.trip ? r.trip.reference : "Approval request",
+    valueUsd: r.quotation && r.quotation.currency.toUpperCase() === "USD" && r.quotation.total !== null ? r.quotation.total.toFixed(2) : null,
+    ageDays: Math.floor((now.getTime() - r.createdAt.getTime()) / 86_400_000),
+  }));
+}
+
+/**
+ * Milestone 43 -- orders past their requested delivery date (Harare calendar date) and not yet delivered: no delivered
+ * dispatch, not cancelled, rejected or draft. Valued at the order's prices in USD; most valuable first.
+ */
+export async function overdueDeliveries(today: string, includeDemo: boolean, take = 50) {
+  const orders = await prisma.customerOrder.findMany({
+    where: {
+      requestedDeliveryDate: { lt: new Date(`${today}T00:00:00Z`) },
+      status: { notIn: ["CANCELLED", "REJECTED", "DRAFT"] },
+      dispatchRecords: { none: { status: "DELIVERED" } },
+      ...(includeDemo ? {} : { isDemo: false }),
+    },
+    select: { id: true, reference: true, currency: true, requestedDeliveryDate: true, customer: { select: { name: true } }, lines: { select: LINE_SELECT } },
+    take: 500,
+  });
+  const rows = orders.map((o) => {
+    const v = valueLines(o.lines, true);
+    const due = o.requestedDeliveryDate!.toISOString().slice(0, 10);
+    return {
+      id: o.id,
+      reference: o.reference,
+      customer: o.customer.name,
+      due,
+      daysLate: Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${due}T00:00:00Z`)) / 86_400_000),
+      valueUsd: o.currency.toUpperCase() === "USD" && v.unpriced < o.lines.length ? v.value.toFixed(2) : null,
+    };
+  });
+  rows.sort((a, b) => Number(b.valueUsd ?? -1) - Number(a.valueUsd ?? -1) || b.daysLate - a.daysLate);
+  return { total: orders.length, rows: rows.slice(0, take) };
+}

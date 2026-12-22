@@ -75,7 +75,7 @@ export function TableToolbar({ tableId, searchName = "q", searchPlaceholder = "S
       <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
         {search ? <label className="relative min-w-[200px] flex-1 sm:max-w-sm">
           <span className="sr-only">Search</span>
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#7A887F]" aria-hidden />
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#5E6B63]" aria-hidden />
           <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={searchPlaceholder} className="w-full rounded-lg border border-[#D5DCD4] bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#1F7A4D] focus:ring-2 focus:ring-[#1F7A4D]/20" />
         </label> : null}
         {filters.map((f) => (

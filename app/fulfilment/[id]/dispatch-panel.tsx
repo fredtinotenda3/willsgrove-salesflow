@@ -490,7 +490,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
   if (loading && !lines) {
     return (
       <section className="flex items-center justify-center rounded-xl border border-[#E8EBE6] bg-white p-12">
-        <Loader2 size={20} className="animate-spin text-gray-400" />
+        <Loader2 size={20} className="animate-spin text-gray-500" />
       </section>
     );
   }
@@ -514,7 +514,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="text-[15px] font-bold text-[#17251E]">Dispatch</h2>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-gray-500">
                 Only invoiced goods can be dispatched. Lines are pre-filled with the invoiced quantity that has not
                 been dispatched yet. Edit a line if the actual quantity to dispatch now differs, or reset it back
                 to the invoiced amount.
@@ -544,7 +544,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
         )}
 
         {dispatchableLines.length === 0 ? (
-          <p className="px-6 pb-6 text-xs text-gray-400">
+          <p className="px-6 pb-6 text-xs text-gray-500">
             {locked
               ? "This order has been delivered. Dispatch is closed and the record is read-only."
               : awaitingInvoiceLines.length > 0
@@ -557,18 +557,18 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-y border-gray-100 bg-gray-50/70">
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">#</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Code</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Product</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">UOM</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Invoiced, not dispatched</th>
-                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Dispatch now</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">#</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Code</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Product</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">UOM</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Invoiced, not dispatched</th>
+                    <th className="px-6 py-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Dispatch now</th>
                   </tr>
                 </thead>
                 <tbody>
                   {dispatchableLines.map((line) => (
                     <tr key={line.orderLineId} className="border-b border-gray-50">
-                      <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-400">{line.lineNumber}</td>
+                      <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-500">{line.lineNumber}</td>
                       <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-500">{line.sapItemCodeSnapshot ?? "—"}</td>
                       <td className="px-6 py-4 text-xs font-medium text-gray-700">{line.originalProductDescription}</td>
                       <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-500">{line.requestedUnitCode}</td>
@@ -588,7 +588,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
               </table>
             </div>
             <div className="border-t border-gray-100 p-6">
-              <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                 Driver, assistant &amp; vehicle (required to confirm dispatch)
               </p>
               <div className="flex flex-wrap gap-2">
@@ -631,7 +631,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                 onAdvanceDrafts={setAdvanceDrafts}
               />
               {(drivers.length === 0 || assistants.length === 0 || vehicleOptions.length === 0) && (
-                <p className="mt-2 text-[11px] text-gray-400">
+                <p className="mt-2 text-[11px] text-gray-500">
                   No registered {drivers.length === 0 ? "drivers" : assistants.length === 0 ? "assistants" : "vehicles"} found --
                   add them under Settings &rsaquo; Personnel &amp; Vehicles first.
                 </p>
@@ -670,12 +670,12 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                         {outcomeBadge && (
                           <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${outcomeBadge.style}`}>{outcomeBadge.label}</span>
                         )}
-                        <span className="text-xs text-gray-400">
+                        <span className="text-xs text-gray-500">
                           {dispatch.lineCount} line{dispatch.lineCount === 1 ? "" : "s"}
                           {dispatch.vehicleOrCourierReference ? ` · ${dispatch.vehicleOrCourierReference}` : ""}
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] text-gray-400">
+                      <p className="mt-1 text-[11px] text-gray-500">
                         Created {formatDateTime(dispatch.createdAt)}
                         {dispatch.departedAt ? ` · Departed ${formatDateTime(dispatch.departedAt)}` : ""}
                         {dispatch.cancelledAt ? ` · Cancelled ${formatDateTime(dispatch.cancelledAt)}` : ""}
@@ -690,7 +690,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                         </p>
                       )}
                       {(dispatch.driver || dispatch.assistant || dispatch.vehicle) && (
-                        <p className="mt-1 text-[11px] text-gray-400">
+                        <p className="mt-1 text-[11px] text-gray-500">
                           {dispatch.driver ? `Driver: ${dispatch.driver.name}` : "Driver: —"}
                           {" · "}
                           {dispatch.assistant ? `${dispatch.secondAssistant ? "Assistants" : "Assistant"}: ${[dispatch.assistant.name, dispatch.secondAssistant?.name].filter(Boolean).join(" & ")}` : "Assistant: —"}
@@ -764,7 +764,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                   {deliveryFormFor === dispatch.id && (
                     <div className="mt-4 rounded-lg border border-gray-100 bg-gray-50/60 p-4">
                       {!deliveryDetail ? (
-                        <Loader2 size={16} className="animate-spin text-gray-400" />
+                        <Loader2 size={16} className="animate-spin text-gray-500" />
                       ) : deliveryDetail.delivery ? (
                         /* Workflow/Navigation/Performance round, Part 1: read-only view of an
                            ALREADY-recorded delivery -- the saved reason (and every other
@@ -817,7 +817,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                                 <span className="w-56 font-medium text-gray-700">
                                   #{line.lineNumber} {line.originalProductDescription} ({line.dispatchedQuantity})
                                 </span>
-                                <Label className="text-[10px] text-gray-400">
+                                <Label className="text-[10px] text-gray-500">
                                   Accepted
                                   <Input
                                     type="text"
@@ -831,7 +831,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
                                     }
                                    className="ml-1 w-20 h-8 text-xs md:text-xs" />
                                 </Label>
-                                <Label className="text-[10px] text-gray-400">
+                                <Label className="text-[10px] text-gray-500">
                                   Rejected
                                   <Input
                                     type="text"
@@ -982,9 +982,9 @@ function TripAndAdvanceFields({
   return (
     <div className="mt-4 space-y-3 rounded-lg border border-gray-100 bg-gray-50/60 p-4">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Trip</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Trip</p>
         <FormSelect value={effectiveChoice} onValueChange={onTripChoice} options={options} className="mt-1 h-9 w-full max-w-xl text-xs" />
-        <p className="mt-1 text-[11px] text-gray-400">
+        <p className="mt-1 text-[11px] text-gray-500">
           {!crewReady
             ? "Choose the driver, assistant and vehicle first; open trips for that truck and driver appear here."
             : matching.length > 0
@@ -995,7 +995,7 @@ function TripAndAdvanceFields({
       {canRecordCash ? (
         <div>
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Cash advance handed to the crew (optional)</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Cash advance handed to the crew (optional)</p>
             <Button
               type="button"
               variant="outline"
@@ -1007,7 +1007,7 @@ function TripAndAdvanceFields({
             </Button>
           </div>
           {advanceDrafts.length === 0 ? (
-            <p className="mt-1 text-[11px] text-gray-400">No cash recorded. Cash can also be added later on the trip page, before it is settled.</p>
+            <p className="mt-1 text-[11px] text-gray-500">No cash recorded. Cash can also be added later on the trip page, before it is settled.</p>
           ) : (
             <div className="mt-2 space-y-2">
               {advanceDrafts.map((draft, index) => (
@@ -1033,12 +1033,12 @@ function TripAndAdvanceFields({
                   </Button>
                 </div>
               ))}
-              <p className="text-[11px] text-gray-400">Totals stay per currency. An amount above an approval policy&apos;s limit waits for approval and is not counted as issued until approved.</p>
+              <p className="text-[11px] text-gray-500">Totals stay per currency. An amount above an approval policy&apos;s limit waits for approval and is not counted as issued until approved.</p>
             </div>
           )}
         </div>
       ) : (
-        <p className="text-[11px] text-gray-400">Cash advances are recorded by a manager or a user allowed to handle trip cash, on the trip page.</p>
+        <p className="text-[11px] text-gray-500">Cash advances are recorded by a manager or a user allowed to handle trip cash, on the trip page.</p>
       )}
     </div>
   );

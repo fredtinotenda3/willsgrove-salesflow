@@ -89,19 +89,19 @@ export function PriceEditor({ customerId, rows, effectiveCurrency }: Props) {
     <div className="space-y-3">
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#849087]">
+          <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]">
             <tr><th className="px-4 py-2">Product</th><th className="px-4 py-2">Current price</th><th className="px-4 py-2">Source</th><th className="px-4 py-2">Price list</th><th className="px-4 py-2">Customer price ({effectiveCurrency ?? "set currency"})</th><th className="px-4 py-2" /></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.productId} className="border-t border-[#EEF1ED] align-top">
-                <td className="px-4 py-2"><span className="font-mono text-xs text-[#849087]">{r.sapItemCode}</span><div>{r.itemName}{r.unitOfMeasure ? <span className="ml-1 text-xs text-[#849087]">/ {r.unitOfMeasure}</span> : null}</div></td>
+                <td className="px-4 py-2"><span className="font-mono text-xs text-[#5E6B63]">{r.sapItemCode}</span><div>{r.itemName}{r.unitOfMeasure ? <span className="ml-1 text-xs text-[#5E6B63]">/ {r.unitOfMeasure}</span> : null}</div></td>
                 <td className="px-4 py-2 tabular-nums">{r.unitPrice ? formatCurrencyAmount(r.currencyCode, r.unitPrice, 4) : <span className="rounded bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">No price</span>}</td>
                 <td className="px-4 py-2 text-xs">
                   {r.source === "CUSTOMER_OVERRIDE" ? <span className="rounded bg-blue-50 px-2 py-0.5 font-semibold text-blue-800">Customer override</span> : r.source === "PRICE_LIST" ? <span className="rounded bg-gray-100 px-2 py-0.5 font-semibold text-gray-700">Inherited · {r.priceListCode}</span> : "—"}
                   {r.currencyMismatch ? <div className="mt-1 text-amber-700">Override ignored: wrong currency.</div> : null}
                 </td>
-                <td className="px-4 py-2 text-xs tabular-nums text-[#849087]">{r.listPrice ?? "—"}</td>
+                <td className="px-4 py-2 text-xs tabular-nums text-[#5E6B63]">{r.listPrice ?? "—"}</td>
                 <td className="px-4 py-2">
                   <input
                     inputMode="decimal"
@@ -116,12 +116,12 @@ export function PriceEditor({ customerId, rows, effectiveCurrency }: Props) {
                 <td className="px-4 py-2 text-right">{r.source === "CUSTOMER_OVERRIDE" ? <button disabled={busy} onClick={() => removeOverride(r.productId)} className="rounded-lg border border-[#DDE3DC] px-3 py-1 text-xs font-semibold hover:bg-red-50 disabled:opacity-50">Remove override</button> : null}</td>
               </tr>
             ))}
-            {rows.length === 0 ? <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-[#849087]">No products match.</td></tr> : null}
+            {rows.length === 0 ? <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-[#5E6B63]">No products match.</td></tr> : null}
           </tbody>
         </table>
       </div>
       <div className="flex items-center justify-between rounded-lg bg-[#F7F8F6] px-4 py-2">
-        <span className="text-xs text-[#849087]">{dirty.length} unsaved change{dirty.length === 1 ? "" : "s"}. Clear a field to remove that customer&apos;s own price. Saving is all-or-nothing.</span>
+        <span className="text-xs text-[#5E6B63]">{dirty.length} unsaved change{dirty.length === 1 ? "" : "s"}. Clear a field to remove that customer&apos;s own price. Saving is all-or-nothing.</span>
         <button disabled={busy || dirty.length === 0} onClick={saveAll} className="rounded-lg bg-[#173D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">{busy ? "Saving…" : `Save ${dirty.length || ""} change${dirty.length === 1 ? "" : "s"}`}</button>
       </div>
     </div>

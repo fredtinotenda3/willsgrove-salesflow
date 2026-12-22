@@ -253,7 +253,7 @@ export default function CustomerPricingPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <p className="text-xs text-[#89948D]">Workspace / SAP master data / Customer pricing</p>
+            <p className="text-xs text-[#5E6B63]">Workspace / SAP master data / Customer pricing</p>
             <h1 className="mt-1 text-lg font-semibold">Customer pricing</h1>
           </div>
         </header>
@@ -266,7 +266,7 @@ export default function CustomerPricingPage() {
 
           <div className="mb-7">
             <h2 className="text-2xl font-semibold tracking-tight">Assign customer price lists</h2>
-            <p className="mt-1 text-sm text-[#7D8981]">
+            <p className="mt-1 text-sm text-[#5E6B63]">
               SalesFlow has no source data linking a customer to a price list -- the real customer-master export
               doesn&apos;t carry one. Every assignment below is a deliberate choice, made here, one customer at a
               time (or in bulk by filtering to &quot;Unassigned&quot;).
@@ -304,9 +304,9 @@ export default function CustomerPricingPage() {
                   <p className="truncate text-xs font-semibold text-[#315C43]" title={list.name}>
                     {list.code}
                   </p>
-                  <p className="mt-1 text-[11px] text-[#89948D]">{list.currencyCode}</p>
+                  <p className="mt-1 text-[11px] text-[#5E6B63]">{list.currencyCode}</p>
                   <p className="mt-2 text-lg font-semibold">{formatNumber(list.customerCount)}</p>
-                  <p className="text-[11px] text-[#9AA39D]">customer(s) -- {formatNumber(list.entryCount)} price(s)</p>
+                  <p className="text-[11px] text-[#5E6B63]">customer(s) -- {formatNumber(list.entryCount)} price(s)</p>
                 </Link>
               ))}
             </div>
@@ -315,7 +315,7 @@ export default function CustomerPricingPage() {
           {priceLists.length > 0 && (
             <section className="mb-7 rounded-xl border border-[#E8ECE7] bg-white p-5">
               <h3 className="font-semibold">Bulk assign</h3>
-              <p className="mt-1 text-xs text-[#89948D]">
+              <p className="mt-1 text-xs text-[#5E6B63]">
                 Assigns every customer currently matching your search and filter above (not just this page) to one
                 price list in a single action -- the practical way to work through thousands of customers when no
                 import can do it for you.
@@ -420,20 +420,20 @@ export default function CustomerPricingPage() {
             <div className="flex flex-col justify-between gap-4 border-b border-[#E8ECE7] p-5 lg:flex-row lg:items-center">
               <div>
                 <h3 className="font-semibold">All customers</h3>
-                <p className="mt-1 text-xs text-[#89948D]">
+                <p className="mt-1 text-xs text-[#5E6B63]">
                   {pagination ? `${formatNumber(pagination.totalItems)} matching customer accounts` : "Loading customers..."}
                 </p>
               </div>
 
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="flex items-center gap-2 rounded-lg border border-[#E5EAE4] px-3 py-2 sm:w-64">
-                  <Search size={16} className="text-[#89948D]" />
+                  <Search size={16} className="text-[#5E6B63]" />
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Search name or SAP code..."
                     maxLength={100}
-                    className="w-full bg-transparent text-sm outline-none placeholder:text-[#A3ACA6]"
+                    className="w-full bg-transparent text-sm outline-none placeholder:text-[#5E6B63]"
                   />
                 </div>
 
@@ -477,7 +477,7 @@ export default function CustomerPricingPage() {
 
             <div className={`overflow-x-auto transition-opacity ${loading && customers.length > 0 ? "opacity-50" : "opacity-100"}`}>
               <table className="w-full min-w-[760px] text-left">
-                <thead className="bg-[#FAFBF9] text-xs text-[#89948D]">
+                <thead className="bg-[#FAFBF9] text-xs text-[#5E6B63]">
                   <tr>
                     <th className="px-5 py-3 font-medium">Customer</th>
                     <th className="px-5 py-3 font-medium">SAP code</th>
@@ -493,11 +493,11 @@ export default function CustomerPricingPage() {
                           {customer.name}
                         </Link>
                       </td>
-                      <td className="px-5 py-4 font-mono text-xs text-[#7D8981]">{customer.sapCustomerCode ?? "-"}</td>
+                      <td className="px-5 py-4 font-mono text-xs text-[#5E6B63]">{customer.sapCustomerCode ?? "-"}</td>
                       <td className="px-5 py-4">
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                            customer.status === "ACTIVE" ? "bg-[#EAF5EC] text-[#347447]" : "bg-[#F1F2F0] text-[#778078]"
+                            customer.status === "ACTIVE" ? "bg-[#EAF5EC] text-[#347447]" : "bg-[#F1F2F0] text-[#5E6B63]"
                           }`}
                         >
                           {customer.status === "ACTIVE" ? "Active" : "Inactive"}
@@ -518,7 +518,7 @@ export default function CustomerPricingPage() {
                               </option>
                             ))}
                           </select>
-                          {savingId === customer.id && <span className="text-xs text-[#89948D]">Saving...</span>}
+                          {savingId === customer.id && <span className="text-xs text-[#5E6B63]">Saving...</span>}
                           {rowSuccessId === customer.id && <CheckCircle2 size={16} className="text-[#347447]" />}
                         </div>
                         {rowError?.id === customer.id && <p className="mt-1.5 text-xs text-[#9B3B3B]">{rowError.message}</p>}
@@ -528,7 +528,7 @@ export default function CustomerPricingPage() {
 
                   {!loading && !error && customers.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="px-5 py-12 text-center text-sm text-[#89948D]">
+                      <td colSpan={4} className="px-5 py-12 text-center text-sm text-[#5E6B63]">
                         No customers match this search or filter.
                       </td>
                     </tr>
@@ -537,7 +537,7 @@ export default function CustomerPricingPage() {
               </table>
             </div>
 
-            <div className="flex flex-col items-start justify-between gap-3 border-t border-[#E8ECE7] px-5 py-4 text-xs text-[#89948D] sm:flex-row sm:items-center">
+            <div className="flex flex-col items-start justify-between gap-3 border-t border-[#E8ECE7] px-5 py-4 text-xs text-[#5E6B63] sm:flex-row sm:items-center">
               <span>
                 {pagination
                   ? `Showing ${formatNumber(rangeStart)}-${formatNumber(rangeEnd)} of ${formatNumber(pagination.totalItems)} customers`
@@ -565,7 +565,7 @@ export default function CustomerPricingPage() {
               </div>
             </div>
 
-            <p className="flex items-center gap-1.5 border-t border-[#E8ECE7] px-5 py-3 text-xs text-[#9AA39D]">
+            <p className="flex items-center gap-1.5 border-t border-[#E8ECE7] px-5 py-3 text-xs text-[#5E6B63]">
               <DollarSign size={12} />
               Today, a customer&apos;s assigned price list is used to estimate the value of a lost sale when no
               order-line price is already on record (Lost Sales analytics) -- it does not yet set the price on
