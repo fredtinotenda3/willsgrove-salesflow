@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { computeExposureByCurrency } from "@/lib/invoice-claims/financial";
@@ -66,6 +67,16 @@ export type InvoiceTripRow = {
   afterDeliveryCost: string | null;
 };
 
+/**
+ * Milestone 44 -- the same facts, memoised for one server render: the brief and the streamed evidence sections both
+ * read the period's facts, and this makes that one set of queries, not two. Outside a React server render (route
+ * handlers, scripts, tests) `cache` simply calls through.
+ */
+const cachedFacts = cache((fromIso: string, toIso: string, label: string, includeDemo: boolean) => windowFacts({ from: new Date(fromIso), to: new Date(toIso), label }, includeDemo));
+export function factsFor(w: Window, includeDemo: boolean) {
+  return cachedFacts(w.from.toISOString(), w.to.toISOString(), w.label, includeDemo);
+}
+
 export async function windowFacts(w: Window, includeDemo: boolean) {
   const demo = includeDemo ? {} : { isDemo: false };
   const range = { gte: w.from, lt: w.to };
@@ -121,11 +132,20 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
   let requestedValue = ZERO;
   let unavailableValue = ZERO;
   let unpricedLines = 0;
-  const byProduct = new Map<string, { name: string; requestedValue: Prisma.Decimal; unavailableValue: Prisma.Decimal; unit: Set<string> }>();
+  const byProduct = new Map<string, { key: string; name: string; requestedValue: Prisma.Decimal; unavailableValue: Prisma.Decimal; unit: Set<string> }>();
+  // Milestone 44: quantities per product for every line (priced or not), so Supply can show units as well as value.
+  // Quantities in different units are never added: such a product shows no total quantity.
+  const qtyByProduct = new Map<string, { requested: Prisma.Decimal; unavailable: Prisma.Decimal; units: Set<string> }>();
   for (const l of pickingLines) {
     requested = requested.plus(l.requestedQuantity);
     if (l.foundQuantity) found = found.plus(l.foundQuantity);
     if (l.unavailableQuantity) unavailable = unavailable.plus(l.unavailableQuantity);
+    const qKey = l.orderLine.productId ?? l.orderLine.originalProductDescription;
+    const q = qtyByProduct.get(qKey) ?? { requested: ZERO, unavailable: ZERO, units: new Set<string>() };
+    q.requested = q.requested.plus(l.requestedQuantity);
+    q.unavailable = q.unavailable.plus(l.unavailableQuantity ?? ZERO);
+    q.units.add(l.orderLine.requestedUnitCode);
+    qtyByProduct.set(qKey, q);
     const price = l.orderLine.approvedUnitPrice ?? l.orderLine.customerUnitPrice;
     if (price === null || l.orderLine.order.currency !== "USD") {
       unpricedLines += 1;
@@ -136,7 +156,7 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     requestedValue = requestedValue.plus(rv);
     unavailableValue = unavailableValue.plus(uv);
     const key = l.orderLine.productId ?? l.orderLine.originalProductDescription;
-    const p = byProduct.get(key) ?? { name: l.orderLine.product?.itemName ?? l.orderLine.originalProductDescription, requestedValue: ZERO, unavailableValue: ZERO, unit: new Set<string>() };
+    const p = byProduct.get(key) ?? { key, name: l.orderLine.product?.itemName ?? l.orderLine.originalProductDescription, requestedValue: ZERO, unavailableValue: ZERO, unit: new Set<string>() };
     p.requestedValue = p.requestedValue.plus(rv);
     p.unavailableValue = p.unavailableValue.plus(uv);
     p.unit.add(l.orderLine.requestedUnitCode);
@@ -224,7 +244,11 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
       requestedValue: requestedValue.toFixed(2),
       unavailableValue: unavailableValue.toFixed(2),
       unpricedLines,
-      byProduct: [...byProduct.values()].map((p) => ({ name: p.name, requestedValue: Number(p.requestedValue.toFixed(2)), unavailableValue: Number(p.unavailableValue.toFixed(2)), units: [...p.unit].join(", ") })).sort((a, b) => b.unavailableValue - a.unavailableValue || b.requestedValue - a.requestedValue),
+      byProduct: [...byProduct.values()].map((p) => {
+        const q = qtyByProduct.get(p.key);
+        const oneUnit = q !== undefined && q.units.size === 1;
+        return { name: p.name, requestedValue: Number(p.requestedValue.toFixed(2)), unavailableValue: Number(p.unavailableValue.toFixed(2)), units: [...p.unit].join(", "), requestedQty: oneUnit ? Number(q.requested.toFixed(4)) : null, unavailableQty: oneUnit ? Number(q.unavailable.toFixed(4)) : null };
+      }).sort((a, b) => b.unavailableValue - a.unavailableValue || b.requestedValue - a.requestedValue),
     },
     deliveries: {
       count: deliveries.length,

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { fixtureAllowed, fixtureBriefing } from "@/lib/director/fixture";
 import { DirectorBriefView } from "../_components/director-brief";
 import { ControlBar, DirectorAnalysisView } from "@/components/briefing/sections";
+import { PrintBrief } from "@/components/briefing/print-brief";
 
 /**
  * Milestone 42 -- DEVELOPMENT ONLY. Renders the Director briefing from invented sample data so the layout can be
@@ -32,6 +33,10 @@ export default function DirectorFixturePage() {
       />
       <DirectorBriefView brief={brief} title={title} />
       <DirectorAnalysisView a={analysis} />
+      <section aria-label="Print layout (sample)" className="rounded-xl border border-dashed border-stone-300 bg-white p-6">
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-stone-600">Print layout (one A4 page)</p>
+        <PrintBrief brief={brief} insights={analysis.insights} periodLabel={title} comparisonLabel="Monday 14 Dec (sample)" generatedAt="2026-12-21T12:00:00.000Z" />
+      </section>
     </main>
   );
 }

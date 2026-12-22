@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { buildDirectorReport } from "@/lib/director/build";
@@ -6,6 +7,8 @@ import { loadPriceActor } from "@/lib/pricing/guard";
 import { isDirectorView, resolveDirectorPeriod } from "@/lib/director/period";
 import { DirectorShell } from "../_components/director-shell";
 import { DirectorReportView } from "../_components/report-view";
+import { DirectorEvidence } from "../_components/evidence";
+import { DirectorAnalysisSkeleton } from "@/components/briefing/sections";
 
 /**
  * Milestone 18 -- one Director tab: a business day (mon..sun) or the weekly
@@ -33,7 +36,16 @@ export default async function DirectorViewPage({ params, searchParams }: { param
   const report = await buildDirectorReport(view, anchor, now, false, { canSeeCosts });
   return (
     <DirectorShell view={view} weekStart={weekStart} anchor={anchor} showSunday={false}>
-      <DirectorReportView report={report} />
+      <DirectorReportView
+        report={report}
+        evidence={
+          report.future ? null : (
+            <Suspense fallback={<DirectorAnalysisSkeleton />}>
+              <DirectorEvidence view={view} anchor={anchor} nowIso={report.generatedAt} canSeeCosts={canSeeCosts} />
+            </Suspense>
+          )
+        }
+      />
     </DirectorShell>
   );
 }

@@ -16,6 +16,10 @@ import type { Basis } from "@/lib/director/brief";
 export const MIN_FLOW_SAMPLE = 5;
 export const MIN_ROUTE_TRIPS = 3;
 export const LOOKBACK_DAYS = 28;
+/** Milestone 44: a customer-and-product pair counts as a repeat shortage from this many different orders. */
+export const MIN_REPEAT_ORDERS = 2;
+/** Milestone 44: an abnormal-trip-cost insight needs this many trips with a cost per drop in the lookback. */
+export const MIN_TRIP_COST_SAMPLE = 8;
 
 const usd = (v: number) => `USD ${v.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (v: string | number | null | undefined) => {
@@ -135,9 +139,20 @@ export type ShortLine = {
   /** USD unit price, null when unpriced or another currency. */
   priceUsd: number | null;
 };
-export type ProductTotals = { name: string; requestedValue: number; unavailableValue: number; units: string };
+export type ProductTotals = { name: string; requestedValue: number; unavailableValue: number; units: string; requestedQty?: number | null; unavailableQty?: number | null };
 
-export type SupplyProduct = { name: string; units: string; requestedValue: number; unavailableValue: number; availability: number | null; ordersShort: number; evidence: Evidence };
+export type SupplyProduct = {
+  name: string;
+  units: string;
+  requestedValue: number;
+  unavailableValue: number;
+  /** Milestone 44: quantities, only when every line of the product uses one unit (never added across units). */
+  requestedQty: number | null;
+  unavailableQty: number | null;
+  availability: number | null;
+  ordersShort: number;
+  evidence: Evidence;
+};
 export type Supply = {
   availabilityRate: number | null;
   requestedValue: number;
@@ -159,6 +174,8 @@ export function buildSupply(i: { availabilityRate: number | null; requestedValue
         units: p.units,
         requestedValue: p.requestedValue,
         unavailableValue: p.unavailableValue,
+        requestedQty: p.requestedQty ?? null,
+        unavailableQty: p.unavailableQty ?? null,
         availability: p.requestedValue > 0 ? round1(((p.requestedValue - p.unavailableValue) / p.requestedValue) * 100) : null,
         ordersShort: new Set(lines.map((l) => l.orderId)).size,
         evidence: evidence(
@@ -169,6 +186,34 @@ export function buildSupply(i: { availabilityRate: number | null; requestedValue
     })
     .sort((a, b) => b.unavailableValue - a.unavailableValue || b.ordersShort - a.ordersShort);
   return { availabilityRate: i.availabilityRate, requestedValue: num(i.requestedValue), unavailableValue: num(i.unavailableValue), unpricedLines: i.unpricedLines, products, shortLines: i.shortLines.length };
+}
+
+export type RepeatShortage = { customer: string; product: string; orders: number; lines: number; shortUsd: number; unpricedLines: number; evidence: Evidence };
+
+/**
+ * Milestone 44: the same product short for the same customer on MIN_REPEAT_ORDERS or more different orders over the
+ * lookback. A customer who keeps getting short on one product is the case management can act on (stock, substitute,
+ * or tell the customer), so it is listed separately from the period's product totals.
+ */
+export function buildRepeatShortages(lines: readonly ShortLine[]): RepeatShortage[] {
+  const groups = new Map<string, ShortLine[]>();
+  for (const l of lines) {
+    const k = `${l.customer}\u0000${l.product}`;
+    groups.set(k, [...(groups.get(k) ?? []), l]);
+  }
+  return [...groups.values()]
+    .map((ls) => ({ ls, orders: new Set(ls.map((l) => l.orderId)).size }))
+    .filter((g) => g.orders >= MIN_REPEAT_ORDERS)
+    .map(({ ls, orders }) => ({
+      customer: ls[0].customer,
+      product: ls[0].product,
+      orders,
+      lines: ls.length,
+      shortUsd: Math.round(ls.reduce((s, l) => s + (l.priceUsd === null ? 0 : l.unavailable * l.priceUsd), 0) * 100) / 100,
+      unpricedLines: ls.filter((l) => l.priceUsd === null).length,
+      evidence: evidence(["Order", "Requested", "Short"], ls.map((l) => ({ cells: [l.reference, `${l.requested} ${l.unit}`, `${l.unavailable} ${l.unit}`], href: `/orders/${l.orderId}` }))),
+    }))
+    .sort((a, b) => b.orders - a.orders || b.shortUsd - a.shortUsd || a.customer.localeCompare(b.customer));
 }
 
 // ------------------------------------------------------------------------------------------------------- trips and routes
@@ -191,6 +236,9 @@ export type TripInput = {
   missingCostLines: number;
   missingPriceLines: number;
   costBreakdown: { label: string; amount: string }[];
+  /** Milestone 44: distance -- odometer when recorded, else the routed estimate. */
+  km?: number | null;
+  kmBasis?: "ACTUAL" | "ESTIMATED" | null;
 };
 
 export type TripRow = {
@@ -210,9 +258,32 @@ export type TripRow = {
   basis: Basis;
   note: string;
   evidence: Evidence | null;
+  /** Milestone 44: distance and its basis (odometer = Actual, routed = Estimated); null when unknown. */
+  km: number | null;
+  kmBasis: Basis | null;
+  /** Trip cash cost (incl. vehicle hire) per drop and per km; null without cost permission, cost or distance. */
+  costPerDropUsd: number | null;
+  costPerKmUsd: number | null;
+  /** Basis of the per-km figure: the weaker of the cost basis and the distance basis. */
+  costPerKmBasis: Basis | null;
 };
 
 export type RouteRow = { corridor: string; trips: number; completeTrips: number; salesUsd: number; contributionUsd: number | null; medianMarginPct: number | null; enough: boolean };
+
+function perUnitCosts(t: TripInput, canSeeCosts: boolean): Pick<TripRow, "km" | "kmBasis" | "costPerDropUsd" | "costPerKmUsd" | "costPerKmBasis"> {
+  const km = t.km !== undefined && t.km !== null && t.km > 0 ? t.km : null;
+  const kmBasis: Basis | null = km === null ? null : t.kmBasis === "ACTUAL" ? "ACTUAL" : "ESTIMATED";
+  const cost = canSeeCosts && t.tripCost !== null ? num(t.tripCost) : null;
+  const costBasis: Basis = t.basis === "SETTLED" ? "SETTLED" : "PROVISIONAL";
+  return {
+    km,
+    kmBasis,
+    costPerDropUsd: cost !== null && t.drops > 0 ? Math.round((cost / t.drops) * 100) / 100 : null,
+    costPerKmUsd: cost !== null && km !== null ? Math.round((cost / km) * 100) / 100 : null,
+    // An estimated distance makes the per-km figure an estimate, whatever the cost basis.
+    costPerKmBasis: cost !== null && km !== null ? (kmBasis === "ESTIMATED" ? "ESTIMATED" : costBasis) : null,
+  };
+}
 
 function tripBasis(t: TripInput): Basis {
   if (t.status === "NOT_COMPUTED") return "MISSING";
@@ -250,6 +321,7 @@ export function buildTrips(trips: readonly TripInput[], canSeeCosts: boolean): {
       basis: canSeeCosts ? basis : "UNAVAILABLE",
       note: canSeeCosts ? note : "Costs hidden: needs the prices permission.",
       evidence: canSeeCosts ? evidence(["Trip cost item", "Amount"], t.costBreakdown.map((c) => ({ cells: [c.label, usd(num(c.amount))], href: `/trips/${t.tripId}` }))) : null,
+      ...perUnitCosts(t, canSeeCosts),
     };
   });
   const groups = new Map<string, TripRow[]>();
@@ -276,7 +348,83 @@ export function buildTrips(trips: readonly TripInput[], canSeeCosts: boolean): {
 // ------------------------------------------------------------------------------------------------- customers and products
 
 export type InvoiceRowIn = { invoiceNumber: string; orderId: string | null; orderReference: string | null; customer: string; currency: string; invoiceTotal: string | null };
-export type DeliveryIn = { deliveryId: string; orderId: string; reference: string; customer: string; outcome: string; dispatchedUsd: number; rejectedUsd: number; unpricedLines: number };
+export type DeliveryIn = {
+  deliveryId: string;
+  orderId: string;
+  reference: string;
+  customer: string;
+  outcome: string;
+  dispatchedUsd: number;
+  rejectedUsd: number;
+  unpricedLines: number;
+  /** Milestone 44: accepted value, and one entry per line with a rejection (reason as recorded, may be blank). */
+  acceptedUsd?: number;
+  rejections?: { reason: string | null; quantity: number; unit: string; valueUsd: number | null; product: string }[];
+};
+
+export type DeliveryOutcomes = {
+  deliveries: number;
+  dispatchedUsd: number;
+  acceptedUsd: number;
+  rejectedUsd: number;
+  /** Accepted ÷ dispatched value; null with nothing priced dispatched. */
+  acceptedPct: number | null;
+  unpricedLines: number;
+  reasons: { reason: string; lines: number; valueUsd: number; unpricedLines: number; evidence: Evidence }[];
+};
+
+const NO_REASON = "No reason recorded";
+
+/**
+ * Milestone 44: how deliveries went -- the accepted share of the value dispatched, and the recorded rejection reasons
+ * grouped as written (case and spacing ignored). A blank reason is shown as such, never guessed.
+ */
+export function buildDeliveryOutcomes(deliveries: readonly DeliveryIn[]): DeliveryOutcomes {
+  const dispatched = deliveries.reduce((a, d) => a + d.dispatchedUsd, 0);
+  const accepted = deliveries.reduce((a, d) => a + (d.acceptedUsd ?? 0), 0);
+  const rejected = deliveries.reduce((a, d) => a + d.rejectedUsd, 0);
+  const groups = new Map<string, { label: string; rows: { d: DeliveryIn; r: NonNullable<DeliveryIn["rejections"]>[number] }[] }>();
+  for (const d of deliveries)
+    for (const r of d.rejections ?? []) {
+      const label = r.reason && r.reason.trim() ? r.reason.trim().replace(/\s+/g, " ") : NO_REASON;
+      const key = label.toLowerCase();
+      const g = groups.get(key) ?? { label, rows: [] };
+      g.rows.push({ d, r });
+      groups.set(key, g);
+    }
+  const reasons = [...groups.values()]
+    .map((g) => ({
+      reason: g.label,
+      lines: g.rows.length,
+      valueUsd: Math.round(g.rows.reduce((a, x) => a + (x.r.valueUsd ?? 0), 0) * 100) / 100,
+      unpricedLines: g.rows.filter((x) => x.r.valueUsd === null).length,
+      evidence: evidence(["Order", "Customer", "Product", "Rejected", "Value"], g.rows.map(({ d, r }) => ({ cells: [d.reference, d.customer, r.product, `${r.quantity} ${r.unit}`, r.valueUsd === null ? "no USD price" : usd(r.valueUsd)], href: `/orders/${d.orderId}` }))),
+    }))
+    .sort((a, b) => b.valueUsd - a.valueUsd || b.lines - a.lines);
+  return {
+    deliveries: deliveries.length,
+    dispatchedUsd: Math.round(dispatched * 100) / 100,
+    acceptedUsd: Math.round(accepted * 100) / 100,
+    rejectedUsd: Math.round(rejected * 100) / 100,
+    acceptedPct: dispatched > 0 ? round1((accepted / dispatched) * 100) : null,
+    unpricedLines: deliveries.reduce((a, d) => a + d.unpricedLines, 0),
+    reasons,
+  };
+}
+
+/** Milestone 44: trips right now, by stage (live, whichever period is shown). */
+export type TripStatusNow = {
+  planned: number;
+  /** Planned trips whose planned departure time has passed. */
+  lateToLeave: number;
+  out: number;
+  /** Hours since the longest-running trip on the road left; null with none out. */
+  oldestOutHours: number | null;
+  backNotSettled: number;
+  /** Back, and past the settlement deadline set in Settings. */
+  settlementOverdue: number;
+  settlementDueHours: number;
+};
 
 export type CustomerRow = {
   customer: string;
@@ -288,7 +436,24 @@ export type CustomerRow = {
   rejectionPct: number | null;
   shortUsd: number;
   evidence: Evidence;
+  /** Milestone 44, from Customer intelligence: days since the last qualifying SAP invoice (as of the period end). */
+  daysSinceLastInvoice?: number | null;
+  /** Milestone 44, from Customer intelligence: open claims as of the period end. */
+  openClaims?: number | null;
 };
+
+export type CustomerRecency = { daysSinceLastInvoice: number | null; openClaims: number };
+
+/** Milestone 44: add the Customer intelligence recency and open-claims figures to the period's customer rows. */
+export function withRecency(rows: readonly CustomerRow[], recency: ReadonlyMap<string, CustomerRecency>): CustomerRow[] {
+  return rows.map((r) => {
+    const x = recency.get(r.customer);
+    return { ...r, daysSinceLastInvoice: x ? x.daysSinceLastInvoice : null, openClaims: x ? x.openClaims : null };
+  });
+}
+
+/** Milestone 44, from Product intelligence: a product invoiced for less (USD) than in the period before. */
+export type ProductDecline = { product: string; sapItemCode: string; productId: string | null; currentUsd: number; previousUsd: number; declineUsd: number };
 
 export function buildCustomers(invoices: readonly InvoiceRowIn[], deliveries: readonly DeliveryIn[], shortLines: readonly ShortLine[]): CustomerRow[] {
   const names = new Set([...invoices.map((i) => i.customer), ...deliveries.map((d) => d.customer), ...shortLines.map((l) => l.customer)]);
@@ -321,7 +486,17 @@ export function buildCustomers(invoices: readonly InvoiceRowIn[], deliveries: re
 
 // -------------------------------------------------------------------------------------------------------------- insights
 
-export type InsightRule = { id: string; title: string; rule: string; minSample: string; needsCosts: boolean; evidenceQuery: string };
+export type InsightRule = {
+  id: string;
+  title: string;
+  rule: string;
+  minSample: string;
+  needsCosts: boolean;
+  evidenceQuery: string;
+  /** Milestone 44: why the pattern matters, and what management could look at -- fixed text, never generated. */
+  whyItMatters: string;
+  consider: string;
+};
 
 export const INSIGHT_RULES: InsightRule[] = [
   {
@@ -331,6 +506,8 @@ export const INSIGHT_RULES: InsightRule[] = [
     minSample: "At least 10 orders whose picking started in the 28 days.",
     needsCosts: false,
     evidenceQuery: "First picking session per order started in the 28 days ending with this period; time = picking startedAt − order receivedAt.",
+    whyItMatters: "Every hour before picking is an hour less to find stock and still deliver on the customer's date.",
+    consider: "Who starts picking and when: a cut-off time for same-day picking, or starting picking as orders arrive rather than in one batch.",
   },
   {
     id: "customer-rejections",
@@ -338,7 +515,9 @@ export const INSIGHT_RULES: InsightRule[] = [
     rule: "A customer rejected 10% or more of the USD value dispatched to them over the last 28 days.",
     minSample: "At least 4 recorded deliveries to that customer in the 28 days.",
     needsCosts: false,
-    evidenceQuery: "Delivery records in the 28 days; rejected quantity × approved price ÷ dispatched quantity × approved price, per customer.",
+    evidenceQuery: "Delivery records in the 28 days; rejected quantity × order price ÷ dispatched quantity × order price, per customer (USD orders).",
+    whyItMatters: "Rejected goods have already cost buying, picking and transport, and usually come back as a claim or a write-off.",
+    consider: "The rejection reasons in Trips and delivery, and whether quality, ripeness or quantities sent match what this customer accepts.",
   },
   {
     id: "product-short",
@@ -347,6 +526,8 @@ export const INSIGHT_RULES: InsightRule[] = [
     minSample: "At least 3 different orders.",
     needsCosts: false,
     evidenceQuery: "Picking lines with unavailableQuantity > 0 in picking sessions started in the 28 days, grouped by product.",
+    whyItMatters: "A product that is short again and again is a lost sale the business can see coming.",
+    consider: "Buying or growing more of it, agreeing a substitute with the customers who order it, or telling customers before picking.",
   },
   {
     id: "route-low-contribution",
@@ -355,10 +536,37 @@ export const INSIGHT_RULES: InsightRule[] = [
     minSample: "At least 4 fully costed trips on that corridor in the 28 days.",
     needsCosts: true,
     evidenceQuery: "Trips that left in the 28 days, contribution from the Director contribution method (lib/contribution), complete trips only.",
+    whyItMatters: "A route that keeps little after goods and trip cost may not pay for the overheads that Contribution leaves out.",
+    consider: "Drop density on the route, a minimum order for its customers, the prices on that route, or combining it with another.",
+  },
+  {
+    id: "trip-cost-outlier",
+    title: "A trip cost far more per drop than usual",
+    rule: "A trip that left in this period cost twice or more the median cash cost per drop of trips in the last 28 days.",
+    minSample: "At least 8 trips with a cost and at least one drop in the 28 days.",
+    needsCosts: true,
+    evidenceQuery: "Trip cash cost (fuel, tolls, allowances, vehicle hire) ÷ drops, for trips that left in the 28 days ending with this period.",
+    whyItMatters: "An unusual trip cost is either a real problem (a breakdown, a detour, a hired truck) or a recording mistake; both change Contribution.",
+    consider: "Open the trip: check the cost lines and the drops recorded, and whether the cash advance was settled correctly.",
   },
 ];
 
-export type Insight = { ruleId: string; title: string; finding: string; rule: string; minSample: string; sample: number; evidenceQuery: string; evidence: Evidence };
+export type Insight = {
+  ruleId: string;
+  title: string;
+  finding: string;
+  rule: string;
+  minSample: string;
+  sample: number;
+  evidenceQuery: string;
+  evidence: Evidence;
+  /** Milestone 44: money involved, with its basis; null when the pattern has no honest money figure. */
+  impactUsd: number | null;
+  impactBasis: Basis;
+  impactLabel: string;
+  whyItMatters: string;
+  consider: string;
+};
 
 export type InsightInputs = {
   /** "Waiting to pick" steps (received → picking started) over the lookback. */
@@ -366,14 +574,16 @@ export type InsightInputs = {
   deliveries: DeliveryIn[];
   shortLines: ShortLine[];
   trips: TripRow[] | null;
+  /** Milestone 44: trips that left in the period itself (the abnormal-cost rule looks at these against the lookback). */
+  periodTrips?: TripRow[] | null;
 };
 
 export function buildInsights(i: InsightInputs, canSeeCosts: boolean): Insight[] {
   const out: Insight[] = [];
   const rule = (id: string) => INSIGHT_RULES.find((r) => r.id === id)!;
-  const make = (id: string, finding: string, sample: number, ev: Evidence): Insight => {
+  const make = (id: string, finding: string, sample: number, ev: Evidence, impact: { usd: number | null; basis: Basis; label: string } = { usd: null, basis: "UNAVAILABLE", label: "No money figure for this pattern" }): Insight => {
     const r = rule(id);
-    return { ruleId: id, title: r.title, finding, rule: r.rule, minSample: r.minSample, sample, evidenceQuery: r.evidenceQuery, evidence: ev };
+    return { ruleId: id, title: r.title, finding, rule: r.rule, minSample: r.minSample, sample, evidenceQuery: r.evidenceQuery, evidence: ev, impactUsd: impact.usd, impactBasis: impact.basis, impactLabel: impact.label, whyItMatters: r.whyItMatters, consider: r.consider };
   };
 
   const appr = i.starts.filter((e) => e.end.getTime() >= e.start.getTime());
@@ -403,7 +613,8 @@ export function buildInsights(i: InsightInputs, canSeeCosts: boolean): Insight[]
         "customer-rejections",
         `${customer} rejected ${round1(pct)}% (${usd(rejected)} of ${usd(dispatched)}) of what was delivered over ${ds.length} deliveries in the last 28 days.`,
         ds.length,
-        evidence(["Order", "Outcome", "Rejected"], ds.map((d) => ({ cells: [d.reference, d.outcome.replaceAll("_", " ").toLowerCase(), usd(d.rejectedUsd)], href: `/orders/${d.orderId}` })))
+        evidence(["Order", "Outcome", "Rejected"], ds.map((d) => ({ cells: [d.reference, d.outcome.replaceAll("_", " ").toLowerCase(), usd(d.rejectedUsd)], href: `/orders/${d.orderId}` }))),
+        { usd: Math.round(rejected * 100) / 100, basis: "ACTUAL", label: "Rejected at delivery, at order prices" }
       )
     );
   }
@@ -420,7 +631,8 @@ export function buildInsights(i: InsightInputs, canSeeCosts: boolean): Insight[]
         "product-short",
         `${product} was short on ${orders} different orders in the last 28 days${value > 0 ? ` (${usd(value)} not supplied)` : ""}.`,
         orders,
-        evidence(["Order", "Customer", "Short"], ls.map((l) => ({ cells: [l.reference, l.customer, `${l.unavailable} ${l.unit}`], href: `/orders/${l.orderId}` })))
+        evidence(["Order", "Customer", "Short"], ls.map((l) => ({ cells: [l.reference, l.customer, `${l.unavailable} ${l.unit}`], href: `/orders/${l.orderId}` }))),
+        { usd: value > 0 ? Math.round(value * 100) / 100 : null, basis: value > 0 ? (ls.some((l) => l.priceUsd === null) ? "ESTIMATED" : "ACTUAL") : "MISSING", label: value > 0 ? "Not supplied, at order prices" : "Short lines have no USD price" }
       )
     );
   }
@@ -438,9 +650,28 @@ export function buildInsights(i: InsightInputs, canSeeCosts: boolean): Insight[]
           "route-low-contribution",
           `Fully costed trips on ${corridor} kept a median of ${round1(m)}% of their selling value after goods and trip cost (${ts.length} trips, last 28 days).`,
           ts.length,
-          evidence(["Trip", "Date", "Sales", "Contribution", "Margin"], ts.map((t) => ({ cells: [t.reference, t.date, usd(t.salesUsd), usd(t.contributionUsd ?? 0), `${t.marginPct}%`], href: `/trips/${t.tripId}` })))
+          evidence(["Trip", "Date", "Sales", "Contribution", "Margin"], ts.map((t) => ({ cells: [t.reference, t.date, usd(t.salesUsd), usd(t.contributionUsd ?? 0), `${t.marginPct}%`], href: `/trips/${t.tripId}` }))),
+          { usd: Math.round(ts.reduce((a, t) => a + (t.contributionUsd ?? 0), 0) * 100) / 100, basis: ts.some((t) => t.basis === "PROVISIONAL") ? "PROVISIONAL" : "SETTLED", label: "Contribution of these trips together" }
         )
       );
+    }
+
+    // Abnormal trip cost: a period trip at twice or more the lookback median cost per drop.
+    const sample = i.trips.filter((t) => t.costPerDropUsd !== null);
+    if (sample.length >= MIN_TRIP_COST_SAMPLE) {
+      const med = median(sample.map((t) => t.costPerDropUsd!))!;
+      for (const t of i.periodTrips ?? []) {
+        if (t.costPerDropUsd === null || med <= 0 || t.costPerDropUsd < 2 * med) continue;
+        out.push(
+          make(
+            "trip-cost-outlier",
+            `${t.reference} (${t.date}, ${t.corridor}) cost ${usd(t.costPerDropUsd)} per drop over ${t.drops} drop(s), against a 28-day median of ${usd(med)} per drop.`,
+            sample.length,
+            evidence(["Trip cost item", "Amount"], (t.evidence?.rows ?? []).map((r) => ({ cells: r.cells, href: `/trips/${t.tripId}` }))),
+            { usd: Math.round((t.costPerDropUsd - med) * t.drops * 100) / 100, basis: t.basis === "SETTLED" ? "SETTLED" : "PROVISIONAL", label: "Above the median per drop, on this trip" }
+          )
+        );
+      }
     }
   }
   return out;

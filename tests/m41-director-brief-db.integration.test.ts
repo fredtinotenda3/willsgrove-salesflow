@@ -93,17 +93,22 @@ describe.skipIf(!RUN)("M41 Director briefing on the database", () => {
     expect(noCosts.brief!.sentences.some((s) => s.text.startsWith("Contribution"))).toBe(false);
     expect(noCosts.brief!.needsYou.some((r) => r.kind === "missing-costs")).toBe(false);
 
-    // M42: the evidence sections come with the briefing, and follow the same cost permission.
-    expect(withCosts.analysis).toBeDefined();
-    expect(withCosts.analysis!.flow.stages.map((st) => st.key)).toEqual(["to-picking", "picking", "to-departure", "on-road"]);
-    expect(withCosts.analysis!.canSeeCosts).toBe(true);
-    expect(noCosts.analysis!.canSeeCosts).toBe(false);
-    expect(noCosts.analysis!.trips.every((t) => t.contributionUsd === null && t.goodsCostUsd === null)).toBe(true);
-    expect(noCosts.analysis!.insights.some((i) => i.ruleId === "route-low-contribution")).toBe(false);
+    // M42/M44: the evidence sections are built on their own (streamed by the page) and follow the same cost permission.
+    const { buildDirectorAnalysis } = await import("@/lib/director/analysis-build");
+    const aCosts = (await buildDirectorAnalysis("mon", "2025-06-16", now, true, true))!;
+    const aNoCosts = (await buildDirectorAnalysis("mon", "2025-06-16", now, true, false))!;
+    expect(aCosts.flow.stages.map((st) => st.key)).toEqual(["to-picking", "picking", "to-departure", "on-road"]);
+    expect(aCosts.canSeeCosts).toBe(true);
+    expect(aNoCosts.canSeeCosts).toBe(false);
+    expect(aNoCosts.trips.every((t) => t.contributionUsd === null && t.goodsCostUsd === null && t.costPerDropUsd === null && t.costPerKmUsd === null)).toBe(true);
+    expect(aNoCosts.insights.some((i) => i.ruleId === "route-low-contribution" || i.ruleId === "trip-cost-outlier")).toBe(false);
+    // M44: the reused intelligence reports and the live trip status are part of the sections.
+    expect(Array.isArray(aCosts.productDeclines.rows)).toBe(true);
+    expect(aCosts.tripStatus.settlementDueHours).toBeGreaterThanOrEqual(0);
+    expect(aCosts.deliveries.deliveries).toBeGreaterThanOrEqual(0);
 
-    // The Excel export path builds neither.
+    // The Excel export path builds no brief.
     const exportReport = await buildDirectorReport("mon", "2025-06-16", now, true);
     expect(exportReport.brief).toBeUndefined();
-    expect(exportReport.analysis).toBeUndefined();
   });
 });

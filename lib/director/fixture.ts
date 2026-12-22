@@ -1,5 +1,5 @@
 import { buildBrief, buildCompleteness, buildLadder, buildMoney, buildNeedsYou, type DirectorBrief } from "@/lib/director/brief";
-import { buildCustomers, buildFlow, buildInsights, buildSupply, buildTrips, type DeliveryIn, type FlowEvent, type ShortLine, type TripInput } from "@/lib/director/analysis";
+import { buildCustomers, buildDeliveryOutcomes, buildFlow, buildInsights, buildRepeatShortages, buildSupply, buildTrips, withRecency, type DeliveryIn, type FlowEvent, type ShortLine, type TripInput } from "@/lib/director/analysis";
 import type { DirectorAnalysis } from "@/lib/director/analysis-build";
 
 /**
@@ -65,7 +65,7 @@ export function fixtureBriefing(): { brief: DirectorBrief; analysis: DirectorAna
     { orderId: "fx-o4", reference: "ORD-SAMPLE-0004", customer: CUSTOMERS[3], product: "Sample Cabbage", unit: "EA", requested: 20, found: 12, unavailable: 8, priceUsd: 1.2 },
     { orderId: "fx-o3", reference: "ORD-SAMPLE-0003", customer: CUSTOMERS[2], product: "Sample Tomatoes", unit: "KG", requested: 100, found: 60, unavailable: 40, priceUsd: 1.85 },
   ];
-  const supply = buildSupply({ availabilityRate: 95.9, requestedValue: "5230.00", unavailableValue: "214.60", unpricedLines: 0, byProduct: [{ name: "Sample Tomatoes", requestedValue: 900, unavailableValue: 74, units: "KG" }, { name: "Sample Cabbage", requestedValue: 420, unavailableValue: 39.6, units: "EA" }], shortLines: shorts });
+  const supply = buildSupply({ availabilityRate: 95.9, requestedValue: "5230.00", unavailableValue: "214.60", unpricedLines: 0, byProduct: [{ name: "Sample Tomatoes", requestedValue: 900, unavailableValue: 74, units: "KG", requestedQty: 486, unavailableQty: 40 }, { name: "Sample Cabbage", requestedValue: 420, unavailableValue: 39.6, units: "EA", requestedQty: 350, unavailableQty: 33 }], shortLines: shorts });
 
   const trip = (n: number, corridor: string, tsp: number, tpp: number, cost: number | null, status: TripInput["status"], basis: TripInput["basis"]): TripInput => ({
     tripId: `fx-t${n}`,
@@ -85,10 +85,23 @@ export function fixtureBriefing(): { brief: DirectorBrief; analysis: DirectorAna
     missingCostLines: status === "PARTIAL" ? 3 : 0,
     missingPriceLines: 0,
     costBreakdown: cost === null ? [] : [{ label: "Fuel", amount: (cost * 0.6).toFixed(2) }, { label: "Tolls", amount: (cost * 0.15).toFixed(2) }, { label: "Allowances", amount: (cost * 0.25).toFixed(2) }],
+    km: n === 5 ? null : 120 + n * 35,
+    kmBasis: n % 2 ? "ACTUAL" : "ESTIMATED",
   });
   const trips = buildTrips([trip(1, "Sample North", 1800, 1250, 160, "COMPLETE", "SETTLED"), trip(2, "Sample North", 1400, 1010, 140, "COMPLETE", "PROVISIONAL"), trip(3, "Sample West", 1350, 980, 120, "COMPLETE", "PROVISIONAL"), trip(4, "Sample West", 700, 400, 90, "PARTIAL", "PROVISIONAL"), trip(5, "Sample East", 300, 0, null, "NOT_COMPUTED", null)], true);
 
-  const deliveries: DeliveryIn[] = [0, 1, 2, 3, 4].map((i) => ({ deliveryId: `fx-d${i}`, orderId: `fx-o${i + 1}`, reference: `ORD-SAMPLE-${String(i + 1).padStart(4, "0")}`, customer: i < 4 ? CUSTOMERS[0] : CUSTOMERS[1], outcome: i === 1 ? "PARTIALLY_REJECTED" : "ACCEPTED_IN_FULL", dispatchedUsd: 300, rejectedUsd: i === 1 ? 160 : 0, unpricedLines: 0 }));
+  const deliveries: DeliveryIn[] = [0, 1, 2, 3, 4].map((i) => ({
+    deliveryId: `fx-d${i}`,
+    orderId: `fx-o${i + 1}`,
+    reference: `ORD-SAMPLE-${String(i + 1).padStart(4, "0")}`,
+    customer: i < 4 ? CUSTOMERS[0] : CUSTOMERS[1],
+    outcome: i === 1 || i === 3 ? "PARTIALLY_REJECTED" : "ACCEPTED_IN_FULL",
+    dispatchedUsd: 300,
+    acceptedUsd: i === 1 ? 140 : i === 3 ? 276 : 300,
+    rejectedUsd: i === 1 ? 160 : i === 3 ? 24 : 0,
+    unpricedLines: 0,
+    rejections: i === 1 ? [{ reason: "Over-ripe (sample)", quantity: 40, unit: "KG", valueUsd: 160, product: "Sample Tomatoes" }] : i === 3 ? [{ reason: null, quantity: 20, unit: "EA", valueUsd: 24, product: "Sample Cabbage" }] : [],
+  }));
   const invoices = [0, 1, 2, 3].map((i) => ({ invoiceNumber: `SAMPLE-INV-${i + 1}`, orderId: `fx-o${i + 1}`, orderReference: `ORD-SAMPLE-000${i + 1}`, customer: CUSTOMERS[i], currency: "USD", invoiceTotal: (1500 - i * 200).toFixed(2) }));
 
   const analysis: DirectorAnalysis = {
@@ -96,7 +109,11 @@ export function fixtureBriefing(): { brief: DirectorBrief; analysis: DirectorAna
     supply,
     trips: trips.trips,
     routes: trips.routes,
-    customers: buildCustomers(invoices, deliveries, shorts),
+    repeatShortages: buildRepeatShortages([...shorts, { ...shorts[0], orderId: "fx-o9", reference: "ORD-SAMPLE-0009" }]),
+    tripStatus: { planned: 2, lateToLeave: 1, out: 3, oldestOutHours: 9.5, backNotSettled: 2, settlementOverdue: 1, settlementDueHours: 48 },
+    deliveries: buildDeliveryOutcomes(deliveries),
+    customers: withRecency(buildCustomers(invoices, deliveries, shorts), new Map([[CUSTOMERS[0], { daysSinceLastInvoice: 0, openClaims: 1 }], [CUSTOMERS[1], { daysSinceLastInvoice: 6, openClaims: 0 }]])),
+    productDeclines: { previousFrom: "2026-12-20", previousTo: "2026-12-20", rows: [{ product: "Sample Butternut", sapItemCode: "SAMPLE-ITEM-1", productId: null, currentUsd: 120, previousUsd: 410, declineUsd: 290 }] },
     insights: buildInsights({ starts: [], deliveries, shortLines: shorts, trips: trips.trips }, true),
     lookback: { from: new Date(T0 - 28 * 86_400_000).toISOString(), to: new Date(T0).toISOString() },
     canSeeCosts: true,

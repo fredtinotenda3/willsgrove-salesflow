@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import {
   AlertTriangle,
   Download,
-  ArrowRight,
   Lightbulb,
   Printer,
   Route,
@@ -20,12 +19,17 @@ import {
   METHODOLOGY,
   MIN_FLOW_SAMPLE,
   MIN_ROUTE_TRIPS,
+  MIN_REPEAT_ORDERS,
+  LOOKBACK_DAYS,
   hoursLabel,
+  type TripStatusNow,
   type Evidence,
   type Flow,
   type Insight,
 } from "@/lib/director/analysis";
 import { BasisChip } from "@/components/briefing/primitives";
+import type { Basis } from "@/lib/director/brief";
+import { CollapsibleSection } from "@/components/briefing/collapsible-section";
 
 /**
  * Milestone 42 -- the briefing's evidence sections. Server components; drill-downs are native <details> so they work
@@ -129,12 +133,12 @@ export function ShowLines({
 }) {
   if (!evidence || evidence.total === 0) return null;
   return (
-    <details className="group mt-1">
+    <details className="group/lines mt-1">
       <summary className="inline-flex min-h-[32px] cursor-pointer list-none items-center gap-1 rounded text-xs font-semibold text-[#1F5135] underline decoration-[#1F5135]/30 underline-offset-2 hover:decoration-[#1F5135] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F5135]">
-        <span className="group-open:hidden">
+        <span className="group-open/lines:hidden">
           {label} ({evidence.total})
         </span>
-        <span className="hidden group-open:inline">Hide the lines</span>
+        <span className="hidden group-open/lines:inline">Hide the lines</span>
       </summary>
       <div className="mt-2 overflow-x-auto rounded-lg border border-stone-200">
         <table className="w-full text-left text-xs">
@@ -181,35 +185,25 @@ export function ShowLines({
   );
 }
 
-function SectionCard({
-  id,
-  icon: Icon,
-  title,
-  lead,
-  children,
-}: {
-  id: string;
-  icon: typeof Timer;
-  title: string;
-  lead: string;
-  children: ReactNode;
-}) {
+function SectionCard({ id, icon: Icon, title, lead, children, phoneOpen = false }: { id: string; icon: typeof Timer; title: string; lead: string; children: ReactNode; phoneOpen?: boolean }) {
   return (
-    <section
+    <CollapsibleSection
       id={id}
-      aria-labelledby={`${id}-h`}
+      labelledBy={`${id}-h`}
+      phoneOpen={phoneOpen}
       className="scroll-mt-28 rounded-xl border border-stone-200 bg-white p-4 sm:p-5"
+      summary={
+        <>
+          <h2 id={`${id}-h`} className="flex items-center gap-2 text-base font-bold text-[#17251E]">
+            <Icon className="h-4 w-4 text-[#1F5135]" aria-hidden />
+            {title}
+          </h2>
+          <p className="mt-0.5 text-xs text-stone-600">{lead}</p>
+        </>
+      }
     >
-      <h2
-        id={`${id}-h`}
-        className="flex items-center gap-2 text-base font-bold text-[#17251E]"
-      >
-        <Icon className="h-4 w-4 text-[#1F5135]" aria-hidden />
-        {title}
-      </h2>
-      <p className="mt-0.5 text-xs text-stone-500">{lead}</p>
       <div className="mt-4">{children}</div>
-    </section>
+    </CollapsibleSection>
   );
 }
 
@@ -408,209 +402,54 @@ export function FlowSection({ flow, scope }: { flow: Flow; scope: string }) {
 
 // ---------------------------------------------------------------------------------------------------------------- supply
 
-export function SupplySection({
-  a,
-  scope,
-}: {
-  a: DirectorAnalysis;
-  scope: string;
-}) {
-  const s = a.supply;
+const qty = (v: number | null, unit: string) => (v === null ? "—" : `${v.toLocaleString("en-GB", { maximumFractionDigits: 2 })} ${unit}`);
+
+function Stat({ label, value, note, basis }: { label: string; value: string; note?: string; basis?: Basis | null }) {
   return (
-    <SectionCard
-      id="b-supply"
-      icon={PackageX}
-      title="Supply"
-      lead={`What could not be supplied at picking ${scope}, by product, valued at order prices (USD).`}
-    >
+    <div className="rounded-lg border border-stone-200 p-3">
+      <dt className="text-xs font-semibold text-stone-600">{label}</dt>
+      <dd className="mt-1 flex flex-wrap items-center gap-2 text-lg font-bold tabular-nums text-stone-900">
+        {value}
+        {basis ? <BasisChip basis={basis} /> : null}
+      </dd>
+      {note ? <dd className="text-[11px] text-stone-600">{note}</dd> : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------- supply
+
+export function SupplySection({ a, scope }: { a: DirectorAnalysis; scope: string }) {
+  const s = a.supply;
+  const valueBasis: Basis = s.unpricedLines ? "ESTIMATED" : "ACTUAL";
+  return (
+    <SectionCard id="b-supply" icon={PackageX} title="Supply reliability" lead={`What could not be supplied at picking ${scope}, by product (value at order prices, USD; quantity where one unit is used), and repeat shortages for the same customer.`}>
       <dl className="mb-4 grid gap-2 sm:grid-cols-3">
-        {[
-          [
-            "Availability at picking",
-            s.availabilityRate === null
-              ? "No picking"
-              : `${s.availabilityRate}%`,
-            "found ÷ requested quantity",
-          ],
-          [
-            "Value requested",
-            usd(s.requestedValue),
-            s.unpricedLines
-              ? `${s.unpricedLines} picking line(s) without a USD price are not valued`
-              : "Every picking line has a USD price",
-          ],
-          [
-            "Value not supplied",
-            usd(s.unavailableValue),
-            `${s.shortLines} short line(s)`,
-          ],
-        ].map(([k, v, note]) => (
-          <div key={k} className="rounded-lg border border-stone-200 p-3">
-            <dt className="text-xs font-semibold text-stone-600">{k}</dt>
-            <dd className="mt-1 text-lg font-bold tabular-nums text-stone-900">
-              {v}
-            </dd>
-            <dd className="text-[11px] text-stone-500">{note}</dd>
-          </div>
-        ))}
+        <Stat label="Availability at picking" value={s.availabilityRate === null ? "No picking" : `${s.availabilityRate}%`} note="found ÷ requested quantity" basis={s.availabilityRate === null ? null : "ACTUAL"} />
+        <Stat label="Value requested" value={usd(s.requestedValue)} note={s.unpricedLines ? `${s.unpricedLines} picking line(s) without a USD price are not valued` : "Every picking line has a USD price"} basis={valueBasis} />
+        <Stat label="Value not supplied" value={usd(s.unavailableValue)} note={`${s.shortLines} short line(s)`} basis={valueBasis} />
       </dl>
       <DataTable
-        columns={[
-          "Product",
-          "Orders short",
-          "Requested",
-          "Not supplied",
-          "Availability (value)",
-        ]}
+        columns={["Product", "Orders short", "Requested", "Not supplied", "Value requested", "Value not supplied", "Availability (value)"]}
         empty={`Nothing was short at picking ${scope}.`}
         rows={s.products.slice(0, 15).map((p) => ({
           key: p.name,
           drill: p.evidence,
-          cells: [
-            <span key="p" className="font-semibold text-stone-900">
-              {p.name}
-              <span className="block text-[11px] font-normal text-stone-500">
-                {p.units}
-              </span>
-            </span>,
-            String(p.ordersShort),
-            usd(p.requestedValue),
-            usd(p.unavailableValue),
-            pct(p.availability),
-          ],
+          cells: [<span key="p" className="font-semibold text-stone-900">{p.name}<span className="block text-[11px] font-normal text-stone-600">{p.units}</span></span>, String(p.ordersShort), qty(p.requestedQty, p.units), qty(p.unavailableQty, p.units), usd(p.requestedValue), usd(p.unavailableValue), pct(p.availability)],
         }))}
       />
-      {s.products.length > 15 ? (
-        <p className="mt-2 text-xs text-stone-500">
-          {s.products.length - 15} more product(s) in Full detail →
-          Availability.
-        </p>
-      ) : null}
-    </SectionCard>
-  );
-}
+      {s.products.length > 15 ? <p className="mt-2 text-xs text-stone-600">{s.products.length - 15} more product(s) in the Excel export.</p> : null}
 
-// ------------------------------------------------------------------------------------------------------- trips and routes
-
-export function TripsSection({
-  a,
-  scope,
-}: {
-  a: DirectorAnalysis;
-  scope: string;
-}) {
-  const c = a.canSeeCosts;
-  return (
-    <SectionCard
-      id="b-trips"
-      icon={Truck}
-      title="Trips and routes"
-      lead={`Trips that left ${scope}. Contribution = selling value − buying cost − trip cash cost; only fully costed trips are added. Overheads are not deducted.`}
-    >
-      {!c ? (
-        <p className="mb-3 text-xs text-stone-500">
-          Cost, margin and contribution are hidden: they need the prices
-          permission.
-        </p>
-      ) : null}
-      <DataTable
-        columns={
-          c
-            ? [
-                "Trip",
-                "Drops",
-                "Sales",
-                "Goods cost",
-                "Trip cost",
-                "Contribution",
-                "Margin",
-                "Basis",
-              ]
-            : ["Trip", "Drops", "Sales", "Basis"]
-        }
-        empty={`No trip left ${scope}.`}
-        rows={a.trips.map((t) => ({
-          key: t.tripId,
-          drill: t.evidence,
-          cells: [
-            <span key="t">
-              <Link
-                href={`/trips/${t.tripId}`}
-                className="font-semibold text-[#1F5135] hover:underline"
-              >
-                {t.reference}
-              </Link>
-              <span className="block text-[11px] text-stone-500">
-                {t.date} · {t.corridor} · {t.vehicle} · {t.driver}
-              </span>
-              <span className="block text-[11px] text-stone-500">{t.note}</span>
-            </span>,
-            String(t.drops),
-            usd(t.salesUsd),
-            ...(c
-              ? [
-                  usd(t.goodsCostUsd),
-                  usd(t.tripCostUsd),
-                  t.contributionUsd === null ? (
-                    <span key="c" className="text-stone-500">
-                      not computed
-                    </span>
-                  ) : (
-                    <span
-                      key="c"
-                      className={
-                        t.contributionUsd < 0
-                          ? "font-semibold text-red-700"
-                          : "font-semibold"
-                      }
-                    >
-                      {usd(t.contributionUsd)}
-                    </span>
-                  ),
-                  pct(t.marginPct),
-                ]
-              : []),
-            <BasisChip key="b" basis={t.basis} />,
-          ],
-        }))}
-      />
-      <h3 className="mt-5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-600">
-        <Route className="h-3.5 w-3.5" aria-hidden />
-        By corridor
-      </h3>
+      <h3 className="mt-6 text-xs font-bold uppercase tracking-wider text-stone-700">Repeat shortages, last {LOOKBACK_DAYS} days</h3>
+      <p className="mt-0.5 text-xs text-stone-600">The same product short for the same customer on {MIN_REPEAT_ORDERS} or more different orders.</p>
       <div className="mt-2">
         <DataTable
-          columns={
-            c
-              ? [
-                  "Corridor",
-                  "Trips",
-                  "Fully costed",
-                  "Sales",
-                  "Contribution (costed)",
-                  "Median margin",
-                ]
-              : ["Corridor", "Trips", "Sales"]
-          }
-          empty="No trips."
-          rows={a.routes.map((r) => ({
-            key: r.corridor,
-            cells: c
-              ? [
-                  r.corridor,
-                  String(r.trips),
-                  String(r.completeTrips),
-                  usd(r.salesUsd),
-                  usd(r.contributionUsd),
-                  r.enough ? (
-                    `${r.medianMarginPct}%`
-                  ) : (
-                    <span key="m" className="text-stone-500">
-                      too few (under {MIN_ROUTE_TRIPS})
-                    </span>
-                  ),
-                ]
-              : [r.corridor, String(r.trips), usd(r.salesUsd)],
+          columns={["Customer and product", "Orders", "Lines", "Value not supplied"]}
+          empty={`No customer was short of the same product on ${MIN_REPEAT_ORDERS} or more orders in the last ${LOOKBACK_DAYS} days.`}
+          rows={a.repeatShortages.slice(0, 10).map((r) => ({
+            key: `${r.customer}-${r.product}`,
+            drill: r.evidence,
+            cells: [<span key="c"><span className="font-semibold text-stone-900">{r.customer}</span><span className="block text-xs text-stone-600">{r.product}</span></span>, String(r.orders), String(r.lines), <span key="v">{usd(r.shortUsd)}{r.unpricedLines ? <span className="block text-[11px] text-stone-600">+{r.unpricedLines} line(s) without a USD price</span> : null}</span>],
           }))}
         />
       </div>
@@ -618,60 +457,141 @@ export function TripsSection({
   );
 }
 
+// ------------------------------------------------------------------------------------------------------- trips and routes
+
+function TripStatusStrip({ s }: { s: TripStatusNow }) {
+  const items: { label: string; value: number; note: string; alert?: boolean }[] = [
+    { label: "Planned", value: s.planned, note: s.lateToLeave ? `${s.lateToLeave} past their planned departure` : "none late to leave", alert: s.lateToLeave > 0 },
+    { label: "On the road", value: s.out, note: s.oldestOutHours === null ? "none out" : `longest out ${hoursLabel(s.oldestOutHours)}` },
+    // The deadline comes from Settings (trips.settlementDueHours); 0 means a trip is due for settlement on return.
+    { label: "Back, not settled", value: s.backNotSettled, note: `${s.settlementOverdue ? `${s.settlementOverdue} overdue · ` : ""}settlement ${s.settlementDueHours === 0 ? "due on return" : `due ${s.settlementDueHours} h after return`}`, alert: s.settlementOverdue > 0 },
+  ];
+  return (
+    <dl className="grid gap-2 sm:grid-cols-3" aria-label="Trips right now">
+      {items.map((i) => (
+        <div key={i.label} className={`rounded-lg border p-3 ${i.alert ? "border-amber-300 bg-amber-50/60" : "border-stone-200"}`}>
+          <dt className="text-xs font-semibold text-stone-600">{i.label} <span className="font-normal">(now)</span></dt>
+          <dd className="mt-1 text-lg font-bold tabular-nums text-stone-900">{i.value}</dd>
+          <dd className={`flex items-center gap-1 text-[11px] ${i.alert ? "font-semibold text-amber-900" : "text-stone-600"}`}>
+            {i.alert ? <AlertTriangle className="h-3 w-3" aria-hidden /> : null}
+            {i.note}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function TripsSection({ a, scope }: { a: DirectorAnalysis; scope: string }) {
+  const c = a.canSeeCosts;
+  const d = a.deliveries;
+  return (
+    <SectionCard id="b-trips" icon={Truck} title="Trips and delivery" lead={`Trips now; trips that left ${scope} with their Contribution (selling value − buying cost − trip cash cost, overheads not deducted), cost per drop and per km; and how deliveries ${scope} went.`}>
+      <TripStatusStrip s={a.tripStatus} />
+      {!c ? <p className="mt-3 text-xs text-stone-600">Cost, margin, contribution and cost per drop or km are hidden: they need the prices permission.</p> : null}
+      <div className="mt-4">
+        <DataTable
+          columns={c ? ["Trip", "Drops", "Sales", "Trip cost", "Contribution", "Margin", "Per drop", "Per km", "Basis"] : ["Trip", "Drops", "Sales", "Basis"]}
+          empty={`No trip left ${scope}.`}
+          rows={a.trips.map((t) => ({
+            key: t.tripId,
+            drill: t.evidence,
+            cells: [
+              <span key="t">
+                <Link href={`/trips/${t.tripId}`} className="font-semibold text-[#1F5135] hover:underline">{t.reference}</Link>
+                <span className="block text-[11px] text-stone-600">{t.date} · {t.corridor} · {t.vehicle} · {t.driver}</span>
+                <span className="block text-[11px] text-stone-600">{t.note}</span>
+              </span>,
+              String(t.drops),
+              usd(t.salesUsd),
+              ...(c
+                ? [
+                    usd(t.tripCostUsd),
+                    t.contributionUsd === null ? <span key="c" className="text-stone-600">not computed</span> : <span key="c" className={t.contributionUsd < 0 ? "font-semibold text-red-700" : "font-semibold"}>{usd(t.contributionUsd)}</span>,
+                    pct(t.marginPct),
+                    usd(t.costPerDropUsd),
+                    t.costPerKmUsd === null ? <span key="k" className="text-stone-600">{t.km === null ? "no distance" : "—"}</span> : <span key="k">{usd(t.costPerKmUsd)}<span className="block text-[11px] text-stone-600">{t.km} km {t.kmBasis === "ACTUAL" ? "(odometer)" : "(routed estimate)"}</span></span>,
+                  ]
+                : []),
+              <BasisChip key="b" basis={t.basis} />,
+            ],
+          }))}
+        />
+      </div>
+      <h3 className="mt-5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-700"><Route className="h-3.5 w-3.5" aria-hidden />By corridor</h3>
+      <div className="mt-2">
+        <DataTable
+          columns={c ? ["Corridor", "Trips", "Fully costed", "Sales", "Contribution (costed)", "Median margin"] : ["Corridor", "Trips", "Sales"]}
+          empty="No trips."
+          rows={a.routes.map((r) => ({
+            key: r.corridor,
+            cells: c ? [r.corridor, String(r.trips), String(r.completeTrips), usd(r.salesUsd), usd(r.contributionUsd), r.enough ? `${r.medianMarginPct}%` : <span key="m" className="text-stone-600">too few (under {MIN_ROUTE_TRIPS})</span>] : [r.corridor, String(r.trips), usd(r.salesUsd)],
+          }))}
+        />
+      </div>
+
+      <h3 className="mt-6 text-xs font-bold uppercase tracking-wider text-stone-700">Deliveries {scope}</h3>
+      {d.deliveries === 0 ? (
+        <p className="mt-2 text-sm text-stone-600">No delivery was recorded {scope}.</p>
+      ) : (
+        <>
+          <dl className="mt-2 grid gap-2 sm:grid-cols-3">
+            <Stat label="Deliveries recorded" value={String(d.deliveries)} basis="ACTUAL" />
+            <Stat label="Accepted share of value" value={d.acceptedPct === null ? "—" : `${d.acceptedPct}%`} note={`${usd(d.acceptedUsd)} of ${usd(d.dispatchedUsd)} dispatched`} basis={d.acceptedPct === null ? "MISSING" : d.unpricedLines ? "ESTIMATED" : "ACTUAL"} />
+            <Stat label="Rejected at delivery" value={usd(d.rejectedUsd)} note={d.unpricedLines ? `${d.unpricedLines} line(s) without a USD price not valued` : "at order prices"} basis={d.unpricedLines ? "ESTIMATED" : "ACTUAL"} />
+          </dl>
+          <div className="mt-3">
+            <DataTable
+              columns={["Rejection reason (as recorded)", "Lines", "Value rejected"]}
+              empty={`Nothing was rejected ${scope}.`}
+              rows={d.reasons.map((r) => ({ key: r.reason, drill: r.evidence, cells: [<span key="r" className={r.reason === "No reason recorded" ? "italic text-stone-600" : "font-semibold text-stone-900"}>{r.reason}</span>, String(r.lines), <span key="v">{usd(r.valueUsd)}{r.unpricedLines ? <span className="block text-[11px] text-stone-600">+{r.unpricedLines} unpriced</span> : null}</span>] }))}
+            />
+          </div>
+        </>
+      )}
+    </SectionCard>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------- customers and products
 
-export function CustomersSection({
-  a,
-  scope,
-}: {
-  a: DirectorAnalysis;
-  scope: string;
-}) {
+export function CustomersSection({ a, scope }: { a: DirectorAnalysis; scope: string }) {
+  const pd = a.productDeclines;
   return (
-    <SectionCard
-      id="b-customers"
-      icon={Users}
-      title="Customers and products"
-      lead={`Who was invoiced and delivered to ${scope}, what they rejected and what we could not supply them. Products are in Supply above.`}
-    >
+    <SectionCard id="b-customers" icon={Users} title="Customers and products" lead={`Who was invoiced and delivered to ${scope}, what they rejected and what we could not supply them, with how recently each last bought (Customer intelligence). Products buying less come from Product intelligence.`}>
       <DataTable
-        columns={[
-          "Customer",
-          "Invoices",
-          "Invoiced (USD)",
-          "Deliveries",
-          "Rejected",
-          "Rejected share",
-          "Not supplied",
-        ]}
+        columns={["Customer", "Invoices", "Invoiced (USD)", "Deliveries", "Rejected", "Rejected share", "Not supplied", "Last invoice", "Open claims"]}
         empty={`No invoices, deliveries or shortages ${scope}.`}
         rows={a.customers.slice(0, 20).map((r) => ({
           key: r.customer,
           drill: r.evidence,
           cells: [
-            <span key="c" className="font-semibold text-stone-900">
-              {r.customer}
-              {r.otherCurrencyInvoices ? (
-                <span className="block text-[11px] font-normal text-stone-500">
-                  +{r.otherCurrencyInvoices} invoice(s) in other currencies, not
-                  added
-                </span>
-              ) : null}
-            </span>,
+            <span key="c" className="font-semibold text-stone-900">{r.customer}{r.otherCurrencyInvoices ? <span className="block text-[11px] font-normal text-stone-600">+{r.otherCurrencyInvoices} invoice(s) in other currencies, not added</span> : null}</span>,
             String(r.invoices),
             usd(r.invoicedUsd),
             String(r.deliveries),
             usd(r.rejectedUsd),
             pct(r.rejectionPct),
             usd(r.shortUsd),
+            r.daysSinceLastInvoice === null || r.daysSinceLastInvoice === undefined ? "—" : r.daysSinceLastInvoice === 0 ? "today" : `${r.daysSinceLastInvoice} d ago`,
+            r.openClaims === null || r.openClaims === undefined ? "—" : String(r.openClaims),
           ],
         }))}
       />
-      {a.customers.length > 20 ? (
-        <p className="mt-2 text-xs text-stone-500">
-          {a.customers.length - 20} more customer(s) in Full detail.
-        </p>
-      ) : null}
+      {a.customers.length > 20 ? <p className="mt-2 text-xs text-stone-600">{a.customers.length - 20} more customer(s) in Customer intelligence.</p> : null}
+
+      <h3 className="mt-6 text-xs font-bold uppercase tracking-wider text-stone-700">Products invoiced for less than before (USD)</h3>
+      <p className="mt-0.5 text-xs text-stone-600">
+        {pd.previousFrom ? `Product intelligence rule: invoiced value ${scope} below the ${pd.previousFrom} to ${pd.previousTo} period of the same length.` : "The period before could not be worked out, so nothing is compared."}{" "}
+        <Link href="/reports/product-intelligence" className="font-semibold text-[#1F5135] underline underline-offset-2">Product intelligence</Link>
+      </p>
+      <div className="mt-2">
+        <DataTable
+          columns={["Product", "Before", "Now", "Drop"]}
+          empty="No product was invoiced for less than in the period before."
+          rows={pd.rows.map((r) => ({ key: r.sapItemCode, cells: [<span key="p" className="font-semibold text-stone-900">{r.product}<span className="block text-[11px] font-normal text-stone-600">{r.sapItemCode}</span></span>, usd(r.previousUsd), usd(r.currentUsd), <span key="d" className="font-semibold text-red-700">−{usd(r.declineUsd)}</span>] }))}
+        />
+      </div>
     </SectionCard>
   );
 }
@@ -681,21 +601,24 @@ export function CustomersSection({
 export function InsightCard({ i }: { i: Insight }) {
   return (
     <li className="rounded-lg border border-amber-200 bg-amber-50/60 p-3">
-      <p className="flex items-start gap-2 text-sm font-semibold text-stone-900">
-        <Lightbulb
-          className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
-          aria-hidden
-        />
-        <span>{i.title}</span>
-      </p>
-      <p className="mt-1 text-sm text-stone-800">{i.finding}</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="flex items-start gap-2 text-sm font-semibold text-stone-900">
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden />
+          <span>{i.title}</span>
+        </p>
+        <div className="text-right">
+          {i.impactUsd !== null ? <span className="text-sm font-bold tabular-nums text-stone-900">{usd(i.impactUsd)}</span> : null} <BasisChip basis={i.impactBasis} />
+          <p className="text-[11px] text-stone-600">{i.impactLabel}</p>
+        </div>
+      </div>
+      <p className="mt-1 text-sm text-stone-800"><span className="font-semibold">What happened: </span>{i.finding}</p>
+      <p className="mt-1 text-sm text-stone-800"><span className="font-semibold">Why it matters: </span>{i.whyItMatters}</p>
+      <p className="mt-1 text-sm text-stone-800"><span className="font-semibold">What management could consider: </span>{i.consider}</p>
       <dl className="mt-2 grid gap-1 text-[11px] text-stone-600 sm:grid-cols-[auto_1fr] sm:gap-x-3">
         <dt className="font-semibold">Rule</dt>
         <dd>{i.rule}</dd>
         <dt className="font-semibold">Minimum sample</dt>
-        <dd>
-          {i.minSample} This one: {i.sample}.
-        </dd>
+        <dd>{i.minSample} This one: {i.sample}.</dd>
         <dt className="font-semibold">Evidence query</dt>
         <dd>{i.evidenceQuery}</dd>
       </dl>
@@ -706,39 +629,27 @@ export function InsightCard({ i }: { i: Insight }) {
 
 export function InsightsSection({ a }: { a: DirectorAnalysis }) {
   return (
-    <SectionCard
-      id="b-insights"
-      icon={Lightbulb}
-      title="Insights"
-      lead="Patterns over the 28 days ending with this period. Each appears only when its written rule and minimum sample hold."
-    >
-      {a.insights.length === 0 ? (
-        <p className="text-sm text-stone-600">
-          No rule was met with enough evidence. Nothing is shown rather than a
-          guess.
-        </p>
-      ) : (
-        <ul className="space-y-3">
-          {a.insights.map((i, n) => (
-            <InsightCard key={`${i.ruleId}-${n}`} i={i} />
-          ))}
-        </ul>
-      )}
+    <SectionCard id="b-insights" icon={Lightbulb} title="Insights" lead={`Patterns over the ${LOOKBACK_DAYS} days ending with this period. Each appears only when its written rule and minimum sample hold.`}>
+      {a.insights.length === 0 ? <p className="text-sm text-stone-600">No rule was met with enough evidence. Nothing is shown rather than a guess.</p> : <ul className="space-y-3">{a.insights.map((i, n) => <InsightCard key={`${i.ruleId}-${n}`} i={i} />)}</ul>}
     </SectionCard>
   );
 }
 
 // ----------------------------------------------------------------------------------------------------------- methodology
 
+/** Milestone 44: collapsed by default -- the definitions are there when wanted, not in the way. */
 export function MethodologySection({ canSeeCosts }: { canSeeCosts: boolean }) {
   return (
-    <SectionCard
-      id="b-method"
-      icon={ScrollText}
-      title="How these figures are made"
-      lead="Definitions, bases and the rules behind every insight."
-    >
-      <dl className="grid gap-x-6 gap-y-2 text-sm md:grid-cols-[180px_1fr]">
+    <details id="b-method" className="group/method scroll-mt-28 rounded-xl border border-stone-200 bg-white p-4 sm:p-5">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E] [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="flex items-center gap-2 text-base font-bold text-[#17251E]"><ScrollText className="h-4 w-4 text-[#1F5135]" aria-hidden />How these figures are made</span>
+          <span className="mt-0.5 block text-xs text-stone-600">Definitions, bases and the rules behind every insight.</span>
+        </span>
+        <span className="text-xs font-semibold text-stone-600 group-open/method:hidden">Show</span>
+        <span className="hidden text-xs font-semibold text-stone-600 group-open/method:inline">Hide</span>
+      </summary>
+      <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm md:grid-cols-[180px_1fr]">
         {METHODOLOGY.map((m) => (
           <div key={m.term} className="contents">
             <dt className="font-semibold text-stone-900">{m.term}</dt>
@@ -746,19 +657,15 @@ export function MethodologySection({ canSeeCosts }: { canSeeCosts: boolean }) {
           </div>
         ))}
       </dl>
-      <h3 className="mt-4 text-xs font-bold uppercase tracking-wider text-stone-600">
-        Insight rules
-      </h3>
+      <h3 className="mt-4 text-xs font-bold uppercase tracking-wider text-stone-700">Insight rules</h3>
       <ul className="mt-2 space-y-2 text-sm">
         {INSIGHT_RULES.filter((r) => canSeeCosts || !r.needsCosts).map((r) => (
           <li key={r.id} className="rounded-lg border border-stone-200 p-2.5">
-            <span className="font-semibold text-stone-900">{r.title}.</span>{" "}
-            <span className="text-stone-700">{r.rule}</span>{" "}
-            <span className="text-stone-500">{r.minSample}</span>
+            <span className="font-semibold text-stone-900">{r.title}.</span> <span className="text-stone-700">{r.rule}</span> <span className="text-stone-600">{r.minSample}</span>
           </li>
         ))}
       </ul>
-    </SectionCard>
+    </details>
   );
 }
 
@@ -772,14 +679,21 @@ export function DirectorAnalysisView({ a }: { a: DirectorAnalysis }) {
       <CustomersSection a={a} scope={scope} />
       <InsightsSection a={a} />
       <MethodologySection canSeeCosts={a.canSeeCosts} />
-      <p className="text-right text-xs text-stone-500">
-        <a
-          href="#detail"
-          className="inline-flex items-center gap-1 font-semibold text-[#1F5135]"
-        >
-          Full detail below <ArrowRight className="h-3 w-3" aria-hidden />
-        </a>
-      </p>
+    </div>
+  );
+}
+
+/** Milestone 44: what shows while the evidence sections stream in -- same shapes, no numbers, no layout jump. */
+export function DirectorAnalysisSkeleton() {
+  return (
+    <div className="space-y-5" aria-busy="true" aria-label="Loading the evidence sections">
+      {["Flow", "Supply reliability", "Trips and delivery", "Customers and products", "Insights"].map((t) => (
+        <div key={t} className="rounded-xl border border-stone-200 bg-white p-4 sm:p-5">
+          <p className="text-base font-bold text-[#17251E]">{t}</p>
+          <div className="mt-3 h-4 w-2/3 rounded bg-stone-100 motion-safe:animate-pulse" />
+          <div className="mt-2 h-24 rounded bg-stone-100 motion-safe:animate-pulse" />
+        </div>
+      ))}
     </div>
   );
 }

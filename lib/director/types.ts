@@ -6,7 +6,6 @@
  */
 import type { DirectorView } from "@/lib/director/period";
 import type { DirectorBrief } from "@/lib/director/brief";
-import type { DirectorAnalysis } from "@/lib/director/analysis-build";
 
 export type Polarity = "up-good" | "down-good" | "neutral";
 
@@ -56,6 +55,4 @@ export type DirectorReport = {
   notes: string[];
   /** Milestone 41: the briefing at the top of the page (screen only; the Excel export keeps its own layout). */
   brief?: DirectorBrief;
-  /** Milestone 42: Flow, Supply, Trips and routes, Customers and products, Insights (screen only). */
-  analysis?: DirectorAnalysis;
 };

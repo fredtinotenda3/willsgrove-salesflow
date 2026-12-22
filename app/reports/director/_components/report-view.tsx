@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { AlertOctagon, AlertTriangle, ArrowDownRight, ArrowUpRight, Info } from "lucide-react";
 import { DataCompletenessBadge } from "@/components/kpi/data-completeness-badge";
@@ -6,7 +7,7 @@ import type { DirectorReport, DItem, DKpi, DSection } from "@/lib/director/types
 import { DirectorChart } from "./director-chart";
 import { DirectorBriefView } from "./director-brief";
 import { StateBlock } from "@/components/system/state-block";
-import { ControlBar, DirectorAnalysisView } from "@/components/briefing/sections";
+import { ControlBar } from "@/components/briefing/sections";
 import { periodTabs } from "@/lib/director/period-tabs";
 
 const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
@@ -81,7 +82,11 @@ function Section({ s, priorLabel }: { s: DSection; priorLabel: string }) {
   );
 }
 
-export function DirectorReportView({ report }: { report: DirectorReport }) {
+/**
+ * `evidence` (Milestone 44) is the streamed evidence sections -- Flow, Supply, Trips, Customers, Insights,
+ * Methodology -- passed in by the page inside a Suspense boundary so the brief shows first.
+ */
+export function DirectorReportView({ report, evidence }: { report: DirectorReport; evidence?: ReactNode }) {
   if (report.future) {
     return <StateBlock kind="empty" title="This period has not started yet" cause={report.notes[0] ?? "Nothing has happened to report."} fix={{ label: "Open today", href: "/reports/director" }} />;
   }
@@ -99,13 +104,30 @@ export function DirectorReportView({ report }: { report: DirectorReport }) {
         />
       ) : null}
       {report.brief ? <DirectorBriefView brief={report.brief} title={report.currentLabel} /> : null}
-      {report.analysis ? <DirectorAnalysisView a={report.analysis} /> : null}
+      {evidence}
       {report.brief ? (
-        <div id="detail" className="scroll-mt-28 border-t border-stone-300 pt-5">
-          <h2 className="text-base font-bold text-[#17251E]">Full detail</h2>
-          <p className="text-xs text-stone-500">The complete period report: every table behind the brief, as before.</p>
-        </div>
-      ) : null}
+        // Milestone 44: the previous full report, collapsed. Every figure in it is also in the Excel export.
+        <details id="detail" className="group/detail scroll-mt-28 border-t border-stone-300 pt-5">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E] [&::-webkit-details-marker]:hidden">
+            <span>
+              <span className="block text-base font-bold text-[#17251E]">Full detail</span>
+              <span className="block text-xs text-stone-600">The complete period report as before: every table behind the brief, including the day-by-day tables. Also in the Excel export.</span>
+            </span>
+            <span className="text-xs font-semibold text-stone-600 group-open/detail:hidden">Show</span>
+            <span className="hidden text-xs font-semibold text-stone-600 group-open/detail:inline">Hide</span>
+          </summary>
+          <div className="mt-5 space-y-5">{fullDetail(report)}</div>
+        </details>
+      ) : (
+        fullDetail(report)
+      )}
+    </div>
+  );
+}
+
+function fullDetail(report: DirectorReport) {
+  return (
+    <>
       <section className={`${card} p-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -141,6 +163,6 @@ export function DirectorReportView({ report }: { report: DirectorReport }) {
         <h3 className="text-xs font-bold uppercase tracking-wider text-[#17251E]">How to read these figures</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-[11px] text-gray-500">{report.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       </section>
-    </div>
+    </>
   );
 }

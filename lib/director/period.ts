@@ -217,3 +217,10 @@ export function percentChange(current: number, previous: number): number | null 
   if (previous === 0) return null;
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }
+
+/** How a period is named in sentences: "today", "on Tuesday", "this week", "in November 2026". */
+export function scopeOf(view: DirectorView, partial: boolean, anchor = ""): string {
+  if (view === "week") return partial ? "this week" : "that week";
+  if (view === "month") return partial ? "this month" : `in ${monthLabel(anchor)}`;
+  return partial ? "today" : `on ${DAY_NAMES[view]}`;
+}

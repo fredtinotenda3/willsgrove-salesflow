@@ -373,15 +373,15 @@ export function change(current: number, previous: number | null, fmt: (v: number
 /** Fixed templates over real facts; a template with nothing to report is left out (silence beats speculation). */
 export function buildBrief(i: BriefInput): BriefSentence[] {
   const out: BriefSentence[] = [];
-  out.push({ text: `Invoiced ${money(i.invoiced.current)} ${i.scope}${change(i.invoiced.current, i.invoiced.previous, money)}; compared with ${i.priorLabel}.`, href: "#invoices-trips" });
-  out.push({ text: `${n(i.ordersReceived.current)} order(s) received${change(i.ordersReceived.current, i.ordersReceived.previous)}.`, href: "#orders" });
+  out.push({ text: `Invoiced ${money(i.invoiced.current)} ${i.scope}${change(i.invoiced.current, i.invoiced.previous, money)}; compared with ${i.priorLabel}.`, href: "#b-customers" });
+  out.push({ text: `${n(i.ordersReceived.current)} order(s) received${change(i.ordersReceived.current, i.ordersReceived.previous)}.`, href: "#b-flow" });
   if (i.shortage.unavailableUsd > 0) {
     out.push({
       text: `${money(i.shortage.unavailableUsd)} requested could not be supplied at picking${i.shortage.availabilityRate === null ? "" : ` (${i.shortage.availabilityRate}% availability)`}: ${money(i.shortage.confirmedLostUsd)} confirmed lost, ${money(i.shortage.awaitingUsd)} still awaiting the customer.`,
       href: "#b-supply",
     });
   }
-  if (i.rejections.deliveries > 0) out.push({ text: `${n(i.rejections.deliveries)} delivery(ies) were partly or fully rejected (${money(i.rejections.rejectedUsd)} returned).`, href: "/deliveries/history" });
+  if (i.rejections.deliveries > 0) out.push({ text: `${n(i.rejections.deliveries)} delivery(ies) were partly or fully rejected (${money(i.rejections.rejectedUsd)} returned).`, href: "#b-trips" });
   if (i.contribution && i.contribution.completeTrips > 0) {
     out.push({
       text: `Contribution on ${n(i.contribution.completeTrips)} fully costed trip(s): ${money(i.contribution.amountUsd)}${i.contribution.provisional ? ` (${n(i.contribution.provisional)} provisional, not settled)` : ""}${i.contribution.partialTrips ? `; ${n(i.contribution.partialTrips)} partial trip(s) are left out` : ""}.`,
@@ -423,21 +423,21 @@ export type MoneyInput = {
 /** The Money panel. `contribution` is null for a user without cost permission: the figure is then not built at all. */
 export function buildMoney(i: MoneyInput): MoneyFigure[] {
   const out: MoneyFigure[] = [
-    { key: "invoiced", label: "Invoiced revenue", value: toNum(i.invoiced.usd).toFixed(2), basis: "ACTUAL", note: `${n(i.invoiced.count)} SAP invoice(s) dated ${i.scope}.${i.invoiced.otherCurrency ? ` ${n(i.invoiced.otherCurrency)} invoice(s) in other currencies are not added.` : ""}`, href: "#invoices-trips", tone: "in" },
+    { key: "invoiced", label: "Invoiced revenue", value: toNum(i.invoiced.usd).toFixed(2), basis: "ACTUAL", note: `${n(i.invoiced.count)} SAP invoice(s) dated ${i.scope}.${i.invoiced.otherCurrency ? ` ${n(i.invoiced.otherCurrency)} invoice(s) in other currencies are not added.` : ""}`, href: "#b-customers", tone: "in" },
   ];
   if (i.contribution) {
     const c = i.contribution;
     out.push(
       c.completeTrips === 0
-        ? { key: "contribution", label: "Contribution after goods and delivery", value: null, basis: c.trips === 0 ? "UNAVAILABLE" : "MISSING", note: c.trips === 0 ? `No trip left ${i.scope}.` : `No trip ${i.scope} has every line costed (${n(c.partialTrips)} partial, ${n(c.notComputed)} not computed).`, href: "#contribution", tone: "in" }
-        : { key: "contribution", label: "Contribution after goods and delivery", value: toNum(c.amount).toFixed(2), basis: c.provisional > 0 ? "PROVISIONAL" : "SETTLED", note: `${n(c.completeTrips)} fully costed trip(s)${c.provisional ? `, ${n(c.provisional)} not settled (trip cost = cash advance)` : ""}.${c.costDates ? ` Buying costs as of ${c.costDates.oldest === c.costDates.newest ? c.costDates.oldest : `${c.costDates.oldest} to ${c.costDates.newest}`}.` : ""} ${c.partialTrips ? `${n(c.partialTrips)} partial trip(s) (${money(toNum(c.partialAmount))} on costed lines) are not added. ` : ""}Overheads are not deducted: this is the contribution, not the bottom line.`, href: "#contribution", tone: "in" }
+        ? { key: "contribution", label: "Contribution after goods and delivery", value: null, basis: c.trips === 0 ? "UNAVAILABLE" : "MISSING", note: c.trips === 0 ? `No trip left ${i.scope}.` : `No trip ${i.scope} has every line costed (${n(c.partialTrips)} partial, ${n(c.notComputed)} not computed).`, href: "#b-trips", tone: "in" }
+        : { key: "contribution", label: "Contribution after goods and delivery", value: toNum(c.amount).toFixed(2), basis: c.provisional > 0 ? "PROVISIONAL" : "SETTLED", note: `${n(c.completeTrips)} fully costed trip(s)${c.provisional ? `, ${n(c.provisional)} not settled (trip cost = cash advance)` : ""}.${c.costDates ? ` Buying costs as of ${c.costDates.oldest === c.costDates.newest ? c.costDates.oldest : `${c.costDates.oldest} to ${c.costDates.newest}`}.` : ""} ${c.partialTrips ? `${n(c.partialTrips)} partial trip(s) (${money(toNum(c.partialAmount))} on costed lines) are not added. ` : ""}Overheads are not deducted: this is the contribution, not the bottom line.`, href: "#b-trips", tone: "in" }
     );
   }
   out.push(
     { key: "lost-confirmed", label: "Lost sales, confirmed", value: toNum(i.lost.confirmedUsd).toFixed(2), basis: "ACTUAL", note: `${n(i.lost.confirmedCount)} unavailable line(s) raised ${i.scope} that the customer will not take.`, href: "/lost-sales/analytics", tone: "out" },
     { key: "lost-awaiting", label: "Awaiting the customer", value: toNum(i.lost.awaitingUsd).toFixed(2), basis: "PENDING", note: `${n(i.lost.awaitingCount)} unavailable line(s) raised ${i.scope}: not lost yet, may become a substitute or back order.`, href: "/lost-sales", tone: "neutral" },
     { key: "claims", label: "Claims exposure (open now)", value: toNum(i.claims.openNowUsd).toFixed(2), basis: "PENDING", note: `${n(i.claims.openNowCount)} open claim(s): potential credit, not a confirmed loss. Raised ${i.scope}: ${n(i.claims.raisedCount)} claim(s), ${money(toNum(i.claims.raisedUsd))}.${i.claims.otherCurrencies.length ? ` Also ${i.claims.otherCurrencies.join(", ")} (not added).` : ""}`, href: "/invoice-claims", tone: "out" },
-    { key: "returns", label: "Returned at delivery", value: toNum(i.returnsAtDeliveryUsd).toFixed(2), basis: "ACTUAL", note: `Quantity rejected by customers at deliveries recorded ${i.scope}, at the order's prices.`, href: "/deliveries/history", tone: "out" },
+    { key: "returns", label: "Returned at delivery", value: toNum(i.returnsAtDeliveryUsd).toFixed(2), basis: "ACTUAL", note: `Quantity rejected by customers at deliveries recorded ${i.scope}, at the order's prices.`, href: "#b-trips", tone: "out" },
     { key: "credit-notes", label: "Credit notes", value: toNum(i.creditNotes.usd).toFixed(2), basis: "ACTUAL", note: `${n(i.creditNotes.count)} SAP credit note(s) dated ${i.scope}.${i.creditNotes.otherCurrency ? ` ${n(i.creditNotes.otherCurrency)} in other currencies are not added.` : ""}`, href: "/returns-credits", tone: "out" },
     { key: "unsettled-cash", label: "Trip cash not yet settled (now)", value: i.unsettledCashUsd === null ? null : toNum(i.unsettledCashUsd).toFixed(2), basis: "PROVISIONAL", note: `${n(i.unsettledTrips)} trip(s) with cash handed out and no settlement. A cash advance is not an expense until the trip is settled.`, href: "/trips?status=UNSETTLED", tone: "neutral" }
   );

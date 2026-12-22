@@ -2,12 +2,11 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { getSettingValues } from "@/lib/admin/settings-store";
 import { suggestTripStopOrder } from "@/lib/maps/trip-route";
-import { DAY_KEYS, DAY_NAMES, addDays, directorWindow, localDate, monthLabel, startOfLocalDay, paceToTarget, percentChange, BUSINESS_TIME_ZONE_LABEL, type DayKey, type DirectorView, type Window } from "@/lib/director/period";
-import { livePositions, windowFacts, type WindowFacts } from "@/lib/director/day-facts";
+import { DAY_KEYS, DAY_NAMES, addDays, directorWindow, localDate, monthLabel, scopeOf, startOfLocalDay, paceToTarget, percentChange, BUSINESS_TIME_ZONE_LABEL, type DayKey, type DirectorView, type Window } from "@/lib/director/period";
+import { livePositions, factsFor as windowFacts, type WindowFacts } from "@/lib/director/day-facts";
 import { positions } from "@/lib/director/queries";
 import { buildAttention, buildChanges, type Comparable } from "@/lib/director/summary";
 import { assembleBrief } from "@/lib/director/brief-build";
-import { assembleAnalysis } from "@/lib/director/analysis-build";
 import type { DChart, DCompleteness, DirectorReport, DKpi, DSection } from "@/lib/director/types";
 
 /**
@@ -249,11 +248,6 @@ function routeSection(f: WindowFacts, planned: Awaited<ReturnType<typeof planned
   };
 }
 
-function scopeOf(view: DirectorView, partial: boolean, anchor = ""): string {
-  if (view === "week") return partial ? "this week" : "that week";
-  if (view === "month") return partial ? "this month" : `in ${monthLabel(anchor)}`;
-  return partial ? "today" : `on ${DAY_NAMES[view]}`;
-}
 
 /**
  * One business day, or (Milestone 43) one calendar month: the same sections over a different window. For the month
@@ -464,11 +458,13 @@ export async function buildWeekReport(weekStart: string, now: Date, includeDemo:
   };
 }
 
-/** The page's briefing and evidence sections, loaded together; the Excel export passes no `brief` and loads neither. */
+/**
+ * The page's briefing (Milestone 41). The evidence sections are built separately by buildDirectorAnalysis
+ * (Milestone 44) so the page can stream them after the brief; the Excel export passes no `brief` and loads neither.
+ */
 async function briefingExtras(w: Parameters<typeof assembleBrief>[0], f: WindowFacts, p: WindowFacts, scope: string, now: Date, includeDemo: boolean, brief: { canSeeCosts: boolean } | null) {
   if (!brief) return {};
-  const [b, a] = await Promise.all([assembleBrief(w, f, p, scope, now, includeDemo, brief.canSeeCosts), assembleAnalysis(w, f, scope, now, includeDemo, brief.canSeeCosts)]);
-  return { brief: b, analysis: a };
+  return { brief: await assembleBrief(w, f, p, scope, now, includeDemo, brief.canSeeCosts) };
 }
 
 function notes(partial: boolean): string[] {

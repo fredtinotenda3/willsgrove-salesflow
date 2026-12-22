@@ -1,7 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { Window } from "@/lib/director/period";
-import type { DeliveryIn, FlowEvent, FlowWip, ShortLine } from "@/lib/director/analysis";
+import type { DeliveryIn, FlowEvent, FlowWip, ShortLine, TripStatusNow } from "@/lib/director/analysis";
+import { getSettingValues } from "@/lib/admin/settings-store";
+import { isSettlementOverdue } from "@/lib/trips/rules";
 
 /**
  * Milestone 42 -- read-only queries behind Flow, Supply, Customers and Insights. Nothing is written; demo rows are
@@ -95,25 +97,66 @@ export async function deliveriesIn(w: Window, includeDemo: boolean): Promise<Del
       id: true,
       outcome: true,
       dispatchRecord: { select: { order: { select: { id: true, reference: true, currency: true, customer: { select: { name: true } } } } } },
-      lines: { select: { acceptedQuantity: true, rejectedQuantity: true, dispatchLine: { select: { dispatchedQuantity: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true } } } } } },
+      lines: {
+        select: {
+          acceptedQuantity: true,
+          rejectedQuantity: true,
+          rejectionReason: true,
+          dispatchLine: { select: { dispatchedQuantity: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true, requestedUnitCode: true, originalProductDescription: true, product: { select: { itemName: true } } } } } },
+        },
+      },
     },
     take: 5000,
   });
+  const r2 = (n: number) => Math.round(n * 100) / 100;
   return rows.map((d) => {
     const o = d.dispatchRecord.order;
     const isUsd = o.currency.toUpperCase() === "USD";
     let dispatched = 0;
+    let accepted = 0;
     let rejected = 0;
     let unpriced = 0;
+    const rejections: NonNullable<DeliveryIn["rejections"]> = [];
     for (const l of d.lines) {
-      const price = l.dispatchLine.orderLine.approvedUnitPrice ?? l.dispatchLine.orderLine.customerUnitPrice;
-      if (price === null || !isUsd) {
+      const ol = l.dispatchLine.orderLine;
+      const p = ol.approvedUnitPrice ?? ol.customerUnitPrice;
+      const price = p !== null && isUsd ? Number(p) : null;
+      const rq = Number(l.rejectedQuantity);
+      // Milestone 44: every rejected line keeps its recorded reason, priced or not.
+      if (rq > 0) rejections.push({ reason: l.rejectionReason, quantity: rq, unit: ol.requestedUnitCode, valueUsd: price === null ? null : r2(rq * price), product: ol.product?.itemName ?? ol.originalProductDescription });
+      if (price === null) {
         unpriced += 1;
         continue;
       }
-      dispatched += Number(l.dispatchLine.dispatchedQuantity) * Number(price);
-      rejected += Number(l.rejectedQuantity) * Number(price);
+      dispatched += Number(l.dispatchLine.dispatchedQuantity) * price;
+      accepted += Number(l.acceptedQuantity) * price;
+      rejected += rq * price;
     }
-    return { deliveryId: d.id, orderId: o.id, reference: o.reference, customer: o.customer.name, outcome: d.outcome, dispatchedUsd: Math.round(dispatched * 100) / 100, rejectedUsd: Math.round(rejected * 100) / 100, unpricedLines: unpriced };
+    return { deliveryId: d.id, orderId: o.id, reference: o.reference, customer: o.customer.name, outcome: d.outcome, dispatchedUsd: r2(dispatched), acceptedUsd: r2(accepted), rejectedUsd: r2(rejected), unpricedLines: unpriced, rejections };
   });
+}
+
+/**
+ * Milestone 44 -- trips right now: planned (and how many are past their planned departure), on the road (and the
+ * longest out), back but not settled (and how many are past the settlement deadline from Settings). Live, read-only.
+ */
+export async function tripStatusNow(now: Date, includeDemo: boolean): Promise<TripStatusNow> {
+  const settings = await getSettingValues();
+  const dueHours = settings["trips.settlementDueHours"];
+  const trips = await prisma.trip.findMany({
+    where: { status: { in: ["PLANNED", "DEPARTED", "COMPLETED"] }, ...(includeDemo ? {} : { isDemo: false }) },
+    select: { status: true, plannedDepartureAt: true, departedAt: true, returnedAt: true },
+    take: 2000,
+  });
+  const out = trips.filter((t) => t.status === "DEPARTED");
+  const departed = out.map((t) => t.departedAt?.getTime()).filter((x): x is number => typeof x === "number");
+  return {
+    planned: trips.filter((t) => t.status === "PLANNED").length,
+    lateToLeave: trips.filter((t) => t.status === "PLANNED" && t.plannedDepartureAt !== null && t.plannedDepartureAt.getTime() < now.getTime()).length,
+    out: out.length,
+    oldestOutHours: departed.length ? Math.round(((now.getTime() - Math.min(...departed)) / H) * 10) / 10 : null,
+    backNotSettled: trips.filter((t) => t.status === "COMPLETED").length,
+    settlementOverdue: trips.filter((t) => isSettlementOverdue({ status: t.status, returnedAt: t.returnedAt, departedAt: t.departedAt }, dueHours, now)).length,
+    settlementDueHours: dueHours,
+  };
 }
