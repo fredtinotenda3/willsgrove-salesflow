@@ -1,5 +1,7 @@
 "use client";
 
+import { SectionTabs } from "@/components/system/section-tabs";
+import { PRICING_TABS } from "@/lib/ui/navigation";
 import { Trail } from "@/components/system/trail";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -194,6 +196,7 @@ export default function PriceListsPage() {
             <h1 className="mt-1 text-lg font-semibold">Price Lists</h1>
           </div>
         </header>
+        <SectionTabs tabs={PRICING_TABS} current="/price-lists" label="Pricing" />
 
         <div className="mx-auto max-w-[1500px] p-5 md:p-9">
           <div className="mb-7 flex flex-col justify-between gap-4 md:flex-row md:items-center">

@@ -40,7 +40,6 @@ export type NavIconKey =
   | "Send"
   | "ShieldCheck"
   | "ShoppingCart"
-  | "Tags"
   | "TrendingDown"
   | "Truck"
   | "Undo2"
@@ -112,8 +111,6 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Admin",
     items: [
-      { name: "Customer pricing", href: "/price-lists/customers", icon: "DollarSign" },
-      { name: "Price list import", href: "/price-lists/import", icon: "Tags" },
       { name: "Customer master import", href: "/customers/master-import", icon: "Building2", roles: MANAGERS },
       { name: "Item master import", href: "/item-master/import", icon: "Boxes" },
       { name: "Tax codes import", href: "/tax-codes/import", icon: "Percent" },
@@ -146,3 +143,14 @@ export function activeHref(pathname: string): string | null {
 export function visibleItems(section: NavSection, role: string | null): NavItem[] {
   return section.items.filter((i) => !i.roles || (role !== null && i.roles.includes(role)));
 }
+
+/**
+ * Milestone 47 -- pricing is one place: these four pages share a tab bar, and only "Prices" and "Price lists" stay
+ * in the sidebar. Every URL is unchanged; each page still checks its own permission on the server.
+ */
+export const PRICING_TABS = [
+  { label: "Prices", href: "/prices" },
+  { label: "Price lists", href: "/price-lists" },
+  { label: "Customer pricing", href: "/price-lists/customers" },
+  { label: "Import a price list", href: "/price-lists/import" },
+] as const;

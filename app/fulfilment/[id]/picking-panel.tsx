@@ -7,7 +7,8 @@ import { classifyAvailability, type AvailabilityStatus } from "@/lib/picking/val
 import { CollapsibleCard, PagedRowsTable, XL } from "@/app/components/excel-table";
 
 // A cell-filling input, like typing into a spreadsheet cell.
-const XL_INPUT = "h-8 w-full border-0 bg-transparent px-2 text-center text-xs tabular-nums outline-none focus:bg-[#FFFBE6] focus:ring-2 focus:ring-inset focus:ring-[#28583F] disabled:bg-gray-50 disabled:text-gray-500";
+// Milestone 47: on touch screens (tablets in the warehouse) inputs and buttons grow to a 44px target; mouse layouts keep their density.
+const XL_INPUT = "h-8 pointer-coarse:h-11 pointer-coarse:text-sm w-full border-0 bg-transparent px-2 text-center text-xs tabular-nums outline-none focus:bg-[#FFFBE6] focus:ring-2 focus:ring-inset focus:ring-[#28583F] disabled:bg-gray-50 disabled:text-gray-500";
 
 /**
  * Milestone 3B (SAP Invoice Handover Specification -- warehouse
@@ -443,7 +444,7 @@ export default function PickingPanel({
             type="button"
             onClick={() => void startPicking()}
             disabled={starting}
-            className="mt-4 flex items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-4 flex items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-2.5 text-xs font-semibold pointer-coarse:min-h-11 pointer-coarse:text-sm text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {starting ? <Loader2 size={14} className="animate-spin" /> : <PlayCircle size={14} />}
             Start picking
@@ -474,7 +475,7 @@ export default function PickingPanel({
           <button
             type="button"
             onClick={() => setShowCorrectionPanel(true)}
-            className="text-[11px] font-medium text-gray-500 underline-offset-2 transition hover:text-gray-600 hover:underline"
+            className="pointer-coarse:min-h-11 pointer-coarse:px-2 text-[11px] font-medium text-gray-500 underline-offset-2 transition hover:text-gray-600 hover:underline"
           >
             Picking needs a correction?
           </button>
@@ -508,7 +509,7 @@ export default function PickingPanel({
                 onClick={() => void startPicking()}
                 disabled={starting || dispatchHasDepartedOrDelivered}
                 title={dispatchHasDepartedOrDelivered ? "Locked -- this order has already been dispatched." : undefined}
-                className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-xs font-semibold pointer-coarse:min-h-11 pointer-coarse:text-sm text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {starting ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -522,7 +523,7 @@ export default function PickingPanel({
               <button
                 type="button"
                 onClick={() => setShowCorrectionPanel(false)}
-                className="text-[11px] font-medium text-gray-500 transition hover:text-gray-600"
+                className="pointer-coarse:min-h-11 pointer-coarse:px-2 text-[11px] font-medium text-gray-500 transition hover:text-gray-600"
               >
                 Cancel
               </button>
@@ -654,7 +655,7 @@ export default function PickingPanel({
                         type="button"
                         onClick={() => void saveLine(line.orderLineId)}
                         disabled={savingLineId === line.orderLineId}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:px-4 pointer-coarse:text-sm"
                       >
                         {savingLineId === line.orderLineId ? <Loader2 size={12} className="animate-spin" /> : "Save"}
                       </button>
@@ -675,7 +676,7 @@ export default function PickingPanel({
             type="button"
             onClick={() => void completePicking()}
             disabled={completing}
-            className="flex items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-2.5 text-xs font-semibold pointer-coarse:min-h-11 pointer-coarse:text-sm text-white transition hover:brightness-110 disabled:opacity-50"
           >
             {completing ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
             Complete picking
@@ -695,7 +696,7 @@ export default function PickingPanel({
             type="button"
             onClick={() => void authorizePicking()}
             disabled={authorizing}
-            className="flex items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-2.5 text-xs font-semibold pointer-coarse:min-h-11 pointer-coarse:text-sm text-white transition hover:brightness-110 disabled:opacity-50"
           >
             {authorizing ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
             Authorize

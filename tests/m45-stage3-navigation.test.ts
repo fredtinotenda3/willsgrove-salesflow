@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_SECTIONS, activeHref, navLocation, visibleItems } from "@/lib/ui/navigation";
+import { NAV_SECTIONS, PRICING_TABS, activeHref, navLocation, visibleItems } from "@/lib/ui/navigation";
 import { capped, emptyResult, normaliseTerm, PER_KIND, totalHits, MAX_TERM } from "@/lib/search/terms";
 import { formatStageAge, orderRowNextStep, orderStageAge, type OrderRowInput } from "@/lib/order-row-guide";
 
@@ -23,9 +23,12 @@ describe("M45 navigation model", () => {
     expect(NAV_SECTIONS.map((s) => s.title)).toEqual(["Today", "Sell", "Fulfil", "Deliver", "Money", "Insights", "Admin"]);
   });
 
-  it("keeps every previous URL and role filter, and adds none", () => {
-    expect(new Set(items.map((i) => i.href))).toEqual(new Set(Object.keys(BEFORE)));
-    expect(items.length).toBe(Object.keys(BEFORE).length);
+  it("keeps every previous URL reachable (sidebar or pricing tabs) with its role filter, and adds none", () => {
+    // Milestone 47: Customer pricing and Price list import moved from the sidebar into the pricing tab bar.
+    const tabbed = ["/price-lists/customers", "/price-lists/import"];
+    for (const h of tabbed) expect(PRICING_TABS.map((t) => t.href)).toContain(h);
+    expect(new Set([...items.map((i) => i.href), ...tabbed])).toEqual(new Set(Object.keys(BEFORE)));
+    expect(items.length).toBe(Object.keys(BEFORE).length - tabbed.length);
     for (const i of items) expect(i.roles ? [...i.roles].sort() : null).toEqual(BEFORE[i.href] ? [...BEFORE[i.href]!].sort() : null);
   });
 
@@ -46,7 +49,7 @@ describe("M45 navigation model", () => {
     expect(activeHref("/orders/123")).toBe("/orders");
     expect(activeHref("/")).toBe("/");
     expect(activeHref("/search")).toBeNull();
-    expect(navLocation("/price-lists/customers")?.section.title).toBe("Admin");
+    expect(navLocation("/price-lists/customers")?.section.title).toBe("Money");
     expect(navLocation("/price-lists/abc")?.section.title).toBe("Money");
   });
 

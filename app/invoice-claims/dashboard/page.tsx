@@ -228,16 +228,16 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
 
           <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
             <h3 className="text-sm font-bold text-[#17251E]">Financial exposure by currency</h3>
-            <p className="mt-1 text-[11px] text-gray-500">Never converted between currencies. &ldquo;Potential&rdquo; and &ldquo;approved&rdquo; are internal estimates; &ldquo;Actual SAP credited&rdquo; is the sum of credit notes recorded against these claims. Claims are not credit notes.</p>
+            <p className="mt-1 text-[11px] text-gray-500">Never converted between currencies. &ldquo;Potential&rdquo; and &ldquo;approved&rdquo; are internal estimates; &ldquo;Credited in SAP&rdquo; is the sum of credit notes recorded against these claims. Claims are not credit notes, and a pending claim is not a confirmed loss.</p>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="text-gray-500">
                     <th className="py-2 pr-4 font-semibold uppercase tracking-wider">Currency</th>
                     <th className="py-2 pr-4 text-right font-semibold uppercase tracking-wider">Claims</th>
-                    <th className="py-2 pr-4 text-right font-semibold uppercase tracking-wider">Potential credit exposure</th>
-                    <th className="py-2 pr-4 text-right font-semibold uppercase tracking-wider">Approved credit exposure</th>
-                    <th className="py-2 text-right font-semibold uppercase tracking-wider">Actual SAP credited</th>
+                    <th className="py-2 pr-4 text-right font-semibold uppercase tracking-wider">Potential (pending)</th>
+                    <th className="py-2 pr-4 text-right font-semibold uppercase tracking-wider">Approved (not yet credited)</th>
+                    <th className="py-2 text-right font-semibold uppercase tracking-wider">Credited in SAP (actual)</th>
                   </tr>
                 </thead>
                 <tbody>

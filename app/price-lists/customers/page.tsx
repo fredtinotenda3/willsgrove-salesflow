@@ -19,6 +19,8 @@
  * priceListId -- see lib/customer-validation.ts/lib/customers.ts).
  */
 
+import { SectionTabs } from "@/components/system/section-tabs";
+import { PRICING_TABS } from "@/lib/ui/navigation";
 import { Trail } from "@/components/system/trail";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -258,6 +260,7 @@ export default function CustomerPricingPage() {
             <h1 className="mt-1 text-lg font-semibold">Customer pricing</h1>
           </div>
         </header>
+        <SectionTabs tabs={PRICING_TABS} current="/price-lists/customers" label="Pricing" />
 
         <div className="mx-auto max-w-[1300px] p-5 md:p-9">
           <Link href="/customers" className="mb-5 inline-flex items-center gap-2 text-sm text-[#5E7366] hover:text-[#315C43]">

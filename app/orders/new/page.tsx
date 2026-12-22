@@ -494,7 +494,7 @@ export default function NewOrderPage() {
   //
   // The fix is NOT in this file: it's at every entry point that
   // navigates here (app/components/sidebar.tsx's "New Order" item,
-  // app/orders/page.tsx's "Receive New Order" button, app/page.tsx's
+  // app/orders/page.tsx's "New order" button, app/page.tsx's
   // "Create New Order" button, and app/orders/[id]/page.tsx's "Repeat
   // this order" button), each changed from next/link's <Link> to a
   // plain <a>. A full browser navigation always discards all client
@@ -1403,8 +1403,8 @@ export default function NewOrderPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Sell", "Orders", "New"]} />
-            <h2 className="mt-1 text-lg font-bold text-[#17251E]">Receive New Order</h2>
+            <Trail parts={["Sell", "Orders", "New order"]} />
+            <h2 className="mt-1 text-lg font-bold text-[#17251E]">New order</h2>
           </div>
           <div className="flex items-center gap-5">
 <Link href="/search" aria-label="Search orders, customers, products and trips" title="Search" className="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]">

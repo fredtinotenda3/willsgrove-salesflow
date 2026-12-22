@@ -1,3 +1,5 @@
+import { SectionTabs } from "@/components/system/section-tabs";
+import { PRICING_TABS } from "@/lib/ui/navigation";
 import { PageHeader } from "@/components/system/page-header";
 import { Trail } from "@/components/system/trail";
 import { redirect } from "next/navigation";
@@ -34,6 +36,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Prices</h2>
           </div>
         </header>
+        <SectionTabs tabs={PRICING_TABS} current="/prices" label="Pricing" />
         <div className="space-y-6 p-8">
           <section>
             <PageHeader title="Prices" purpose="What we sell at and what we pay, in USD. Every change is recorded, and placed orders keep the price they were made with." />

@@ -1,5 +1,7 @@
 "use client";
 
+import { SectionTabs } from "@/components/system/section-tabs";
+import { PRICING_TABS } from "@/lib/ui/navigation";
 import { Trail } from "@/components/system/trail";
 import { useRef, useState } from "react";
 import Link from "next/link";
@@ -223,6 +225,7 @@ export default function PriceListImportPage() {
             <h1 className="mt-1 text-lg font-semibold">Price list import</h1>
           </div>
         </header>
+        <SectionTabs tabs={PRICING_TABS} current="/price-lists/import" label="Pricing" />
 
         <div className="mx-auto max-w-[1100px] p-5 md:p-9">
           {/* Follow-up fix ("Price should also have its own page too"):

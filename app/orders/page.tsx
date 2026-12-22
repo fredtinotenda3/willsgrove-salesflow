@@ -237,7 +237,7 @@ export default function OrdersPage() {
               className="flex items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-3 text-xs font-semibold text-white shadow-sm transition hover:bg-[#24543F]"
             >
               <Plus size={16} />
-              Receive New Order
+              New order
             </a>
           </section>
 
