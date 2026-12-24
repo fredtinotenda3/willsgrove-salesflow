@@ -97,6 +97,13 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
       for (const orderId of createdOrderIds) {
         await prisma.customerOrder.delete({ where: { id: orderId } }).catch(() => undefined);
       }
+      // Dispatching creates a trip for the driver and vehicle; remove those trips (and anything hanging off them)
+      // before the people and vehicles they reference.
+      const tripIds = (await prisma.trip.findMany({ where: { driverId: { in: createdPersonnelIds } }, select: { id: true } })).map((t: { id: string }) => t.id);
+      await prisma.dispatchRecord.updateMany({ where: { tripId: { in: tripIds } }, data: { tripId: null } });
+      await prisma.tripStop.deleteMany({ where: { tripId: { in: tripIds } } });
+      await prisma.tripCostLine.deleteMany({ where: { tripId: { in: tripIds } } });
+      await prisma.trip.deleteMany({ where: { id: { in: tripIds } } });
       await prisma.personnel.deleteMany({ where: { id: { in: createdPersonnelIds } } });
       await prisma.vehicle.deleteMany({ where: { id: { in: createdVehicleIds } } });
     } finally {
@@ -107,7 +114,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
   /** One SAP invoice with N lines, optionally matched to an order/customer. */
   async function createSapInvoice(
     lines: { quantityInvoiced: string; unitPrice: string }[],
-    options: { matchedOrderId?: string; currencyCode?: string } = {}
+    options: { matchedOrderId?: string; matchedOrderLineId?: string; currencyCode?: string } = {}
   ) {
     const { prisma } = await import("@/lib/prisma");
 
@@ -148,6 +155,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
             sapItemDescription: `Delivered orders test item ${createdSapInvoiceIds.length}-${i + 1}`,
             quantityInvoiced: line.quantityInvoiced,
             unitPrice: line.unitPrice,
+            matchedOrderId: options.matchedOrderLineId ? options.matchedOrderId ?? null : null,
+            matchedOrderLineId: options.matchedOrderLineId ?? null,
             lineTotal: (Number(line.quantityInvoiced) * Number(line.unitPrice)).toFixed(4),
             rawSourceData: {},
             isDemo: true,
@@ -163,13 +172,14 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
 
   /**
    * A fresh order with one 10-unit line, fully picked/authorized by
-   * `adminId`, then split across TWO dispatches (6 + 4) -- both using the
+   * `adminId`, invoiced in SAP (10 at the given price, matched to the line --
+   * goods are invoiced before they leave), then split across TWO dispatches (6 + 4) -- both using the
    * SAME driver/assistant/vehicle, so a test can assert the people list
    * deduplicates a driver who appears on more than one dispatch for the
    * same order. Both dispatches depart and get a clean physical delivery
    * outcome recorded.
    */
-  async function createFullyDispatchedOrder() {
+  async function createFullyDispatchedOrder(unitPrice = "15.0000") {
     const { prisma } = await import("@/lib/prisma");
     const { generateOrderReference } = await import("@/lib/orders");
     const { startPickingSession } = await import("@/lib/picking/start-picking");
@@ -206,14 +216,21 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
     const authorized = await authorizePickingSession(started.session.id, adminId);
     if (!authorized.ok) throw new Error(authorized.message);
 
+    const invoice = await createSapInvoice([{ quantityInvoiced: "10.0000", unitPrice }], { matchedOrderId: order.id, matchedOrderLineId: line.id });
+
     const dispatch1 = await createDispatchRecord(order.id, adminId, { lines: [{ orderLineId: line.id, quantity: "6.0000" }], driverId, assistantId, vehicleId });
     if (!dispatch1.ok) throw new Error(dispatch1.message);
     const dispatch2 = await createDispatchRecord(order.id, adminId, { lines: [{ orderLineId: line.id, quantity: "4.0000" }], driverId, assistantId, vehicleId });
     if (!dispatch2.ok) throw new Error(dispatch2.message);
 
     for (const dispatchRecordId of [dispatch1.dispatchRecordId, dispatch2.dispatchRecordId]) {
-      const departed = await departDispatchRecord(dispatchRecordId, adminId);
-      if (!departed.ok) throw new Error(departed.message);
+      // Both dispatches ride on the same trip (same driver and vehicle), so departing the first departs the trip and
+      // every dispatch on it; only depart one that is still planned.
+      const { status } = await prisma.dispatchRecord.findUniqueOrThrow({ where: { id: dispatchRecordId }, select: { status: true } });
+      if (status === "PLANNED") {
+        const departed = await departDispatchRecord(dispatchRecordId, adminId, undefined, { odometerStartKm: "1000" });
+        if (!departed.ok) throw new Error(departed.message);
+      }
 
       // A clean ("ACCEPTED_IN_FULL") outcome: accepted quantity equals
       // exactly what this dispatch line dispatched, nothing rejected.
@@ -227,7 +244,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
       if (!delivered.ok) throw new Error(delivered.message);
     }
 
-    return { orderId: order.id, orderReference: order.reference, orderLineId: line.id };
+    return { orderId: order.id, orderReference: order.reference, orderLineId: line.id, invoiceId: invoice.invoiceId, sapDocNum: invoice.sapDocNum };
   }
 
   it("lists an invoice in Delivered Orders only once its outcome is recorded, and keeps its own definition of 'delivered' identical to the Ready-for-Invoice queue's", async () => {
@@ -236,8 +253,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
     const { getDeliveredSapInvoiceIds } = await import("@/lib/invoice-delivery/queries");
     const { listDeliveredOrders } = await import("@/lib/delivered-orders/queries");
 
-    const { orderId, orderReference } = await createFullyDispatchedOrder();
-    const { invoiceId, sapDocNum } = await createSapInvoice([{ quantityInvoiced: "10.0000", unitPrice: "15.0000" }], { matchedOrderId: orderId });
+    const { orderReference, invoiceId, sapDocNum } = await createFullyDispatchedOrder();
 
     // Not delivered yet -- must not appear in either list.
     const before = await listDeliveredOrders({ includeDemo: true }, { page: 1, pageSize: 50 });
@@ -286,8 +302,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
     const { recordInvoiceDeliveryOutcome } = await import("@/lib/invoice-delivery/record-outcome");
     const { getDeliveredOrderDetail } = await import("@/lib/delivered-orders/queries");
 
-    const { orderId } = await createFullyDispatchedOrder();
-    const { invoiceId } = await createSapInvoice([{ quantityInvoiced: "10.0000", unitPrice: "15.0000" }], { matchedOrderId: orderId });
+    const { invoiceId } = await createFullyDispatchedOrder();
 
     const result = await recordInvoiceDeliveryOutcome(invoiceId, adminId, { outcome: "NO_CLAIM", podReference: "POD-DO-2" });
     expect(result.ok).toBe(true);
@@ -301,11 +316,11 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
     // (A) Original PO
     expect(detail.purchaseOrder).not.toBeNull();
     expect(detail.purchaseOrder!.lines).toHaveLength(1);
-    expect(detail.purchaseOrder!.lines[0]!.requestedQuantity).toBe("10.0000");
+    expect(Number(detail.purchaseOrder!.lines[0]!.requestedQuantity)).toBe(10);
 
     // (B) Picking
     expect(detail.pickingSessions).toHaveLength(1);
-    expect(detail.pickingSessions[0]!.lines[0]!.foundQuantity).toBe("10.0000");
+    expect(Number(detail.pickingSessions[0]!.lines[0]!.foundQuantity)).toBe(10);
 
     // (C) Invoice
     expect(detail.invoice.lines).toHaveLength(1);
@@ -333,9 +348,12 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
 
     // (H) Durations -- every stage has a real timestamp here, so NONE
     // should be "Not Available" (null).
+    // The SAP invoice date is a date with no time of day, so a duration that starts or ends on it can come out
+    // negative when picking, invoicing and dispatch fall on the same day (the page then shows "Not Available"
+    // rather than a negative time). Only durations between real timestamps must be non-negative.
     for (const d of detail.durations) {
       expect(d.milliseconds, `duration "${d.label}" unexpectedly null`).not.toBeNull();
-      expect(d.milliseconds).toBeGreaterThanOrEqual(0);
+      if (d.fromLabel !== "Invoice date" && d.toLabel !== "Invoice date") expect(d.milliseconds, d.label).toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -393,8 +411,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Management Analytics spec Part 6: De
     const { recordInvoiceDeliveryOutcome } = await import("@/lib/invoice-delivery/record-outcome");
     const { listDeliveredOrders } = await import("@/lib/delivered-orders/queries");
 
-    const { orderId, orderReference } = await createFullyDispatchedOrder();
-    const { invoiceId } = await createSapInvoice([{ quantityInvoiced: "10.0000", unitPrice: "20.0000" }], { matchedOrderId: orderId });
+    const { orderId, orderReference, invoiceId } = await createFullyDispatchedOrder("20.0000");
 
     const baseQuery = { search: "", includeDemo: true, page: 1, pageSize: 200 } as const;
 

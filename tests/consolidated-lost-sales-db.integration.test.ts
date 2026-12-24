@@ -249,7 +249,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Follow-up fix: consolidated lost-sal
         category: "QUALITY_ISSUE",
         description: `Consolidated test claim ${uniqueSuffix}`,
         claimDate: new Date().toISOString().slice(0, 10),
-        lines: [{ sapInvoiceLineId: returnedInvoiceLineId, disputeType: "AMOUNT_ONLY", disputedAmount: "1.0000", reason: "Consolidated test" }],
+        // A physical return can only take back quantity the customer rejected (recordClaimReturn refuses more
+        // than the disputed quantity), so the claim disputes the returned quantity itself.
+        lines: [{ sapInvoiceLineId: returnedInvoiceLineId, disputeType: "QUANTITY", acceptedQuantity: "17.0000", rejectedQuantity: returnedQuantity, disputedUnitPrice: returnedUnitPrice, reason: "Consolidated test" }],
       } as never,
       adminId
     );
@@ -269,7 +271,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Follow-up fix: consolidated lost-sal
       { claimLineId: claimLine.id, receivedQuantity: returnedQuantity, condition: "DAMAGED", receivedDate: new Date().toISOString().slice(0, 10) } as never,
       adminId
     );
-    if (!returnResult.ok) throw new Error("setup failed: recordClaimReturn");
+    if (!returnResult.ok) throw new Error(`setup failed: recordClaimReturn: ${returnResult.message}`);
     returnedClaimReturnId = returnResult.id;
     createdClaimReturnIds.push(returnedClaimReturnId);
   });
@@ -343,8 +345,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Follow-up fix: consolidated lost-sal
     // indistinguishable figure, and exactly summing to the combined total
     // (the "prevent duplicate counting" requirement -- disjoint sets, so
     // this sum can never silently count either event twice).
-    expect(result.kpis.shortageConfirmedLostQuantity).toBe(shortageUnavailableQuantity);
-    expect(result.kpis.returnedConfirmedLostQuantity).toBe(returnedQuantity);
+    expect(Number(result.kpis.shortageConfirmedLostQuantity)).toBe(Number(shortageUnavailableQuantity));
+    expect(Number(result.kpis.returnedConfirmedLostQuantity)).toBe(Number(returnedQuantity));
     expect(Number(result.kpis.totalConfirmedLostQuantity)).toBeCloseTo(Number(shortageUnavailableQuantity) + Number(returnedQuantity), 4);
     expect(result.kpis.recordsWithoutValue).toBe(0);
     expect(result.kpis.quantityUnitCode).toBe("EA");
@@ -369,16 +371,16 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Follow-up fix: consolidated lost-sal
     const returnedSource = result.bySource.find((s) => s.source === "RETURNED_PRODUCT")!;
     expect(shortageSource.recordCount).toBe(1);
     expect(returnedSource.recordCount).toBe(1);
-    expect(shortageSource.quantity).toBe(shortageUnavailableQuantity);
-    expect(returnedSource.quantity).toBe(returnedQuantity);
+    expect(Number(shortageSource.quantity)).toBe(Number(shortageUnavailableQuantity));
+    expect(Number(returnedSource.quantity)).toBe(Number(returnedQuantity));
 
     // --- By product: both fixtures share the SAME product, so they
     // combine into exactly one breakdown row, with the source split
     // preserved inside it.
     const productRow = result.byProduct.find((p) => p.productId === productId);
     expect(productRow).toBeDefined();
-    expect(productRow!.shortageQuantity).toBe(shortageUnavailableQuantity);
-    expect(productRow!.returnedQuantity).toBe(returnedQuantity);
+    expect(Number(productRow!.shortageQuantity)).toBe(Number(shortageUnavailableQuantity));
+    expect(Number(productRow!.returnedQuantity)).toBe(Number(returnedQuantity));
     expect(Number(productRow!.quantity)).toBeCloseTo(Number(shortageUnavailableQuantity) + Number(returnedQuantity), 4);
     expect(productRow!.unitOfMeasure).toBe("EA");
     expect(productRow!.mixedUnitsOfMeasure).toBe(false);
@@ -388,8 +390,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Follow-up fix: consolidated lost-sal
     expect(result.byCustomer).toHaveLength(1);
     const customerRow = result.byCustomer[0]!;
     expect(customerRow.customerId).toBe(customerId);
-    expect(customerRow.shortageQuantity).toBe(shortageUnavailableQuantity);
-    expect(customerRow.returnedQuantity).toBe(returnedQuantity);
+    expect(Number(customerRow.shortageQuantity)).toBe(Number(shortageUnavailableQuantity));
+    expect(Number(customerRow.returnedQuantity)).toBe(Number(returnedQuantity));
   });
 
   it("drilldown rows carry drill-down ids to the original order/invoice/claim/return (shortage) and order/invoice/claim/return (returned product)", async () => {
@@ -402,7 +404,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Follow-up fix: consolidated lost-sal
     const shortageRow = result.drilldown.rows.find((r) => r.source === "SHORTAGE")!;
     expect(shortageRow.orderId).toBe(shortageOrderId);
     expect(shortageRow.unfulfilledDemandId).toBe(shortageDemandId);
-    expect(shortageRow.unitPrice).toBe(shortageUnitPrice);
+    expect(Number(shortageRow.unitPrice)).toBe(Number(shortageUnitPrice));
     expect(shortageRow.currencyCode).toBe("USD");
 
     const returnedRow = result.drilldown.rows.find((r) => r.source === "RETURNED_PRODUCT")!;
@@ -411,7 +413,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Follow-up fix: consolidated lost-sal
     expect(returnedRow.sapInvoiceId).toBe(returnedSapInvoiceId);
     expect(returnedRow.condition).toBe("DAMAGED");
     expect(returnedRow.productId).toBe(productId); // resolved via the matched order line, not invented
-    expect(returnedRow.unitPrice).toBe(returnedUnitPrice);
+    expect(Number(returnedRow.unitPrice)).toBe(Number(returnedUnitPrice));
     expect(returnedRow.currencyCode).toBe("USD");
 
     // The drilldown's own returnReference is the real ClaimReturn row

@@ -12,6 +12,9 @@ import OrderLifecycleStepper from "../../components/order-lifecycle-stepper";
 import RecordInvoicePanel from "./record-invoice-panel";
 import OrderNextStep from "./order-next-step";
 import { prisma } from "@/lib/prisma";
+import { loadOrderComparison } from "@/lib/invoice-differences/service";
+import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
+import { InvoiceComparisonPanel } from "@/components/invoice-differences/comparison-panel";
 import { ChangeCustomerButton } from "./change-customer";
 import { mayChangeCustomer } from "@/lib/order-customer-change-core";
 import { orderRowNextStep } from "@/lib/order-row-guide";
@@ -134,13 +137,10 @@ export default async function OrderDetailPage({ params }: RouteParams) {
     invoiceState: order.invoiceState,
     completed: order.completed,
   });
-  const [sapInvoices, pendingUploads] = await Promise.all([
-    prisma.sapInvoice.findMany({
-      where: { source: { not: "SALESFLOW_RECORD" }, OR: [{ matchedOrderId: order.id }, { lines: { some: { matchedOrderId: order.id } } }] },
-      orderBy: { invoiceDate: "asc" },
-      select: { id: true, sapDocNum: true, invoiceDate: true, source: true, isCancelledOrReversed: true },
-    }),
+  const [comparison, pendingUploads, canExplainDifferences] = await Promise.all([
+    loadOrderComparison(order.id),
     prisma.invoiceDocument.findMany({ where: { orderHintId: order.id, status: { in: ["UPLOADED", "READ", "READ_FAILED"] } }, select: { id: true, originalFileName: true } }),
+    user ? mayVerifyInvoices(user) : Promise.resolve(false),
   ]);
   const pickingStep =
     order.lines.length > 0 && order.status !== "READY_TO_INVOICE"
@@ -337,27 +337,15 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               </Link>
             </section>
           ) : null}
-          {/* Milestone 50: SAP invoices for this order (uploaded and verified, or imported from a SAP CSV), and uploads still waiting for verification. */}
-          {sapInvoices.length + pendingUploads.length > 0 ? (
-            <section aria-labelledby="sap-invoices" className="rounded-xl border border-[#E8EBE6] bg-white p-5">
-              <h3 id="sap-invoices" className="text-sm font-semibold text-[#17251E]">SAP invoices</h3>
-              <ul className="mt-2 space-y-1.5 text-xs">
-                {sapInvoices.map((inv) => (
-                  <li key={inv.id} className="flex flex-wrap items-center gap-2">
-                    <Link href={`/invoice-reconciliation/${inv.id}`} className="font-mono font-semibold text-[#173D2E] hover:underline">{inv.sapDocNum}</Link>
-                    <span className="text-[#5E6B63]">
-                      {inv.invoiceDate ? inv.invoiceDate.toISOString().slice(0, 10) : "no date"} · {inv.source === "DOCUMENT_UPLOAD" ? "uploaded and verified" : "imported from SAP CSV"}
-                      {inv.isCancelledOrReversed ? " · cancelled" : ""}
-                    </span>
-                  </li>
-                ))}
-                {pendingUploads.map((d) => (
-                  <li key={d.id} className="flex flex-wrap items-center gap-2">
-                    <Link href={`/invoice-reconciliation/uploads/${d.id}`} className="font-semibold text-amber-800 hover:underline">{d.originalFileName}</Link>
-                    <span className="text-amber-800">uploaded, waiting for verification</span>
-                  </li>
-                ))}
-              </ul>
+          {/* Milestone 51: ordered vs picked vs invoiced, per line, with recorded reasons; the order's SAP invoices. */}
+          {comparison && (comparison.hasInvoice || comparison.invoices.length > 0) ? <InvoiceComparisonPanel comparison={comparison} canExplain={canExplainDifferences} /> : null}
+          {pendingUploads.length > 0 ? (
+            <section aria-label="SAP invoices waiting for verification" className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-xs text-amber-900">
+              {pendingUploads.map((d) => (
+                <p key={d.id}>
+                  <Link href={`/invoice-reconciliation/uploads/${d.id}`} className="font-semibold underline">{d.originalFileName}</Link> uploaded, waiting for verification.
+                </p>
+              ))}
             </section>
           ) : null}
           <RecordInvoicePanel

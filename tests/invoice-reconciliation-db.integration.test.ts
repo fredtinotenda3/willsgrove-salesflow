@@ -233,9 +233,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 5: SAP invoice reconciliat
     const detail = await getSapInvoiceDetail(invoice.id);
     expect(detail?.lines).toHaveLength(1);
     expect(detail?.lines[0]?.matchedOrderLineId).toBe(lineIds[0]);
-    expect(detail?.lines[0]?.authorizedQuantity).toBe("20.1234");
-    expect(detail?.lines[0]?.invoicedQuantity).toBe("20.1234");
-    expect(detail?.lines[0]?.remainingQuantity).toBe("0.0000");
+    expect(Number(detail?.lines[0]?.authorizedQuantity)).toBe(20.1234);
+    expect(Number(detail?.lines[0]?.invoicedQuantity)).toBe(20.1234);
+    expect(Number(detail?.lines[0]?.remainingQuantity)).toBe(0);
     expect(detail?.lines[0]?.orderLineStatus).toBe("FULLY_INVOICED");
 
     const auditEvents = await prisma.auditEvent.findMany({ where: { action: "SAP_INVOICE_IMPORT", entityId: result.importBatchId } });
@@ -304,8 +304,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 5: SAP invoice reconciliat
     const invoiceA = await prisma.sapInvoice.findFirstOrThrow({ where: { sapDocNum: `INV-${uniqueSuffix}-9a` } });
     const detailA = await getSapInvoiceDetail(invoiceA.id);
     expect(detailA?.lines[0]?.matchedOrderLineId).toBe(lineIds[0]);
-    expect(detailA?.lines[0]?.invoicedQuantity).toBe("12.0000");
-    expect(detailA?.lines[0]?.remainingQuantity).toBe("8.0000");
+    expect(Number(detailA?.lines[0]?.invoicedQuantity)).toBe(12);
+    expect(Number(detailA?.lines[0]?.remainingQuantity)).toBe(8);
     expect(detailA?.lines[0]?.orderLineStatus).toBe("PARTIALLY_INVOICED");
 
     const secondImport = await importCsv([
@@ -316,8 +316,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 5: SAP invoice reconciliat
 
     const invoiceB = await prisma.sapInvoice.findFirstOrThrow({ where: { sapDocNum: `INV-${uniqueSuffix}-9b` } });
     const detailB = await getSapInvoiceDetail(invoiceB.id);
-    expect(detailB?.lines[0]?.invoicedQuantity).toBe("20.0000"); // cumulative across both invoices
-    expect(detailB?.lines[0]?.remainingQuantity).toBe("0.0000");
+    expect(Number(detailB?.lines[0]?.invoicedQuantity)).toBe(20); // cumulative across both invoices
+    expect(Number(detailB?.lines[0]?.remainingQuantity)).toBe(0);
     expect(detailB?.lines[0]?.orderLineStatus).toBe("FULLY_INVOICED");
   });
 
@@ -340,8 +340,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 5: SAP invoice reconciliat
 
     const detail = await getSapInvoiceDetail(invoice.id);
     expect(detail?.lines[0]?.matchedOrderLineId).toBe(lineIds[0]);
-    expect(detail?.lines[0]?.invoicedQuantity).toBe("23.0000");
-    expect(detail?.lines[0]?.remainingQuantity).toBe("-3.0000"); // never clamped to zero
+    expect(Number(detail?.lines[0]?.invoicedQuantity)).toBe(23);
+    expect(Number(detail?.lines[0]?.remainingQuantity)).toBe(-3); // never clamped to zero
     expect(detail?.lines[0]?.orderLineStatus).toBe("OVER_INVOICED");
   });
 
@@ -521,7 +521,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 5: SAP invoice reconciliat
 
     const detail = await getSapInvoiceDetail(activeInvoice.id);
     expect(detail?.lines[0]?.matchedOrderLineId).toBe(lineIds[0]);
-    expect(detail?.lines[0]?.invoicedQuantity).toBe("10.0000"); // not 20 -- the cancelled invoice's quantity is excluded
+    expect(Number(detail?.lines[0]?.invoicedQuantity)).toBe(10); // not 20 -- the cancelled invoice's quantity is excluded
     expect(detail?.lines[0]?.orderLineStatus).toBe("FULLY_INVOICED");
   });
 
@@ -542,9 +542,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 5: SAP invoice reconciliat
     const usdInvoice = await prisma.sapInvoice.findFirstOrThrow({ where: { sapDocNum: `INV-${uniqueSuffix}-18a` } });
     const zwgInvoice = await prisma.sapInvoice.findFirstOrThrow({ where: { sapDocNum: `INV-${uniqueSuffix}-18b` } });
     expect(usdInvoice.currencyCode).toBe("USD");
-    expect(usdInvoice.total?.toString()).toBe("100.0000");
+    expect(Number(usdInvoice.total)).toBe(100);
     expect(zwgInvoice.currencyCode).toBe("ZWG");
-    expect(zwgInvoice.total?.toString()).toBe("5000.0000");
+    expect(Number(zwgInvoice.total)).toBe(5000);
     // No function anywhere in this module adds these together -- each
     // invoice's total is read and reported independently (spec section
     // 8: "keep financial amounts separate by currency").
@@ -612,7 +612,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 5: SAP invoice reconciliat
 
     const overRow = reports.overInvoicedLines.find((r) => r.sapItemCodeSnapshot === overCode);
     expect(overRow).toBeDefined();
-    expect(overRow?.remainingQuantity).toBe("-7.0000");
+    expect(Number(overRow?.remainingQuantity)).toBe(-7);
 
     const unmatchedInvoice = reports.unmatchedInvoices.find((i) => i.sapDocNum === `INV-${uniqueSuffix}-22unmatched`);
     expect(unmatchedInvoice).toBeDefined();

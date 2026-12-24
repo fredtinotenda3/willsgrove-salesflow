@@ -25,7 +25,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
  * insert, and the race-safe re-validation inside that transaction.
  *
  * Fixture pipeline mirrors tests/invoice-claims-db.integration.test.ts's
- * own createDispatchedOrderLine helper (order -> pick -> authorize ->
+ * own createPickedOrderLine helper (order -> pick -> authorize ->
  * dispatch), reused rather than reinvented, since this is exactly the
  * same real-world precondition a line needs before there is anything
  * left to invoice on it at all.
@@ -39,14 +39,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
 
   let adminId: string;
   let customerId: string;
-  let driverId: string;
-  let assistantId: string;
-  let vehicleId: string;
   const uniqueSuffix = `invrec-test-${Date.now()}`;
 
   const createdOrderIds: string[] = [];
-  const createdPersonnelIds: string[] = [];
-  const createdVehicleIds: string[] = [];
   const createdSapInvoiceIds: string[] = [];
   const createdImportBatchIds: string[] = [];
 
@@ -67,26 +62,6 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
 
     adminId = admin.id;
     customerId = customer.id;
-
-    const driver = await prisma.personnel.create({
-      data: { name: `Inv Rec Test Driver ${uniqueSuffix}`, role: "DRIVER", createdById: adminId, isDemo: true },
-      select: { id: true },
-    });
-    createdPersonnelIds.push(driver.id);
-    const assistant = await prisma.personnel.create({
-      data: { name: `Inv Rec Test Assistant ${uniqueSuffix}`, role: "DRIVER_ASSISTANT", createdById: adminId, isDemo: true },
-      select: { id: true },
-    });
-    createdPersonnelIds.push(assistant.id);
-    const vehicle = await prisma.vehicle.create({
-      data: { registrationNumber: `INVRECTEST-${uniqueSuffix}`, createdById: adminId, isDemo: true },
-      select: { id: true },
-    });
-    createdVehicleIds.push(vehicle.id);
-
-    driverId = driver.id;
-    assistantId = assistant.id;
-    vehicleId = vehicle.id;
   });
 
   afterAll(async () => {
@@ -110,26 +85,22 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
       for (const orderId of createdOrderIds) {
         await prisma.customerOrder.delete({ where: { id: orderId } }).catch(() => undefined);
       }
-      await prisma.personnel.deleteMany({ where: { id: { in: createdPersonnelIds } } });
-      await prisma.vehicle.deleteMany({ where: { id: { in: createdVehicleIds } } });
     } finally {
       await prisma.$disconnect();
     }
   });
 
-  /** A fresh order with ONE line, fully picked, authorized, and
-   * dispatched for the given quantity -- the real-world precondition
-   * before there is anything to invoice on it. Mirrors
-   * tests/invoice-claims-db.integration.test.ts's own
-   * createDispatchedOrderLine, reused rather than reinvented. */
-  async function createDispatchedOrderLine(quantity = "50.0000", unitPrice = "9.0000") {
+  /** A fresh order with ONE line, fully picked and authorized for the given
+   * quantity -- the real-world precondition before there is anything to
+   * invoice on it. Invoicing comes before dispatch (dispatch is refused for
+   * goods not yet invoiced), so nothing is dispatched here. */
+  async function createPickedOrderLine(quantity = "50.0000", unitPrice = "9.0000") {
     const { prisma } = await import("@/lib/prisma");
     const { generateOrderReference } = await import("@/lib/orders");
     const { startPickingSession } = await import("@/lib/picking/start-picking");
     const { recordPickedLine } = await import("@/lib/picking/record-picked-line");
     const { completePickingSession } = await import("@/lib/picking/complete-picking");
     const { authorizePickingSession } = await import("@/lib/picking/authorize-picking");
-    const { createDispatchRecord } = await import("@/lib/fulfilment/dispatch");
 
     const order = await prisma.customerOrder.create({
       data: {
@@ -169,28 +140,21 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
     const authorized = await authorizePickingSession(started.session.id, adminId);
     if (!authorized.ok) throw new Error(authorized.message);
 
-    const dispatched = await createDispatchRecord(order.id, adminId, {
-      lines: [{ orderLineId, quantity }],
-      driverId,
-      assistantId,
-      vehicleId,
-    });
-    if (!dispatched.ok) throw new Error(dispatched.message);
-
     return { orderId: order.id, orderLineId };
   }
 
-  it("getInvoiceRecordingEligibility surfaces the full dispatched quantity as remainingToInvoice before any invoice exists", async () => {
+  it("getInvoiceRecordingEligibility surfaces the full authorized picked quantity as remainingToInvoice before any invoice exists", async () => {
     if (skipAll) return;
     const { getInvoiceRecordingEligibility } = await import("@/lib/invoice-recording/queries");
 
-    const { orderId, orderLineId } = await createDispatchedOrderLine("50.0000", "9.0000");
+    const { orderId, orderLineId } = await createPickedOrderLine("50.0000", "9.0000");
     const eligibility = await getInvoiceRecordingEligibility(orderId);
 
     expect(eligibility).not.toBeNull();
     expect(eligibility!.lines).toHaveLength(1);
     expect(eligibility!.lines[0]!.orderLineId).toBe(orderLineId);
-    expect(eligibility!.lines[0]!.dispatchedQuantity).toBe("50");
+    expect(eligibility!.lines[0]!.pickedQuantity).toBe("50");
+    expect(eligibility!.lines[0]!.dispatchedQuantity).toBe("0");
     expect(eligibility!.lines[0]!.alreadyInvoicedQuantity).toBe("0");
     expect(eligibility!.lines[0]!.remainingToInvoice).toBe("50");
     expect(eligibility!.lines[0]!.suggestedUnitPrice).toBe("9");
@@ -209,7 +173,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
     const { isNativelyRecordedInvoice } = await import("@/lib/invoice-recording/queries");
     const { prisma } = await import("@/lib/prisma");
 
-    const { orderId, orderLineId } = await createDispatchedOrderLine("20.0000", "15.0000");
+    const { orderId, orderLineId } = await createPickedOrderLine("20.0000", "15.0000");
 
     const result = await recordNativeInvoice(orderId, adminId, {
       invoiceDate: "2026-11-23",
@@ -238,7 +202,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
     const { recordNativeInvoice } = await import("@/lib/invoice-recording/record-native-invoice");
     const { prisma } = await import("@/lib/prisma");
 
-    const { orderId, orderLineId } = await createDispatchedOrderLine("10.0000", "4.0000");
+    const { orderId, orderLineId } = await createPickedOrderLine("10.0000", "4.0000");
 
     const result = await recordNativeInvoice(orderId, adminId, {
       invoiceDate: "2026-11-23",
@@ -259,7 +223,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
     const { recordNativeInvoice } = await import("@/lib/invoice-recording/record-native-invoice");
     const { getInvoiceRecordingEligibility } = await import("@/lib/invoice-recording/queries");
 
-    const { orderId, orderLineId } = await createDispatchedOrderLine("30.0000", "6.0000");
+    const { orderId, orderLineId } = await createPickedOrderLine("30.0000", "6.0000");
 
     const first = await recordNativeInvoice(orderId, adminId, {
       invoiceDate: "2026-11-23",
@@ -268,7 +232,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
     expect(first.ok).toBe(true);
     if (first.ok) createdSapInvoiceIds.push(first.id);
 
-    // Only 10 remains (30 dispatched - 20 already invoiced).
+    // Only 10 remains (30 picked - 20 already invoiced).
     const eligibility = await getInvoiceRecordingEligibility(orderId);
     expect(eligibility!.lines[0]!.remainingToInvoice).toBe("10");
 
@@ -294,8 +258,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
     if (skipAll) return;
     const { recordNativeInvoice } = await import("@/lib/invoice-recording/record-native-invoice");
 
-    const { orderId: orderA } = await createDispatchedOrderLine("5.0000", "2.0000");
-    const { orderLineId: orderBLineId } = await createDispatchedOrderLine("5.0000", "2.0000");
+    const { orderId: orderA } = await createPickedOrderLine("5.0000", "2.0000");
+    const { orderLineId: orderBLineId } = await createPickedOrderLine("5.0000", "2.0000");
 
     const result = await recordNativeInvoice(orderA, adminId, {
       invoiceDate: "2026-11-23",
@@ -312,7 +276,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
     if (skipAll) return;
     const { recordNativeInvoice } = await import("@/lib/invoice-recording/record-native-invoice");
 
-    const { orderId, orderLineId } = await createDispatchedOrderLine("40.0000", "3.0000");
+    const { orderId, orderLineId } = await createPickedOrderLine("40.0000", "3.0000");
 
     const result = await recordNativeInvoice(orderId, adminId, {
       invoiceDate: "2026-11-23",
@@ -346,7 +310,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
     const { recordNativeInvoice } = await import("@/lib/invoice-recording/record-native-invoice");
     const { prisma } = await import("@/lib/prisma");
 
-    const { orderId, orderLineId } = await createDispatchedOrderLine("12.0000", "5.0000");
+    const { orderId, orderLineId } = await createPickedOrderLine("12.0000", "5.0000");
     const input = {
       invoiceDate: "2026-11-23",
       lines: [{ orderLineId, quantityInvoiced: "12.0000", unitPrice: "5.0000" }],
@@ -370,7 +334,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Real-world fix: native invoice recor
     const { getInvoiceRecordingEligibility, listRecordedInvoicesForOrder } = await import("@/lib/invoice-recording/queries");
     const { prisma } = await import("@/lib/prisma");
 
-    const { orderId, orderLineId } = await createDispatchedOrderLine("8.0000", "3.0000");
+    const { orderId, orderLineId } = await createPickedOrderLine("8.0000", "3.0000");
     const recorded = await recordNativeInvoice(orderId, adminId, {
       invoiceDate: "2026-11-23",
       lines: [{ orderLineId, quantityInvoiced: "8.0000", unitPrice: "3.0000" }],

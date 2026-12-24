@@ -113,7 +113,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3D: lib/picking/queries.ts
   }
 
   describe("listPickingQueue", () => {
-    it("includes every live order not yet handed to SAP, and excludes DRAFT/CANCELLED/REJECTED and anything already handed to SAP", async () => {
+    // The Picking page lists orders in PICKING only (lib/order-stage-where.ts IN_PICKING): received/approved orders
+    // are started from the order itself, and finished ones move on to Ready to Invoice and then Dispatch.
+    it("lists only orders being picked, never received, ready-to-invoice, draft, cancelled, rejected or handed-to-SAP ones", async () => {
       if (skipAll) return;
       const { prisma } = await import("@/lib/prisma");
       const { listPickingQueue } = await import("@/lib/picking/queries");
@@ -130,14 +132,12 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3D: lib/picking/queries.ts
       const { orders } = await listPickingQueue({ page: 1, pageSize: 100, includeDemo: true });
       const ids = orders.map((o) => o.id);
 
-      expect(ids).toContain(received);
       expect(ids).toContain(picking);
-      expect(ids).toContain(readyToInvoice);
+      expect(ids).not.toContain(received);
+      expect(ids).not.toContain(readyToInvoice);
       expect(ids).not.toContain(draft);
       expect(ids).not.toContain(cancelled);
       expect(ids).not.toContain(rejected);
-      // Once handed to SAP, an order's picking relevance is over --
-      // whatever OrderStatus it happens to be sitting at.
       expect(ids).not.toContain(alreadyHanded);
     });
 
@@ -145,7 +145,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3D: lib/picking/queries.ts
       if (skipAll) return;
       const { listPickingQueue } = await import("@/lib/picking/queries");
 
-      const orderId = await createOrder("RECEIVED");
+      const orderId = await createOrder("PICKING");
 
       const excludingDemo = await listPickingQueue({ page: 1, pageSize: 100 });
       expect(excludingDemo.orders.map((o) => o.id)).not.toContain(orderId);
@@ -199,7 +199,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3D: lib/picking/queries.ts
       expect(firstDetail).not.toBeNull();
       expect(firstDetail!.status).toBe("AUTHORIZED");
       expect(firstDetail!.lines).toHaveLength(1);
-      expect(firstDetail!.lines[0]!.foundQuantity).toBe("1.0000");
+      expect(Number(firstDetail!.lines[0]!.foundQuantity)).toBe(1);
 
       expect(await getPickingSessionDetail("this-session-id-does-not-exist")).toBeNull();
     });

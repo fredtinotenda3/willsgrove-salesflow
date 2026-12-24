@@ -196,8 +196,9 @@ function summariseListOrderTotal(lines: PricedLineSource[], taxRates: ReadonlyMa
  * be indistinguishable, from this code alone, from quietly deciding this
  * business will never use SAP invoicing at all.
  */
+// Milestone 51: line-level, so an invoice that also carries another order's lines still counts here.
 const EXCLUDE_DELIVERED_ORDERS: Prisma.CustomerOrderWhereInput = {
-  matchedSapInvoices: { none: { deliveryRecord: { isNot: null } } },
+  matchedSapInvoiceLines: { none: { sapInvoice: { deliveryRecord: { isNot: null } } } },
 };
 
 /** Counts for the Orders page summary cards -- same conditions as the pages they link to. */

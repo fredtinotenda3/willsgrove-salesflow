@@ -94,7 +94,10 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 10: dispatch and delivery 
 
   afterAll(async () => {
     const { prisma } = await import("@/lib/prisma");
+    const { removeClaimsForOrders, removeInvoicesForOrders, removeTripsForDrivers } = await import("./helpers/invoice-before-dispatch");
     try {
+      await removeClaimsForOrders(createdOrderIds);
+      await removeInvoicesForOrders(createdOrderIds);
       for (const orderId of createdOrderIds) {
         // Deletion order respects the schema's onDelete rules: a
         // DeliveryRecord restricts deleting its DispatchRecord, and a
@@ -117,6 +120,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 10: dispatch and delivery 
       // Personnel/Vehicle fixtures are deleted last -- every DispatchRecord
       // referencing them (onDelete: Restrict on both FKs) was already
       // removed by the loop above.
+      await removeTripsForDrivers(createdPersonnelIds);
       await prisma.personnel.deleteMany({ where: { id: { in: createdPersonnelIds } } });
       await prisma.vehicle.deleteMany({ where: { id: { in: createdVehicleIds } } });
     } finally {
@@ -127,7 +131,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 10: dispatch and delivery 
   /**
    * A fresh order with two lines, already fully picked and authorized
    * (requested 20 and 15, found in full) -- i.e. already READY_TO_INVOICE
-   * with the full requested quantity outstanding to dispatch. Fulfilment
+   * with the full requested quantity outstanding to dispatch, and invoiced
+   * in full (goods may only leave once invoiced). Fulfilment
    * logic starts from exactly this state; picking itself is
    * Milestone 3A's own already-tested concern, reused here only to reach
    * a realistic starting point.
@@ -172,6 +177,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 10: dispatch and delivery 
     if (!completed.ok) throw new Error(completed.message);
     const authorized = await authorizePickingSession(started.session.id, adminId);
     if (!authorized.ok) throw new Error(authorized.message);
+    const { invoiceBeforeDispatch } = await import("./helpers/invoice-before-dispatch");
+    await invoiceBeforeDispatch(order.id, adminId, [{ orderLineId: line1!.id, quantity: "20.0000" }, { orderLineId: line2!.id, quantity: "15.0000" }]);
 
     return { orderId: order.id, line1: line1!, line2: line2! };
   }
@@ -329,11 +336,11 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 10: dispatch and delivery 
 
     const result = await recordDelivery(dispatch.dispatchRecordId, adminId, {
       lines: [
-        { dispatchLineId: dLine1!.id, acceptedQuantity: "18.0000", rejectedQuantity: "2.0000", rejectionReason: "2 units damaged in transit" },
+        { dispatchLineId: dLine1!.id, acceptedQuantity: "18.0000", rejectedQuantity: "2.0000", rejectionReason: "Poor Quality Product" },
         { dispatchLineId: dLine2!.id, acceptedQuantity: "15.0000", rejectedQuantity: "0.0000" },
       ],
     }, {});
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true });
     if (result.ok) expect(result.outcome).toBe("PARTIALLY_REJECTED");
 
     const dispatchAfter = await prisma.dispatchRecord.findUniqueOrThrow({ where: { id: dispatch.dispatchRecordId }, select: { status: true } });

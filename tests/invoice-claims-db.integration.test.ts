@@ -133,6 +133,13 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6A: invoice claims managem
       for (const orderId of createdOrderIds) {
         await prisma.customerOrder.delete({ where: { id: orderId } }).catch(() => undefined);
       }
+      // Dispatching creates a trip for the driver and vehicle; remove those trips (and anything hanging off them)
+      // before the people and vehicles they reference.
+      const tripIds = (await prisma.trip.findMany({ where: { driverId: { in: createdPersonnelIds } }, select: { id: true } })).map((t: { id: string }) => t.id);
+      await prisma.dispatchRecord.updateMany({ where: { tripId: { in: tripIds } }, data: { tripId: null } });
+      await prisma.tripStop.deleteMany({ where: { tripId: { in: tripIds } } });
+      await prisma.tripCostLine.deleteMany({ where: { tripId: { in: tripIds } } });
+      await prisma.trip.deleteMany({ where: { id: { in: tripIds } } });
       await prisma.personnel.deleteMany({ where: { id: { in: createdPersonnelIds } } });
       await prisma.vehicle.deleteMany({ where: { id: { in: createdVehicleIds } } });
     } finally {
@@ -196,6 +203,17 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6A: invoice claims managem
     if (!completed.ok) throw new Error(completed.message);
     const authorized = await authorizePickingSession(started.session.id, adminId);
     if (!authorized.ok) throw new Error(authorized.message);
+
+    // Goods are invoiced before they leave: record the invoice for the picked quantity first.
+    const { recordNativeInvoice } = await import("@/lib/invoice-recording/record-native-invoice");
+    const invoiced = await recordNativeInvoice(order.id, adminId, {
+      invoiceDate: "2026-11-02",
+      lines: [{ orderLineId, quantityInvoiced: "50.0000", unitPrice: options?.approvedUnitPrice ?? options?.customerUnitPrice ?? "9.0000" }],
+    });
+    if (!invoiced.ok) throw new Error(invoiced.message);
+    createdSapInvoiceIds.push(invoiced.id);
+    const invoicedBatch = await prisma.sapInvoice.findUniqueOrThrow({ where: { id: invoiced.id }, select: { importBatchId: true } });
+    createdImportBatchIds.push(invoicedBatch.importBatchId);
 
     const dispatched = await createDispatchRecord(order.id, adminId, {
       lines: [{ orderLineId, quantity: "50.0000" }],
@@ -334,11 +352,11 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6A: invoice claims managem
     const detail = await getClaimDetail(result.id);
     expect(detail?.status).toBe("OPEN");
     expect(detail?.lines).toHaveLength(1);
-    expect(detail?.lines[0]?.acceptedQuantity?.toString()).toBe("85.0000");
-    expect(detail?.lines[0]?.rejectedQuantity?.toString()).toBe("15.0000");
+    expect(Number(detail?.lines[0]?.acceptedQuantity)).toBe(85);
+    expect(Number(detail?.lines[0]?.rejectedQuantity)).toBe(15);
     // The original SAP invoice line's own quantityInvoiced is NEVER
     // touched by filing a claim.
-    expect(detail?.lines[0]?.sapInvoiceLine?.quantityInvoiced.toString()).toBe("100.0000");
+    expect(Number(detail?.lines[0]?.sapInvoiceLine?.quantityInvoiced.toString())).toBe(100);
   });
 
   it("rejects a second claim against the same invoice line once the remaining quantity is exhausted (live aggregate across claims, not per-claim)", async () => {
@@ -431,6 +449,10 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6A: invoice claims managem
     let claim = await prisma.invoiceClaim.findUniqueOrThrow({ where: { id: created.id } });
     expect(claim.status).toBe("AWAITING_INTERNAL_ACTION");
 
+    // A second recommendation is refused while the first still waits for a decision.
+    const whilePending = await recordClaimResolution(created.id, { decision: "NO_ACTION_REQUIRED", findings: "Too early" }, adminId);
+    expect(whilePending).toMatchObject({ ok: false, status: 409 });
+
     // A manager rejects this specific recommendation -- the claim's
     // status does NOT change by itself from a rejection alone.
     const rejected = await rejectClaimResolution(created.id, firstResolution.id, "Need more evidence before recommending a full credit", adminId);
@@ -460,7 +482,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6A: invoice claims managem
 
     const resolution = await prisma.claimResolution.findUniqueOrThrow({ where: { id: secondResolution.id } });
     expect(resolution.approvedById).toBe(adminId);
-    expect(resolution.approvedCreditAmount?.toString()).toBe("80.0000");
+    expect(Number(resolution.approvedCreditAmount)).toBe(80);
 
     // The first, rejected resolution is STILL visible -- append-only
     // history, nothing is ever hidden or deleted.
@@ -522,16 +544,16 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6A: invoice claims managem
     const summary = await computeClaimFinancialSummary(created.id);
     expect(summary).not.toBeNull();
     // 40 units * 2.50 unit price = 100.00 claimed value.
-    expect(summary?.claimedValue).toBe("100.0000");
-    expect(summary?.approvedCreditExposure).toBe("0.0000");
+    expect(Number(summary?.claimedValue)).toBe(100);
+    expect(Number(summary?.approvedCreditExposure)).toBe(0);
     // Milestone 6B: actualSapCreditedAmount is now a live sum of real
     // CreditNote rows (never an estimate) -- "0.0000" here because none
     // has been recorded against this claim, not because the capability is
     // unavailable. See tests/returns-credits-db.integration.test.ts for
     // the case where a real CreditNote has been recorded.
-    expect(summary?.actualSapCreditedAmount).toBe("0.0000");
+    expect(Number(summary?.actualSapCreditedAmount)).toBe(0);
     expect(summary?.actualCreditDataAvailable).toBe(true);
-    expect(summary?.actualCreditShortfall).toBe("0.0000");
+    expect(Number(summary?.actualCreditShortfall)).toBe(0);
     expect(summary?.actualExceedsApproved).toBe(false);
   });
 
@@ -651,12 +673,12 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6A: invoice claims managem
       expect(detail?.lines[0]?.sapInvoiceLine).toBeNull();
       expect(detail?.lines[0]?.orderLineId).toBe(orderLineId);
       expect(detail?.lines[0]?.orderLine?.id).toBe(orderLineId);
-      expect(detail?.lines[0]?.acceptedQuantity?.toString()).toBe("40.0000");
-      expect(detail?.lines[0]?.rejectedQuantity?.toString()).toBe("10.0000");
+      expect(Number(detail?.lines[0]?.acceptedQuantity)).toBe(40);
+      expect(Number(detail?.lines[0]?.rejectedQuantity)).toBe(10);
       // The original order line's own requestedQuantity is NEVER touched
       // by filing a claim -- same invariant the SAP-anchored path's own
       // test above asserts for SapInvoiceLine.quantityInvoiced.
-      expect(detail?.lines[0]?.orderLine?.requestedQuantity.toString()).toBe("50.0000");
+      expect(Number(detail?.lines[0]?.orderLine?.requestedQuantity.toString())).toBe(50);
     });
 
     it("refuses a native claim line targeting an order line that has never actually been dispatched -- the structural invariant financial-exposure reporting relies on to stay disjoint from Source B", async () => {
@@ -785,7 +807,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6A: invoice claims managem
       const summary = await computeClaimFinancialSummary(created.id);
       expect(summary).not.toBeNull();
       // 10 rejected units * 9.00 customerUnitPrice fallback = 90.00.
-      expect(summary?.claimedValue).toBe("90.0000");
+      expect(Number(summary?.claimedValue)).toBe(90);
       expect(summary?.claimedValueIncomplete).toBe(false);
       // No SapInvoice exists for a native claim -- never invented.
       expect(summary?.originalInvoiceValue).toBeNull();

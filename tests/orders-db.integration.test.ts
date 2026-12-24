@@ -59,6 +59,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("createOrder against a real database 
     try {
       // Children first -- same FK-ordering rule as
       // scripts/remove-demo-data.ts, for the same reason.
+      await prisma.orderStatusHistory.deleteMany({ where: { orderId: createdOrderId } });
       await prisma.orderLine.deleteMany({ where: { orderId: createdOrderId } });
       await prisma.customerOrder.delete({ where: { id: createdOrderId } });
     } finally {

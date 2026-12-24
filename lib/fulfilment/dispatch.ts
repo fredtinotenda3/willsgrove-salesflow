@@ -139,7 +139,7 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
       return {
         ok: false,
         status: 409,
-        message: `Line ${status.lineNumber}: cannot dispatch ${requestedLine.quantity} -- only ${status.dispatchableQuantity} is invoiced and not yet dispatched. Mark the order (or this line) as Invoiced before dispatching it.`,
+        message: `Line ${status.lineNumber}: cannot dispatch ${requestedLine.quantity} -- only ${status.dispatchableQuantity} is invoiced and not yet dispatched. Upload and verify the SAP invoice before dispatching it.`,
       };
     }
   }

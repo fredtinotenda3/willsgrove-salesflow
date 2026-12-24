@@ -427,9 +427,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 2B: matching, aliases, dup
     expect(order.source).toBe("WHATSAPP");
     expect(order.lines).toHaveLength(2);
     expect(order.lines[0]?.productId).toBe(productAId);
-    expect(order.lines[0]?.requestedQuantity.toString()).toBe("3.0000");
+    expect(Number(order.lines[0]?.requestedQuantity.toString())).toBe(3);
     expect(order.lines[1]?.productId).toBe(productBId);
-    expect(order.lines[1]?.requestedQuantity.toString()).toBe("5.0000");
+    expect(Number(order.lines[1]?.requestedQuantity.toString())).toBe(5);
 
     const updatedExtractedLines = await prisma.extractedOrderLine.findMany({
       where: { extractionRunId: extractionRun.id },

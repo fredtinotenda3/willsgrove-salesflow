@@ -15,6 +15,10 @@ import Sidebar from "../../components/sidebar";
 import { ArrowLeft, Ban } from "lucide-react";
 import ReconciliationPanel from "./reconciliation-panel";
 import ReconciliationNoteForm from "./reconciliation-note-form";
+import { Trail } from "@/components/system/trail";
+import { prisma } from "@/lib/prisma";
+import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
+import { CancelInSap } from "./cancel-in-sap";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 import DeliveryOutcomePanel from "./delivery-outcome-panel";
 
@@ -47,6 +51,10 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
   }
 
   const canReconcile = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
+  const [canVerify, meta] = await Promise.all([
+    mayVerifyInvoices(user),
+    prisma.sapInvoice.findUnique({ where: { id: invoice.id }, select: { source: true, cancelledAt: true, cancelledBy: { select: { name: true } } } }),
+  ]);
 
   return (
     <div className="min-h-screen bg-[#F7F8F6]">
@@ -55,14 +63,7 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            {/* Part 3: breadcrumbs as real navigation, not plain text. */}
-            <nav aria-label="Breadcrumb" className="text-xs text-gray-500">
-              <Link href="/" className="hover:text-[#173D2E] hover:underline">Workspace</Link>
-              {" / "}
-              <Link href="/invoice-reconciliation" className="hover:text-[#173D2E] hover:underline">Invoice Reconciliation</Link>
-              {" / "}
-              <span className="text-gray-500">{invoice.sapDocNum}</span>
-            </nav>
+            <Trail parts={["Money", "Invoice reconciliation", invoice.sapDocNum]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">SAP Invoice {invoice.sapDocNum}</h2>
           </div>
           <span
@@ -160,6 +161,15 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
               </table>
             </div>
           </section>
+
+          {/* Milestone 51: SAP cancellations (a corrected invoice is uploaded as a new one). */}
+          {meta?.cancelledAt ? (
+            <p className="rounded-xl border border-[#E8EBE6] bg-white px-5 py-3 text-xs text-[#5E6B63]">
+              Recorded as cancelled in SAP by {meta.cancelledBy?.name ?? "—"} on {meta.cancelledAt.toLocaleString("en-GB", { timeZone: "Africa/Harare" })}: {invoice.documentStatusRaw}
+            </p>
+          ) : canVerify && meta && !invoice.isCancelledOrReversed && meta.source !== "SALESFLOW_RECORD" ? (
+            <CancelInSap invoiceId={invoice.id} sapDocNum={invoice.sapDocNum} />
+          ) : null}
 
           <DeliveryOutcomePanel invoiceId={invoice.id} matchedCustomerId={invoice.matchedCustomerId} lines={invoice.lines} />
 

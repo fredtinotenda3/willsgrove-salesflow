@@ -144,6 +144,21 @@ export async function checkAndRequireQuotationApproval(quotationId: string, acto
       } as const;
     }
 
+    // No live request -- but if an edit already invalidated one (invalidateStaleApprovalRequests runs on every
+    // line change), this is its resubmission: chain to it so the approval history stays one connected trail.
+    // Only a request nothing has chained to yet (previousRequestId is @unique).
+    const invalidated = await tx.approvalRequest.findFirst({
+      where: {
+        quotationId,
+        actionType: "QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD",
+        status: "CANCELLED",
+        events: { some: { eventType: "INVALIDATED" } },
+        nextRequest: { is: null },
+      },
+      orderBy: { submittedAt: "desc" },
+      select: { id: true, submittedValues: true, rootRequestId: true },
+    });
+
     const created = await createApprovalRequest(tx, {
       module: "QUOTATIONS",
       actionType: "QUOTATION_DISCOUNT_EXCEEDS_THRESHOLD",
@@ -152,6 +167,13 @@ export async function checkAndRequireQuotationApproval(quotationId: string, acto
       requiredApproverRole: firingPolicy.requiredApproverRole,
       requestedById: actorId,
       submittedValues: snapshot as unknown as Prisma.InputJsonValue,
+      ...(invalidated
+        ? {
+            previousValues: invalidated.submittedValues as Prisma.InputJsonValue,
+            previousRequestId: invalidated.id,
+            rootRequestId: invalidated.rootRequestId ?? invalidated.id,
+          }
+        : {}),
     });
 
     return {

@@ -87,17 +87,30 @@ export async function matchProductDescription(
     return NO_MATCH;
   }
 
-  const dbCandidates = await prisma.product.findMany({
-    where: {
-      status: "ACTIVE",
-      OR: [
-        ...significantTokens.map((token) => ({ itemName: { contains: token, mode: "insensitive" as const } })),
-        ...significantTokens.map((token) => ({ sapItemCode: { contains: token } })),
-      ],
-    },
-    select: { id: true, sapItemCode: true, itemName: true },
-    take: MAX_DB_CANDIDATES,
-  });
+  // Two prefilters, merged: names containing EVERY significant token, then names or codes containing ANY of
+  // them. The any-token query alone is capped and unordered, so on a large catalogue a common word ("per",
+  // "kg") could fill the cap and leave out the very product the description names exactly.
+  const candidateSelect = { id: true, sapItemCode: true, itemName: true } as const;
+  const [allTokenCandidates, anyTokenCandidates] = await Promise.all([
+    prisma.product.findMany({
+      where: { status: "ACTIVE", AND: significantTokens.map((token) => ({ itemName: { contains: token, mode: "insensitive" as const } })) },
+      select: candidateSelect,
+      take: MAX_DB_CANDIDATES,
+    }),
+    prisma.product.findMany({
+      where: {
+        status: "ACTIVE",
+        OR: [
+          ...significantTokens.map((token) => ({ itemName: { contains: token, mode: "insensitive" as const } })),
+          ...significantTokens.map((token) => ({ sapItemCode: { contains: token } })),
+        ],
+      },
+      select: candidateSelect,
+      take: MAX_DB_CANDIDATES,
+    }),
+  ]);
+  const seenCandidateIds = new Set<string>();
+  const dbCandidates = [...allTokenCandidates, ...anyTokenCandidates].filter((p) => !seenCandidateIds.has(p.id) && seenCandidateIds.add(p.id));
 
   if (dbCandidates.length === 0) {
     return NO_MATCH;

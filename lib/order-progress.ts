@@ -42,12 +42,14 @@ export async function loadOrderProgress(orderIds: readonly string[]): Promise<Ma
   if (ids.length === 0) return result;
 
   const [invoices, authorizedRows] = await Promise.all([
+    // Milestone 51: line-level, like dispatch. An invoice counts for every order one of its lines is matched to --
+    // not only when ALL its lines agree on one order (the header matchedOrderId), so an invoice carrying an extra
+    // product, or lines for two orders, still counts for what it did invoice.
     prisma.sapInvoice.findMany({
-      where: { matchedOrderId: { in: ids }, isCancelledOrReversed: false },
+      where: { isCancelledOrReversed: false, lines: { some: { matchedOrderId: { in: ids } } } },
       select: {
-        matchedOrderId: true,
         deliveryRecord: { select: { id: true } },
-        lines: { where: { matchedOrderLineId: { not: null } }, select: { quantityInvoiced: true } },
+        lines: { where: { matchedOrderId: { in: ids }, matchedOrderLineId: { not: null } }, select: { matchedOrderId: true, quantityInvoiced: true } },
       },
     }),
     prisma.$queryRaw<{ orderId: string; found: Prisma.Decimal }[]>(Prisma.sql`
@@ -64,14 +66,18 @@ export async function loadOrderProgress(orderIds: readonly string[]): Promise<Ma
   const counts = new Map<string, { total: number; done: number }>();
 
   for (const invoice of invoices) {
-    const orderId = invoice.matchedOrderId;
-    if (!orderId) continue;
-    const quantity = invoice.lines.reduce((sum, line) => sum.plus(line.quantityInvoiced), new Prisma.Decimal(0));
-    invoicedByOrder.set(orderId, (invoicedByOrder.get(orderId) ?? new Prisma.Decimal(0)).plus(quantity));
-    const entry = counts.get(orderId) ?? { total: 0, done: 0 };
-    entry.total += 1;
-    if (invoice.deliveryRecord) entry.done += 1;
-    counts.set(orderId, entry);
+    const perOrder = new Map<string, Prisma.Decimal>();
+    for (const line of invoice.lines) {
+      if (!line.matchedOrderId) continue;
+      perOrder.set(line.matchedOrderId, (perOrder.get(line.matchedOrderId) ?? new Prisma.Decimal(0)).plus(line.quantityInvoiced));
+    }
+    for (const [orderId, quantity] of perOrder) {
+      invoicedByOrder.set(orderId, (invoicedByOrder.get(orderId) ?? new Prisma.Decimal(0)).plus(quantity));
+      const entry = counts.get(orderId) ?? { total: 0, done: 0 };
+      entry.total += 1;
+      if (invoice.deliveryRecord) entry.done += 1;
+      counts.set(orderId, entry);
+    }
   }
 
   for (const id of ids) {

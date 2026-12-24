@@ -211,9 +211,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 4: lost-sales management (
     expect(demands.some((d) => d.orderLineId === line1Id)).toBe(false);
 
     const line2Demand = demands.find((d) => d.orderLineId === line2Id)!;
-    expect(line2Demand.requestedQuantity.toString()).toBe("20.0000");
-    expect(line2Demand.foundQuantity.toString()).toBe("12.0000");
-    expect(line2Demand.unavailableQuantity.toString()).toBe("8.0000");
+    expect(Number(line2Demand.requestedQuantity.toString())).toBe(20);
+    expect(Number(line2Demand.foundQuantity.toString())).toBe(12);
+    expect(Number(line2Demand.unavailableQuantity.toString())).toBe(8);
     expect(line2Demand.productId).toBe(productAId);
     expect(line2Demand.sapItemCodeSnapshot).toBe(productASapCode);
     // Real Business Data Onboarding round (spec PART A): automatically
@@ -221,18 +221,18 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 4: lost-sales management (
     // -- never PENDING_DECISION (that value is only ever reachable by a
     // row created before this round; a NEW demand can never land there).
     expect(line2Demand.status).toBe("CONFIRMED_LOST");
-    expect(line2Demand.cancelledQuantity.toString()).toBe("8.0000");
-    expect(line2Demand.confirmedLostQuantity.toString()).toBe("8.0000");
-    expect(line2Demand.outstandingQuantity.toString()).toBe("0.0000");
-    expect(line2Demand.substitutedQuantity.toString()).toBe("0.0000");
+    expect(Number(line2Demand.cancelledQuantity.toString())).toBe(8);
+    expect(Number(line2Demand.confirmedLostQuantity.toString())).toBe(8);
+    expect(Number(line2Demand.outstandingQuantity.toString())).toBe(0);
+    expect(Number(line2Demand.substitutedQuantity.toString())).toBe(0);
 
     const line3Demand = demands.find((d) => d.orderLineId === line3Id)!;
-    expect(line3Demand.unavailableQuantity.toString()).toBe("10.0000");
+    expect(Number(line3Demand.unavailableQuantity.toString())).toBe(10);
     expect(line3Demand.productId).toBeNull();
     expect(line3Demand.productDescriptionSnapshot).toBe(`Customer wording for line 3 ${uniqueSuffix}`);
     expect(line3Demand.status).toBe("CONFIRMED_LOST");
-    expect(line3Demand.cancelledQuantity.toString()).toBe("10.0000");
-    expect(line3Demand.confirmedLostQuantity.toString()).toBe("10.0000");
+    expect(Number(line3Demand.cancelledQuantity.toString())).toBe(10);
+    expect(Number(line3Demand.confirmedLostQuantity.toString())).toBe(10);
 
     // Each automatically-created demand has its own automatically-created
     // LostSaleRecord -- reason is picked mechanically from whether
@@ -243,15 +243,15 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 4: lost-sales management (
     const line2Record = await prisma.lostSaleRecord.findFirstOrThrow({ where: { unfulfilledDemandId: line2Demand.id } });
     expect(line2Record.reason).toBe("INSUFFICIENT_QUANTITY");
     expect(line2Record.decisionSource).toBe("AUTOMATIC_SYSTEM_RECORDED");
-    expect(line2Record.quantity.toString()).toBe("8.0000");
-    expect(line2Record.estimatedUnitPrice?.toString()).toBe("15.5000");
-    expect(line2Record.estimatedValue?.toString()).toBe("124.0000"); // 15.5 * 8
+    expect(Number(line2Record.quantity.toString())).toBe(8);
+    expect(Number(line2Record.estimatedUnitPrice)).toBe(15.5);
+    expect(Number(line2Record.estimatedValue)).toBe(124); // 15.5 * 8
     expect(line2Record.estimatedValueSource).toBe("ORDER_LINE_APPROVED_PRICE");
 
     const line3Record = await prisma.lostSaleRecord.findFirstOrThrow({ where: { unfulfilledDemandId: line3Demand.id } });
     expect(line3Record.reason).toBe("PRODUCT_UNAVAILABLE");
     expect(line3Record.decisionSource).toBe("AUTOMATIC_SYSTEM_RECORDED");
-    expect(line3Record.quantity.toString()).toBe("10.0000");
+    expect(Number(line3Record.quantity.toString())).toBe(10);
 
     // Scenario 16: audit history preserved for the creation AND the
     // automatic confirmation.
@@ -349,16 +349,16 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 4: lost-sales management (
     // time, never silently rewritten to match the new session. It was
     // itself automatically cancelled/confirmed-lost for 4.0000 before
     // being superseded -- that history is preserved, not erased.
-    expect(original.unavailableQuantity.toString()).toBe("4.0000");
-    expect(original.confirmedLostQuantity.toString()).toBe("4.0000");
+    expect(Number(original.unavailableQuantity.toString())).toBe(4);
+    expect(Number(original.confirmedLostQuantity.toString())).toBe(4);
 
     const replacement = await prisma.unfulfilledDemand.findUniqueOrThrow({ where: { id: original.supersededByDemandId! } });
     expect(replacement.orderLineId).toBe(lineId);
-    expect(replacement.unavailableQuantity.toString()).toBe("1.0000");
+    expect(Number(replacement.unavailableQuantity.toString())).toBe(1);
     // The replacement is itself immediately and automatically confirmed
     // lost for its OWN (smaller) quantity -- never PENDING_DECISION.
     expect(replacement.status).toBe("CONFIRMED_LOST");
-    expect(replacement.confirmedLostQuantity.toString()).toBe("1.0000");
+    expect(Number(replacement.confirmedLostQuantity.toString())).toBe(1);
 
     // No-duplicate guarantee: exactly one NON-superseded UnfulfilledDemand
     // exists for this order line -- an aggregate that sums every
@@ -375,10 +375,10 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 4: lost-sales management (
     // records double-counting the same corrected shortage.
     const originalRecords = await prisma.lostSaleRecord.findMany({ where: { unfulfilledDemandId: original.id } });
     expect(originalRecords).toHaveLength(1);
-    expect(originalRecords[0]!.quantity.toString()).toBe("4.0000");
+    expect(Number(originalRecords[0]!.quantity.toString())).toBe(4);
     const replacementRecords = await prisma.lostSaleRecord.findMany({ where: { unfulfilledDemandId: replacement.id } });
     expect(replacementRecords).toHaveLength(1);
-    expect(replacementRecords[0]!.quantity.toString()).toBe("1.0000");
+    expect(Number(replacementRecords[0]!.quantity.toString())).toBe(1);
 
     // Correction is itself audited, distinctly from the original creation.
     const supersessionEvents = await prisma.auditEvent.findMany({
@@ -433,9 +433,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 4: lost-sales management (
     // since there is no separate "before" snapshot to compare against --
     // authorization and automatic lost-sales recording happen in the
     // same transaction.
-    expect(after.requestedQuantity.toString()).toBe("20.0000");
+    expect(Number(after.requestedQuantity.toString())).toBe(20);
     expect(after.originalProductDescription).toBe(`Customer wording for line 2 ${uniqueSuffix}`);
-    expect(after.approvedUnitPrice?.toString()).toBe("15.5000");
+    expect(Number(after.approvedUnitPrice)).toBe(15.5);
 
     const order = await prisma.customerOrder.findUniqueOrThrow({ where: { id: orderId } });
     expect(order.status).toBe("READY_TO_INVOICE");
@@ -449,7 +449,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 4: lost-sales management (
     const { demands } = await listUnfulfilledDemands({ page: 1, pageSize: 50, customerId, includeDemo: true });
     expect(demands.length).toBeGreaterThanOrEqual(2);
 
-    const line2Demand = demands.find((d) => d.unavailableQuantity === "8.0000")!;
+    const line2Demand = demands.find((d) => Number(d.unavailableQuantity) === 8)!;
     expect(line2Demand.status).toBe("CONFIRMED_LOST");
 
     const summary = await getLostSalesReportSummary({ includeDemo: true });
@@ -555,9 +555,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 4: lost-sales management (
       select: { id: true, estimatedUnitPrice: true, estimatedValue: true, estimatedValueSource: true },
     });
     expect(demand).not.toBeNull();
-    expect(demand!.estimatedUnitPrice?.toString()).toBe("6.2500");
+    expect(Number(demand!.estimatedUnitPrice)).toBe(6.25);
     // 6.25 * 6 = 37.5000
-    expect(demand!.estimatedValue?.toString()).toBe("37.5000");
+    expect(Number(demand!.estimatedValue)).toBe(37.5);
     expect(demand!.estimatedValueSource).toBe("ORDER_LINE_APPROVED_PRICE");
 
     const lostSaleRecord = await prisma.lostSaleRecord.findFirst({
@@ -565,7 +565,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 4: lost-sales management (
       select: { estimatedUnitPrice: true, estimatedValue: true },
     });
     expect(lostSaleRecord).not.toBeNull();
-    expect(lostSaleRecord!.estimatedUnitPrice?.toString()).toBe("6.2500");
-    expect(lostSaleRecord!.estimatedValue?.toString()).toBe("37.5000");
+    expect(Number(lostSaleRecord!.estimatedUnitPrice)).toBe(6.25);
+    expect(Number(lostSaleRecord!.estimatedValue)).toBe(37.5);
   });
 });

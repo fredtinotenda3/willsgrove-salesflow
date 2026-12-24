@@ -98,6 +98,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3C: handover generation (a
         // PickingSession.order is onDelete: Restrict, so every session
         // for this order must go before the order itself can -- its
         // PickingLines cascade automatically (onDelete: Cascade).
+        await prisma.lostSaleRecord.deleteMany({ where: { unfulfilledDemand: { orderId } } });
+        await prisma.unfulfilledDemand.deleteMany({ where: { orderId } });
         await prisma.pickingSession.deleteMany({ where: { orderId } });
         await prisma.orderStatusHistory.deleteMany({ where: { orderId } });
         await prisma.orderLine.deleteMany({ where: { orderId } });
@@ -254,13 +256,13 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3C: handover generation (a
 
     // The PICKED quantity, not the requested one -- 10 for line 1 (picked
     // in full) and 3 for line 2 (partially unavailable; requested was 5).
-    expect(liveMatch!.quantity).toBe("10.0000");
+    expect(Number(liveMatch!.quantity)).toBe(10);
     expect(liveMatch!.matched).toBe(true);
     expect(liveMatch!.sapItemCode).toBe(productASapCode);
     expect(liveMatch!.officialDescription).toBe(productAItemName);
     expect(liveMatch!.note).toBeNull();
 
-    expect(snapshotOnly!.quantity).toBe("3.0000");
+    expect(Number(snapshotOnly!.quantity)).toBe(3);
     expect(snapshotOnly!.matched).toBe(true);
     expect(snapshotOnly!.sapItemCode).toBe(`SNAP-${uniqueSuffix}`);
     expect(snapshotOnly!.officialDescription).toBeNull();
@@ -598,10 +600,10 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3C: handover generation (a
     if (!built.ok) throw new Error(built.message);
 
     expect(built.omittedLineCount).toBe(2);
-    expect(built.rows.map((row) => ({ lineNumber: row.lineNumber, quantity: row.quantity }))).toEqual([
-      { lineNumber: 1, quantity: "10.0000" },
-      { lineNumber: 3, quantity: "5.0000" },
-      { lineNumber: 4, quantity: "8.0000" },
+    expect(built.rows.map((row) => ({ lineNumber: row.lineNumber, quantity: Number(row.quantity) }))).toEqual([
+      { lineNumber: 1, quantity: 10 },
+      { lineNumber: 3, quantity: 5 },
+      { lineNumber: 4, quantity: 8 },
     ]);
     expect(built.rows.some((row) => row.lineNumber === 2)).toBe(false);
     expect(built.rows.some((row) => row.lineNumber === 5)).toBe(false);

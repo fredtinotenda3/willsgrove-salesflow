@@ -98,6 +98,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Additional Implementation Requiremen
   afterAll(async () => {
     const { prisma } = await import("@/lib/prisma");
     try {
+      await prisma.lostSaleRecord.deleteMany({ where: { unfulfilledDemand: { orderId: { in: createdOrderIds } } } });
       await prisma.unfulfilledDemand.deleteMany({ where: { orderId: { in: createdOrderIds } } });
       await prisma.pickingSession.deleteMany({ where: { orderId: { in: createdOrderIds } } });
       await prisma.orderStatusHistory.deleteMany({ where: { orderId: { in: createdOrderIds } } });

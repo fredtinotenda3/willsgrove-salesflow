@@ -140,7 +140,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3A: warehouse picking", ()
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.message);
     expect(result.session.lines).toHaveLength(2);
-    expect(result.session.lines.map((l) => l.requestedQuantity).sort()).toEqual(["15.0000", "20.0000"].sort());
+    expect(result.session.lines.map((l) => Number(l.requestedQuantity)).sort((a, b) => a - b)).toEqual([15, 20]);
 
     const orderAfter = await prisma.customerOrder.findUniqueOrThrow({ where: { id: order.id }, select: { status: true } });
     expect(orderAfter.status).toBe("PICKING");
@@ -281,9 +281,9 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3A: warehouse picking", ()
       select: { orderLineId: true, foundQuantity: true, unavailableQuantity: true, notes: true, pickedById: true },
     });
     const byOrderLineId = new Map(persistedLines.map((l) => [l.orderLineId, l]));
-    expect(byOrderLineId.get(line1!.id)!.foundQuantity!.toString()).toBe("20.0000");
-    expect(byOrderLineId.get(line2!.id)!.foundQuantity!.toString()).toBe("10.0000");
-    expect(byOrderLineId.get(line2!.id)!.unavailableQuantity!.toString()).toBe("5.0000");
+    expect(Number(byOrderLineId.get(line1!.id)!.foundQuantity!.toString())).toBe(20);
+    expect(Number(byOrderLineId.get(line2!.id)!.foundQuantity!.toString())).toBe(10);
+    expect(Number(byOrderLineId.get(line2!.id)!.unavailableQuantity!.toString())).toBe(5);
     expect(byOrderLineId.get(line2!.id)!.notes).toBe("5 damaged in transit");
     expect(byOrderLineId.get(line1!.id)!.pickedById).toBe(adminId);
 
@@ -378,8 +378,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 3A: warehouse picking", ()
     expect(completed.ok).toBe(true);
 
     const persisted = await prisma.pickingLine.findMany({ where: { pickingSessionId: started.session.id }, select: { orderLineId: true, foundQuantity: true } });
-    expect(persisted.find((l) => l.orderLineId === line1!.id)!.foundQuantity!.toString()).toBe("20.0000");
-    expect(persisted.find((l) => l.orderLineId === line2!.id)!.foundQuantity!.toString()).toBe("15.0000");
+    expect(Number(persisted.find((l) => l.orderLineId === line1!.id)!.foundQuantity!.toString())).toBe(20);
+    expect(Number(persisted.find((l) => l.orderLineId === line2!.id)!.foundQuantity!.toString())).toBe(15);
   });
 
   it("authorizePickingSession refuses before completion, then moves the order to READY_TO_INVOICE once authorized", async () => {

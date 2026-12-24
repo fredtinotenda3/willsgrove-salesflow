@@ -371,3 +371,64 @@ still open to change.
   order page lists its SAP invoices and uploads waiting for verification.
 - Director "Invoiced" is now ex-VAT (sub total), and says so.
 - Migration `20261224120000_m50_invoice_documents`: additive; backfills existing typed invoices as `SALESFLOW_RECORD`.
+
+## 11. M51 — built: ordered, picked, invoiced, and why they differ
+
+**What each line shows (order page, "Ordered, picked, invoiced").** Ordered, picked (authorised picking), invoiced
+(matched lines of SAP invoices that are not cancelled), picked-but-not-invoiced, and one status in words with an icon:
+
+| Status | Meaning |
+|---|---|
+| Not picked yet | No authorised picking and nothing invoiced |
+| Nothing picked (see the picking shortage) | Picked 0, invoiced 0 — the follow-up lives in the picking shortage, not here |
+| Waiting for the SAP invoice | Picked, no invoice yet on the order |
+| Fully invoiced | Invoiced = picked |
+| Difference explained | A reason recorded against these exact picked and invoiced quantities |
+| Difference not explained | Invoiced < picked, no reason |
+| Invoiced more than picked | Invoiced > picked |
+| Quantities changed since the reason was given | A reason exists, but picked or invoiced has moved since |
+| Units differ | The invoice line's unit is not the order line's unit — never compared as numbers |
+
+**Two different gaps, never mixed.** Ordered − picked is the picking shortage, already followed up by
+`UnfulfilledDemand` (cancelled / substituted / confirmed lost); it is shown beside the line, not re-asked. Picked −
+invoiced is the invoicing difference this milestone adds. Nothing is ever classified as "stock unavailable"
+automatically; a person picks the reason.
+
+**Reasons** (`OrderLineInvoiceDifference`, append-only, history kept): still to be invoiced on another invoice;
+customer reduced the quantity at invoicing; customer cancelled; not available at invoicing; substituted on the invoice
+(note required); left off the invoice; invoicing correction; order entry error (note required); other (note required).
+Each row stores the picked and invoiced quantities it explains, which is how an outdated reason is detected. Who may
+record: the same people who verify invoices. Recording locks the order row and is audited
+(`ORDER_LINE_INVOICE_DIFFERENCE_EXPLAINED`). The order line itself is never edited.
+
+**Invoices on an order.** `SapInvoice.assignedOrderId` records the order a verified upload was attached to (backfilled
+from the M50 verification audit), so an invoice with extra or unmatched lines still belongs to its order. Lines on the
+invoice that match no order line, or matched another order, are listed under "On the invoice but not on this order".
+The matcher never puts more on a line than is left to invoice, so over-invoicing shows up there rather than silently.
+
+**Cancelled in SAP.** A verifier marks an uploaded or imported invoice "Cancelled in SAP" with a reason (≥10
+characters): `isCancelledOrReversed`, who, when, audit `SAP_INVOICE_CANCELLED`. Its quantities stop counting at once.
+Refused when the invoice has a delivery outcome, claims or credit notes, or was typed in SalesFlow (those use the
+existing reset). Credit notes stay money-only (no quantities) and are shown as credited amounts, never as negative
+sales.
+
+**Order progress and lists** now count invoices per line (an invoice that also carries another order's lines counts
+here only for this order's lines). "Ordered vs invoiced" (`/invoice-reconciliation/differences`) lists, across orders
+invoiced in the last 120 days, every line that needs a reason or a check and every unmatched invoice line.
+
+**Fixed while running the full database suite** (these suites had been skipping silently without the seed customer):
+- A claim whose only recommendation was rejected could never take a new one (stuck in "awaiting internal action");
+  a new recommendation is now allowed once none is pending, and refused (409) while one is.
+- Intake product matching could miss the product a description names exactly on the full catalogue (any-word
+  prefilter capped at 50, unordered); candidates now always include names containing every word.
+- A quotation approval resubmitted after an edit invalidated the pending request lost its link to it; it now chains.
+- 40+ stale test assertions (decimal formatting, invoice-before-dispatch, standard rejection reasons, renamed labels,
+  picking page scope, report date ranges) brought in line with current behaviour; cleanups made complete.
+
+**Known, not changed here:** a lifecycle duration that starts or ends on the SAP invoice date (a date with no time)
+shows "Not Available" when picking, invoicing and dispatch fall on the same day; a day-level duration would be
+better. `isForeignKeyViolation` in personnel/vehicles recognises the Prisma engine's P2003 only — correct today, but
+it will need the driver-adapter error too if the project moves to Prisma driver adapters (Prisma 7).
+
+Migration `20261224180000_m51_invoice_differences`: additive (one enum, one table, three nullable columns, indexes,
+the backfill).

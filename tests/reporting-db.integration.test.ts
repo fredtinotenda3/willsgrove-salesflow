@@ -1,3 +1,4 @@
+import { invoiceBeforeDispatch } from "./helpers/invoice-before-dispatch";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
 /**
@@ -114,7 +115,10 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
 
   afterAll(async () => {
     const { prisma } = await import("@/lib/prisma");
+    const { removeClaimsForOrders, removeInvoicesForOrders, removeTripsForDrivers } = await import("./helpers/invoice-before-dispatch");
     try {
+      await removeClaimsForOrders(createdOrderIds);
+      await removeInvoicesForOrders(createdOrderIds);
       await prisma.outboundMessage.deleteMany({ where: { id: { in: createdOutboundMessageIds } } });
       await prisma.messageIntake.deleteMany({ where: { id: { in: createdMessageIntakeIds } } });
 
@@ -130,6 +134,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
         const dispatchRecordIds: { id: string }[] = await prisma.dispatchRecord.findMany({ where: { orderId }, select: { id: true } });
         await prisma.deliveryRecord.deleteMany({ where: { dispatchRecordId: { in: dispatchRecordIds.map((d: { id: string }) => d.id) } } });
         await prisma.dispatchRecord.deleteMany({ where: { orderId } });
+        await prisma.lostSaleRecord.deleteMany({ where: { unfulfilledDemand: { orderId } } });
+        await prisma.unfulfilledDemand.deleteMany({ where: { orderId } });
         await prisma.pickingSession.deleteMany({ where: { orderId } });
         await prisma.orderStatusHistory.deleteMany({ where: { orderId } });
         await prisma.auditEvent.deleteMany({
@@ -143,6 +149,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       // Personnel/Vehicle fixtures last -- every DispatchRecord
       // referencing them (onDelete: Restrict on both FKs) was already
       // removed by the loop above.
+      await removeTripsForDrivers(createdPersonnelIds);
       await prisma.personnel.deleteMany({ where: { id: { in: createdPersonnelIds } } });
       await prisma.vehicle.deleteMany({ where: { id: { in: createdVehicleIds } } });
     } finally {
@@ -358,6 +365,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       // amount, and dispatchesDelivered must NOT, until an actual
       // DeliveryRecord exists (spec's "never treat dispatched as
       // delivered").
+      await invoiceBeforeDispatch(orderId, adminId, [{ orderLineId: lineId, quantity: "7.0000" }]);
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "7.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
       await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
@@ -445,6 +453,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { listDeliveryExceptions } = await import("@/lib/reporting/management-reports");
 
       const { orderId, lineId, reference } = await createPartiallyPickedOrder("4.0000", "4.0000");
+      await invoiceBeforeDispatch(orderId, adminId, [{ orderLineId: lineId, quantity: "4.0000" }]);
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "4.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
       await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
@@ -453,7 +462,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const delivered = await recordDelivery(
         dispatch.dispatchRecordId,
         adminId,
-        { lines: [{ dispatchLineId: dLine.id, acceptedQuantity: "3.0000", rejectedQuantity: "1.0000", rejectionReason: "1 unit damaged" }] },
+        { lines: [{ dispatchLineId: dLine.id, acceptedQuantity: "3.0000", rejectedQuantity: "1.0000", rejectionReason: "Poor Quality Product" }] },
         {}
       );
       if (!delivered.ok) throw new Error("recordDelivery failed");
@@ -487,6 +496,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { listOutstandingOrders } = await import("@/lib/reporting/management-reports");
 
       const { orderId, lineId, reference } = await createPartiallyPickedOrder("5.0000", "5.0000");
+      await invoiceBeforeDispatch(orderId, adminId, [{ orderLineId: lineId, quantity: "5.0000" }]);
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "5.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
       await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
@@ -494,7 +504,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const result = await listOutstandingOrders(filtersWith({}) as never, { page: 1, pageSize: 500 });
       const row = result.rows.find((r) => r.reference === reference);
       expect(row).toBeDefined();
-      expect(row!.status).toBe("Departed");
+      expect(row!.status).toBe("Dispatched"); // the departed-dispatch label was renamed "Dispatched" (lib/order-display.ts)
       expect(row!.status).not.toBe("Ready to Invoice");
     });
 
@@ -506,6 +516,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { listOutstandingOrders } = await import("@/lib/reporting/management-reports");
 
       const { orderId, lineId, reference } = await createPartiallyPickedOrder("4.0000", "4.0000");
+      await invoiceBeforeDispatch(orderId, adminId, [{ orderLineId: lineId, quantity: "4.0000" }]);
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "4.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
       await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
@@ -514,7 +525,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const delivered = await recordDelivery(
         dispatch.dispatchRecordId,
         adminId,
-        { lines: [{ dispatchLineId: dLine.id, acceptedQuantity: "3.0000", rejectedQuantity: "1.0000", rejectionReason: "1 unit damaged" }] },
+        { lines: [{ dispatchLineId: dLine.id, acceptedQuantity: "3.0000", rejectedQuantity: "1.0000", rejectionReason: "Poor Quality Product" }] },
         {}
       );
       if (!delivered.ok) throw new Error("recordDelivery failed");
@@ -596,6 +607,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { listOutstandingOrders, getOutstandingOrdersBreakdown } = await import("@/lib/reporting/management-reports");
 
       const { orderId, lineId } = await createPartiallyPickedOrder("2.0000", "2.0000");
+      await invoiceBeforeDispatch(orderId, adminId, [{ orderLineId: lineId, quantity: "2.0000" }]);
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "2.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
       await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
@@ -638,6 +650,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const { listDeliveryExceptions, getDeliveryExceptionsBreakdown } = await import("@/lib/reporting/management-reports");
 
       const { orderId, lineId } = await createPartiallyPickedOrder("5.0000", "5.0000");
+      await invoiceBeforeDispatch(orderId, adminId, [{ orderLineId: lineId, quantity: "5.0000" }]);
       const dispatch = await createDispatchRecord(orderId, adminId, { lines: [{ orderLineId: lineId, quantity: "5.0000" }], driverId, assistantId, vehicleId });
       if (!dispatch.ok) throw new Error(dispatch.message);
       await departDispatchRecord(dispatch.dispatchRecordId, adminId, undefined, { odometerOptional: true });
@@ -645,7 +658,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       const delivered = await recordDelivery(
         dispatch.dispatchRecordId,
         adminId,
-        { lines: [{ dispatchLineId: detail!.lines[0]!.id, acceptedQuantity: "4.0000", rejectedQuantity: "1.0000", rejectionReason: "test" }] },
+        { lines: [{ dispatchLineId: detail!.lines[0]!.id, acceptedQuantity: "4.0000", rejectedQuantity: "1.0000", rejectionReason: "Short Delivered" }] },
         {}
       );
       if (!delivered.ok) throw new Error("recordDelivery failed");
@@ -956,8 +969,10 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       expect(report.lostSalesBySource.sourceB.recordsWithoutEstimate).toBe(directSourceB.recordsWithoutEstimate);
 
       // No blended/combined total field anywhere on the object -- the
-      // only keys are the two sources themselves plus the explanatory note.
-      expect(Object.keys(report.lostSalesBySource).sort()).toEqual(["note", "sourceA", "sourceB"]);
+      // only keys are the sources themselves plus the explanatory note
+      // (Source C, confirmed loss from returned goods, was added later and
+      // is likewise never summed with A or B).
+      expect(Object.keys(report.lostSalesBySource).sort()).toEqual(["note", "sourceA", "sourceB", "sourceC"]);
     });
   });
 });

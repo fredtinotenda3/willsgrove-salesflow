@@ -309,6 +309,7 @@ export async function verifyInvoiceDocument(docId: string, input: VerifyInput, a
         total: new Prisma.Decimal(reading.total!),
         fiscalVerificationCode: reading.fiscalVerificationCode,
         invoiceDocumentId: doc.id,
+        assignedOrderId: order?.id ?? null,
         verifiedById: actor.id,
         verifiedAt: new Date(),
         reconciliationNotes: note,

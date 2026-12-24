@@ -28,8 +28,9 @@ export const DISPATCHED_NOT_DELIVERED: Prisma.CustomerOrderWhereInput = {
 /** Picking page. */
 export const IN_PICKING: Prisma.CustomerOrderWhereInput = { status: "PICKING" };
 
+// Milestone 51: line-level (an invoice line matched to this order), like order progress and dispatch.
 const HAS_LIVE_INVOICE: Prisma.CustomerOrderWhereInput = {
-  matchedSapInvoices: { some: { isCancelledOrReversed: false } },
+  matchedSapInvoiceLines: { some: { sapInvoice: { isCancelledOrReversed: false } } },
 };
 
 const ORDERS_PAGE_STATUSES = ["DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "READY_TO_INVOICE"] as const;

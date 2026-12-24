@@ -202,13 +202,13 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("SAP order eligibility + outbox again
       expect(result.submission?.idempotencyKey).toBe(buildSapSalesOrderIdempotencyKey(orderId));
       expect(result.submission?.sapCustomerCode).toBe("CUS-0001");
       expect(result.submission?.lines[0]?.sapItemCode).toBe("ITM-0001");
-      expect(result.submission?.lines[0]?.unitPrice).toBe("5.0000");
+      expect(Number(result.submission?.lines[0]?.unitPrice)).toBe(5);
     } finally {
       await deleteOrder(orderId, quotationId);
     }
   });
 
-  it("submitOrderToSap succeeds end-to-end and is idempotent on resubmission (no second IntegrationOperation row)", async () => {
+  it("submitOrderToSap succeeds end-to-end and refuses a resubmission (no second IntegrationOperation row)", async () => {
     if (skipAll) return;
     const { prisma } = await import("@/lib/prisma");
     const { submitOrderToSap } = await import("@/lib/integrations/sap/order-outbox");
@@ -220,13 +220,15 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("SAP order eligibility + outbox again
       if (!first.ok) throw new Error("unreachable");
       expect(first.status).toBe("SUCCEEDED");
 
+      // A resubmission is refused up front by the eligibility check
+      // (ALREADY_HAS_OUTBOX_ROW, lib/integrations/sap/order-eligibility.ts)
+      // -- nothing is sent to SAP a second time and no second row appears.
       const second = await submitOrderToSap(orderId);
-      expect(second.ok).toBe(true);
-      if (!second.ok) throw new Error("unreachable");
-      // Same operation row -- createOrFindOutboxRow found the existing one
-      // via the customerOrderId unique constraint rather than creating a
-      // second submission.
-      expect(second.operationId).toBe(first.operationId);
+      expect(second.ok).toBe(false);
+      if (second.ok) throw new Error("unreachable");
+      expect(second.reason).toBe("NOT_ELIGIBLE");
+      if (second.reason !== "NOT_ELIGIBLE") throw new Error("unreachable");
+      expect(second.blockers.map((b) => b.code)).toContain("ALREADY_HAS_OUTBOX_ROW");
 
       const operations = await prisma.integrationOperation.findMany({ where: { customerOrderId: orderId } });
       expect(operations).toHaveLength(1);

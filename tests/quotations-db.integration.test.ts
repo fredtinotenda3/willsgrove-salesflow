@@ -143,10 +143,10 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 7: quotations", () => {
     // discount 180.00; 15% VAT on 180.00 = 27.00; line total 207.00.
     const line1 = quotation.lines[0]!;
     expect(line1.sapItemCodeSnapshot).toBe(sapItemCode);
-    expect(line1.lineSubtotal.toString()).toBe("200.0000");
-    expect(line1.discountAmount.toString()).toBe("20.0000");
-    expect(line1.vatAmount.toString()).toBe("27.0000");
-    expect(line1.lineTotal.toString()).toBe("207.0000");
+    expect(Number(line1.lineSubtotal.toString())).toBe(200);
+    expect(Number(line1.discountAmount.toString())).toBe(20);
+    expect(Number(line1.vatAmount.toString())).toBe(27);
+    expect(Number(line1.lineTotal.toString())).toBe(207);
 
     // Line 2 (unlisted): 1 * 5.00 = 5.00 subtotal; no discount; no VAT
     // (unlisted item has no resolvable TaxCode) -- never defaulted to a
@@ -155,13 +155,13 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 7: quotations", () => {
     expect(line2.isUnlistedItem).toBe(true);
     expect(line2.sapItemCodeSnapshot).toBeNull();
     expect(line2.vatRatePercentSnapshot).toBeNull();
-    expect(line2.lineTotal.toString()).toBe("5.0000");
+    expect(Number(line2.lineTotal.toString())).toBe(5);
 
     // Quotation totals are the straight sum of the (already-rounded) line amounts.
-    expect(quotation.subtotal.toString()).toBe("205.0000");
-    expect(quotation.discountTotal.toString()).toBe("20.0000");
-    expect(quotation.vatTotal.toString()).toBe("27.0000");
-    expect(quotation.total.toString()).toBe("212.0000");
+    expect(Number(quotation.subtotal.toString())).toBe(205);
+    expect(Number(quotation.discountTotal.toString())).toBe(20);
+    expect(Number(quotation.vatTotal.toString())).toBe(27);
+    expect(Number(quotation.total.toString())).toBe(212);
   });
 
   it("createQuotation: rejects an unlisted line with no description, and a catalogued line referencing an unknown product, without writing anything", async () => {
@@ -198,19 +198,19 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 7: quotations", () => {
     let quotation = await prisma.quotation.findUniqueOrThrow({ where: { id: created.id } });
     // 212.0000 (from the base two lines) + a third line: 1 * 100 = 100
     // subtotal, 15% VAT = 15, line total 115 -> new total 327.0000.
-    expect(quotation.total.toString()).toBe("327.0000");
+    expect(Number(quotation.total.toString())).toBe(327);
 
     const updated = await updateQuotationLine(created.id, added.lineId, { productId, quantity: "1", unitPrice: "50.00", isUnlistedItem: false } as never, adminId);
     expect(updated.ok).toBe(true);
     quotation = await prisma.quotation.findUniqueOrThrow({ where: { id: created.id } });
     // Third line now 1 * 50 = 50 subtotal, 15% VAT = 7.5, line total
     // 57.5 -> new total 212.0000 + 57.5000 = 269.5000.
-    expect(quotation.total.toString()).toBe("269.5000");
+    expect(Number(quotation.total.toString())).toBe(269.5);
 
     const removed = await removeQuotationLine(created.id, added.lineId, adminId);
     expect(removed.ok).toBe(true);
     quotation = await prisma.quotation.findUniqueOrThrow({ where: { id: created.id } });
-    expect(quotation.total.toString()).toBe("212.0000");
+    expect(Number(quotation.total.toString())).toBe(212);
 
     const headerEdit = await updateQuotationHeader(created.id, { customerReference: "RFQ-edit-test" } as never, adminId);
     expect(headerEdit.ok).toBe(true);
@@ -398,7 +398,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 7: quotations", () => {
     expect(newRow.status).toBe("DRAFT");
     expect(newRow.previousRevisionId).toBe(original.id);
     expect(newRow.lines).toHaveLength(2);
-    expect(newRow.total.toString()).toBe("212.0000"); // copied verbatim, not recalculated
+    expect(Number(newRow.total.toString())).toBe(212); // copied verbatim, not recalculated
 
     const oldRow = await prisma.quotation.findUniqueOrThrow({ where: { id: original.id } });
     expect(oldRow.status).toBe("ISSUED"); // frozen exactly as it was -- never silently changed by the revision

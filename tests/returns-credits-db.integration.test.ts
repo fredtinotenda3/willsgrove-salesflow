@@ -152,6 +152,13 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
       for (const orderId of createdOrderIds) {
         await prisma.customerOrder.delete({ where: { id: orderId } }).catch(() => undefined);
       }
+      // Dispatching creates a trip for the driver and vehicle; remove those trips (and anything hanging off them)
+      // before the people and vehicles they reference.
+      const tripIds = (await prisma.trip.findMany({ where: { driverId: { in: createdPersonnelIds } }, select: { id: true } })).map((t: { id: string }) => t.id);
+      await prisma.dispatchRecord.updateMany({ where: { tripId: { in: tripIds } }, data: { tripId: null } });
+      await prisma.tripStop.deleteMany({ where: { tripId: { in: tripIds } } });
+      await prisma.tripCostLine.deleteMany({ where: { tripId: { in: tripIds } } });
+      await prisma.trip.deleteMany({ where: { id: { in: tripIds } } });
       await prisma.personnel.deleteMany({ where: { id: { in: createdPersonnelIds } } });
       await prisma.vehicle.deleteMany({ where: { id: { in: createdVehicleIds } } });
     } finally {
@@ -210,6 +217,17 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
     const authorized = await authorizePickingSession(started.session.id, adminId);
     if (!authorized.ok) throw new Error(authorized.message);
 
+    // Goods are invoiced before they leave: record the invoice for the picked quantity first.
+    const { recordNativeInvoice } = await import("@/lib/invoice-recording/record-native-invoice");
+    const invoiced = await recordNativeInvoice(order.id, adminId, {
+      invoiceDate: "2026-11-02",
+      lines: [{ orderLineId, quantityInvoiced: requestedQuantity, unitPrice: approvedUnitPrice }],
+    });
+    if (!invoiced.ok) throw new Error(invoiced.message);
+    createdSapInvoiceIds.push(invoiced.id);
+    const invoicedBatch = await prisma.sapInvoice.findUniqueOrThrow({ where: { id: invoiced.id }, select: { importBatchId: true } });
+    createdImportBatchIds.push(invoicedBatch.importBatchId);
+
     const dispatched = await createDispatchRecord(order.id, adminId, {
       lines: [{ orderLineId, quantity: requestedQuantity }],
       driverId,
@@ -226,6 +244,21 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
    * against the given order/order line, records the given resolution,
    * and approves it, driving the claim to APPROVED through the same
    * real 6A lifecycle. */
+  /**
+   * The claim line for a test claim. A physical return can only take back what the customer actually rejected
+   * (recordClaimReturn refuses anything above the disputed quantity), so a PHYSICAL_RETURN_REQUIRED claim disputes
+   * the line's whole quantity as rejected; every other decision keeps a small amount-only dispute.
+   */
+  async function disputeFor(decision: string, anchor: { sapInvoiceLineId: string } | { orderLineId: string }, reason: string) {
+    if (decision !== "PHYSICAL_RETURN_REQUIRED") return { ...anchor, disputeType: "AMOUNT_ONLY" as const, disputedAmount: "1.0000", reason };
+    const { prisma } = await import("@/lib/prisma");
+    const { quantity, unitPrice } =
+      "sapInvoiceLineId" in anchor
+        ? await prisma.sapInvoiceLine.findUniqueOrThrow({ where: { id: anchor.sapInvoiceLineId }, select: { quantityInvoiced: true, unitPrice: true } }).then((l) => ({ quantity: l.quantityInvoiced, unitPrice: l.unitPrice }))
+        : await prisma.orderLine.findUniqueOrThrow({ where: { id: anchor.orderLineId }, select: { requestedQuantity: true, approvedUnitPrice: true } }).then((l) => ({ quantity: l.requestedQuantity, unitPrice: l.approvedUnitPrice }));
+    return { ...anchor, disputeType: "QUANTITY" as const, acceptedQuantity: "0", rejectedQuantity: quantity.toString(), disputedUnitPrice: unitPrice?.toString(), reason };
+  }
+
   async function createApprovedNativeClaim(
     orderId: string,
     orderLineId: string,
@@ -242,7 +275,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
         category: "QUALITY_ISSUE",
         description: "6B native claim test",
         claimDate: new Date().toISOString().slice(0, 10),
-        lines: [{ orderLineId, disputeType: "AMOUNT_ONLY", disputedAmount: "1.0000", reason: "6B native test" }],
+        lines: [await disputeFor(decision, { orderLineId }, "6B native test")],
       },
       adminId
     );
@@ -344,7 +377,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
         category: "QUALITY_ISSUE",
         description: "6B test claim",
         claimDate: new Date().toISOString().slice(0, 10),
-        lines: [{ sapInvoiceLineId: lineId, disputeType: "AMOUNT_ONLY", disputedAmount: "1.0000", reason: "6B test" }],
+        lines: [await disputeFor(decision, { sapInvoiceLineId: lineId }, "6B test")],
       },
       adminId
     );
@@ -377,7 +410,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
       { receivedQuantity: "10.0000", condition: "DAMAGED", receivedDate: new Date().toISOString().slice(0, 10) } as never,
       adminId
     );
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true });
     if (!result.ok) return;
     createdClaimReturnIds.push(result.id);
     expect(result.returnReference).toMatch(/^RET-\d{8}-[A-F0-9]{8}$/i);
@@ -415,18 +448,18 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
       { claimLineId: claimLine.id, receivedQuantity: "6.0000", condition: "EXPIRED", receivedDate: new Date().toISOString().slice(0, 10) } as never,
       adminId
     );
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true });
     if (!result.ok) return;
     createdClaimReturnIds.push(result.id);
 
     const lostSale = await prisma.claimReturnLostSale.findUnique({ where: { claimReturnId: result.id } });
     expect(lostSale).not.toBeNull();
     expect(lostSale?.claimLineId).toBe(claimLine.id);
-    expect(lostSale?.estimatedUnitPrice?.toString()).toBe("4.5000");
+    expect(Number(lostSale?.estimatedUnitPrice)).toBe(4.5);
     // 6.0000 * 4.5000 = 27.0000, exactly -- real SAP-invoiced price times
     // the actual returned quantity, rounded to this project's money
     // scale.
-    expect(lostSale?.estimatedValue?.toString()).toBe("27.0000");
+    expect(Number(lostSale?.estimatedValue)).toBe(27);
     expect(lostSale?.currencyCode).toBe("USD");
   });
 
@@ -447,7 +480,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
       { claimLineId: claimLine.id, receivedQuantity: "6.0000", condition: "EXPIRED", receivedDate: new Date().toISOString().slice(0, 10) } as never,
       adminId
     );
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true });
     if (!result.ok) return;
     createdClaimReturnIds.push(result.id);
 
@@ -456,11 +489,11 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
     expect(lostSale?.claimLineId).toBe(claimLine.id);
     // No SapInvoiceLine exists for a native claim line -- the order
     // line's own approvedUnitPrice is the real price source instead.
-    expect(lostSale?.estimatedUnitPrice?.toString()).toBe("4.5000");
+    expect(Number(lostSale?.estimatedUnitPrice)).toBe(4.5);
     // 6.0000 * 4.5000 = 27.0000, exactly -- same computation as the
     // SAP-anchored path, just priced from the order line instead of a
     // SapInvoiceLine.
-    expect(lostSale?.estimatedValue?.toString()).toBe("27.0000");
+    expect(Number(lostSale?.estimatedValue)).toBe(27);
     // Currency comes from CustomerOrder.currency, never left null just
     // because there's no SapInvoice.
     expect(lostSale?.currencyCode).toBe("USD");
@@ -479,7 +512,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
       { receivedQuantity: "10.0000", condition: "GOOD_RESALABLE", receivedDate: new Date().toISOString().slice(0, 10) } as never,
       adminId
     );
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true });
     if (!result.ok) return;
     createdClaimReturnIds.push(result.id);
 
@@ -508,8 +541,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
     expect(claim.status).toBe("RESOLVED");
 
     const summary = await computeClaimFinancialSummary(claimId);
-    expect(summary?.actualSapCreditedAmount).toBe("100.0000");
-    expect(summary?.actualCreditShortfall).toBe("0.0000");
+    expect(Number(summary?.actualSapCreditedAmount)).toBe(100);
+    expect(Number(summary?.actualCreditShortfall)).toBe(0);
     expect(summary?.actualExceedsApproved).toBe(false);
   });
 
@@ -567,11 +600,11 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 6B: returns & credit notes
     expect(claim.status).toBe("RESOLVED");
 
     const summary = await computeClaimFinancialSummary(claimId);
-    expect(summary?.actualSapCreditedAmount).toBe("70.0000");
+    expect(Number(summary?.actualSapCreditedAmount)).toBe(70);
     expect(summary?.actualExceedsApproved).toBe(true);
     // Never clamped to the approved amount -- the real, larger figure is
     // reported as-is.
-    expect(summary?.actualCreditShortfall).toBe("0.0000");
+    expect(Number(summary?.actualCreditShortfall)).toBe(0);
   });
 
   it("CSV import auto-matches a credit note to the single outstanding candidate claim against its resolved base invoice", async () => {

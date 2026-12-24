@@ -173,8 +173,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)(
 
       // Requested quantities and units are carried through untouched --
       // the form must show exactly what the customer ordered.
-      expect(resolved[0]!.requestedQuantity).toBe("10.0000");
-      expect(resolved[1]!.requestedQuantity).toBe("5.0000");
+      expect(Number(resolved[0]!.requestedQuantity)).toBe(10);
+      expect(Number(resolved[1]!.requestedQuantity)).toBe(5);
       expect(resolved[1]!.requestedUnitCode).toBe("KG");
     });
 

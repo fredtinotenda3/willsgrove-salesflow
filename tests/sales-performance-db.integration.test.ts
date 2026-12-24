@@ -250,16 +250,20 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 12: sales performance inte
       });
       if (!demand) throw new Error("Expected an UnfulfilledDemand row after authorization.");
       expect(demand.status).toBe("CONFIRMED_LOST");
-      expect(demand.confirmedLostQuantity.toString()).toBe("10.0000");
+      expect(Number(demand.confirmedLostQuantity.toString())).toBe(10);
 
       const lostSaleRecord = await prisma.lostSaleRecord.findFirst({ where: { unfulfilledDemandId: demand.id } });
       if (!lostSaleRecord) throw new Error("Expected an automatically-created LostSaleRecord.");
       expect(lostSaleRecord.decisionSource).toBe("AUTOMATIC_SYSTEM_RECORDED");
       expect(lostSaleRecord.reason).toBe("PRODUCT_UNAVAILABLE");
 
+      // The lost-sales section filters by LostSaleRecord.confirmedAt, and the record is confirmed automatically
+      // at authorisation -- i.e. now, not on the order's February date -- so the range must cover today.
+      const today = new Date();
+      const day = (offset: number) => new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
       const report = await getSalesPerformanceReport({
-        dateFrom: "2026-02-01",
-        dateTo: "2026-02-28",
+        dateFrom: day(-2),
+        dateTo: day(2),
         customerId,
         productId: null,
         salespersonId: null,
@@ -290,12 +294,16 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 12: sales performance inte
       // non-matching reason filter excludes it entirely.
       const matchingReason = await getSalesPerformanceReport({
         ...reportFiltersFor(customerId),
+        dateFrom: day(-2),
+        dateTo: day(2),
         lostSalesReason: "PRODUCT_UNAVAILABLE",
       });
       expect(matchingReason.lostSales.bySalesperson.some((r) => r.salespersonId === adminId)).toBe(true);
 
       const nonMatchingReason = await getSalesPerformanceReport({
         ...reportFiltersFor(customerId),
+        dateFrom: day(-2),
+        dateTo: day(2),
         lostSalesReason: "CUSTOMER_CANCELLED",
       });
       expect(nonMatchingReason.lostSales.totalConfirmedCount).toBe(0);

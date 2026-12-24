@@ -16,9 +16,9 @@ describe("order stage views", () => {
     }
   });
 
-  it("splits Ready to Invoice from Invoiced by a live invoice", () => {
-    expect(JSON.stringify(orderViewWhere("READY_TO_INVOICE"))).toContain('"NOT":{"matchedSapInvoices"');
-    expect(JSON.stringify(orderViewWhere("INVOICED"))).toContain('{"matchedSapInvoices"');
+  it("splits Ready to Invoice from Invoiced by a live invoice line matched to the order (M51: line-level)", () => {
+    expect(JSON.stringify(orderViewWhere("READY_TO_INVOICE"))).toContain('"NOT":{"matchedSapInvoiceLines":{"some":{"sapInvoice":{"isCancelledOrReversed":false}}}}');
+    expect(JSON.stringify(orderViewWhere("INVOICED"))).toContain('{"matchedSapInvoiceLines":{"some":{"sapInvoice":{"isCancelledOrReversed":false}}}}');
   });
 
   it("Picking page is PICKING status only; Dispatch page is left-warehouse and not fully delivered", () => {

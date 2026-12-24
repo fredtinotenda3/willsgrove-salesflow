@@ -297,6 +297,8 @@ model User {
   uploadedInvoiceDocuments     InvoiceDocument[]       @relation("InvoiceDocumentUploader")
   reviewedInvoiceDocuments     InvoiceDocument[]       @relation("InvoiceDocumentReviewer")
   verifiedSapInvoices          SapInvoice[]            @relation("SapInvoiceVerifier")
+  cancelledSapInvoices         SapInvoice[]            @relation("SapInvoiceCanceller")
+  invoiceDifferenceNotes       OrderLineInvoiceDifference[]
 
   // Milestone 6A (Invoice Claims Management). Same "no dedicated role"
   // convention: any authenticated user can create a claim, record
@@ -986,6 +988,9 @@ model CustomerOrder {
   // invoices and vice versa (spec section 4).
   matchedSapInvoices     SapInvoice[]
   matchedSapInvoiceLines SapInvoiceLine[]
+  // Milestone 51: invoices a person assigned to this order when verifying them (even if no line matched).
+  assignedSapInvoices    SapInvoice[]             @relation("SapInvoiceAssignedOrder")
+  invoiceDifferences     OrderLineInvoiceDifference[]
 
   // Milestone 6A (Invoice Claims Management). Nullable on InvoiceClaim
   // itself ("where possible, the original SalesFlow order") -- see that
@@ -1100,6 +1105,8 @@ model OrderLine {
   // own comment for why this is keyed off PickingLine, not directly off
   // this relation's cardinality.
   unfulfilledDemands UnfulfilledDemand[]
+  // Milestone 51: why picked and invoiced quantities differ (append-only; the latest row is the current reason).
+  invoiceDifferences OrderLineInvoiceDifference[]
 
   // Milestone 5 (SAP Invoice Reconciliation). The matched SAP invoice
   // line(s) actually invoicing this order line -- zero, one, or (a
@@ -2201,6 +2208,42 @@ enum InvoiceDocumentStatus {
   REJECTED
 }
 
+// Milestone 51. Why an order line's invoiced quantity differs from what was picked (the picking shortage itself --
+// ordered minus picked -- keeps its own follow-up in UnfulfilledDemand). Never inferred: a person records it.
+enum InvoiceDifferenceReason {
+  AWAITING_FURTHER_INVOICE
+  CUSTOMER_REDUCED_AT_INVOICING
+  CUSTOMER_CANCELLED
+  NOT_AVAILABLE_AT_INVOICING
+  SUBSTITUTED_ON_INVOICE
+  OMITTED_FROM_INVOICE
+  INVOICING_CORRECTION
+  ORDER_ENTRY_ERROR
+  OTHER
+}
+
+// Milestone 51. Append-only: each decision is a new row with who, when, the quantities at that moment and a note.
+// The newest row for a line is its current reason; older rows are the history. The order line itself is never
+// changed -- the customer's original demand stays exactly as captured.
+model OrderLineInvoiceDifference {
+  id               String                  @id @default(cuid())
+  orderId          String
+  orderLineId      String
+  reason           InvoiceDifferenceReason
+  note             String?
+  pickedQuantity   Decimal?                @db.Decimal(18, 4)
+  invoicedQuantity Decimal                 @db.Decimal(18, 4)
+  createdById      String
+  createdAt        DateTime                @default(now()) @db.Timestamptz(6)
+
+  order     CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderLine OrderLine     @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  createdBy User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([orderLineId, createdAt])
+}
+
 // Milestone 50. The original SAP invoice file (usually a scanned PDF) and what was read from it. The SapInvoice
 // it becomes is created only when a person verifies it, so an unverified reading never reaches any report.
 model InvoiceDocument {
@@ -2300,6 +2343,14 @@ model SapInvoice {
   verifiedById      String?
   verifiedBy        User?            @relation("SapInvoiceVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
   verifiedAt        DateTime?        @db.Timestamptz(6)
+  // Milestone 51: the order a person chose when verifying this invoice. Lines still match one by one; this keeps
+  // the link even for an invoice whose lines did not match (extra products, an order not yet picked).
+  assignedOrderId   String?
+  assignedOrder     CustomerOrder?   @relation("SapInvoiceAssignedOrder", fields: [assignedOrderId], references: [id], onDelete: Restrict)
+  // Milestone 51: set when a person records that SAP cancelled this invoice (a corrected one replaces it).
+  cancelledById     String?
+  cancelledBy       User?            @relation("SapInvoiceCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+  cancelledAt       DateTime?        @db.Timestamptz(6)
 
   customerSapCode   String?
   customerName      String?
@@ -2379,6 +2430,7 @@ model SapInvoice {
   @@index([reconciliationStatus])
   @@index([sapDocNum])
   @@index([source])
+  @@index([assignedOrderId])
   @@index([isDemo])
 }
 

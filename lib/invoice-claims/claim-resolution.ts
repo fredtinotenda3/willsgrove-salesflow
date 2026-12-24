@@ -58,7 +58,14 @@ export async function recordClaimResolution(
   // a future change to the transition graph can't silently make this
   // function perform an approval-weight move without this call failing
   // loudly first).
-  const transition = validateClaimStatusTransition(currentStatus, "AWAITING_INTERNAL_ACTION");
+  // A claim already AWAITING_INTERNAL_ACTION may take a new recommendation once every earlier one has been
+  // decided -- typically after a manager rejected the pending one (rejecting does not move the claim). Without
+  // this the claim would be stuck: AWAITING_INTERNAL_ACTION -> AWAITING_INTERNAL_ACTION is not a transition.
+  // Whether one is still pending is checked inside the transaction, under a lock on the claim.
+  const replacingRejected = currentStatus === "AWAITING_INTERNAL_ACTION";
+  const transition = replacingRejected
+    ? ({ ok: true, requiresApproval: false } as const)
+    : validateClaimStatusTransition(currentStatus, "AWAITING_INTERNAL_ACTION");
   if (!transition.ok) {
     return { ok: false, status: 400, message: `Cannot record a resolution while the claim is ${currentStatus}: ${transition.message}` };
   }
@@ -70,41 +77,56 @@ export async function recordClaimResolution(
     return { ok: false, status: 500, message: "Internal error: recording a resolution would require approval, which is not expected." };
   }
 
-  const resolution = await prisma.$transaction(async (tx) => {
-    const created = await tx.claimResolution.create({
-      data: {
-        claimId,
-        findings: input.findings ?? null,
-        responsibleDepartment: input.responsibleDepartment ?? null,
-        rootCause: input.rootCause ?? null,
-        correctiveAction: input.correctiveAction ?? null,
-        customerResponse: input.customerResponse ?? null,
-        decision: input.decision,
-        decisionDetail: input.decisionDetail ?? null,
-        resolutionDate: input.resolutionDate ? dateOnlyStringToUtcDate(input.resolutionDate) : null,
-        recordedById,
-      },
-      select: { id: true },
-    });
+  let resolution: { id: string };
+  try {
+    resolution = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "InvoiceClaim" WHERE "id" = ${claimId} FOR UPDATE`;
+      const locked = await tx.invoiceClaim.findUniqueOrThrow({ where: { id: claimId }, select: { status: true } });
+      if (locked.status !== currentStatus) throw new PendingResolutionError(`The claim changed to ${locked.status} while this was being recorded. Reload and try again.`);
+      if (replacingRejected) {
+        const pending = await tx.claimResolution.count({ where: { claimId, approvedById: null, rejectedById: null } });
+        if (pending > 0) throw new PendingResolutionError("A recommendation is still waiting for a decision. Approve or reject it before recording another.");
+      }
+      const created = await tx.claimResolution.create({
+        data: {
+          claimId,
+          findings: input.findings ?? null,
+          responsibleDepartment: input.responsibleDepartment ?? null,
+          rootCause: input.rootCause ?? null,
+          correctiveAction: input.correctiveAction ?? null,
+          customerResponse: input.customerResponse ?? null,
+          decision: input.decision,
+          decisionDetail: input.decisionDetail ?? null,
+          resolutionDate: input.resolutionDate ? dateOnlyStringToUtcDate(input.resolutionDate) : null,
+          recordedById,
+        },
+        select: { id: true },
+      });
 
-    await tx.invoiceClaim.update({ where: { id: claimId }, data: { status: "AWAITING_INTERNAL_ACTION" } });
+      await tx.invoiceClaim.update({ where: { id: claimId }, data: { status: "AWAITING_INTERNAL_ACTION" } });
 
-    await tx.auditEvent.create({
-      data: {
-        actorId: recordedById,
-        action: "INVOICE_CLAIM_RESOLUTION_RECORDED",
-        entityType: "InvoiceClaim",
-        entityId: claimId,
-        beforeData: { status: currentStatus },
-        afterData: { status: "AWAITING_INTERNAL_ACTION", resolutionId: created.id, decision: input.decision },
-      },
-    });
+      await tx.auditEvent.create({
+        data: {
+          actorId: recordedById,
+          action: "INVOICE_CLAIM_RESOLUTION_RECORDED",
+          entityType: "InvoiceClaim",
+          entityId: claimId,
+          beforeData: { status: currentStatus },
+          afterData: { status: "AWAITING_INTERNAL_ACTION", resolutionId: created.id, decision: input.decision },
+        },
+      });
 
-    return created;
-  }, TRANSACTION_OPTIONS);
+      return created;
+    }, TRANSACTION_OPTIONS);
+  } catch (error) {
+    if (error instanceof PendingResolutionError) return { ok: false, status: 409, message: error.message };
+    throw error;
+  }
 
   return { ok: true, id: resolution.id, claimStatus: "AWAITING_INTERNAL_ACTION" };
 }
+
+class PendingResolutionError extends Error {}
 
 export type ApproveClaimResolutionResult =
   | { ok: true; claimStatus: ClaimStatus }
