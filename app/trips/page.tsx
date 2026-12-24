@@ -1,3 +1,5 @@
+import { loadPriceActor } from "@/lib/pricing/guard";
+import { hasPricePermission } from "@/lib/pricing/access";
 import { PageHeader } from "@/components/system/page-header";
 import { Trail } from "@/components/system/trail";
 import Link from "next/link";
@@ -54,7 +56,11 @@ export default async function TripsPage({ searchParams }: RouteParams) {
   const status = FILTERS.some((f) => f.value === sp.status) && sp.status ? (sp.status as TripListFilter) : undefined;
 
   const [{ rows, pagination }, unsettled, completeness] = await Promise.all([listTrips(status, page), listUnsettledAdvances(), getTripCostCompleteness()]);
-  const contribution = await loadContribution(rows.map((r) => r.id));
+  // Milestone 49 (Stage 5): sales, costs and contribution only for users who hold the prices or management-report
+  // permission (the trip page and the Director page use the same rule). Nobody else's request even computes them.
+  const priceActor = await loadPriceActor(user.id);
+  const canSeeCosts = priceActor !== null && hasPricePermission(priceActor);
+  const contribution = canSeeCosts ? await loadContribution(rows.map((r) => r.id)) : { trips: [] as Awaited<ReturnType<typeof loadContribution>>["trips"] };
   const result = new Map(contribution.trips.map((t) => [t.tripId, t]));
   const usd = (v: string | null) => (v === null ? "—" : `USD ${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
   const qs = (p: number) => `/trips?${new URLSearchParams({ ...(status ? { status } : {}), page: String(p) }).toString()}`;
@@ -162,10 +168,14 @@ export default async function TripsPage({ searchParams }: RouteParams) {
                       <th className="px-6 py-3 font-semibold">Departed · returned</th>
                       <th className="px-6 py-3 font-semibold">Km (odometer)</th>
                       <th className="px-6 py-3 font-semibold">Advance issued</th>
-                      <th className="px-6 py-3 font-semibold">Sales</th>
-                      <th className="px-6 py-3 font-semibold">Trip cost</th>
-                      <th className="px-6 py-3 font-semibold">Goods cost</th>
-                      <th className="px-6 py-3 font-semibold">Contribution per trip</th>
+                      {canSeeCosts ? (
+                        <>
+                          <th className="px-6 py-3 font-semibold">Sales</th>
+                          <th className="px-6 py-3 font-semibold">Trip cost</th>
+                          <th className="px-6 py-3 font-semibold">Goods cost</th>
+                          <th className="px-6 py-3 font-semibold">Contribution per trip</th>
+                        </>
+                      ) : null}
                       <th className="px-6 py-3" />
                     </tr>
                   </thead>
@@ -190,7 +200,7 @@ export default async function TripsPage({ searchParams }: RouteParams) {
                         <td className="px-6 py-3 text-gray-600">{fmt(t.departedAt)}<br /><span className="text-gray-500">{fmt(t.returnedAt)}</span></td>
                         <td className="px-6 py-3 tabular-nums">{t.distanceKm ?? <span className="text-gray-500">missing</span>}</td>
                         <td className="px-6 py-3 tabular-nums">{t.advanceIssued.length === 0 ? <span className="text-gray-500">none</span> : t.advanceIssued.map((a) => `${a.currency} ${a.amount}`).join(" · ")}</td>
-                        {(() => {
+                        {canSeeCosts && (() => {
                           const c = result.get(t.id);
                           if (!c) return <td colSpan={4} className="px-6 py-3 text-gray-500">no USD goods dispatched yet</td>;
                           return (

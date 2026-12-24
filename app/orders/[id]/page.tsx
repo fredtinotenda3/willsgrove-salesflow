@@ -11,6 +11,7 @@ import Sidebar from "../../components/sidebar";
 import OrderLifecycleStepper from "../../components/order-lifecycle-stepper";
 import RecordInvoicePanel from "./record-invoice-panel";
 import OrderNextStep from "./order-next-step";
+import { prisma } from "@/lib/prisma";
 import { ChangeCustomerButton } from "./change-customer";
 import { mayChangeCustomer } from "@/lib/order-customer-change-core";
 import { orderRowNextStep } from "@/lib/order-row-guide";
@@ -133,6 +134,14 @@ export default async function OrderDetailPage({ params }: RouteParams) {
     invoiceState: order.invoiceState,
     completed: order.completed,
   });
+  const [sapInvoices, pendingUploads] = await Promise.all([
+    prisma.sapInvoice.findMany({
+      where: { source: { not: "SALESFLOW_RECORD" }, OR: [{ matchedOrderId: order.id }, { lines: { some: { matchedOrderId: order.id } } }] },
+      orderBy: { invoiceDate: "asc" },
+      select: { id: true, sapDocNum: true, invoiceDate: true, source: true, isCancelledOrReversed: true },
+    }),
+    prisma.invoiceDocument.findMany({ where: { orderHintId: order.id, status: { in: ["UPLOADED", "READ", "READ_FAILED"] } }, select: { id: true, originalFileName: true } }),
+  ]);
   const pickingStep =
     order.lines.length > 0 && order.status !== "READY_TO_INVOICE"
       ? orderRowNextStep({ id: order.id, status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed, createdAt: order.createdAt, statusSince: null, onRoadSince: [] })
@@ -326,6 +335,29 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               <Link href={pickingStep.href} className="rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#28583F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E] focus-visible:ring-offset-2">
                 {pickingStep.label}
               </Link>
+            </section>
+          ) : null}
+          {/* Milestone 50: SAP invoices for this order (uploaded and verified, or imported from a SAP CSV), and uploads still waiting for verification. */}
+          {sapInvoices.length + pendingUploads.length > 0 ? (
+            <section aria-labelledby="sap-invoices" className="rounded-xl border border-[#E8EBE6] bg-white p-5">
+              <h3 id="sap-invoices" className="text-sm font-semibold text-[#17251E]">SAP invoices</h3>
+              <ul className="mt-2 space-y-1.5 text-xs">
+                {sapInvoices.map((inv) => (
+                  <li key={inv.id} className="flex flex-wrap items-center gap-2">
+                    <Link href={`/invoice-reconciliation/${inv.id}`} className="font-mono font-semibold text-[#173D2E] hover:underline">{inv.sapDocNum}</Link>
+                    <span className="text-[#5E6B63]">
+                      {inv.invoiceDate ? inv.invoiceDate.toISOString().slice(0, 10) : "no date"} · {inv.source === "DOCUMENT_UPLOAD" ? "uploaded and verified" : "imported from SAP CSV"}
+                      {inv.isCancelledOrReversed ? " · cancelled" : ""}
+                    </span>
+                  </li>
+                ))}
+                {pendingUploads.map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center gap-2">
+                    <Link href={`/invoice-reconciliation/uploads/${d.id}`} className="font-semibold text-amber-800 hover:underline">{d.originalFileName}</Link>
+                    <span className="text-amber-800">uploaded, waiting for verification</span>
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
           <RecordInvoicePanel

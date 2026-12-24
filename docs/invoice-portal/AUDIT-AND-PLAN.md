@@ -1,0 +1,373 @@
+# SAP invoice reconciliation, invoice ageing, customer portal and BI — audit and plan
+
+Written for the master brief of 24 December 2026, against the project uploaded that day.
+Phases 1–3 of the brief: audit, analysis, architecture and plan. No application code was changed.
+Everything below marked **(checked)** was confirmed by reading or running code or data; everything marked
+**(proposed)** is a design decision awaiting approval.
+
+---
+
+## 0. Before anything else
+
+- **M49 is not in the upload (checked).** The project matches M48 exactly (plus your command files and price-book
+  files). `app/error.tsx`, `app/not-found.tsx`, the trip-cost gating and `docs/redesign/STAGE-5-VERIFICATION.md`
+  are missing, so **salespeople can still see trip cost and contribution on the Trips list and trip pages**. Apply
+  `willsgrove-salesflow-m49.zip` before anything here.
+- `.env.example` in this upload holds placeholders only (checked: no real secret values).
+- Stack (checked): Next.js 16.4.4, React 19.3.0, Prisma 6.19 / PostgreSQL (Neon), Tailwind 4, zod 4, bcryptjs,
+  DB-backed sessions, Cloudflare R2 storage driver, Anthropic extraction provider, Vercel.
+
+---
+
+## 1. What the invoice example shows (checked — both pages viewed as images)
+
+The example is **a scanned print, not an SAP export**: a 2-page PDF produced by a Ricoh MP 3054 copier with
+**no text layer** (0 extractable characters on either page). Any design that assumes SAP CSV/Excel exports or
+PDF text extraction would not read it.
+
+| Field | On the document | Notes |
+|---|---|---|
+| Document type | "FISCAL TAX INVOICE" | Fiscalised (ZIMRA FDMS QR code and verification code) |
+| Number | HRE666661 | Branch-prefixed SAP document number |
+| Date | 22/12/2026 | dd/mm/yyyy |
+| Reference / Vendor Inv# | 221096 / 221096 | Most likely the customer PO number — the matching key to `customerPoReference` |
+| Customer code | HREC0D682 | Exists in `business-data/customer-master-import.csv` as "TM Supermarkets (Pvt) Ltd - Gweru" |
+| Customer name | TM Supermarkets (Pvt) Ltd - Gweru | |
+| Address | 194 Mutare Road, Msasa, Harare | **Contradicts the name** (a Gweru branch with a Harare Msasa address) |
+| Lines | Line, Item, Description, Quantity, Unit, Price, Discount, VAT, Total | 16 lines on page 1 |
+| Item codes | 0618, 0602, … 0170 | **All 16 exist exactly in `business-data/items-import.csv`** |
+| Units | PKT, BOX, PNT, EA | SAP units, matching the catalogue's unit convention |
+| Totals | Sub Total 1,631.88 · Discount 0.00 · VAT 2.82 · Total 1,634.70 (USD) | |
+| Page 2 | Same header, **same totals**, no lines | Totals repeat on every page |
+
+How the numbers are built (checked by arithmetic):
+
+- The **Total column is VAT-inclusive**. Ginger: Total 21.00, VAT 2.82, so the net is 18.18. Quantity × Price is
+  20 × 0.91 = 18.20, because the printed Price is a rounded ex-VAT unit price (implied VAT rate 15.5%).
+- Σ line Totals = 1,634.70 = document Total. Sub Total 1,631.88 = Total − VAT, i.e. the **ex-VAT net**.
+- Σ (Quantity × Price) = 1,631.90 — **2 cents off the real net**. Multiplying quantity by price is therefore wrong
+  even on this small invoice, exactly as the brief warns.
+- Because totals repeat on page 2, an extractor that reads pages independently would **double the invoice**.
+
+What this means for the design:
+
+1. Reading needs vision (OCR/AI). The project already sends PDFs and images to Claude for PO intake
+   (`lib/extraction/router.ts`, `providers/anthropic.ts`); invoices should use the same provider with an
+   invoice schema, never a second AI integration.
+2. The extraction is checked by arithmetic, not trusted: Σ line totals = document total; Sub Total + VAT −
+   Discount = Total; per line |Qty × Price − (Total − VAT − Discount)| within rounding; item codes exist in the
+   catalogue; one document total per invoice regardless of page count. Any failure is shown to the person
+   verifying, field by field.
+3. Stored values are what SAP printed: net = Total − VAT − line discount, VAT as printed, gross = Total.
+   Quantity × Price is used only as a cross-check.
+4. **Customer code is the identity.** The master file has 9 "TM Supermarkets … Gweru" business partners
+   (HREC0D682, HREC682, BYOC138, BYOC0D168, BYOC137 "Gweru Zig", the Megawatt Gweru ones) and 203 TM records in
+   total. Name and address may only corroborate; on this very document they disagree with each other.
+5. The fiscal verification code is unique per fiscal invoice: together with the document number and a SHA-256
+   of the file, it makes duplicate uploads detectable even when the same invoice is scanned twice.
+
+---
+
+## 2. Audit of the existing system (checked)
+
+### 2.1 What already exists for invoices — reuse, do not rebuild
+
+| Capability | Where | State |
+|---|---|---|
+| SAP invoice header/lines | `SapInvoice`, `SapInvoiceLine`, `SapInvoiceImportBatch` | Exists (Milestone 5): doc number, DocEntry, customer code and name, date, currency, status, order reference, subtotal/tax/total, line item code, quantity, unit, unit price, discount, tax code, line total, raw source data |
+| Import | `/invoice-reconciliation/import`, `lib/invoice-reconciliation/*` | **CSV only**, with a column-mapping step; preview is stateless; duplicate check on DocEntry/DocNum |
+| Matching | `lib/invoice-reconciliation/matching.ts` | Conservative: item code only, never descriptions; ambiguous → unmatched; PO reference narrows to one order |
+| Reconciliation status | `InvoiceReconciliationStatus` | Derived from line matches; cancelled/reversed invoices never count |
+| Native invoice recording | `lib/invoice-recording/*`, "Record invoice" on the order page | Writes `SapInvoice` rows with a **generated** document number, **typed/order prices**, `taxTotal = null`, `total = subtotal` |
+| Credit notes | `CreditNote`, `CreditNoteImportBatch` (Milestone 6B) | Exists, linked to invoices |
+| Claims | `InvoiceClaim*` (6A) | Exists |
+| Delivery outcome per invoice | `InvoiceDeliveryRecord`, `/delivered-orders` | Exists |
+| Order progress | `lib/order-progress.ts` | Invoiced quantity vs picked ("authorised") quantity |
+
+So most of the data model is in place. What is missing is: reading scanned or printed invoices, a verification
+step, net/VAT/gross per line, duplicate keys for documents, an ordered-vs-invoiced comparison with reasons, and
+reporting that knows which invoices are real SAP documents.
+
+### 2.2 Weaknesses that would mislead reports today
+
+1. **Native "Record invoice" rows look like SAP invoices.** They have a SalesFlow-generated number and order
+   prices, but sit in the same table with nothing marking their source except `rawSourceData`. Every report that
+   reads `SapInvoice` (the Director's "Invoiced", Delivered orders, claims) counts them as SAP invoices.
+2. **The Director's "Invoiced" adds `SapInvoice.total`** (`lib/director/day-facts.ts`). For a fiscal invoice,
+   total is VAT-inclusive, so revenue would include VAT, which belongs to ZIMRA.
+3. **Invoice matching compares against picked quantity, not ordered quantity.** That is right for "over-invoiced?"
+   checks but cannot answer "what did the customer ask for vs what was invoiced", which the brief needs.
+4. **Only CSV is accepted.** The invoicing team has scans.
+5. `SapInvoice.sapDocNum` is not unique (native rows forced that), so duplicates of real SAP numbers are only
+   caught by the importer's pre-check, not the database.
+6. **No scheduler exists** (no `vercel.json` crons, no job runner). Nothing can notice "this order has waited
+   three days for an invoice" unless someone opens a page.
+7. `requireUserOrResponse()` with no role list accepts **any** signed-in `User` (127 API routes use it that
+   way). Customers can therefore never be ordinary `User` rows, or they would reach internal APIs such as order
+   lists and search.
+8. One migration is out of order for fresh databases (`20261110140630` alters a table created by
+   `20261110190000`), as documented in M49. This matters for test databases used in this work.
+
+### 2.3 Other relevant facts (checked)
+
+- **Roles:** only SALESPERSON, SALES_MANAGER, ADMINISTRATOR, plus the per-user `canManagePrices` flag. There
+  is no warehouse, invoicing or finance role.
+- **Approval:** the app never sets `READY_FOR_APPROVAL`/`APPROVED`. Orders run RECEIVED → PICKING →
+  READY_TO_INVOICE → dispatched → delivered. The brief's approval-rate and awaiting-approval metrics have no data.
+- **Notifications:** in-app `Notification` rows (bell), created in the same transaction as the event. Outbound
+  email and WhatsApp adapters exist (`lib/channels/*`), "mock" unless `CHANNEL_EMAIL_PROVIDER=live`.
+- **Documents:** R2 storage with content sniffing (`lib/storage`); PO documents are stored with extraction runs.
+- **Customers:** one `Customer` per SAP business partner, i.e. per branch **and** per currency (e.g. "Gweru Usd"
+  and "Gweru Zig" are different BP codes). Each has an optional price list and customer-specific prices.
+- **Auth:** bcrypt passwords, DB sessions, login rate limit, CSRF origin check, no self-service password reset.
+- **SAP Service Layer scaffold** (`sap-submit`, `IntegrationOperation`, `SAP_B1_*` env) exists but is unconfigured.
+  It stays off; nothing below depends on it.
+
+---
+
+## 3. Conflicts between the brief and earlier decisions — you need to choose
+
+Your earlier rules, as recorded during the build, and where the brief changes them:
+
+| # | Earlier rule | Brief | Recommended resolution |
+|---|---|---|---|
+| A | SalesFlow runs independently of SAP; profitability must not depend on SAP invoice imports; Contribution uses order prices ("invoice amounts equal order amounts") | Verified SAP invoice prices are authoritative for invoiced revenue | **Both, with a basis label.** A line covered by a *verified* SAP invoice uses the invoice's net value (basis "Actual — SAP invoice"); a line without one keeps the order price (basis "Estimated — order price"). Contribution, revenue and lost sales show the split. Nothing stops working when no invoice is uploaded. |
+| B | No approval step (Stage 0) | "Do not bypass the approval process" | Internal orders unchanged. **Portal orders get one gate:** they arrive as `PENDING_VERIFICATION` ("Submitted by customer") and need a staff member to accept them before picking. Approval-rate metrics are left out because there is no approval data. |
+| C | Do not create roles or change permissions (redesign brief) | Permissions for warehouse, invoicing and finance | Add **one capability flag**, `canReconcileInvoices`, like `canManagePrices`; managers and admins always have it. Who may see cost stays exactly as now. Customers are a separate principal (section 5.6), not a role. |
+| D | Native "Record invoice" | SAP invoices are the source of truth | Keep "Record invoice" (it unblocks dispatch when the paper invoice isn't scanned yet), but mark those rows `source = SALESFLOW_RECORD`, basis "Recorded, not yet verified", **excluded from "Actual invoiced revenue"**. When the scanned SAP invoice for that order is verified, it supersedes the record (kept for audit). |
+| E | — | Revenue figures | Revenue is reported **ex-VAT** (net), with VAT and gross shown beside it. |
+
+---
+
+## 4. Proposed architecture
+
+### 4.1 Invoice processing (reuses `SapInvoice` / `SapInvoiceLine`)
+
+```
+Upload (PDF/JPEG/PNG; CSV/Excel keep the existing importer)
+  -> InvoiceDocument (R2, SHA-256 unique, size/type sniffed, uploader, time)
+  -> extraction run (existing Anthropic provider, invoice schema; mock provider in tests)
+  -> deterministic validation (arithmetic, item codes, one total per document, currency, dates)
+  -> duplicate check (file hash; fiscal verification code; customer code + document number)
+  -> SapInvoice + lines with verificationStatus = EXTRACTED  (never counted anywhere yet)
+  -> match proposal: customer by code (exact), order by PO reference within that customer,
+     corroborated by name/address/date; lines by item code (existing matching.ts)
+  -> VERIFY screen (canReconcileInvoices): page image beside the extracted fields, every failed check
+     and low-confidence field highlighted; edit, choose the order, confirm
+  -> verificationStatus = VERIFIED (who, when, what was changed: AuditEvent with before/after)
+  -> order progress, delivered orders, claims and reports start counting it
+```
+
+Match outcomes (the brief's "intelligent but not careless"):
+
+| Evidence | Outcome |
+|---|---|
+| Customer code exact **and** PO reference equals one open order of that customer | **Strong**: proposed, still confirmed by a person |
+| Customer code exact, no PO match, exactly one open order of that customer with ≥ 1 shared item code | **Partial**: flagged, the reason shown |
+| Customer code exact, several candidate orders | **Ambiguous**: the person chooses; nothing preselected |
+| Customer code unknown or missing, or name/address contradict the code | **Unassigned**, listed under "Invoices needing a customer" |
+| Name or address similarity alone | **Never** enough to propose a match |
+
+Line semantics stored per line: printed unit price, quantity, unit, discount, VAT amount, **net** (= Total − VAT,
+or computed only where SAP prints net), **gross** (= printed Total), extraction confidence per field. Header: number,
+date, PO reference, customer code/name/address as printed, currency, subtotal, discount, VAT, total, fiscal code.
+
+### 4.2 Ordered vs invoiced (product-level reconciliation)
+
+For each order line: **ordered** (immutable `requestedQuantity`), **picked** (existing found quantity),
+**invoiced** = Σ verified invoice lines − Σ credit-note lines (cancelled/reversed invoices never count),
+difference and **reason**. Reasons come from a fixed list: customer cancelled, customer changed quantity,
+substituted (with the substitute line), invoicing correction, order entry error, product unavailable (confirmed),
+omitted from invoice, still to be invoiced, **unresolved (default)**. A difference is never classified
+automatically except "still to be invoiced" while the order is not fully invoiced, and "product unavailable"
+**only** where picking already recorded the shortage with that reason. Reasons are append-only history (who, when,
+note). Invoice lines with no order line (an extra product) are shown as "Not on the order" and need a decision.
+
+Units: an invoice line in a different unit from the order line is compared only through an explicit conversion
+already known for that product (the catalogue's unit rules); otherwise it is shown as "different unit — not
+compared", never silently converted.
+
+Multiple invoices per order, partial invoicing, re-uploads, credit notes and corrected invoices: all are rows in
+the same tables, linked to the order; a corrected invoice supersedes the earlier one (`supersededById`), so it
+never adds to it.
+
+### 4.3 Invoice ageing and notifications
+
+- The clock starts when an order reaches **READY_TO_INVOICE** (picking authorised) — before that, the order is
+  waiting for picking, not invoicing. Shown stages: awaiting picking, picking, awaiting invoice, partially
+  invoiced, invoiced, cancelled.
+- Thresholds configurable by admins (defaults proposed: approaching at 24 h, overdue at 48 h, significantly
+  overdue at 96 h, counted in Harare time).
+- An **Invoice ageing** page lists customer, PO, order, received date, picking authorised date, time waiting,
+  deadline, responsible person (the order's capturer), status.
+- A Vercel Cron job (every 30 minutes) calls a secret-protected route that raises **one** notification per order per
+  threshold (unique key `order + event + threshold`), to configurable recipients (default: sales managers and
+  users with `canReconcileInvoices`). Unmatched uploads and verifications failing checks notify immediately, in the
+  upload transaction. Every notification is kept, so follow-ups can be shown.
+
+### 4.4 Reporting
+
+- **Invoiced revenue** = Σ net of verified SAP invoice lines − verified credit notes, per currency, never
+  combined. Native records are reported separately as "Recorded, not verified".
+- **Price variance:** catalogue price at invoice date vs order price vs invoiced price, per line.
+- **Gross profit** only where every line has a buying cost; otherwise "incomplete (n of m lines costed)".
+- **Lost sales:** confirmed unavailable (picking reason) valued at the invoiced price where one exists, otherwise
+  the order price, labelled *Estimated*. Cancellations, substitutions and unresolved differences are separate
+  categories and never counted as lost sales.
+- Ordered value, invoiced revenue, delivered value and collected cash ("not tracked") stay separate, as on the
+  Director page today. Every figure keeps its basis label and drill-down.
+
+### 4.5 Customer portal
+
+- **Separate principal:** `PortalAccount` (email, bcrypt hash, status, the one `Customer` it belongs to),
+  `PortalSession` (own cookie, own expiry), hashed single-use tokens for invitation and password reset. Portal
+  pages under `/portal`, portal APIs under `/api/portal/*`. Every portal query takes `customerId` **from the session
+  only**, never from the request. Internal guards never accept a portal session, and portal guards never accept an
+  internal one.
+- **Accounts:** staff invite a customer contact from the customer page. The invitation link is emailed when email
+  is live, or shown for staff to copy. Password reset works the same way. Login is rate-limited, CSRF applies, and
+  accounts can be disabled.
+- **Ordering:** search or browse the catalogue (active products only, no codes or costs unless chosen), fast entry
+  (type-ahead, quantity, Enter adds the next line), drafts in a separate portal table (staff don't see drafts),
+  delivery instructions, PO number, and a review step. Submitting goes through the **existing `createOrderCore`**
+  with source `CUSTOMER_PORTAL`. Prices are hidden by default, per customer setting (section 6 question 5).
+- **PO upload:** the file is stored and read by the existing PO-intake extraction and product matching. The
+  customer reviews matched lines (low-confidence lines must be confirmed or replaced), then submits; source
+  `CUSTOMER_PORTAL_UPLOAD` with the original document attached to the order.
+- **History, reorder, lists:** order history (search, filter), "order again" copies lines into a new draft (the
+  original is never touched), frequently ordered products, saved lists.
+- **Tracking:** derived from the same effective status the internal app uses: Submitted, Accepted, Picking, Awaiting
+  invoice, Invoiced (verified SAP invoice only), Dispatched, Delivered (delivery outcome recorded), Cancelled. A
+  status never shows before its event exists.
+- **Customer notifications:** in-portal always; email when the email channel is live (submitted, accepted, needs
+  clarification, invoiced, dispatched, delivered, cancelled).
+
+### 4.6 Security model
+
+| Who | Can |
+|---|---|
+| Salesperson | as now; upload invoices; cannot verify unless flagged |
+| `canReconcileInvoices` | upload, verify, match, set difference reasons, supersede |
+| Sales manager / admin | everything above; ageing thresholds; notification recipients; portal accounts |
+| Cost visibility | unchanged: price permission or management roles only, including new reports and exports |
+| Portal account | only its own customer's orders, drafts, documents, invoices (verified ones, header and lines; no costs, no other customers) |
+
+Uploads: type sniffing (PDF/JPEG/PNG only for scans), 15 MB limit, private R2 keys, files streamed through an
+authorised route (no public URLs), SHA-256 recorded.
+
+---
+
+## 5. Database changes (all additive; no column dropped or retyped; existing rows untouched)
+
+| Change | Purpose |
+|---|---|
+| `SapInvoice`: `source` (CSV_IMPORT, SALESFLOW_RECORD, DOCUMENT_UPLOAD), `verificationStatus` (EXTRACTED, VERIFIED, REJECTED), `verifiedById/At`, `documentId`, `fiscalVerificationCode @unique`, `customerAddressRaw`, `discountTotal`, `supersededById` | Source, verification, duplicates, corrections |
+| Backfill (in the migration, data-only): existing native rows → `SALESFLOW_RECORD`, CSV rows → `CSV_IMPORT`; both `VERIFIED` so nothing that counts today stops counting | Keeps current figures stable |
+| `SapInvoiceLine`: `taxAmount`, `netAmount`, `grossAmount`, `fieldConfidence Json?` | Financial semantics |
+| `InvoiceDocument` (+ extraction runs as JSON on it) | Original file and what was read from it |
+| `OrderLineDifference` (append-only) | Reason history per order line |
+| `InvoiceAgeingSetting`, `NotificationEvent` (unique key) | Ageing and dedupe |
+| `User.canReconcileInvoices` | Capability |
+| `OrderSource`: + CUSTOMER_PORTAL, CUSTOMER_PORTAL_UPLOAD | Order source |
+| `PortalAccount`, `PortalSession`, `PortalToken`, `PortalDraft`, `PortalSavedList`, `Customer.portalShowPrices` | Portal |
+
+Migration safety: one migration per phase, additive, tested on a fresh database and on a copy of production
+before `migrate deploy`. The backfill runs inside the same migration and is idempotent.
+
+---
+
+## 6. Decisions — recommended defaults in bold
+
+1. **Price authority (A):** **verified SAP invoice wins where it exists; order price stays as the labelled
+   estimate elsewhere** / SAP invoice only (no figure without an invoice).
+2. **Portal approval gate (B):** **portal orders need staff acceptance before picking** / portal orders go straight
+   to Received.
+3. **Invoicing permission (C):** **new `canReconcileInvoices` flag** / any signed-in user may verify invoices.
+4. **Native "Record invoice" (D):** **keep it, labelled unverified and excluded from actual revenue** / remove it once
+   scanning is in use.
+5. **Portal prices:** **hidden by default, switchable per customer** / shown to all portal customers.
+6. **Revenue (E):** **ex-VAT net, VAT shown beside it** / VAT-inclusive.
+7. **Portal account scope:** **one account belongs to one branch (one SAP customer); a contact needing two branches
+   gets two accounts** / a head-office login covering several branches (needs the parent-account grouping you
+   declined in Stage 4).
+8. **Ageing thresholds:** **24 h approaching, 48 h overdue, 96 h significantly overdue, from picking authorised** /
+   other values.
+9. **Email for notifications:** **in-app now; customer and staff email once you configure the email provider**
+   (needs a sending domain and API key) / no email at all.
+
+Facts only you can confirm (they change matching, so they are asked rather than assumed):
+
+- Is the invoice **Reference** (221096 here) always the customer's PO number? If not, what is it?
+- Does the invoicing team scan every invoice on the copier, or can staff download the PDF from SAP directly (a
+  text PDF would be read more reliably and more cheaply)?
+- How many existing `SapInvoice` rows are native records? Run on Neon:
+  `SELECT "rawSourceData"->>'source' AS source, count(*) FROM "SapInvoice" GROUP BY 1;`
+  (`NATIVE_RECORDING` = typed in SalesFlow; empty = imported from a SAP CSV.)
+
+---
+
+## 7. Implementation sequence
+
+Invoices come first because the portal's tracking ("Invoiced") and every revenue report depend on verified
+invoices existing.
+
+| Step | Content | Depends on |
+|---|---|---|
+| **M50** | Invoice document upload, AI extraction with arithmetic validation, duplicate detection, verify screen, matching proposal, verified invoice pricing (net/VAT/gross), `source` and backfill, `canReconcileInvoices` | M49 applied; decisions 1, 3, 4, 6 |
+| **M51** | Ordered vs picked vs invoiced per order line; difference reasons; extra lines; units; multiple, corrected and cancelled invoices; credit notes netting | M50 |
+| **M52** | Invoice ageing page, thresholds, Vercel Cron, notification events and history | M50; decision 8 |
+| **M53** | Reporting: actual invoiced revenue, price variance, gross profit with completeness, lost-sales categories, Director integration with basis labels | M50–M51 |
+| **M54** | Portal foundation: accounts, invitations, login/logout/reset, session isolation, catalogue ordering, drafts, submission into the workflow with acceptance, history, reorder, tracking | decisions 2, 5, 7 |
+| **M55** | Portal PO upload through the intake pipeline, saved lists and frequent products, customer notifications | M54; decision 9 |
+| **M56** | Verification: isolation and permission tests, financial tests, full regression, security review, build checklist | all |
+
+Tests per step: the brief's lists in section 15, as unit tests for pure rules and database tests for flows,
+including adversarial ones (a portal session requesting another customer's order id; the same invoice scanned
+twice; a credit note; a corrected invoice; a USD invoice against a ZWG customer; this example invoice as a fixture,
+using the mock provider with the values read from it).
+
+## 8. Risks
+
+- **Scan quality:** faint or skewed scans will fail arithmetic checks more often. That is the intended outcome
+  (it goes to a person), but it costs staff time. Downloading PDFs from SAP is the cheaper fix if possible.
+- **AI cost:** about one vision call per invoice page. Only uploads trigger calls, and the mock provider is used in
+  tests.
+- **Wrong-branch invoices** (like the name/address mismatch here) will be common with 200+ TM partners. Codes are
+  authoritative, and mismatches are shown rather than resolved silently.
+- **Portal adoption:** customers already send WhatsApp POs. PO upload in the portal reuses the same reader, so both
+  paths stay consistent.
+- **Cron on Vercel:** the plan's cron frequency must be checked. If it can only run once a day, ageing is still
+  correct but notifications are later.
+
+---
+
+## 9. Decisions taken (24 December 2026)
+
+Answers given:
+- The invoice **Reference** is the **Customer PO Reference** typed on the order, so it is the key for proposing the
+  order (within the customer found by code).
+- Staff save invoices as PDFs like the example (scans), so reading uses the AI reader with arithmetic checks.
+- **SalesFlow is only for orders; invoicing is done in SAP.** So typing an invoice into SalesFlow ("Record
+  invoice") is retired: the SAP invoice is uploaded and verified instead (decision 4, stronger than the default).
+
+Defaults applied for the rest: decisions 1, 3, 6 as recommended (verified SAP invoice is authoritative where it
+exists; `canReconcileInvoices` flag; revenue ex-VAT). Decisions 2, 5, 7, 8, 9 apply to later milestones and are
+still open to change.
+
+## 10. M50 — built
+
+- Upload (PDF/JPEG/PNG, 15 MB, type sniffed, sha256 de-duplicated, private storage, streamed to signed-in staff).
+- Reading with the existing Anthropic set-up; without a key the invoice is typed in on the verify screen.
+- Checks: required fields, real dates, USD/ZWG, line arithmetic within cent rounding, totals, VAT, repeated lines,
+  discounts, credit notes refused as invoices.
+- Verify screen: document beside the editable reading, live checks, customer by code (name shown only as a
+  cross-check), order proposed by PO reference, confirm/choose/leave unlinked; mismatches only with confirmation
+  and a reason.
+- Verification (managers, admins, `canReconcileInvoices`): one transaction creates the SapInvoice with printed net,
+  VAT and gross per line, matches lines to the chosen order (only once its picking is authorised), replaces any
+  SalesFlow-typed record on that order, writes the audit (as read, as saved, changed fields, reason).
+- Duplicates refused: same file, same fiscal verification code, same SAP number for the same customer.
+- "Record invoice" retired (the API answers 410); every "Mark as Invoiced" action now opens the upload page; the
+  order page lists its SAP invoices and uploads waiting for verification.
+- Director "Invoiced" is now ex-VAT (sub total), and says so.
+- Migration `20261224120000_m50_invoice_documents`: additive; backfills existing typed invoices as `SALESFLOW_RECORD`.

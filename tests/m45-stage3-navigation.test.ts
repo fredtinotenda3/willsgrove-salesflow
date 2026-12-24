@@ -107,7 +107,7 @@ describe("M45 orders list row guide", () => {
   it("gives one next step that matches the workflow", () => {
     expect(orderRowNextStep(base)).toEqual({ label: "Start picking", href: "/fulfilment/o1" });
     expect(orderRowNextStep({ ...base, status: "PICKING" })).toEqual({ label: "Continue picking", href: "/fulfilment/o1" });
-    expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE" })).toEqual({ label: "Mark as Invoiced", href: "/orders/o1#invoice" });
+    expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE" })).toEqual({ label: "Upload SAP invoice", href: "/invoice-reconciliation/uploads?orderId=o1" });
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE", invoiceState: "FULL" })?.label).toBe("Dispatch");
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE", invoiceState: "FULL", dispatchStatuses: ["DEPARTED"] })?.label).toBe("Record delivery");
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE", invoiceState: "FULL", dispatchStatuses: ["DELIVERED"] })).toEqual({ label: "Mark as Done", href: "/orders/o1" });

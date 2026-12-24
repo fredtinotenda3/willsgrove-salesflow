@@ -20,6 +20,7 @@ export const CRUMB_LINKS: Record<string, string> = {
   Trips: "/trips",
   "Invoice claims": "/invoice-claims",
   "Invoice reconciliation": "/invoice-reconciliation",
+  "Uploaded SAP invoices": "/invoice-reconciliation/uploads",
   "Returns and credits": "/returns-credits",
   "Lost sales": "/lost-sales",
   "Price lists": "/price-lists",

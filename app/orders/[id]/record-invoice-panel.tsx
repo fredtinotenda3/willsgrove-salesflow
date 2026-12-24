@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ChevronDown, ChevronUp, FileText, Loader2, Check, RotateCcw, Lock, Truck } from "lucide-react";
+import { ChevronDown, ChevronUp, FileText, Loader2, Check, RotateCcw, Lock, Truck, Upload } from "lucide-react";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 import {
   AlertDialog,
@@ -63,12 +63,6 @@ type RecordedInvoice = {
   resetBlockers: string[];
 };
 
-type LineDraft = {
-  include: boolean;
-  quantityInvoiced: string;
-  unitPrice: string;
-};
-
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try {
     const data: unknown = await response.json();
@@ -91,17 +85,6 @@ export default function RecordInvoicePanel({ orderId, readOnly = false }: { orde
   const [canResetRaw, setCanReset] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const initialised = useRef(false);
-  const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [drafts, setDrafts] = useState<Record<string, LineDraft>>({});
-  const [submitting, setSubmitting] = useState(false);
-  // A ref in addition to `submitting` state: two clicks in the same tick
-  // both see submitting === false, the ref closes that window. The server
-  // enforces the real guarantee (row lock + remaining-quantity check).
-  const submitLock = useRef(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [success, setSuccess] = useState<string | null>(null);
-  const [recordedInvoiceId, setRecordedInvoiceId] = useState<string | null>(null);
 
   const [resetTarget, setResetTarget] = useState<RecordedInvoice | null>(null);
   const [resetReason, setResetReason] = useState("");
@@ -123,15 +106,6 @@ export default function RecordInvoicePanel({ orderId, readOnly = false }: { orde
           initialised.current = true;
           setExpanded(loaded.lines.length > 0);
         }
-        const initialDrafts: Record<string, LineDraft> = {};
-        for (const line of loaded.lines) {
-          initialDrafts[line.orderLineId] = {
-            include: true,
-            quantityInvoiced: line.remainingToInvoice,
-            unitPrice: line.suggestedUnitPrice ?? "",
-          };
-        }
-        setDrafts(initialDrafts);
       }
     } finally {
       setLoading(false);
@@ -164,7 +138,6 @@ export default function RecordInvoicePanel({ orderId, readOnly = false }: { orde
       toast.success("Invoice reset", { description: `${resetTarget.sapDocNum} has been voided and its quantity can be invoiced again.` });
       setResetTarget(null);
       setResetReason("");
-      setSuccess(null);
       await load();
       router.refresh();
     } catch {
@@ -174,72 +147,8 @@ export default function RecordInvoicePanel({ orderId, readOnly = false }: { orde
     }
   }
 
-  function updateDraft(lineId: string, patch: Partial<LineDraft>) {
-    setDrafts((prev) => ({ ...prev, [lineId]: { ...prev[lineId], ...patch } }));
-  }
-
-  async function submit() {
-    if (!eligibility || submitLock.current) return;
-    setError(null);
-    setFieldErrors({});
-    setSuccess(null);
-
-    const lines = eligibility.lines
-      .filter((line) => drafts[line.orderLineId]?.include)
-      .map((line) => ({
-        orderLineId: line.orderLineId,
-        quantityInvoiced: drafts[line.orderLineId].quantityInvoiced,
-        unitPrice: drafts[line.orderLineId].unitPrice,
-      }));
-
-    if (lines.length === 0) {
-      setError("Select at least one line to invoice.");
-      return;
-    }
-    if (lines.some((line) => !line.unitPrice.trim())) {
-      setError("Every selected line needs a unit price -- this order has none on file to default to, so it must be entered by hand.");
-      return;
-    }
-
-    submitLock.current = true;
-    setSubmitting(true);
-    try {
-      const response = await fetch(`/api/orders/${orderId}/record-invoice`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoiceDate, lines }),
-      });
-      const data = await readJson(response);
-      if (!response.ok || data.success !== true) {
-        const message = typeof data.message === "string" ? data.message : "Unable to record this invoice.";
-        setError(message);
-        toast.error(response.status === 403 ? "Permission denied." : "Unable to record invoice", { description: message });
-        if (data.fieldErrors && typeof data.fieldErrors === "object") setFieldErrors(data.fieldErrors as Record<string, string>);
-        return;
-      }
-      setSuccess(`Invoice ${data.sapDocNum as string} recorded.`);
-      setRecordedInvoiceId(data.id as string);
-      toast.success("Invoice recorded", { description: `${data.sapDocNum as string}` });
-      await load();
-      router.refresh();
-    } catch {
-      setError("A network error occurred.");
-      toast.error("Network error", { description: "Could not reach the server. Check your connection and try again." });
-    } finally {
-      submitLock.current = false;
-      setSubmitting(false);
-    }
-  }
-
   const canReset = canResetRaw && !readOnly;
   const activeInvoices = recorded.filter((invoice) => invoice.state === "RECORDED");
-  // True when every outstanding line is ticked at its full remaining quantity: the "invoice the whole order" case.
-  const invoicingEverything =
-    (eligibility?.lines.length ?? 0) > 0 &&
-    (eligibility?.lines ?? []).every((line) => {
-      const draft = drafts[line.orderLineId];
-      return draft?.include && draft.quantityInvoiced.trim() === line.remainingToInvoice;
-    });
   const hasRemaining = !readOnly && (eligibility?.lines.length ?? 0) > 0;
   // Nothing to invoice and nothing ever recorded (or a delivered order with no invoice on file): nothing to show.
   if (loading || !eligibility || (!hasRemaining && recorded.length === 0)) return null;
@@ -253,7 +162,7 @@ export default function RecordInvoicePanel({ orderId, readOnly = false }: { orde
       >
         <span className="flex items-center gap-2 text-sm font-semibold text-[#17251E]">
           <FileText size={16} className="text-[#315C43]" />
-          {hasRemaining ? "Mark as Invoiced" : "Invoiced"}
+          {hasRemaining ? "Waiting for the SAP invoice" : "Invoiced"}
           {hasRemaining ? (
             <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
               {eligibility.lines.length} line(s) picked, not yet invoiced
@@ -333,103 +242,30 @@ export default function RecordInvoicePanel({ orderId, readOnly = false }: { orde
             </div>
           )}
 
-          {hasRemaining && (<>
-          <p className="text-xs text-gray-500">
-            Mark the full order as invoiced, or untick lines and invoice them one by one. Goods can only be
-            dispatched once invoiced, so this step cannot be skipped. Quantities are limited to what was picked
-            and authorised for each line.
-          </p>
-
-          <div className="mt-4">
-            <label className="text-xs font-medium text-gray-600">Invoice date</label>
-            <input
-              type="date"
-              value={invoiceDate}
-              onChange={(event) => setInvoiceDate(event.target.value)}
-              className="mt-1 block w-44 rounded-lg border border-gray-200 px-2 py-1.5 text-xs"
-            />
-          </div>
-
-          <div className="mt-4 space-y-2">
-            {eligibility.lines.map((line) => {
-              const draft = drafts[line.orderLineId];
-              if (!draft) return null;
-              return (
-                <div key={line.orderLineId} className={`rounded-lg border p-3 text-xs ${draft.include ? "border-[#173D2E]/30 bg-[#173D2E]/[0.02]" : "border-gray-100"}`}>
-                  <label className="flex items-center gap-2 font-semibold text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={draft.include}
-                      onChange={(event) => updateDraft(line.orderLineId, { include: event.target.checked })}
-                    />
-                    Line {line.lineNumber} -- {line.sapItemCode ?? "?"} ({line.description})
-                    <span className="ml-auto font-normal text-gray-500">
-                      Picked {line.pickedQuantity} {line.unitCode}
-                      {Number(line.alreadyInvoicedQuantity) > 0 ? ` -- ${line.alreadyInvoicedQuantity} already invoiced` : ""}
-                    </span>
-                  </label>
-
-                  {draft.include && (
-                    <div className="mt-3 grid grid-cols-2 gap-3">
-                      <label className="space-y-1">
-                        <span className="font-medium text-gray-600">Quantity invoiced (max {line.remainingToInvoice})</span>
-                        <input
-                          value={draft.quantityInvoiced}
-                          onChange={(event) => updateDraft(line.orderLineId, { quantityInvoiced: event.target.value })}
-                          className="w-full rounded-lg border border-gray-200 px-2 py-1.5"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="font-medium text-gray-600">Unit price ({eligibility.currency})</span>
-                        <input
-                          value={draft.unitPrice}
-                          onChange={(event) => updateDraft(line.orderLineId, { unitPrice: event.target.value })}
-                          placeholder={line.suggestedUnitPrice ? undefined : "No price on file -- enter one"}
-                          className="w-full rounded-lg border border-gray-200 px-2 py-1.5"
-                        />
-                      </label>
-                      {fieldErrors[`lines.${eligibility.lines.findIndex((l) => l.orderLineId === line.orderLineId)}`] && (
-                        <p className="col-span-2 text-red-600">
-                          {fieldErrors[`lines.${eligibility.lines.findIndex((l) => l.orderLineId === line.orderLineId)}`]}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
-          {success && (
-            <div className="mt-3 rounded-lg bg-emerald-50 p-3 text-xs">
-              <p className="flex items-center gap-1.5 font-semibold text-emerald-700">
-                <Check size={14} />
-                {success}
+          {hasRemaining && (
+            <div className="space-y-3">
+              <p className="text-xs text-gray-600">
+                Invoicing is done in SAP. Save the SAP invoice for this order as a PDF (a scan works) and upload it here.
+                Once someone allowed to verify invoices has checked it, the invoiced lines are marked on this order and the
+                goods can be dispatched. Typing an invoice into SalesFlow is no longer used.
               </p>
-              <Link href={`/fulfilment/${orderId}`} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#173D2E] px-3 py-1.5 font-semibold text-white hover:brightness-110">
-                <Truck size={14} /> Go to Dispatch
+              <ul className="space-y-1 text-xs text-gray-600" aria-label="Lines still to invoice">
+                {eligibility.lines.map((line) => (
+                  <li key={line.orderLineId} className="flex justify-between gap-3">
+                    <span>
+                      {line.lineNumber}. {line.description} {line.sapItemCode ? <span className="font-mono text-gray-500">({line.sapItemCode})</span> : null}
+                    </span>
+                    <span className="tabular-nums">
+                      {line.remainingToInvoice} {line.unitCode} picked, not invoiced
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Link href={`/invoice-reconciliation/uploads?orderId=${orderId}`} className="inline-flex items-center gap-1.5 rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white hover:brightness-110">
+                <Upload size={14} /> Upload the SAP invoice
               </Link>
-              {recordedInvoiceId && (
-                <Link href={`/invoice-reconciliation/${recordedInvoiceId}`} className="ml-3 inline-block font-semibold text-[#173D2E] hover:underline">
-                  Open invoice &rarr;
-                </Link>
-              )}
             </div>
           )}
-
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={submit}
-              disabled={submitting || !hasRemaining}
-              className="flex items-center gap-1.5 rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              {submitting ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
-              {invoicingEverything ? "Mark full order as Invoiced" : "Mark selected lines as Invoiced"}
-            </button>
-          </div>
-          </>)}
         </div>
       )}
 

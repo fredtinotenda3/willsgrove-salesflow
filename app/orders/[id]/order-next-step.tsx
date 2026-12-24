@@ -75,7 +75,7 @@ export default function OrderNextStep({ orderId, actions, statusLabel }: { order
         {actions.map((action) => {
           if (action.key === "INVOICE") {
             return (
-              <a key={action.key} href="#invoice" className={buttonClass}>
+              <a key={action.key} href={`/invoice-reconciliation/uploads?orderId=${orderId}`} className={buttonClass}>
                 <FileText size={14} /> {action.label}
               </a>
             );

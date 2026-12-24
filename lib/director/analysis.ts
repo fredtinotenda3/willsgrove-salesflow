@@ -685,7 +685,7 @@ export const METHODOLOGY: { term: string; meaning: string }[] = [
   { term: "Ordered", meaning: "Orders received in the period, requested quantity at the order's prices. An order is not revenue." },
   { term: "Approved", meaning: "SalesFlow has no order-approval step today: orders go from received straight to picking. The Approved rung shows Unavailable until approvals are recorded. Pending approval requests (quotation price exceptions) appear in Needs you." },
   { term: "Delivered", meaning: "Quantity the customer accepted at deliveries recorded in the period, at the order's prices (approved price where one exists)." },
-  { term: "Invoiced", meaning: "SAP invoices dated in the period, USD, cancelled or reversed invoices excluded." },
+  { term: "Invoiced", meaning: "SAP invoices dated in the period, USD, excluding VAT (the invoice sub total), cancelled or reversed invoices excluded." },
   { term: "Collected", meaning: "Not tracked in SalesFlow. Shown as Unavailable, never as zero." },
   { term: "Contribution", meaning: "Selling value of a trip's priced lines, less their buying cost, less the trip's cash cost (fuel, tolls, allowances, and vehicle hire on a hired truck). Overheads are not deducted. Only fully costed trips are added; this is the Director contribution method, separate from the older trip-cost report." },
   { term: "Basis", meaning: "Actual: recorded. Settled: trip settled, costs final. Provisional: not settled yet, the cash advance stands in for the cost. Estimated: some lines have no price. Pending: waiting for a decision (claims, customer choices), not a loss. Missing: an input is not recorded. Unavailable: not tracked at all." },

@@ -1,3 +1,4 @@
+import { StateBlock } from "@/components/system/state-block";
 import { Trail } from "@/components/system/trail";
 import { loadPriceActor } from "@/lib/pricing/guard";
 import { hasPricePermission } from "@/lib/pricing/access";
@@ -167,10 +168,18 @@ export default async function TripPage({ params }: Params) {
           </section>
 
           {/* Trip profit graphs: waterfall, cost pot, result and one row per invoice */}
-          <TripProfitVisual trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} canSeeCosts={canSeeCosts} />
+          {/* Milestone 49 (Stage 5): cost, goods cost and contribution only for users who hold the prices or
+              management-report permission -- the same rule as the order page and the Director page. */}
+          {canSeeCosts ? (
+            <>
+              <TripProfitVisual trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} canSeeCosts={canSeeCosts} />
 
-          {/* Trip result (Milestone 19B) */}
-          <ContributionPanel trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} />
+              {/* Trip result (Milestone 19B) */}
+              <ContributionPanel trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} />
+            </>
+          ) : (
+            <StateBlock kind="unavailable" title="Trip result not shown" cause="Trip cost, goods cost and contribution are shown only to managers and to users allowed to manage prices." />
+          )}
 
           {/* Stops */}
           <section className={card}>

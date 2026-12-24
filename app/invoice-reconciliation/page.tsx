@@ -81,10 +81,17 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
             </Link>
             <Link
               href="/invoice-reconciliation/import"
+              className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+            >
+              Import SAP CSV
+            </Link>
+            {/* Milestone 50: the everyday way in -- the SAP invoice PDF, read and verified. */}
+            <Link
+              href="/invoice-reconciliation/uploads"
               className="flex items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#122E23]"
             >
               <Upload size={14} />
-              Import SAP invoices
+              Upload SAP invoice
             </Link>
           </div>
         </header>

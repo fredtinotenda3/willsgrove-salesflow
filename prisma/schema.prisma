@@ -221,6 +221,10 @@ model User {
   // without the SALES_MANAGER/ADMINISTRATOR role (the procurement desk).
   // Granted only by an administrator, audited. Everyone can read prices.
   canManagePrices Boolean @default(false)
+  // Milestone 50: may verify uploaded SAP invoices (read, check and accept them so they count). Sales managers and
+  // administrators always may; this flag extends it to named users such as the invoicing clerk. Like
+  // canManagePrices it is a capability, not a role, and it grants no cost visibility.
+  canReconcileInvoices Boolean @default(false)
 
   // Administration module. The operational function this person works in
   // (reuses ManagementFunction so a management action can be routed to the
@@ -290,6 +294,9 @@ model User {
   // app/api/invoice-reconciliation/*.
   uploadedInvoiceImportBatches SapInvoiceImportBatch[] @relation("InvoiceImportUploader")
   matchedInvoiceLines          SapInvoiceLine[]        @relation("InvoiceLineMatcher")
+  uploadedInvoiceDocuments     InvoiceDocument[]       @relation("InvoiceDocumentUploader")
+  reviewedInvoiceDocuments     InvoiceDocument[]       @relation("InvoiceDocumentReviewer")
+  verifiedSapInvoices          SapInvoice[]            @relation("SapInvoiceVerifier")
 
   // Milestone 6A (Invoice Claims Management). Same "no dedicated role"
   // convention: any authenticated user can create a claim, record
@@ -2175,6 +2182,58 @@ enum InvoiceReconciliationStatus {
 // unlike Milestone 4's append-only event tables, there is no
 // PENDING_REVIEW row for an import that was only previewed, never
 // confirmed.
+// Milestone 50. Where an SapInvoice row came from. Reports treat them differently: only CSV_IMPORT and
+// DOCUMENT_UPLOAD are SAP's own documents; SALESFLOW_RECORD rows were typed in SalesFlow ("Record invoice",
+// retired for new invoices in M50) with a generated number and order prices.
+enum SapInvoiceSource {
+  CSV_IMPORT
+  SALESFLOW_RECORD
+  DOCUMENT_UPLOAD
+}
+
+// Milestone 50. An uploaded SAP invoice document moves UPLOADED -> READ (or READ_FAILED, then typed by hand) ->
+// VERIFIED (an SapInvoice now exists) or REJECTED. Nothing counts anywhere until VERIFIED.
+enum InvoiceDocumentStatus {
+  UPLOADED
+  READ
+  READ_FAILED
+  VERIFIED
+  REJECTED
+}
+
+// Milestone 50. The original SAP invoice file (usually a scanned PDF) and what was read from it. The SapInvoice
+// it becomes is created only when a person verifies it, so an unverified reading never reaches any report.
+model InvoiceDocument {
+  id               String                @id @default(cuid())
+  storageKey       String
+  originalFileName String
+  mimeType         String
+  fileSize         Int
+  // sha256 of the bytes: the same file uploaded twice is recognised and returned, never stored again.
+  checksum         String                @unique
+  status           InvoiceDocumentStatus @default(UPLOADED)
+  // The reading: provider, model, time, the structured result and every automatic check, exactly as produced.
+  extraction       Json?
+  extractionError  String?
+  // An order the uploader was on when uploading (a hint for matching, never a match by itself).
+  orderHintId      String?
+  rejectionReason  String?
+  uploadedById     String
+  reviewedById     String?
+  reviewedAt       DateTime?             @db.Timestamptz(6)
+  isDemo           Boolean               @default(false)
+  createdAt        DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime              @updatedAt @db.Timestamptz(6)
+
+  uploadedBy User        @relation("InvoiceDocumentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  reviewedBy User?       @relation("InvoiceDocumentReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  sapInvoice SapInvoice?
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([isDemo])
+}
+
 model SapInvoiceImportBatch {
   id               String @id @default(cuid())
   originalFileName String
@@ -2226,6 +2285,21 @@ model SapInvoice {
   // insert or silently double-counting invoiced quantity.
   sapDocEntry String? @unique
   sapDocNum   String
+  // Milestone 50: see SapInvoiceSource. Existing rows were backfilled from rawSourceData in the migration.
+  source SapInvoiceSource @default(CSV_IMPORT)
+  // Milestone 50: the ZIMRA fiscal verification code printed on a fiscal tax invoice -- unique per invoice, so the
+  // same invoice uploaded twice (even as two different scans) is refused.
+  fiscalVerificationCode String? @unique
+  // Milestone 50: the bill-to address as printed (it can contradict the customer name; shown, never used alone).
+  customerAddressRaw String?
+  // Milestone 50: the document discount as printed.
+  discountTotal Decimal? @db.Decimal(18, 4)
+  // Milestone 50: the uploaded document this invoice was verified from, who verified it and when.
+  invoiceDocumentId String?          @unique
+  invoiceDocument   InvoiceDocument? @relation(fields: [invoiceDocumentId], references: [id], onDelete: Restrict)
+  verifiedById      String?
+  verifiedBy        User?            @relation("SapInvoiceVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
+  verifiedAt        DateTime?        @db.Timestamptz(6)
 
   customerSapCode   String?
   customerName      String?
@@ -2304,6 +2378,7 @@ model SapInvoice {
   @@index([matchedOrderId])
   @@index([reconciliationStatus])
   @@index([sapDocNum])
+  @@index([source])
   @@index([isDemo])
 }
 
@@ -2322,6 +2397,12 @@ model SapInvoiceLine {
   taxCode          String?
   lineTotal        Decimal? @db.Decimal(18, 4)
   sapDocLineNum    String?
+  // Milestone 50: the money on the line as SAP printed it. net = excluding VAT (what revenue counts), tax = the VAT
+  // on the line, gross = the printed line total including VAT. Never derived as quantity x unit price, which is a
+  // rounded ex-VAT figure on SAP's fiscal invoices. Null for rows from before M50 (lineTotal still holds those).
+  netAmount        Decimal? @db.Decimal(18, 4)
+  taxAmount        Decimal? @db.Decimal(18, 4)
+  grossAmount      Decimal? @db.Decimal(18, 4)
 
   rawSourceData Json
 

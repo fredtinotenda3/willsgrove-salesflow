@@ -171,7 +171,7 @@ export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "
     actions.push({ key: "MARK_DONE", label: "Mark as Done" });
     return actions;
   }
-  if (invoiceState === "NONE") actions.push({ key: "INVOICE", label: "Mark as Invoiced" });
+  if (invoiceState === "NONE") actions.push({ key: "INVOICE", label: "Upload SAP invoice" });
   else if (invoiceState === "PARTIAL") actions.push({ key: "INVOICE", label: "Mark remaining as Invoiced" });
 
   if (departedNotDelivered) actions.push({ key: "RECORD_DELIVERY", label: "Record delivery" });

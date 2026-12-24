@@ -118,7 +118,10 @@ export interface AutoMatchInvoiceSummary {
 export async function runAutoMatchForInvoice(
   tx: PrismaTransactionClient,
   sapInvoiceId: string,
-  actorId: string
+  actorId: string,
+  /** Milestone 50: the order a person chose when verifying an uploaded invoice (its own SalesFlow reference). When
+   * given, it is the only order considered -- the printed reference is kept on the invoice unchanged for audit. */
+  orderReferenceOverride?: string
 ): Promise<AutoMatchInvoiceSummary> {
   const invoice = await tx.sapInvoice.findUniqueOrThrow({
     where: { id: sapInvoiceId },
@@ -133,7 +136,7 @@ export async function runAutoMatchForInvoice(
     return { matchedCount: 0, overInvoicingFlagged: 0 };
   }
 
-  const candidateOrders = await gatherCandidateOrders(tx, invoice.matchedCustomerId, invoice.sapOrderReference);
+  const candidateOrders = await gatherCandidateOrders(tx, invoice.matchedCustomerId, orderReferenceOverride ?? invoice.sapOrderReference);
 
   // Running tally of quantity this invoice itself has already committed
   // to each order line, so a second line in the SAME invoice sharing a

@@ -64,7 +64,7 @@ export function orderRowNextStep(input: OrderRowInput): OrderRowNextStep | null 
     case "READY_TO_INVOICE": {
       const first = getOrderNextActions(input)[0];
       if (!first) return null;
-      if (first.key === "INVOICE") return { label: first.label, href: `/orders/${input.id}#invoice` };
+      if (first.key === "INVOICE") return { label: first.label, href: `/invoice-reconciliation/uploads?orderId=${input.id}` };
       if (first.key === "MARK_DONE") return { label: first.label, href: `/orders/${input.id}` };
       return { label: first.label, href: fulfil };
     }

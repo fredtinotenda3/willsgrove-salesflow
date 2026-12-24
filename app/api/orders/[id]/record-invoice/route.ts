@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isValidId, readJsonObject, MAX_LINE_ITEMS_JSON_BODY_CHARS } from "@/lib/http";
+import { isValidId } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { getInvoiceRecordingEligibility, listRecordedInvoicesForOrder } from "@/lib/invoice-recording/queries";
-import { INVOICE_RESET_ROLES, recordNativeInvoiceSchema } from "@/lib/invoice-recording/validation";
-import { recordNativeInvoice } from "@/lib/invoice-recording/record-native-invoice";
+import { INVOICE_RESET_ROLES } from "@/lib/invoice-recording/validation";
 
 /**
  * Real-world fix (native invoice recording) -- see lib/invoice-recording/
@@ -45,42 +44,20 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   }
 }
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+/**
+ * Milestone 50: invoicing is done in SAP, so an invoice is no longer typed into SalesFlow. The SAP invoice is
+ * uploaded and verified instead (/invoice-reconciliation/uploads). Invoices recorded here before M50 stay as they
+ * are (source SALESFLOW_RECORD), can still be reset, and are replaced when the real SAP invoice is verified.
+ */
+export async function POST(request: NextRequest) {
   const csrf = verifyCsrfOrigin(request);
   if (!csrf.ok) {
     return NextResponse.json({ success: false, message: csrf.message }, { status: 403 });
   }
-
   const auth = await requireUserOrResponse();
   if (!auth.ok) return auth.response;
-  const { user } = auth;
-
-  const { id } = await params;
-  if (!isValidId(id)) {
-    return NextResponse.json({ success: false, message: "Invalid order id." }, { status: 400 });
-  }
-
-  const body = await readJsonObject(request, MAX_LINE_ITEMS_JSON_BODY_CHARS);
-  if (!body.ok) {
-    return NextResponse.json({ success: false, message: body.message }, { status: 400 });
-  }
-
-  const parsed = recordNativeInvoiceSchema.safeParse(body.body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { success: false, message: "Invalid invoice data.", fieldErrors: parsed.error.flatten().fieldErrors },
-      { status: 400 }
-    );
-  }
-
-  try {
-    const result = await recordNativeInvoice(id, user.id, parsed.data);
-    if (!result.ok) {
-      return NextResponse.json({ success: false, message: result.message, fieldErrors: result.fieldErrors }, { status: result.status });
-    }
-    return NextResponse.json({ success: true, id: result.id, sapDocNum: result.sapDocNum }, { status: 201 });
-  } catch (error) {
-    console.error("Native invoice recording failed:", error);
-    return NextResponse.json({ success: false, message: "Unable to record this invoice." }, { status: 500 });
-  }
+  return NextResponse.json(
+    { success: false, message: "Invoices are made in SAP. Upload the SAP invoice (Money > Invoice reconciliation > Upload SAP invoice) instead of typing it here." },
+    { status: 410 },
+  );
 }

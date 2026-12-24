@@ -423,7 +423,7 @@ export type MoneyInput = {
 /** The Money panel. `contribution` is null for a user without cost permission: the figure is then not built at all. */
 export function buildMoney(i: MoneyInput): MoneyFigure[] {
   const out: MoneyFigure[] = [
-    { key: "invoiced", label: "Invoiced revenue", value: toNum(i.invoiced.usd).toFixed(2), basis: "ACTUAL", note: `${n(i.invoiced.count)} SAP invoice(s) dated ${i.scope}.${i.invoiced.otherCurrency ? ` ${n(i.invoiced.otherCurrency)} invoice(s) in other currencies are not added.` : ""}`, href: "#b-customers", tone: "in" },
+    { key: "invoiced", label: "Invoiced revenue", value: toNum(i.invoiced.usd).toFixed(2), basis: "ACTUAL", note: `${n(i.invoiced.count)} SAP invoice(s) dated ${i.scope}, excluding VAT.${i.invoiced.otherCurrency ? ` ${n(i.invoiced.otherCurrency)} invoice(s) in other currencies are not added.` : ""}`, href: "#b-customers", tone: "in" },
   ];
   if (i.contribution) {
     const c = i.contribution;

@@ -537,8 +537,8 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
               {awaitingInvoiceLines.length} line{awaitingInvoiceLines.length === 1 ? " is" : "s are"} picked but not invoiced yet
               ({awaitingInvoiceLines.map((line) => `#${line.lineNumber}: ${line.awaitingInvoiceQuantity}`).join(", ")}). Goods must be invoiced before they are dispatched.
             </span>
-            <a href={`/orders/${orderId}#invoice`} className="rounded-md bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700">
-              Mark as Invoiced
+            <a href={`/invoice-reconciliation/uploads?orderId=${orderId}`} className="rounded-md bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700">
+              Upload SAP invoice
             </a>
           </div>
         )}

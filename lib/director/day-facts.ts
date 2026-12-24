@@ -21,7 +21,7 @@ import { summariseContribution, type TripContribution } from "@/lib/contribution
  *   Awaiting fulfilment    of THOSE orders, the number still APPROVED/PICKING
  *   Picking availability   found / requested, picking sessions started in the window
  *   Delivery acceptance    accepted / dispatched quantity, deliveries recorded in the window
- *   Invoiced               SAP invoices dated in the window (USD)
+ *   Invoiced               SAP invoices dated in the window (USD, ex VAT: sub total, else total)
  *   Lost to unavailability unavailable lines raised in the window, valued at order prices
  *   Claims                 invoice claims reported in the window and the exposure they raise
  *
@@ -97,7 +97,7 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     prisma.sapInvoice.findMany({
       where: { invoiceDate: { gte: fromDate, lte: toDate }, isCancelledOrReversed: false, ...demo },
       orderBy: [{ invoiceDate: "asc" }, { sapDocNum: "asc" }],
-      select: { id: true, sapDocNum: true, currencyCode: true, total: true, customerName: true, matchedCustomer: { select: { name: true } }, matchedOrder: { select: { id: true, reference: true, dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { tripId: true } } } } },
+      select: { id: true, sapDocNum: true, currencyCode: true, subtotal: true, total: true, customerName: true, matchedCustomer: { select: { name: true } }, matchedOrder: { select: { id: true, reference: true, dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { tripId: true } } } } },
     }),
     prisma.dispatchRecord.findMany({ where: { departedAt: range, status: { not: "CANCELLED" }, ...demo }, select: { orderId: true }, distinct: ["orderId"] }),
     prisma.deliveryRecord.findMany({
@@ -206,7 +206,9 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
       orderReference: order?.reference ?? null,
       customer: inv.matchedCustomer?.name ?? inv.customerName ?? "—",
       currency: inv.currencyCode ?? "not recorded",
-      invoiceTotal: inv.total?.toFixed(2) ?? null,
+      // Milestone 50: invoiced revenue excludes VAT (VAT is owed to ZIMRA, not earned). SAP's sub total is the
+      // ex-VAT figure; rows without one (older CSV imports that did not map it) fall back to the total.
+      invoiceTotal: (inv.subtotal ?? inv.total)?.toFixed(2) ?? null,
       tripReference: trip?.reference ?? null,
       tripStatus: trip?.status ?? null,
       tripCostShare: share,
