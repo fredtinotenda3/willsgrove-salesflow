@@ -96,6 +96,10 @@ export type EffectiveOrderStatusInput = {
   invoiceState?: OrderInvoiceState;
   /** True once every active invoice of the order has its delivery outcome recorded (the order's "Mark as Done" step). */
   completed?: boolean;
+  /** M57: the order went the invoice-first way (sent to invoicing). Omitted = not known, treated as the older picking flow. */
+  sentToInvoicing?: boolean;
+  /** M57: the order was compared with its SAP invoice. */
+  compared?: boolean;
 };
 
 export type EffectiveOrderStatus = { label: string; style: string };
@@ -112,7 +116,7 @@ export type EffectiveOrderStatus = { label: string; style: string };
  *     invoiced first) -> unchanged "Ready to Invoice".
  * Every other OrderStatus passes straight through unchanged.
  */
-export function getEffectiveOrderStatus({ status, dispatchStatuses, invoiceState = "NONE", completed = false }: EffectiveOrderStatusInput): EffectiveOrderStatus {
+export function getEffectiveOrderStatus({ status, dispatchStatuses, invoiceState = "NONE", completed = false, sentToInvoicing = false, compared = false }: EffectiveOrderStatusInput): EffectiveOrderStatus {
   const baseLabel = (ORDER_STATUS_LABELS as Record<string, string>)[status] ?? status;
   const baseStyle = (ORDER_STATUS_STYLES as Record<string, string>)[status] ?? "bg-gray-100 text-gray-500";
 
@@ -132,14 +136,23 @@ export function getEffectiveOrderStatus({ status, dispatchStatuses, invoiceState
     return { label: "Dispatched", style: "bg-orange-50 text-orange-700" };
   }
 
+  // M57: the invoice-first stages, in words (the badge never relies on colour alone).
+  if (sentToInvoicing) {
+    if (compared) return { label: "Ready to dispatch", style: "bg-emerald-50 text-emerald-700" };
+    if (invoiceState !== "NONE") return { label: "Waiting for comparison", style: "bg-amber-50 text-amber-800" };
+    return { label: "Waiting for SAP invoice", style: "bg-sky-50 text-sky-700" };
+  }
+
   if (invoiceState === "FULL") return { label: "Invoiced", style: "bg-indigo-50 text-indigo-700" };
   if (invoiceState === "PARTIAL") return { label: "Partially Invoiced", style: "bg-indigo-50 text-indigo-700" };
 
   return { label: baseLabel, style: baseStyle };
 }
 
-export type OrderNextActionKey = "INVOICE" | "DISPATCH" | "RECORD_DELIVERY" | "MARK_DONE";
+export type OrderNextActionKey = "INVOICE" | "DISPATCH" | "RECORD_DELIVERY" | "MARK_DONE" | "SEND_TO_INVOICING" | "REPRINT" | "COMPARE" | "DELIVER_NO_TRIP";
 export type OrderNextAction = { key: OrderNextActionKey; label: string };
+
+const RECEIVED_STAGE: ReadonlySet<string> = new Set(["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED"]);
 
 /**
  * The button(s) that move a READY_TO_INVOICE order to its next stage, in the
@@ -157,7 +170,9 @@ export type OrderNextAction = { key: OrderNextActionKey; label: string };
  * invoiced quantity; completion requires delivered dispatches), so this only
  * decides which button to SHOW.
  */
-export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "NONE", completed = false }: EffectiveOrderStatusInput): OrderNextAction[] {
+export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "NONE", completed = false, sentToInvoicing = false, compared = false }: EffectiveOrderStatusInput): OrderNextAction[] {
+  // M57: a received order goes to invoicing (warehouse form + SAP handover printed together). Picking is no longer offered.
+  if (RECEIVED_STAGE.has(String(status))) return [{ key: "SEND_TO_INVOICING", label: "Send to invoicing" }];
   if (status !== "READY_TO_INVOICE" || completed) return [];
 
   // A cancelled dispatch is not part of the order's delivery any more: ignoring it stops an order whose only live
@@ -173,6 +188,17 @@ export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "
   if (allDelivered) {
     actions.push({ key: "MARK_DONE", label: "Mark as Done" });
     return actions;
+  }
+  if (sentToInvoicing) {
+    if (departedNotDelivered) return [{ key: "RECORD_DELIVERY", label: "Record delivery" }];
+    if (!compared) {
+      if (invoiceState === "NONE") return [{ key: "INVOICE", label: "Upload SAP invoice" }, { key: "REPRINT", label: "Reprint forms" }];
+      return [{ key: "COMPARE", label: "Compare with invoice" }];
+    }
+    return [
+      { key: "DISPATCH", label: hasPlanned ? "Open dispatch" : "Plan on a trip" },
+      ...(hasPlanned ? [] : [{ key: "DELIVER_NO_TRIP" as const, label: "Delivered without a trip" }]),
+    ];
   }
   if (invoiceState === "NONE") actions.push({ key: "INVOICE", label: "Upload SAP invoice" });
   else if (invoiceState === "PARTIAL") actions.push({ key: "INVOICE", label: "Mark remaining as Invoiced" });
@@ -220,7 +246,12 @@ export type OrderLifecycleInput = {
   dispatchStatuses: string[];
   hasMatchedInvoice: boolean;
   delivered: boolean;
+  /** M57: invoice-first order -- the stepper shows the comparison instead of picking. */
+  sentToInvoicing?: boolean;
+  compared?: boolean;
 };
+
+const INVOICE_FIRST_STAGE_LABELS = ["Received", "Sent to invoicing", "Invoiced", "Compared", "Dispatched", "Delivered"] as const;
 
 // Milestone 43: no "Approval" step. SalesFlow records no order approval (orders go from received straight to
 // picking), so a step that was ticked "done" the moment picking started claimed something that never happened.
@@ -253,7 +284,10 @@ export function getOrderLifecycleSteps(input: OrderLifecycleInput): OrderLifecyc
   };
 
   let stageIndex = statusStageIndex[status] ?? 0;
-  if (hasMatchedInvoice) stageIndex = Math.max(stageIndex, 3);
+  if (input.sentToInvoicing) {
+    // Received(0) -> Sent to invoicing(1) -> Invoiced(2) -> Compared(3); Dispatched/Delivered share the indexes below.
+    stageIndex = input.compared ? 3 : hasMatchedInvoice ? 2 : 1;
+  } else if (hasMatchedInvoice) stageIndex = Math.max(stageIndex, 3);
   if (dispatchStatuses.some((s) => s === "DEPARTED" || s === "DELIVERED")) stageIndex = Math.max(stageIndex, 4);
   // An order is Delivered once EITHER the matched invoice's delivery outcome
   // has been recorded (`delivered`) OR every non-cancelled dispatch has been
@@ -275,9 +309,10 @@ export function getOrderLifecycleSteps(input: OrderLifecycleInput): OrderLifecyc
   // completed, terminal fact, not a step still underway, so it must
   // render as "done" (ticked) exactly like every earlier stage, not as
   // the same "current" highlight a merely-in-progress stage gets.
-  const lastIndex = LIFECYCLE_STAGE_LABELS.length - 1;
+  const labels: readonly string[] = input.sentToInvoicing ? INVOICE_FIRST_STAGE_LABELS : LIFECYCLE_STAGE_LABELS;
+  const lastIndex = labels.length - 1;
 
-  return LIFECYCLE_STAGE_LABELS.map((label, index) => ({
+  return labels.map((label, index) => ({
     key: label,
     label,
     state:

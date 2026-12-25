@@ -3,8 +3,8 @@ import type { DifferenceReason, LineStatus } from "@/lib/invoice-differences/cor
 /**
  * Milestone 52 -- invoice ageing (pure).
  *
- * The clock starts when picking is authorised: from then on the goods are ready and the order is waiting for its
- * SAP invoice. It stops once every picked line is invoiced or carries a reason that closes the gap (M51). A reason
+ * The clock starts when picking is authorised (orders picked before M57) or, since M57, when the order is sent to
+ * invoicing: from then on the order is waiting for its SAP invoice. It stops once every picked line is invoiced or carries a reason that closes the gap (M51). A reason
  * of "still to be invoiced on another invoice" keeps the clock running, because the order is still waiting.
  * Hours are elapsed hours, nights and weekends included; dates and times are shown in Harare time.
  */
@@ -84,14 +84,23 @@ export function formatHarare(date: Date): string {
 /** Above this many new reminders for one person in one check, they get one summary instead of one per order. */
 export const DIGEST_LIMIT = 5;
 
-export type ReminderOrder = { reference: string; customerName: string; customerPoReference: string | null; waitingLines: number; totalLines: number; partiallyInvoiced: boolean };
+export type ReminderOrder = {
+  reference: string;
+  customerName: string;
+  customerPoReference: string | null;
+  waitingLines: number;
+  totalLines: number;
+  partiallyInvoiced: boolean;
+  /** M57: what started the clock. Omitted = picking (orders picked before M57). */
+  clockFrom?: "PICKING" | "SENT_TO_INVOICING";
+};
 
 export function reminderText(order: ReminderOrder, level: AgeingLevel, waitedMs: number, clockStartedAt: Date): { title: string; message: string } {
   const what = order.partiallyInvoiced ? `${order.waitingLines} of ${order.totalLines} lines still not invoiced` : "no SAP invoice yet";
   const po = order.customerPoReference ? `, PO ${order.customerPoReference}` : "";
   return {
     title: `${STATUS_LABELS[level]}: order ${order.reference} waiting ${formatWait(waitedMs)} for its SAP invoice`,
-    message: `${order.customerName}${po}: picking authorised ${formatHarare(clockStartedAt)}, ${what}. Upload the SAP invoice, or record why a line will not be invoiced.`,
+    message: `${order.customerName}${po}: ${order.clockFrom === "SENT_TO_INVOICING" ? "sent to invoicing" : "picking authorised"} ${formatHarare(clockStartedAt)}, ${what}. Upload the SAP invoice, or record why a line will not be invoiced.`,
   };
 }
 

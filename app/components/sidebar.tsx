@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -16,6 +16,7 @@ import {
   Gauge,
   Inbox,
   LayoutDashboard,
+  ListChecks,
   MapPinned,
   MessageSquare,
   Navigation,
@@ -28,6 +29,7 @@ import {
   Receipt,
   Hourglass,
   Route,
+  Scale,
   Send,
   ShieldCheck,
   ShoppingCart,
@@ -74,7 +76,7 @@ const getSidebarCollapsedServerSnapshot = () => false;
  * role-hidden links, the most specific item highlighted. See that file for the grouping and its notes.
  */
 const navigation = NAV_SECTIONS;
-const NAV_ICONS: Record<NavIconKey, LucideIcon> = { Activity, BadgeDollarSign, BarChart3, Boxes, Building2, ClipboardList, DollarSign, FileText, FileWarning, Gauge, Hourglass, Inbox, LayoutDashboard, MapPinned, MessageSquare, Navigation, Package, PackageCheck, Percent, PieChart, Plug, Plus, Receipt, Route, Send, ShieldCheck, ShoppingCart, TrendingDown, Truck, Undo2, Users, Warehouse };
+const NAV_ICONS: Record<NavIconKey, LucideIcon> = { Activity, BadgeDollarSign, BarChart3, Boxes, Building2, ClipboardList, DollarSign, FileText, FileWarning, Gauge, Hourglass, Inbox, LayoutDashboard, ListChecks, MapPinned, MessageSquare, Navigation, Package, PackageCheck, Percent, PieChart, Plug, Plus, Receipt, Route, Scale, Send, ShieldCheck, ShoppingCart, TrendingDown, Truck, Undo2, Users, Warehouse };
 
 const ROLE_LABELS: Record<string, string> = {
   SALESPERSON: "Salesperson",
@@ -118,6 +120,7 @@ export default function Sidebar() {
   // still be in the tab order, a real accessibility gap, not merely a
   // cosmetic one.
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [isDesktop, setIsDesktop] = useState(false);
 
   useEffect(() => {
@@ -162,6 +165,13 @@ export default function Sidebar() {
   }, [pathname]);
 
   const drawerVisible = isDesktop || mobileNavOpen;
+
+  // The whole menu is one scroll column: bring the current page's link into view on arrival (it may sit low down).
+  // "nearest" leaves the scroll alone when the link is already visible.
+  useEffect(() => {
+    const active = scrollRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    active?.scrollIntoView({ block: "nearest" });
+  }, [currentHref, user]);
 
   const collapsed = useSyncExternalStore(subscribeSidebarPreference, getSidebarCollapsedSnapshot, getSidebarCollapsedServerSnapshot);
   // Collapsed only ever applies at md and above (the mobile drawer always shows labels).
@@ -230,64 +240,31 @@ export default function Sidebar() {
         }`}
       >
 
-      {/* Brand */}
-      <div className="sf-collapse-center flex h-19 items-center gap-3 border-b border-white/10 px-6">
-
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D7F36B] text-[#10271F]">
-          <Leaf size={23} strokeWidth={2.5} />
+      {/* Brand: the only pinned part, kept short so the menu gets the height. */}
+      <div className="sf-collapse-center flex h-16 shrink-0 items-center gap-3 border-b border-white/10 px-5">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D7F36B] text-[#10271F]">
+          <Leaf size={21} strokeWidth={2.5} aria-hidden />
         </div>
-
-        <div className="sf-label">
-          <h1 className="text-[16px] font-bold tracking-tight">
-            Willsgrove
-          </h1>
-
-          <p className="text-[11px] font-medium tracking-[0.13em] text-white/50">
-            SALESFLOW
-          </p>
+        <div className="sf-label min-w-0">
+          <p className="text-[15px] font-bold leading-tight tracking-tight">Willsgrove</p>
+          <p className="text-[10px] font-medium tracking-[0.13em] text-white/50">SALESFLOW</p>
         </div>
-
       </div>
 
-      {/* Workspace selector */}
-      <div className="sf-label px-4 pt-5">
-
-        <button className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/6 px-3 py-3 text-left transition hover:bg-white/10">
-
-          <div className="flex items-center gap-3">
-
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#D7F36B]/15 text-[#D7F36B]">
-              <Warehouse size={17} />
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold">
-                Sales Department
-              </p>
-
-              <p className="mt-0.5 text-[10px] text-white/45">
-                Harare Branch
-              </p>
-            </div>
-
+      {/* M57: ONE scrollable column -- search, every section and the account controls scroll together, so the menu
+          is never squeezed into a small inner box between a tall header and a tall footer. The decorative
+          "Sales Department / Harare Branch" button (it did nothing) is gone. */}
+      <div
+        ref={scrollRef}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-color:rgba(255,255,255,0.2)_transparent] [scrollbar-width:thin]"
+      >
+        {!showCollapsed && (
+          <div className="px-4 pt-4">
+            <SidebarSearch />
           </div>
+        )}
 
-          <ChevronDown size={16} className="text-white/50" />
-
-        </button>
-
-      </div>
-
-      {/* Search (Milestone 45): orders, customers, products and trips */}
-      {!showCollapsed && (
-        <div className="px-4 pt-5">
-          <SidebarSearch />
-        </div>
-      )}
-
-      {/* Navigation */}
-      <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-7">
-
+        <nav aria-label="Main" className="space-y-5 px-3 py-4">
         {navigation.map((section) => {
           // An item with a `roles` allowlist (see this file's module
           // comment) is hidden from anyone not in it -- and, while the
@@ -301,16 +278,16 @@ export default function Sidebar() {
           return (
           <div key={section.title}>
 
-            <p className="sf-label mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
+            <p className="sf-label mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white/45">
               {section.title}
             </p>
 
-            <div className="space-y-1">
+            <div className="space-y-0.5">
 
               {visibleItems.map((item) => {
                 const Icon = NAV_ICONS[item.icon];
                 const active = currentHref === item.href;
-                const linkClassName = `sf-collapse-center group flex items-center justify-between rounded-lg px-3 py-2.5 text-[13px] font-medium transition-all ${
+                const linkClassName = `sf-collapse-center group flex items-center justify-between rounded-lg px-3 py-2 text-[13px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D7F36B] ${
                   active
                     ? "bg-[#D7F36B] text-[#10271F] shadow-sm"
                     : "text-white/65 hover:bg-white/[0.07] hover:text-white"
@@ -373,21 +350,19 @@ export default function Sidebar() {
           );
         })}
 
-      </nav>
+        </nav>
 
-      {/* Bottom settings */}
-      <div className="relative border-t border-white/10 p-4">
-
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          aria-pressed={collapsed}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="sf-collapse-center mb-2 hidden w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium text-white/60 transition hover:bg-white/[0.07] hover:text-white md:flex"
-        >
-          {collapsed ? <PanelLeftOpen size={17} className="shrink-0" /> : <PanelLeftClose size={17} className="shrink-0" />}
-          <span className="sf-label">Collapse</span>
-        </button>
+        <div className="relative border-t border-white/10 px-3 pb-4 pt-3">
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-pressed={collapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="sf-collapse-center mb-1 hidden w-full items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium text-white/60 transition hover:bg-white/[0.07] hover:text-white md:flex"
+          >
+            {collapsed ? <PanelLeftOpen size={17} className="shrink-0" /> : <PanelLeftClose size={17} className="shrink-0" />}
+            <span className="sf-label">Collapse</span>
+          </button>
 
         <div className="flex items-center gap-1">
           <NotificationBell />
@@ -417,7 +392,7 @@ export default function Sidebar() {
         <button
           onClick={() => setMenuOpen((open) => !open)}
           aria-label={user ? `Account menu for ${user.name}` : "Account menu"}
-          className="sf-collapse-center mt-4 flex w-full items-center gap-3 rounded-xl bg-white/6 p-3 text-left transition hover:bg-white/10"
+          className="sf-collapse-center mt-3 flex w-full items-center gap-3 rounded-xl bg-white/6 p-3 text-left transition hover:bg-white/10"
         >
 
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#D7F36B] text-xs font-bold text-[#10271F]">
@@ -440,6 +415,7 @@ export default function Sidebar() {
 
         </button>
 
+        </div>
       </div>
 
       </aside>

@@ -52,6 +52,8 @@ export type OrderEditFacts = {
   invoiced: boolean;
   pickingSessionStatus: "IN_PROGRESS" | "COMPLETED" | "AUTHORIZED" | null;
   pickedLineIds: string[];
+  /** M57: sent to invoicing (invoice-first). Omitted = false. */
+  sentToInvoicing?: boolean;
 };
 
 const PRE_PICKING = new Set(["AWAITING_ACCEPTANCE", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "DRAFT"]);
@@ -74,6 +76,19 @@ export function computeOrderEditPolicy(f: OrderEditFacts): OrderEditPolicy {
 
   if (PRE_PICKING.has(String(f.status))) {
     return { editable: true, lockedReason: null, canEditHeader: true, canChangeCustomer: true, canAddLines: true, lineMode: "full", pickedLineIds: f.pickedLineIds };
+  }
+  // M57: sent to invoicing, no invoice recorded yet -- the order can still be corrected in full (except the customer,
+  // which SAP invoicing may already be using). The forms must then be printed again.
+  if (f.sentToInvoicing && f.status === "READY_TO_INVOICE") {
+    return {
+      editable: true,
+      lockedReason: "Sent to invoicing: after a correction, use Reprint forms so the warehouse and the invoicing team work from the corrected order.",
+      canEditHeader: true,
+      canChangeCustomer: false,
+      canAddLines: true,
+      lineMode: "full",
+      pickedLineIds: [],
+    };
   }
   if (f.status === "PICKING" && f.pickingSessionStatus === "IN_PROGRESS") {
     return {
@@ -114,6 +129,7 @@ async function loadFacts(db: Tx | typeof prisma, orderId: string): Promise<(Orde
       status: true,
       isDemo: true,
       customerId: true,
+      sentToInvoicingAt: true,
       dispatchRecords: { select: { status: true } },
       pickingSessions: { select: { status: true, createdAt: true, lines: { select: { orderLineId: true, foundQuantity: true, pickedAt: true } } }, orderBy: { createdAt: "desc" }, take: 1 },
     },
@@ -132,6 +148,7 @@ async function loadFacts(db: Tx | typeof prisma, orderId: string): Promise<(Orde
     liveDispatchCount: order.dispatchRecords.filter((d) => d.status !== "CANCELLED").length,
     invoiced,
     pickingSessionStatus: (session?.status as OrderEditFacts["pickingSessionStatus"]) ?? null,
+    sentToInvoicing: order.sentToInvoicingAt !== null,
     pickedLineIds: session ? session.lines.filter((l) => l.foundQuantity !== null || l.pickedAt !== null).map((l) => l.orderLineId) : [],
   };
 }

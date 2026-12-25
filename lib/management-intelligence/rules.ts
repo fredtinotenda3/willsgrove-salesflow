@@ -228,8 +228,8 @@ export function buildAwaitingFulfilmentIntelligence(f: OrderAgeFacts, T: Intelli
     criticalDays: T.awaitingFulfilmentCriticalAgeDays,
     noun: "Awaiting-fulfilment",
     owner: "WAREHOUSE",
-    action: "Start picking the oldest approved orders first, and where stock is short decide today whether to part-ship or contact the customer.",
-    impact: "Approved orders that are not picked miss their delivery promise and raise the chance of cancellation.",
+    action: "Send the oldest received orders to invoicing first, and where stock is short decide today whether to part-ship or contact the customer.",
+    impact: "Orders that are not sent to invoicing miss their delivery promise and raise the chance of cancellation.",
   }, T);
 }
 

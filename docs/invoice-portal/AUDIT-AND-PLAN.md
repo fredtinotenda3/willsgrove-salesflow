@@ -652,3 +652,51 @@ address to give customers.
 
 **Not done:** sending email (invitations, customer notices) — needs a sending domain or Mail.Send; a draft from the
 same Excel file being turned into an editable spreadsheet for the customer (they edit lines on screen instead).
+
+## 17. M57 — built: invoice-first flow (comparison replaces picking), ready-to-dispatch list, one-scroll sidebar
+
+**Why.** SAP invoicing happens before delivery. The warehouse records what it had on the paper form and hands it to
+the invoicing team; typing found quantities into SalesFlow duplicated that. The check that matters is the SAP invoice
+against the order, and it can be done before anything leaves.
+
+**Flow.**
+1. **Send to invoicing** (order page): RECEIVED/APPROVED → READY_TO_INVOICE, `sentToInvoicingAt/By` recorded, a
+   handover of the ORDERED quantities generated; the page offers the Warehouse Assembly Form and the handover together
+   (links, not pop-ups). Requires the customer PO (it is how the invoice is found) and an SAP product on every line.
+   The order stays fully editable (not the customer) until an invoice is recorded; then **Reprint forms**.
+2. **Invoicing & comparison** (`/invoicing`): waiting for the SAP invoice / waiting for comparison, earliest delivery
+   date first. Invoice lines now match against the ordered quantity of invoice-first orders
+   (`lib/invoice-first/ceiling.ts`, used by automatic matching, the manual-match picker and over-invoicing flags).
+3. **Compare** (`/invoicing/[id]`): the M51 engine compares ordered vs invoiced; a line left off the invoice is a
+   difference to explain (never "not picked"). Confirming needs every difference explained and no unmatched invoice
+   line (lines a verifier marked "cannot link" are settled). It sets `comparedAt/By` and, for each line whose reason
+   is "not available when invoicing", writes an `UnfulfilledDemand` (source `INVOICE_COMPARISON`, linked to the reason
+   row, DB check constraint) with its confirmed `LostSaleRecord` — lost sales known before delivery. Reasons are
+   locked after confirming.
+4. **Ready to dispatch** (`/dispatch-list`): orders whose goods may leave, by delivery date. Dispatch basis per order
+   (`dispatchBasis`): picked AND invoiced for orders picked before M57; the invoiced quantity once compared; nothing
+   before. Same basis in the dispatch screen, the trip planner and the in-transaction re-check.
+5. **Delivered without a trip**: customer collected / own transport. One transaction writes a DELIVERED dispatch with
+   no trip/vehicle/crew (method in `vehicleOrCourierReference`, date = 12:00 Harare that day) and its DeliveryRecord;
+   rejected quantities open a claim through the same `createClaimFromDelivery`. No trip cost, nothing for TSP.
+6. Settlement (Mark as Done, claims, delivered orders, trips/TSP) is unchanged.
+
+**No double counting.** The invoiced-revenue report counts a comparison shortfall once, from its reason
+(LOST_AT_INVOICING); comparison demands are excluded from its LOST_AT_PICKING bucket. The M51 panel's "short at
+picking" note reads picking demands only.
+
+**Picking.** No new picking sessions (refused at `POST /api/orders/[id]/picking` for an order that never had one, and
+in `startPickingSession` for any order sent to invoicing). Orders already in picking finish as before;
+"Picking (earlier orders)" stays in the menu for them.
+
+**Ageing (M52).** The clock also starts at `sentToInvoicingAt`; reminders say which.
+
+**Schema (additive).** `CustomerOrder.sentToInvoicingAt/ById, comparedAt/ById`; `UnfulfilledDemand.pickingSessionId,
+pickingLineId` nullable + `source` + `invoiceDifferenceId` (unique) + check constraint; index (status, comparedAt).
+
+**Sidebar.** Only the brand row is pinned; search, every section and the account controls scroll as one column; the
+current page's link is scrolled into view. The non-functional "Sales Department / Harare Branch" button was removed.
+
+**Assumptions taken (not answered):** one "Send to invoicing" button prints both documents; only "not available
+when invoicing" becomes a lost sale (stock or quality — there is no separate quality reason); "delivered without a
+trip" records the method, date and who received it.

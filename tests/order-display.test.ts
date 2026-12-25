@@ -189,7 +189,9 @@ describe("invoice-aware effective status and next actions", () => {
     expect(keys({ ...base, invoiceState: "FULL", dispatchStatuses: ["DEPARTED"] })).toEqual(["RECORD_DELIVERY"]);
     expect(keys({ ...base, invoiceState: "FULL", dispatchStatuses: ["DELIVERED"] })).toEqual(["MARK_DONE"]);
     expect(keys({ ...base, invoiceState: "FULL", dispatchStatuses: ["DELIVERED"], completed: true })).toEqual([]);
-    expect(keys({ status: "APPROVED", dispatchStatuses: [] })).toEqual([]);
+    // M57: a received order is sent to invoicing; an order still in legacy picking has no button here.
+    expect(keys({ status: "APPROVED", dispatchStatuses: [] })).toEqual(["SEND_TO_INVOICING"]);
+    expect(keys({ status: "PICKING", dispatchStatuses: [] })).toEqual([]);
     // Delivered orders are read-only: no invoice/dispatch buttons, even a legacy one that was never invoiced.
     expect(keys({ ...base, invoiceState: "NONE", dispatchStatuses: ["DELIVERED"] })).toEqual(["MARK_DONE"]);
     expect(keys({ ...base, invoiceState: "NONE", dispatchStatuses: ["DEPARTED"] })).toEqual(["INVOICE", "RECORD_DELIVERY"]);

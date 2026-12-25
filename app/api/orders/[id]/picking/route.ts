@@ -3,6 +3,7 @@ import { isValidId } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { startPickingSession } from "@/lib/picking/start-picking";
+import { prisma } from "@/lib/prisma";
 import { getLatestPickingSessionForOrder } from "@/lib/picking/queries";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -48,6 +49,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   try {
+    // Milestone 57: picking is replaced by the invoice comparison. Only an order already being picked before M57
+    // (it has a picking session) may start another; every other order is sent to invoicing instead.
+    if ((await prisma.pickingSession.count({ where: { orderId: id } })) === 0) {
+      return Response.json(
+        { success: false, message: "Picking is no longer recorded in SalesFlow. Send the order to invoicing from the order page; it is then compared with its SAP invoice." },
+        { status: 409 }
+      );
+    }
     const result = await startPickingSession(id, user.id);
     if (!result.ok) {
       return Response.json({ success: false, message: result.message }, { status: result.status });

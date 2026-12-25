@@ -1,4 +1,5 @@
 import "server-only";
+import { invoiceCeilingByLine } from "@/lib/invoice-first/ceiling";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { computeOrderLineReconciliation, type OrderLineInvoiceStatusValue } from "@/lib/invoice-reconciliation/reconcile";
@@ -346,21 +347,8 @@ export async function getSapInvoiceDetail(id: string): Promise<SapInvoiceDetail 
   // touch (usually just a handful).
   const orderLineIds = Array.from(new Set(invoice.lines.map((line) => line.matchedOrderLineId).filter((id): id is string => id !== null)));
 
-  const authorizedByOrderLineId = new Map<string, string>();
-  if (orderLineIds.length > 0) {
-    const pickingLines = await prisma.pickingLine.findMany({
-      where: { orderLineId: { in: orderLineIds }, pickingSession: { status: "AUTHORIZED" } },
-      orderBy: { pickingSession: { authorizedAt: "desc" } },
-      select: { orderLineId: true, foundQuantity: true },
-    });
-    for (const line of pickingLines) {
-      // findMany preserves no per-group ordering guarantee across
-      // orderLineId, so only keep the first (most recent) seen per id.
-      if (!authorizedByOrderLineId.has(line.orderLineId) && line.foundQuantity !== null) {
-        authorizedByOrderLineId.set(line.orderLineId, line.foundQuantity.toString());
-      }
-    }
-  }
+  // M57: ordered quantity for an invoice-first order, else the latest authorised picking.
+  const authorizedByOrderLineId = await invoiceCeilingByLine(prisma, orderLineIds);
 
   const invoicedByOrderLineId = new Map<string, string>();
   if (orderLineIds.length > 0) {
@@ -523,24 +511,13 @@ export async function getCandidateOrderLinesForCustomer(customerId: string): Pro
     select: {
       id: true,
       reference: true,
-      pickingSessions: {
-        where: { status: "AUTHORIZED" },
-        orderBy: { authorizedAt: "desc" },
-        take: 1,
-        select: {
-          lines: {
-            select: {
-              orderLineId: true,
-              foundQuantity: true,
-              orderLine: { select: { sapItemCodeSnapshot: true, originalProductDescription: true, product: { select: { sapItemCode: true } } } },
-            },
-          },
-        },
-      },
+      lines: { orderBy: { lineNumber: "asc" }, select: { id: true, sapItemCodeSnapshot: true, originalProductDescription: true, product: { select: { sapItemCode: true } } } },
     },
   });
 
-  const allOrderLineIds = orders.flatMap((order) => (order.pickingSessions[0]?.lines ?? []).map((line) => line.orderLineId));
+  // M57: which lines are candidates, and their ceiling, as in automatic matching (lib/invoice-first/ceiling.ts).
+  const ceilings = await invoiceCeilingByLine(prisma, orders.flatMap((order) => order.lines.map((line) => line.id)));
+  const allOrderLineIds = [...ceilings.keys()];
   const invoicedByOrderLineId = new Map<string, string>();
   if (allOrderLineIds.length > 0) {
     const sums = await prisma.sapInvoiceLine.groupBy({
@@ -555,20 +532,19 @@ export async function getCandidateOrderLinesForCustomer(customerId: string): Pro
 
   const results: CandidateOrderLineForMatching[] = [];
   for (const order of orders) {
-    for (const line of order.pickingSessions[0]?.lines ?? []) {
-      if (line.foundQuantity === null || line.foundQuantity.isZero()) continue;
-
-      const authorizedQuantity = line.foundQuantity.toString();
-      const invoicedQuantity = invoicedByOrderLineId.get(line.orderLineId) ?? "0.0000";
+    for (const line of order.lines) {
+      const authorizedQuantity = ceilings.get(line.id);
+      if (authorizedQuantity === undefined || new Prisma.Decimal(authorizedQuantity).isZero()) continue;
+      const invoicedQuantity = invoicedByOrderLineId.get(line.id) ?? "0.0000";
       const reconciliation = computeOrderLineReconciliation(authorizedQuantity, invoicedQuantity);
       if (!reconciliation) continue;
 
       results.push({
         orderId: order.id,
         orderReference: order.reference,
-        orderLineId: line.orderLineId,
-        sapItemCodeSnapshot: line.orderLine.product?.sapItemCode ?? line.orderLine.sapItemCodeSnapshot,
-        productDescription: line.orderLine.originalProductDescription,
+        orderLineId: line.id,
+        sapItemCodeSnapshot: line.product?.sapItemCode ?? line.sapItemCodeSnapshot,
+        productDescription: line.originalProductDescription,
         authorizedQuantity: reconciliation.authorizedQuantity,
         invoicedQuantity: reconciliation.invoicedQuantity,
         remainingQuantity: reconciliation.remainingQuantity,

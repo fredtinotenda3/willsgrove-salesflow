@@ -11,6 +11,8 @@ const BEFORE: Record<string, string[] | null> = {
   "/trips": null, "/deliveries/history": null, "/invoice-claims": null, "/invoice-reconciliation": null,
   // Milestone 52 adds one link, deliberately: Invoice ageing, visible to every role like reconciliation.
   "/invoice-reconciliation/ageing": null,
+  // Milestone 57 adds two, deliberately: Invoicing & comparison and Ready to dispatch, visible to every role.
+  "/invoicing": null, "/dispatch-list": null,
   "/returns-credits": null, "/lost-sales": null, "/communications": null, "/reports": null,
   "/reports/director": MANAGERS, "/reports/profitability": MANAGERS, "/routes-costs": MANAGERS, "/trips/planner": MANAGERS,
   "/catalogue/health": null, "/tax-codes/import": null, "/item-master/import": null, "/prices": null, "/price-lists": null,
@@ -109,7 +111,8 @@ describe("M45 orders list row guide", () => {
   });
 
   it("gives one next step that matches the workflow", () => {
-    expect(orderRowNextStep(base)).toEqual({ label: "Start picking", href: "/fulfilment/o1" });
+    // M57: a received order is sent to invoicing from the order page; picking is offered only to orders already in it.
+    expect(orderRowNextStep(base)).toEqual({ label: "Send to invoicing", href: "/orders/o1" });
     expect(orderRowNextStep({ ...base, status: "PICKING" })).toEqual({ label: "Continue picking", href: "/fulfilment/o1" });
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE" })).toEqual({ label: "Upload SAP invoice", href: "/invoice-reconciliation/uploads?orderId=o1" });
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE", invoiceState: "FULL" })?.label).toBe("Dispatch");
@@ -117,6 +120,11 @@ describe("M45 orders list row guide", () => {
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE", invoiceState: "FULL", dispatchStatuses: ["DELIVERED"] })).toEqual({ label: "Mark as Done", href: "/orders/o1" });
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE", completed: true })).toBeNull();
     expect(orderRowNextStep({ ...base, status: "CANCELLED" })).toBeNull();
+    // M57 invoice-first stages.
+    const sent = { ...base, status: "READY_TO_INVOICE", sentToInvoicing: true };
+    expect(orderRowNextStep(sent)).toEqual({ label: "Upload SAP invoice", href: "/invoice-reconciliation/uploads?orderId=o1" });
+    expect(orderRowNextStep({ ...sent, invoiceState: "FULL" })).toEqual({ label: "Compare with invoice", href: "/invoicing/o1" });
+    expect(orderRowNextStep({ ...sent, invoiceState: "FULL", compared: true })).toEqual({ label: "Plan on a trip", href: "/fulfilment/o1" });
   });
 });
 

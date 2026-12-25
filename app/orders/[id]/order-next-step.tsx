@@ -15,6 +15,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type { OrderNextAction } from "@/lib/order-display";
+import { SendToInvoicingButton } from "@/components/invoice-first/send-to-invoicing-button";
+import { DeliverWithoutTripButton } from "@/components/invoice-first/deliver-without-trip";
+import { Scale } from "lucide-react";
 
 /**
  * The "what happens next" bar of the order workflow. Which buttons appear is
@@ -25,8 +28,13 @@ import type { OrderNextAction } from "@/lib/order-display";
  *   Dispatch             opens the dispatch screen (only invoiced goods can leave)
  *   Record delivery      opens the dispatch screen where delivery is recorded
  *   Mark as Done         POST /api/orders/[id]/complete
+ *   M57 (invoice-first):
+ *   Send to invoicing    POST /api/orders/[id]/send-to-invoicing, then print the warehouse form + SAP handover
+ *   Reprint forms        the same call once sent: a fresh handover, the order unchanged
+ *   Compare with invoice /invoicing/[id]
+ *   Delivered w/o trip   POST /api/orders/[id]/deliver-without-trip (customer collected / own transport)
  */
-export default function OrderNextStep({ orderId, actions, statusLabel }: { orderId: string; actions: OrderNextAction[]; statusLabel: string }) {
+export default function OrderNextStep({ orderId, reference, actions, statusLabel }: { orderId: string; reference: string; actions: OrderNextAction[]; statusLabel: string }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
@@ -64,6 +72,7 @@ export default function OrderNextStep({ orderId, actions, statusLabel }: { order
   }
 
   const buttonClass = "inline-flex items-center gap-1.5 rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110";
+  const secondaryClass = "inline-flex items-center gap-1.5 rounded-lg border border-[#D9E2D3] bg-white px-4 py-2 text-xs font-semibold text-[#173D2E] transition hover:bg-[#F7FAF4]";
 
   return (
     <section className="flex flex-wrap items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white px-5 py-4" aria-label="Next step">
@@ -73,6 +82,16 @@ export default function OrderNextStep({ orderId, actions, statusLabel }: { order
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2">
         {actions.map((action) => {
+          if (action.key === "SEND_TO_INVOICING") return <SendToInvoicingButton key={action.key} orderId={orderId} mode="send" className={buttonClass} />;
+          if (action.key === "REPRINT") return <SendToInvoicingButton key={action.key} orderId={orderId} mode="reprint" className={secondaryClass} />;
+          if (action.key === "DELIVER_NO_TRIP") return <DeliverWithoutTripButton key={action.key} orderId={orderId} reference={reference} className={secondaryClass} />;
+          if (action.key === "COMPARE") {
+            return (
+              <Link key={action.key} href={`/invoicing/${orderId}`} className={buttonClass}>
+                <Scale size={14} /> {action.label}
+              </Link>
+            );
+          }
           if (action.key === "INVOICE") {
             return (
               <a key={action.key} href={`/invoice-reconciliation/uploads?orderId=${orderId}`} className={buttonClass}>

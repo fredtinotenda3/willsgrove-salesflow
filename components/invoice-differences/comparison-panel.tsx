@@ -101,11 +101,13 @@ function ReasonForm({ line, onDone }: { line: OrderLineComparison; onDone: () =>
 export function InvoiceComparisonPanel({ comparison, canExplain }: { comparison: OrderComparison; canExplain: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const c = comparison;
+  // M57: an invoice-first order is compared with what was ORDERED -- there is no picking column.
+  const invoiceFirst = c.sentToInvoicingAt !== null;
   return (
     <section aria-labelledby="ordered-invoiced" className="rounded-xl border border-[#E8EBE6] bg-white">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8EBE6] px-5 py-3">
         <h3 id="ordered-invoiced" className="text-sm font-semibold text-[#17251E]">
-          Ordered, picked, invoiced
+          {invoiceFirst ? "Ordered vs invoiced" : "Ordered, picked, invoiced"}
         </h3>
         <p className={`text-xs ${c.needsAttention > 0 ? "font-semibold text-amber-900" : "text-[#5E6B63]"}`}>
           {c.needsAttention > 0 ? `${c.needsAttention} item${c.needsAttention === 1 ? "" : "s"} need a reason or a check` : c.hasInvoice ? "Every difference is explained" : "No SAP invoice yet"}
@@ -118,9 +120,9 @@ export function InvoiceComparisonPanel({ comparison, canExplain }: { comparison:
             <tr>
               <th className="px-4 py-2">Line</th>
               <th className="px-3 py-2 text-right">Ordered</th>
-              <th className="px-3 py-2 text-right">Picked</th>
+              {invoiceFirst ? null : <th className="px-3 py-2 text-right">Picked</th>}
               <th className="px-3 py-2 text-right">Invoiced</th>
-              <th className="px-3 py-2 text-right">Picked, not invoiced</th>
+              <th className="px-3 py-2 text-right">{invoiceFirst ? "Ordered, not invoiced" : "Picked, not invoiced"}</th>
               <th className="px-4 py-2">Status and reason</th>
             </tr>
           </thead>
@@ -142,12 +144,12 @@ export function InvoiceComparisonPanel({ comparison, canExplain }: { comparison:
                     ) : null}
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{q(l.ordered)} {l.unit}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{q(l.picked)}</td>
+                  {invoiceFirst ? null : <td className="px-3 py-2.5 text-right tabular-nums">{q(l.picked)}</td>}
                   <td className="px-3 py-2.5 text-right tabular-nums">
                     {q(l.invoiced)}
                     {l.invoiceUnits.length > 0 && l.invoiceUnits.some((u) => u.toUpperCase() !== (l.unit ?? "").toUpperCase()) ? <span className="ml-1 text-amber-900">({l.invoiceUnits.join(", ")})</span> : null}
                   </td>
-                  <td className={`px-3 py-2.5 text-right tabular-nums ${l.invoiceGap !== "0" && l.picked !== null ? "font-semibold" : ""}`}>{l.picked === null ? "—" : q(l.invoiceGap)}</td>
+                  <td className={`px-3 py-2.5 text-right tabular-nums ${l.invoiceGap !== "0" && (invoiceFirst || l.picked !== null) ? "font-semibold" : ""}`}>{l.picked === null && !invoiceFirst ? "—" : q(l.invoiceGap)}</td>
                   <td className="px-4 py-2.5">
                     <span className={`inline-flex items-center gap-1 font-semibold ${TONE[l.status]}`}>
                       <Icon size={13} aria-hidden /> {STATUS_LABELS[l.status]}
@@ -159,7 +161,7 @@ export function InvoiceComparisonPanel({ comparison, canExplain }: { comparison:
                         {l.historyCount > 1 ? ` · ${l.historyCount - 1} earlier` : ""}
                       </span>
                     ) : null}
-                    {canExplain && (attention || l.status === "EXPLAINED") && open !== l.orderLineId && l.status !== "UNIT_DIFFERS" ? (
+                    {canExplain && !c.comparedAt && (attention || l.status === "EXPLAINED") && open !== l.orderLineId && l.status !== "UNIT_DIFFERS" ? (
                       <button type="button" onClick={() => setOpen(l.orderLineId)} className="mt-1 block text-[11px] font-semibold text-[#28583F] hover:underline">
                         {l.latest ? "Change reason" : "Record reason"}
                       </button>

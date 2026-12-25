@@ -88,7 +88,7 @@ export default async function InvoiceAgeingPage({ searchParams }: { searchParams
         <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
           <PageHeader
             title="Orders waiting for their SAP invoice"
-            purpose="Counted from the moment picking is authorised. An order leaves this list once every picked line is invoiced, or has a reason recorded on the order page for why it will not be."
+            purpose="Counted from the moment the order is sent to invoicing (or, for orders picked earlier, from when picking was authorised). An order leaves this list once every line is invoiced, or has a reason recorded for why it will not be."
           />
           {!data ? (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">This list could not be loaded. Try again.</p>
@@ -151,7 +151,7 @@ export default async function InvoiceAgeingPage({ searchParams }: { searchParams
                       <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#5E6B63]">
                         <tr>
                           <th className="px-4 py-2">Order</th>
-                          <th className="px-3 py-2">Picking authorised</th>
+                          <th className="px-3 py-2">Waiting since</th>
                           <th className="px-3 py-2">Waiting</th>
                           <th className="px-3 py-2">Status</th>
                           <th className="px-3 py-2">Invoicing</th>
@@ -172,7 +172,10 @@ export default async function InvoiceAgeingPage({ searchParams }: { searchParams
                               </span>
                               {r.receivedAt ? <span className="block text-[11px] text-[#5E6B63]">Received {formatHarare(new Date(r.receivedAt))}</span> : null}
                             </td>
-                            <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatHarare(new Date(r.clockStartedAt))}</td>
+                            <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                              {formatHarare(new Date(r.clockStartedAt))}
+                              <span className="block text-[10px] text-[#5E6B63]">{r.clockFrom === "SENT_TO_INVOICING" ? "sent to invoicing" : "picking authorised"}</span>
+                            </td>
                             <td className="whitespace-nowrap px-3 py-2 font-semibold tabular-nums text-[#17251E]">{formatWait(r.waitedMs)}</td>
                             <td className="px-3 py-2">
                               <StatusText status={r.status} />

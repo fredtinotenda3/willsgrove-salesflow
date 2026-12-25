@@ -130,8 +130,10 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
     ["Handover Reference", handoverReference, "Order Reference", order.reference],
     ["Customer", order.customerName, "Customer SAP Code", order.customerSapCode ?? "-"],
     ["Customer PO Reference", order.customerPoReference ?? "-", "Order Date", order.orderDate ?? "-"],
-    ["Requested Delivery", order.requestedDeliveryDate ?? "-", "Picking Authorized By", order.authorizedByName],
-    ["Picking Authorized At", order.authorizedAt ? new Date(order.authorizedAt).toLocaleString("en-GB") : "-", "Lines", String(rows.length)],
+    // M57: an invoice-first order hands over the ORDERED quantities; say so, and who sent it, instead of picking.
+    ["Requested Delivery", order.requestedDeliveryDate ?? "-", order.quantitiesFrom === "ORDER" ? "Sent To Invoicing By" : "Picking Authorized By", order.authorizedByName],
+    [order.quantitiesFrom === "ORDER" ? "Sent To Invoicing At" : "Picking Authorized At", order.authorizedAt ? new Date(order.authorizedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" }) : "-", "Lines", String(rows.length)],
+    ...(order.quantitiesFrom === "ORDER" ? ([["Quantities", "As ordered -- the warehouse form shows what was supplied", "", ""]] as Array<[string, string, string, string]>) : []),
   ];
   for (const [l1, v1, l2, v2] of pairs) {
     const r = sheet.addRow([l1, "", v1, l2, "", v2]);

@@ -303,6 +303,8 @@ model User {
   reviewedInvoiceDocuments     InvoiceDocument[]       @relation("InvoiceDocumentReviewer")
   verifiedSapInvoices          SapInvoice[]            @relation("SapInvoiceVerifier")
   cancelledSapInvoices         SapInvoice[]            @relation("SapInvoiceCanceller")
+  sentToInvoicingOrders CustomerOrder[] @relation("OrderSentToInvoicing")
+  comparedOrders        CustomerOrder[] @relation("OrderCompared")
   acceptedOrders               CustomerOrder[]         @relation("OrderAcceptor")
   invitedPortalAccounts        PortalAccount[]         @relation("PortalAccountInviter")
   createdPortalTokens          PortalToken[]           @relation("PortalTokenCreator")
@@ -1012,6 +1014,14 @@ model CustomerOrder {
   acceptedById    String?
   acceptedBy      User?          @relation("OrderAcceptor", fields: [acceptedById], references: [id], onDelete: Restrict)
   acceptedAt      DateTime?      @db.Timestamptz(6)
+  /// M57 (invoice-first flow): sent to the invoicing team -- warehouse form and SAP handover printed together.
+  sentToInvoicingAt   DateTime? @db.Timestamptz(6)
+  sentToInvoicingById String?
+  sentToInvoicingBy   User?     @relation("OrderSentToInvoicing", fields: [sentToInvoicingById], references: [id], onDelete: Restrict)
+  /// M57: the order was compared with its SAP invoice and confirmed; from then on it is dispatched by invoiced quantity.
+  comparedAt          DateTime? @db.Timestamptz(6)
+  comparedById        String?
+  comparedBy          User?     @relation("OrderCompared", fields: [comparedById], references: [id], onDelete: Restrict)
   portalDraft     PortalDraft?
   portalNotifications PortalNotification[]
 
@@ -1081,6 +1091,7 @@ model CustomerOrder {
   // isDemo and status single-column indexes to be combined by the planner
   // for every dashboard query.
   @@index([isDemo, status])
+  @@index([status, comparedAt])
 }
 
 model OrderLine {
@@ -1956,8 +1967,13 @@ model UnfulfilledDemand {
   orderId          String
   orderLineId      String
   customerId       String
-  pickingSessionId String
-  pickingLineId    String
+  // M57: null when the shortfall was found by comparing the order with its SAP invoice (no picking in SalesFlow).
+  pickingSessionId String?
+  pickingLineId    String?
+  /// M57: where the shortfall was found -- warehouse picking (before M57) or the order-vs-invoice comparison.
+  source           UnfulfilledDemandSource @default(PICKING)
+  /// M57: the comparison decision (reason row) this shortfall came from.
+  invoiceDifferenceId String? @unique
 
   productId                  String?
   sapItemCodeSnapshot        String? // from OrderLine.sapItemCodeSnapshot at creation time; null if the order line never resolved one
@@ -2043,8 +2059,9 @@ model UnfulfilledDemand {
   order          CustomerOrder  @relation(fields: [orderId], references: [id], onDelete: Restrict)
   orderLine      OrderLine      @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
   customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  pickingSession PickingSession @relation(fields: [pickingSessionId], references: [id], onDelete: Restrict)
-  pickingLine    PickingLine    @relation(fields: [pickingLineId], references: [id], onDelete: Restrict)
+  pickingSession    PickingSession?             @relation(fields: [pickingSessionId], references: [id], onDelete: Restrict)
+  pickingLine       PickingLine?                @relation(fields: [pickingLineId], references: [id], onDelete: Restrict)
+  invoiceDifference OrderLineInvoiceDifference? @relation(fields: [invoiceDifferenceId], references: [id], onDelete: Restrict)
   product        Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   // Real Business Data Onboarding round (spec PART A): kept, not dropped
@@ -2264,6 +2281,7 @@ model OrderLineInvoiceDifference {
   order     CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
   orderLine OrderLine     @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
   createdBy User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  unfulfilledDemand UnfulfilledDemand?
 
   @@index([orderId])
   @@index([orderLineId, createdAt])
@@ -6128,4 +6146,10 @@ model PortalNotification {
 
   @@unique([accountId, orderId, kind])
   @@index([accountId, readAt])
+}
+
+/// M57: where an unfulfilled (short-supplied) quantity was found.
+enum UnfulfilledDemandSource {
+  PICKING
+  INVOICE_COMPARISON
 }

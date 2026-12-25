@@ -131,13 +131,15 @@ export default async function OrderDetailPage({ params }: RouteParams) {
   // statusHistory timeline) intentionally keeps reading the REAL stored
   // status, since those are genuine workflow/business-rule checks, not a
   // user-facing "what state is this order in" label.
-  const { label: statusLabel, style: statusStyle } = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed });
+  const { label: statusLabel, style: statusStyle } = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed, sentToInvoicing: order.sentToInvoicing, compared: order.compared });
 
   const nextActions = getOrderNextActions({
     status: order.status,
     dispatchStatuses: order.dispatchStatuses,
     invoiceState: order.invoiceState,
     completed: order.completed,
+    sentToInvoicing: order.sentToInvoicing,
+    compared: order.compared,
   });
   const [comparison, pendingUploads, canExplainDifferences] = await Promise.all([
     loadOrderComparison(order.id),
@@ -160,6 +162,8 @@ export default async function OrderDetailPage({ params }: RouteParams) {
     dispatchStatuses: order.dispatchStatuses,
     hasMatchedInvoice: order.matchedSapInvoices.length > 0,
     delivered: order.matchedSapInvoices.some((invoice: { delivered: boolean }) => invoice.delivered),
+    sentToInvoicing: order.sentToInvoicing,
+    compared: order.compared,
   });
 
   return (
@@ -337,7 +341,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               Standard purchase order (PDF)
             </a>
           </p>
-          <OrderNextStep orderId={order.id} actions={nextActions} statusLabel={statusLabel} />
+          <OrderNextStep orderId={order.id} reference={order.reference} actions={nextActions} statusLabel={statusLabel} />
           {/* Milestone 45: before invoicing there is still one explicit next step -- picking, done on the fulfilment page. */}
           {nextActions.length === 0 && pickingStep ? (
             <section aria-label="Next step" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D9E2D3] bg-[#F7FAF4] px-5 py-3">
@@ -877,7 +881,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                       >
                         <span className="flex items-center gap-2">
                           <ClipboardList size={14} className="text-gray-500" />
-                          Picking &amp; Fulfilment
+                          {order.sentToInvoicing ? "Dispatch & delivery" : "Picking & Fulfilment"}
                         </span>
                         <ArrowUpRight size={13} className="text-gray-500" />
                       </Link>

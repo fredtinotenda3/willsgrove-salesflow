@@ -81,6 +81,11 @@ export type LineInput = {
   /** Units printed on those invoice lines. */
   invoiceUnits: string[];
   latest: LatestReason | null;
+  /**
+   * M57: the order went the invoice-first way -- nothing is picked in SalesFlow, the invoice is compared with the
+   * ORDER. Then "not picked yet" never applies: a line left off an invoice is a difference to explain.
+   */
+  invoiceFirst?: boolean;
 };
 
 export type LineComparison = LineInput & {
@@ -121,7 +126,7 @@ export function compareLine(line: LineInput, orderHasInvoice: boolean): LineComp
 
   const unitDiffers = line.invoiceUnits.some((u) => normUnit(u) !== "" && normUnit(u) !== normUnit(line.unit));
   if (unitDiffers) return out("UNIT_DIFFERS");
-  if (picked === null && invoiced === BigInt(0)) return out("NOT_PICKED");
+  if (picked === null && invoiced === BigInt(0) && !line.invoiceFirst) return out("NOT_PICKED");
   if (picked === BigInt(0) && invoiced === BigInt(0)) return out("NOTHING_PICKED");
   if (gap === BigInt(0)) return out("FULLY_INVOICED");
   if (gap > BigInt(0) && !orderHasInvoice) return out("AWAITING_INVOICE");

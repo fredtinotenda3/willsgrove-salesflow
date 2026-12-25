@@ -135,7 +135,7 @@ export async function createUnfulfilledDemandsForSession(
     // the @@unique([pickingLineId]) + one-authorization-per-session
     // invariant above means there is at most one such row.
     const priorActiveDemand = await tx.unfulfilledDemand.findFirst({
-      where: { orderLineId: line.orderLineId, status: { not: "SUPERSEDED" } },
+      where: { orderLineId: line.orderLineId, status: { not: "SUPERSEDED" }, source: "PICKING" },
       select: { id: true },
     });
 

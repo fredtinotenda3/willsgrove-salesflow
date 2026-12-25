@@ -4,6 +4,7 @@ import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { dispatchableQuantity, type PlanTripInput } from "@/lib/trips/plan-core";
 import { stopKeyForOrder } from "@/lib/trips/rules";
+import { dispatchBasis } from "@/lib/invoice-first/core";
 import { resolveEffectiveCost } from "@/lib/costs/product-cost";
 import { businessDate, pickUnitCost } from "@/lib/contribution/line-unit-cost";
 import { assertCanRecordAdvances, attachDispatchToTripTx, generateTripReference, lockTrip, lockVehicle, recordAdvancesTx, TripRuleError, validateCrew, type TripResult } from "@/lib/trips/service";
@@ -31,17 +32,25 @@ const MAX_CANDIDATES = 300;
 /** Dispatchable quantity per order line, inside or outside a transaction. */
 async function dispatchableLines(db: PrismaTransactionClient, orderLineIds: string[]): Promise<Map<string, Prisma.Decimal>> {
   if (orderLineIds.length === 0) return new Map();
-  const [picked, invoiced, dispatched] = await Promise.all([
+  const [picked, invoiced, dispatched, owners] = await Promise.all([
     db.pickingLine.groupBy({ by: ["orderLineId"], where: { orderLineId: { in: orderLineIds }, foundQuantity: { not: null }, pickingSession: { status: "AUTHORIZED" } }, _sum: { foundQuantity: true } }),
     db.sapInvoiceLine.groupBy({ by: ["matchedOrderLineId"], where: { matchedOrderLineId: { in: orderLineIds }, sapInvoice: { isCancelledOrReversed: false } }, _sum: { quantityInvoiced: true } }),
     db.dispatchLine.groupBy({ by: ["orderLineId"], where: { orderLineId: { in: orderLineIds }, dispatchRecord: { status: { not: "CANCELLED" } } }, _sum: { dispatchedQuantity: true } }),
+    db.orderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, order: { select: { sentToInvoicingAt: true, comparedAt: true } } } }),
   ]);
+  // M57: the basis is per order -- picked AND invoiced for orders picked before M57, the invoiced quantity once an
+  // invoice-first order is compared, nothing before that.
+  const basisBy = new Map(owners.map((l) => [l.id, dispatchBasis(l.order)]));
   const pickedBy = new Map(picked.map((r) => [r.orderLineId, r._sum.foundQuantity ?? D(0)]));
   const invoicedBy = new Map(invoiced.filter((r) => r.matchedOrderLineId !== null).map((r) => [r.matchedOrderLineId as string, r._sum.quantityInvoiced ?? D(0)]));
   const dispatchedBy = new Map(dispatched.map((r) => [r.orderLineId, r._sum.dispatchedQuantity ?? D(0)]));
   const out = new Map<string, Prisma.Decimal>();
   for (const id of orderLineIds) {
-    const q = dispatchableQuantity(pickedBy.get(id) ?? D(0), invoicedBy.get(id) ?? D(0), dispatchedBy.get(id) ?? D(0));
+    const basis = basisBy.get(id) ?? "AWAITING_COMPARISON";
+    if (basis === "AWAITING_COMPARISON") continue;
+    const invoicedQty = invoicedBy.get(id) ?? D(0);
+    // Compared: the invoice is the supply, so "picked" is taken as the invoiced quantity.
+    const q = dispatchableQuantity(basis === "COMPARED_INVOICE" ? invoicedQty : (pickedBy.get(id) ?? D(0)), invoicedQty, dispatchedBy.get(id) ?? D(0));
     if (q.greaterThan(0)) out.set(id, q);
   }
   return out;
@@ -65,17 +74,21 @@ export type PlannableOrder = {
   invoiceNumbers: string[];
   lines: number;
   receivedAt: string | null;
+  /** M57: the delivery date the customer asked for (YYYY-MM-DD), the order of the dispatch list. */
+  requestedDeliveryDate: string | null;
 };
 
 /** Invoiced orders that still have goods waiting to be dispatched, oldest first. */
 export async function listPlannableOrders(includeDemo = false, withCosts = false): Promise<{ orders: PlannableOrder[]; truncated: boolean }> {
   const orders = await prisma.customerOrder.findMany({
     where: { status: "READY_TO_INVOICE", ...(includeDemo ? {} : { isDemo: false }), lines: { some: { matchedSapInvoiceLines: { some: { sapInvoice: { isCancelledOrReversed: false } } } } } },
-    orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
+    // M57: by the delivery date asked for (earliest first; no date last), then oldest received.
+    orderBy: [{ requestedDeliveryDate: { sort: "asc", nulls: "last" } }, { receivedAt: "asc" }, { id: "asc" }],
     take: MAX_CANDIDATES + 1,
     select: {
       id: true,
       reference: true,
+      requestedDeliveryDate: true,
       customerId: true,
       customerLocationId: true,
       deliveryAddress: true,
@@ -134,6 +147,7 @@ export async function listPlannableOrders(includeDemo = false, withCosts = false
       invoiceNumbers: [...new Set(o.lines.flatMap((l) => l.matchedSapInvoiceLines.map((i) => i.sapInvoice.sapDocNum)))].sort(),
       lines: waiting.length,
       receivedAt: o.receivedAt ? o.receivedAt.toISOString() : null,
+      requestedDeliveryDate: o.requestedDeliveryDate ? o.requestedDeliveryDate.toISOString().slice(0, 10) : null,
     });
   }
   return { orders: out, truncated };
@@ -163,7 +177,7 @@ async function dispatchOrderToTripTx(
     },
   });
   if (!order) throw new TripRuleError(404, "An order you ticked no longer exists.");
-  if (order.status !== "READY_TO_INVOICE") throw new TripRuleError(409, `Order ${order.reference} is not ready to dispatch (picking completed and authorised, then invoiced).`);
+  if (order.status !== "READY_TO_INVOICE") throw new TripRuleError(409, `Order ${order.reference} is not ready to dispatch (it must be invoiced, and compared with its invoice).`);
   if (order.isDemo !== args.tripIsDemo) throw new TripRuleError(409, `Order ${order.reference} and this trip are not both demo or both real data.`);
 
   const quantities = await dispatchableLines(tx, order.lines.map((l) => l.id));

@@ -1,10 +1,11 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { parseScaledDecimal } from "@/lib/picking/validation";
 import { getOrderFulfilmentStatus } from "@/lib/fulfilment/queries";
 import type { ChangeDispatchAssignmentInput, CreateDispatchInput } from "@/lib/fulfilment/validation";
+import { dispatchBasis } from "@/lib/invoice-first/core";
 import { assertCanRecordAdvances, attachDispatchToTripTx, departTrip, recordAdvancesTx, TripRuleError } from "@/lib/trips/service";
 
 /**
@@ -24,6 +25,36 @@ export type CreateDispatchResult =
   | { ok: false; status: number; message: string };
 
 const ORDER_STATUS_ELIGIBLE_FOR_DISPATCH = "READY_TO_INVOICE";
+
+/**
+ * Re-check, under the caller's order lock, that every requested quantity is still covered and not yet dispatched.
+ * The basis comes from the order itself (M57): picked AND invoiced for orders picked before M57, the invoiced
+ * quantity once an invoice-first order was compared, nothing while it awaits comparison. Throws
+ * DispatchNotInvoicedError so the whole transaction rolls back.
+ */
+export async function assertDispatchableTx(
+  tx: PrismaTransactionClient,
+  orderId: string,
+  lines: readonly { orderLineId: string; quantity: string }[]
+): Promise<void> {
+  const order = await tx.customerOrder.findUnique({ where: { id: orderId }, select: { sentToInvoicingAt: true, comparedAt: true } });
+  const basis = order ? dispatchBasis(order) : "AWAITING_COMPARISON";
+  for (const requestedLine of lines) {
+    const [picked, invoiced, dispatched] = await Promise.all([
+      tx.pickingLine.aggregate({ where: { orderLineId: requestedLine.orderLineId, foundQuantity: { not: null }, pickingSession: { status: "AUTHORIZED" } }, _sum: { foundQuantity: true } }),
+      tx.sapInvoiceLine.aggregate({ where: { matchedOrderLineId: requestedLine.orderLineId, sapInvoice: { isCancelledOrReversed: false } }, _sum: { quantityInvoiced: true } }),
+      tx.dispatchLine.aggregate({ where: { orderLineId: requestedLine.orderLineId, dispatchRecord: { status: { not: "CANCELLED" } } }, _sum: { dispatchedQuantity: true } }),
+    ]);
+    const pickedQty = picked._sum.foundQuantity ?? new Prisma.Decimal(0);
+    const invoicedQty = invoiced._sum.quantityInvoiced ?? new Prisma.Decimal(0);
+    const covered =
+      basis === "AWAITING_COMPARISON" ? new Prisma.Decimal(0) : basis === "COMPARED_INVOICE" ? invoicedQty : invoicedQty.lessThan(pickedQty) ? invoicedQty : pickedQty;
+    const available = covered.minus(dispatched._sum.dispatchedQuantity ?? new Prisma.Decimal(0));
+    if (new Prisma.Decimal(requestedLine.quantity).greaterThan(available)) {
+      throw new DispatchNotInvoicedError();
+    }
+  }
+}
 
 export async function createDispatchRecord(orderId: string, actorId: string, input: CreateDispatchInput): Promise<CreateDispatchResult> {
   const order = await prisma.customerOrder.findUnique({
@@ -107,6 +138,9 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
   if (!fulfilment) {
     return { ok: false, status: 404, message: "Order not found." };
   }
+  if (fulfilment.basis === "AWAITING_COMPARISON") {
+    return { ok: false, status: 409, message: "Compare this order with its SAP invoice first. Only a compared order can be dispatched." };
+  }
   const statusByLine = new Map(fulfilment.lines.map((line) => [line.orderLineId, line]));
 
   const seenLineIds = new Set<string>();
@@ -131,7 +165,10 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
       return {
         ok: false,
         status: 400,
-        message: `Line ${status.lineNumber}: cannot dispatch ${requestedLine.quantity} -- only ${status.outstandingQuantity} is outstanding (authorized as found and not yet dispatched).`,
+        message:
+          fulfilment.basis === "COMPARED_INVOICE"
+            ? `Line ${status.lineNumber}: cannot dispatch ${requestedLine.quantity} -- only ${status.outstandingQuantity} is invoiced and not yet dispatched.`
+            : `Line ${status.lineNumber}: cannot dispatch ${requestedLine.quantity} -- only ${status.outstandingQuantity} is outstanding (authorized as found and not yet dispatched).`,
       };
     }
     // Invoice-before-dispatch: goods may only leave once they have been invoiced. The step is never skipped.
@@ -151,20 +188,7 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
     // concurrent invoice reset (or a second dispatch for the same goods) can never slip between the check above
     // and this insert.
     await tx.$queryRaw`SELECT "id" FROM "CustomerOrder" WHERE "id" = ${orderId} FOR UPDATE`;
-    for (const requestedLine of input.lines) {
-      const [picked, invoiced, dispatched] = await Promise.all([
-        tx.pickingLine.aggregate({ where: { orderLineId: requestedLine.orderLineId, foundQuantity: { not: null }, pickingSession: { status: "AUTHORIZED" } }, _sum: { foundQuantity: true } }),
-        tx.sapInvoiceLine.aggregate({ where: { matchedOrderLineId: requestedLine.orderLineId, sapInvoice: { isCancelledOrReversed: false } }, _sum: { quantityInvoiced: true } }),
-        tx.dispatchLine.aggregate({ where: { orderLineId: requestedLine.orderLineId, dispatchRecord: { status: { not: "CANCELLED" } } }, _sum: { dispatchedQuantity: true } }),
-      ]);
-      const pickedQty = picked._sum.foundQuantity ?? new Prisma.Decimal(0);
-      const invoicedQty = invoiced._sum.quantityInvoiced ?? new Prisma.Decimal(0);
-      const covered = invoicedQty.lessThan(pickedQty) ? invoicedQty : pickedQty;
-      const available = covered.minus(dispatched._sum.dispatchedQuantity ?? new Prisma.Decimal(0));
-      if (new Prisma.Decimal(requestedLine.quantity).greaterThan(available)) {
-        throw new DispatchNotInvoicedError();
-      }
-    }
+    await assertDispatchableTx(tx, orderId, input.lines);
     const record = await tx.dispatchRecord.create({
       data: {
         orderId,
@@ -253,7 +277,7 @@ export async function createDispatchRecord(orderId: string, actorId: string, inp
   return { ok: true, dispatchRecordId: created.id, trip: created.trip, approvalRequests: created.approvalRequests };
 }
 
-class DispatchNotInvoicedError extends Error {
+export class DispatchNotInvoicedError extends Error {
   constructor() {
     super("Goods must be invoiced before they are dispatched.");
   }

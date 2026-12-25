@@ -27,6 +27,7 @@ export type NavIconKey =
   | "Hourglass"
   | "Inbox"
   | "LayoutDashboard"
+  | "ListChecks"
   | "MapPinned"
   | "MessageSquare"
   | "Navigation"
@@ -38,6 +39,7 @@ export type NavIconKey =
   | "Plus"
   | "Receipt"
   | "Route"
+  | "Scale"
   | "Send"
   | "ShieldCheck"
   | "ShoppingCart"
@@ -74,7 +76,10 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Fulfil",
     items: [
-      { name: "Picking", href: "/fulfilment", icon: "ClipboardList" },
+      // M57: orders are sent to invoicing and compared with their SAP invoice; picking stays only for orders
+      // that were already being picked before.
+      { name: "Invoicing & comparison", href: "/invoicing", icon: "Scale" },
+      { name: "Picking (earlier orders)", href: "/fulfilment", icon: "ClipboardList" },
       { name: "Stock in hand", href: "/stock", icon: "Warehouse" },
       { name: "Products", href: "/products", icon: "Package" },
       { name: "Catalogue health", href: "/catalogue/health", icon: "Activity" },
@@ -83,6 +88,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Deliver",
     items: [
+      { name: "Ready to dispatch", href: "/dispatch-list", icon: "ListChecks" },
       { name: "Dispatch and delivery", href: "/deliveries", icon: "Truck" },
       { name: "Trips and trip cash", href: "/trips", icon: "Route" },
       { name: "Route planner", href: "/trips/planner", icon: "Navigation", roles: MANAGERS },

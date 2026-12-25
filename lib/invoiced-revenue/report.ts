@@ -464,7 +464,9 @@ async function loadLost(opts: ReportOptions, demo: { isDemo?: false }): Promise<
   const range = harareRange(opts.from, opts.to);
   const [demands, reasons, differences] = await Promise.all([
     prisma.unfulfilledDemand.findMany({
-      where: { createdAt: range, status: { not: "SUPERSEDED" }, ...demo },
+      // M57: a shortfall recorded at the invoice comparison is counted below from its reason (LOST_AT_INVOICING),
+      // never a second time here as a picking loss.
+      where: { createdAt: range, status: { not: "SUPERSEDED" }, source: "PICKING", ...demo },
       select: {
         status: true,
         orderLineId: true,
@@ -484,7 +486,7 @@ async function loadLost(opts: ReportOptions, demo: { isDemo?: false }): Promise<
         reason: true,
         pickedQuantity: true,
         invoicedQuantity: true,
-        orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true, order: { select: { currency: true } } } },
+        orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true, requestedQuantity: true, order: { select: { currency: true, sentToInvoicingAt: true } } } },
       },
     }),
     listDifferences().catch(() => null),
@@ -508,14 +510,16 @@ async function loadLost(opts: ReportOptions, demo: { isDemo?: false }): Promise<
   }
   let reasonsWithoutQuantity = 0;
   for (const r of latestReason.values()) {
-    if (r.pickedQuantity === null) {
+    // M57: an invoice-first order is compared with what was ORDERED (nothing is picked in SalesFlow).
+    const base = r.pickedQuantity ?? (r.orderLine.order.sentToInvoicingAt ? r.orderLine.requestedQuantity : null);
+    if (base === null) {
       reasonsWithoutQuantity += 1;
       continue;
     }
     entries.push({
       category: categoryForInvoicingReason(r.reason as DifferenceReason),
       currency: r.orderLine.order.currency,
-      quantity: D(r.pickedQuantity).minus(D(r.invoicedQuantity)),
+      quantity: D(base).minus(D(r.invoicedQuantity)),
       invoicedUnitPrice: invoicedPrice.get(r.orderLineId) ?? null,
       orderUnitPrice: r.orderLine.approvedUnitPrice ?? r.orderLine.customerUnitPrice,
     });

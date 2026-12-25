@@ -296,6 +296,8 @@ export async function listOrders(query: OrderListQuery) {
         dispatchStatuses: order.dispatchRecords.map((d) => d.status),
         invoiceState: progress.get(order.id)?.invoiceState ?? ("NONE" as const),
         completed: progress.get(order.id)?.completed ?? false,
+        sentToInvoicing: progress.get(order.id)?.sentToInvoicing ?? false,
+        compared: progress.get(order.id)?.compared ?? false,
         statusSince: statusSince.get(order.id) ?? null,
         onRoadSince: order.dispatchRecords.filter((d) => d.status === "DEPARTED").map((d) => d.departedAt?.toISOString() ?? null),
       };
@@ -318,6 +320,8 @@ export async function getOrderById(id: string) {
       customerPoReference: true,
       status: true,
       source: true,
+      sentToInvoicingAt: true,
+      comparedAt: true,
       orderDate: true,
       requestedDeliveryDate: true,
       deliveryAddress: true,
@@ -558,6 +562,10 @@ export async function getOrderById(id: string) {
     dispatchStatuses: order.dispatchRecords.map((d) => d.status),
     invoiceState: orderProgress.invoiceState,
     completed: orderProgress.completed,
+    sentToInvoicing: orderProgress.sentToInvoicing,
+    compared: orderProgress.compared,
+    sentToInvoicingAt: order.sentToInvoicingAt?.toISOString() ?? null,
+    comparedAt: order.comparedAt?.toISOString() ?? null,
     // Section 7 follow-up (see the select above's comment): same field
     // names/shape as getDeliveredOrderDetail's pickingSessions/dispatches,
     // deliberately, so a future shared component could render either.

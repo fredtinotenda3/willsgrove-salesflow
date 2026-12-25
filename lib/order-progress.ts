@@ -27,9 +27,13 @@ export type OrderProgress = {
   completed: boolean;
   invoicedQuantity: string;
   authorizedQuantity: string;
+  /** M57: sent to invoicing (invoice-first flow). */
+  sentToInvoicing: boolean;
+  /** M57: compared with its SAP invoice. */
+  compared: boolean;
 };
 
-const NO_PROGRESS: OrderProgress = { invoiceState: "NONE", completed: false, invoicedQuantity: "0", authorizedQuantity: "0" };
+const NO_PROGRESS: OrderProgress = { invoiceState: "NONE", completed: false, invoicedQuantity: "0", authorizedQuantity: "0", sentToInvoicing: false, compared: false };
 
 export function deriveInvoiceState(invoiced: Prisma.Decimal, authorized: Prisma.Decimal): OrderInvoiceState {
   if (invoiced.lessThanOrEqualTo(0)) return "NONE";
@@ -41,7 +45,7 @@ export async function loadOrderProgress(orderIds: readonly string[]): Promise<Ma
   const ids = [...new Set(orderIds)];
   if (ids.length === 0) return result;
 
-  const [invoices, authorizedRows] = await Promise.all([
+  const [invoices, authorizedRows, flags] = await Promise.all([
     // Milestone 51: line-level, like dispatch. An invoice counts for every order one of its lines is matched to --
     // not only when ALL its lines agree on one order (the header matchedOrderId), so an invoice carrying an extra
     // product, or lines for two orders, still counts for what it did invoice.
@@ -59,7 +63,9 @@ export async function loadOrderProgress(orderIds: readonly string[]): Promise<Ma
       WHERE ps."status" = 'AUTHORIZED' AND ps."orderId" IN (${Prisma.join(ids)})
       GROUP BY ps."orderId"
     `),
+    prisma.customerOrder.findMany({ where: { id: { in: ids } }, select: { id: true, sentToInvoicingAt: true, comparedAt: true } }),
   ]);
+  const flagsById = new Map(flags.map((f) => [f.id, f]));
 
   const authorizedByOrder = new Map(authorizedRows.map((row) => [row.orderId, new Prisma.Decimal(row.found)]));
   const invoicedByOrder = new Map<string, Prisma.Decimal>();
@@ -90,6 +96,8 @@ export async function loadOrderProgress(orderIds: readonly string[]): Promise<Ma
       completed: entry !== undefined && entry.total > 0 && entry.done === entry.total,
       invoicedQuantity: invoiced.toString(),
       authorizedQuantity: authorized.toString(),
+      sentToInvoicing: flagsById.get(id)?.sentToInvoicingAt != null,
+      compared: flagsById.get(id)?.comparedAt != null,
     });
   }
   return result;

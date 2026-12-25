@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DISPATCHED_NOT_DELIVERED, FULLY_DELIVERED } from "@/lib/order-stage-where";
 import { sumDecimalStrings, formatScaledDecimal, clampedDifference } from "@/lib/fulfilment/decimal";
+import { coveredQuantity, dispatchBasis, type DispatchBasis } from "@/lib/invoice-first/core";
 
 export type OrderLineFulfilmentStatus = {
   orderLineId: string;
@@ -40,6 +41,11 @@ export type OrderLineFulfilmentStatus = {
 
 export type OrderFulfilmentStatus = {
   orderId: string;
+  /**
+   * M57: what may leave. PICKED_AND_INVOICED (orders picked before M57): min(picked, invoiced). COMPARED_INVOICE:
+   * the invoiced quantity, once the order was compared with its invoice. AWAITING_COMPARISON: nothing yet.
+   */
+  basis: DispatchBasis;
   lines: OrderLineFulfilmentStatus[];
 };
 
@@ -66,6 +72,8 @@ export async function getOrderFulfilmentStatus(orderId: string): Promise<OrderFu
     where: { id: orderId },
     select: {
       id: true,
+      sentToInvoicingAt: true,
+      comparedAt: true,
       lines: {
         select: {
           id: true,
@@ -128,15 +136,18 @@ export async function getOrderFulfilmentStatus(orderId: string): Promise<OrderFu
     }
   }
 
+  const basis = dispatchBasis(order);
   const lines: OrderLineFulfilmentStatus[] = order.lines.map((line) => {
     const authorizedFoundScaled = sumDecimalStrings(foundByLine.get(line.id) ?? ["0"]);
     const dispatchedScaled = sumDecimalStrings(dispatchedByLine.get(line.id) ?? ["0"]);
-    const outstandingScaled = clampedDifference(authorizedFoundScaled, dispatchedScaled);
     const invoicedScaled = sumDecimalStrings(invoicedByLine.get(line.id) ?? ["0"]);
-    // Dispatchable = min(picked, invoiced) - dispatched.
-    const coveredScaled = invoicedScaled < authorizedFoundScaled ? invoicedScaled : authorizedFoundScaled;
+    // Picked orders: outstanding = picked - dispatched. Invoice-first orders: the invoice is the supply, so
+    // outstanding = invoiced - dispatched (zero until compared). Dispatchable = covered - dispatched.
+    const supplyScaled = basis === "PICKED_AND_INVOICED" ? authorizedFoundScaled : coveredQuantity(basis, authorizedFoundScaled, invoicedScaled);
+    const outstandingScaled = clampedDifference(supplyScaled, dispatchedScaled);
+    const coveredScaled = coveredQuantity(basis, authorizedFoundScaled, invoicedScaled);
     const dispatchableScaled = clampedDifference(coveredScaled, dispatchedScaled);
-    const awaitingInvoiceScaled = clampedDifference(authorizedFoundScaled, invoicedScaled);
+    const awaitingInvoiceScaled = basis === "PICKED_AND_INVOICED" ? clampedDifference(authorizedFoundScaled, invoicedScaled) : BigInt(0);
     return {
       orderLineId: line.id,
       lineNumber: line.lineNumber,
@@ -153,7 +164,7 @@ export async function getOrderFulfilmentStatus(orderId: string): Promise<OrderFu
     };
   });
 
-  return { orderId: order.id, lines };
+  return { orderId: order.id, basis, lines };
 }
 
 export type DispatchRecordSummary = {

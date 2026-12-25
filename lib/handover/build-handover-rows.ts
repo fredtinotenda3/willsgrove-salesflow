@@ -62,7 +62,11 @@ export type HandoverOrderInfo = {
   orderDate: string | null;
   requestedDeliveryDate: string | null;
   /** The AUTHORIZED PickingSession these rows' quantities were sourced from -- recorded on the created OrderHandover row so the traceability chain (spec section 6) is never ambiguous even after a later re-pick. */
-  pickingSessionId: string;
+  /** Null for an invoice-first order (M57): its quantities are the ordered ones, nothing was picked in SalesFlow. */
+  pickingSessionId: string | null;
+  /** M57: where the quantities come from -- the authorised picking (before M57) or the order itself. */
+  quantitiesFrom?: "PICKING" | "ORDER";
+  /** Who authorised the picking, or (invoice-first) who sent the order to invoicing. */
   authorizedByName: string;
   authorizedAt: string;
 };
@@ -83,6 +87,8 @@ export async function buildHandoverRows(orderId: string, options?: { includeCost
       currency: true,
       orderDate: true,
       requestedDeliveryDate: true,
+      sentToInvoicingAt: true,
+      sentToInvoicingBy: { select: { name: true } },
       customer: { select: { name: true, sapCustomerCode: true } },
     },
   });
@@ -100,7 +106,45 @@ export async function buildHandoverRows(orderId: string, options?: { includeCost
       ok: false,
       status: 409,
       message:
-        "This order's picking has not been completed and authorized yet. An SAP Invoice Handover can only be generated once a picking session for this order has been authorized.",
+        "This order has not been sent to invoicing yet. Use \"Send to invoicing\" on the order: it prints the warehouse form and this handover together.",
+    };
+  }
+
+  // M57: an invoice-first order hands over what was ORDERED -- the warehouse records what it actually had on the
+  // paper form, and the invoicing team invoices from both documents. Every line is a row.
+  if (order.sentToInvoicingAt) {
+    const orderLines = await prisma.orderLine.findMany({
+      where: { orderId },
+      orderBy: { lineNumber: "asc" },
+      select: {
+        lineNumber: true,
+        originalProductDescription: true,
+        sapItemCodeSnapshot: true,
+        requestedUnitCode: true,
+        requestedQuantity: true,
+        unitCost: includeCost,
+        product: { select: { sapItemCode: true, itemName: true, status: true } },
+      },
+    });
+    if (orderLines.length === 0) return { ok: false, status: 400, message: "This order has no lines to hand over." };
+    return {
+      ok: true,
+      order: {
+        orderId: order.id,
+        reference: order.reference,
+        customerName: order.customer.name,
+        customerSapCode: order.customer.sapCustomerCode,
+        customerPoReference: order.customerPoReference,
+        currency: order.currency,
+        orderDate: order.orderDate ? order.orderDate.toISOString().slice(0, 10) : null,
+        requestedDeliveryDate: order.requestedDeliveryDate ? order.requestedDeliveryDate.toISOString().slice(0, 10) : null,
+        pickingSessionId: null,
+        quantitiesFrom: "ORDER",
+        authorizedByName: order.sentToInvoicingBy?.name ?? "Unknown",
+        authorizedAt: order.sentToInvoicingAt.toISOString(),
+      },
+      rows: orderLines.map((orderLine) => handoverRow(orderLine, orderLine.requestedQuantity.toString(), includeCost)),
+      omittedLineCount: 0,
     };
   }
 
@@ -155,9 +199,40 @@ export async function buildHandoverRows(orderId: string, options?: { includeCost
   const rows: HandoverRow[] = includedLines
     .slice()
     .sort((a, b) => a.orderLine.lineNumber - b.orderLine.lineNumber)
-    .map((line) => {
-      const quantity = line.foundQuantity!.toString();
-      const { orderLine } = line;
+    .map((line) => handoverRow(line.orderLine, line.foundQuantity!.toString(), includeCost));
+
+  return {
+    ok: true,
+    order: {
+      orderId: order.id,
+      reference: order.reference,
+      customerName: order.customer.name,
+      customerSapCode: order.customer.sapCustomerCode,
+      customerPoReference: order.customerPoReference,
+      currency: order.currency,
+      orderDate: order.orderDate ? order.orderDate.toISOString().slice(0, 10) : null,
+      requestedDeliveryDate: order.requestedDeliveryDate ? order.requestedDeliveryDate.toISOString().slice(0, 10) : null,
+      pickingSessionId: session.id,
+      quantitiesFrom: "PICKING",
+      authorizedByName: session.authorizedBy?.name ?? "Unknown",
+      authorizedAt: session.authorizedAt ? session.authorizedAt.toISOString() : "",
+    },
+    rows,
+    omittedLineCount,
+  };
+}
+
+type HandoverSourceLine = {
+  lineNumber: number;
+  originalProductDescription: string;
+  sapItemCodeSnapshot: string | null;
+  requestedUnitCode: string;
+  unitCost?: { toFixed(dp: number): string } | null;
+  product: { sapItemCode: string; itemName: string; status: string } | null;
+};
+
+/** One handover row for an order line and the quantity being handed over (picked, or ordered for M57 orders). */
+function handoverRow(orderLine: HandoverSourceLine, quantity: string, includeCost: boolean): HandoverRow {
 
       if (orderLine.product) {
         return {
@@ -205,24 +280,4 @@ export async function buildHandoverRows(orderId: string, options?: { includeCost
         matched: false,
         note: "No SAP product match -- resolve manually in SAP before processing this line.",
       };
-    });
-
-  return {
-    ok: true,
-    order: {
-      orderId: order.id,
-      reference: order.reference,
-      customerName: order.customer.name,
-      customerSapCode: order.customer.sapCustomerCode,
-      customerPoReference: order.customerPoReference,
-      currency: order.currency,
-      orderDate: order.orderDate ? order.orderDate.toISOString().slice(0, 10) : null,
-      requestedDeliveryDate: order.requestedDeliveryDate ? order.requestedDeliveryDate.toISOString().slice(0, 10) : null,
-      pickingSessionId: session.id,
-      authorizedByName: session.authorizedBy?.name ?? "Unknown",
-      authorizedAt: session.authorizedAt ? session.authorizedAt.toISOString() : "",
-    },
-    rows,
-    omittedLineCount,
-  };
 }

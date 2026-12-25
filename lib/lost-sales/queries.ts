@@ -346,7 +346,10 @@ export type SupersessionRef = { id: string; createdAt: string; unavailableQuanti
 
 export type UnfulfilledDemandDetail = UnfulfilledDemandSummary & {
   orderLineId: string;
-  pickingSessionId: string;
+  /** Null when the shortfall was found by comparing the order with its SAP invoice (M57). */
+  pickingSessionId: string | null;
+  /** M57: where the shortfall was found. */
+  source: "PICKING" | "INVOICE_COMPARISON";
   followUpRemarks: string | null;
   // Additional Implementation Requirements (lost-sales automation): the
   // other end of the supersession chain, if any -- see
@@ -364,6 +367,7 @@ export async function getUnfulfilledDemandDetail(id: string): Promise<Unfulfille
       ...DEMAND_SUMMARY_SELECT,
       orderLineId: true,
       pickingSessionId: true,
+      source: true,
       followUpRemarks: true,
       supersededByDemand: { select: { id: true, createdAt: true, unavailableQuantity: true } },
       supersedesDemand: { select: { id: true, createdAt: true, unavailableQuantity: true } },
@@ -392,6 +396,7 @@ export async function getUnfulfilledDemandDetail(id: string): Promise<Unfulfille
     ...toSummary(row),
     orderLineId: row.orderLineId,
     pickingSessionId: row.pickingSessionId,
+    source: row.source,
     followUpRemarks: row.followUpRemarks,
     supersededByDemandRef: row.supersededByDemand
       ? {

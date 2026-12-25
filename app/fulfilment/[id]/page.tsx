@@ -15,6 +15,8 @@ import { INVOICE_RECONCILIATION_STATUS_LABELS, INVOICE_RECONCILIATION_STATUS_STY
 import { UNFULFILLED_DEMAND_STATUS_LABELS, UNFULFILLED_DEMAND_STATUS_STYLES } from "@/lib/lost-sales/display";
 import { ArrowLeft, ArrowUpRight, ExternalLink, Ban, Receipt, PackageCheck, TrendingDown } from "lucide-react";
 import PickingPanel from "./picking-panel";
+import { SENDABLE_STATUSES } from "@/lib/invoice-first/core";
+import { Scale } from "lucide-react";
 import DispatchPanel from "./dispatch-panel";
 
 /**
@@ -55,7 +57,9 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
   const customerName = order.customer?.name ?? "Unknown customer";
   // Final completion phase, section 7: derived label, not the raw
   // status -- see lib/order-display.ts's getEffectiveOrderStatus.
-  const { label: statusLabel, style: statusStyle } = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed });
+  const { label: statusLabel, style: statusStyle } = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed, sentToInvoicing: order.sentToInvoicing, compared: order.compared });
+  // M57: an order still waiting to be sent, or sent to invoicing, is never picked here -- the invoice comparison replaced it.
+  const invoiceFirst = order.sentToInvoicing || (SENDABLE_STATUSES.has(order.status) && order.pickingSessions.length === 0);
   const canAuthorize = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
   const notPickable = NOT_PICKABLE_STATUSES.has(order.status);
 
@@ -67,6 +71,8 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
     dispatchStatuses: order.dispatchStatuses,
     hasMatchedInvoice: order.matchedSapInvoices.length > 0,
     delivered: order.matchedSapInvoices.some((invoice: { delivered: boolean }) => invoice.delivered),
+    sentToInvoicing: order.sentToInvoicing,
+    compared: order.compared,
   });
 
   return (
@@ -181,7 +187,26 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
             </section>
           )}
 
-          {notPickable ? (
+          {invoiceFirst && !notPickable ? (
+            <section className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[#D9E2D3] bg-[#F7FAF4] p-5">
+              <div className="flex items-start gap-3">
+                <Scale size={18} className="mt-0.5 shrink-0 text-[#173D2E]" aria-hidden />
+                <div>
+                  <p className="text-sm font-semibold text-[#17251E]">No picking in SalesFlow for this order</p>
+                  <p className="mt-1 text-xs text-[#5E6B63]">
+                    {!order.sentToInvoicing
+                      ? "Send it to invoicing from the order page: that prints the warehouse form and the SAP handover together."
+                      : order.compared
+                        ? "Compared with its SAP invoice: dispatch below (on a trip), or mark it delivered without a trip from the order page or Ready to dispatch."
+                        : "The warehouse records what it had on the paper form; the order is compared with its SAP invoice before anything leaves."}
+                  </p>
+                </div>
+              </div>
+              <Link href={order.sentToInvoicing && !order.compared ? `/invoicing/${order.id}` : `/orders/${order.id}`} className="rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white hover:brightness-110">
+                {order.sentToInvoicing && !order.compared ? "Open the comparison" : "Open the order"}
+              </Link>
+            </section>
+          ) : notPickable ? (
             <section className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-6">
               <Ban size={18} className="mt-0.5 shrink-0 text-gray-500" />
               <div>

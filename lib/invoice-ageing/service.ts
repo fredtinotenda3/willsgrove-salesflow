@@ -43,6 +43,8 @@ export type AgeingRow = {
   customerPoReference: string | null;
   receivedAt: string | null;
   clockStartedAt: string;
+  /** M57: the clock started when the order was sent to invoicing (invoice-first), not at picking. */
+  clockFrom: "PICKING" | "SENT_TO_INVOICING";
   waitedMs: number;
   status: AgeingStatus;
   next: { level: AgeingLevel; at: string } | null;
@@ -70,9 +72,16 @@ async function findCandidates(): Promise<{ candidates: Candidate[]; truncated: b
       ORDER BY ps."orderId", ps."createdAt" DESC
     ),
     picked AS (
-      SELECT pl."orderLineId", COALESCE(pl."foundQuantity", 0) AS q, ls."orderId", ls."authorizedAt"
+      SELECT pl."orderLineId", COALESCE(pl."foundQuantity", 0) AS q, ls."orderId", ls."authorizedAt", COALESCE(pl."foundQuantity", 0) AS rq
       FROM latest_session ls
       JOIN "PickingLine" pl ON pl."pickingSessionId" = ls."sessionId"
+      UNION ALL
+      -- M57: an invoice-first order waits from the moment it was sent to invoicing, for what was ORDERED; its
+      -- reasons carry no picked quantity (rq NULL).
+      SELECT ol."id", ol."requestedQuantity", o2."id", o2."sentToInvoicingAt", NULL::decimal
+      FROM "CustomerOrder" o2
+      JOIN "OrderLine" ol ON ol."orderId" = o2."id"
+      WHERE o2."sentToInvoicingAt" IS NOT NULL
     ),
     inv AS (
       SELECT il."matchedOrderLineId" AS lid, SUM(il."quantityInvoiced") AS q
@@ -97,7 +106,7 @@ async function findCandidates(): Promise<{ candidates: Candidate[]; truncated: b
       AND NOT (
         r.reason IS NOT NULL
         AND r.reason <> 'AWAITING_FURTHER_INVOICE'
-        AND r."pickedQuantity" IS NOT DISTINCT FROM p.q
+        AND r."pickedQuantity" IS NOT DISTINCT FROM p.rq
         AND r."invoicedQuantity" IS NOT DISTINCT FROM COALESCE(inv.q, 0)
       )
     GROUP BY p."orderId"
@@ -167,6 +176,7 @@ export async function listWaitingOrders(now: Date = new Date(), thresholds?: Age
       customerPoReference: order.customerPoReference,
       receivedAt: order.receivedAt ? order.receivedAt.toISOString() : null,
       clockStartedAt: c.clockStartedAt.toISOString(),
+      clockFrom: cmp.sentToInvoicingAt ? "SENT_TO_INVOICING" : "PICKING",
       waitedMs,
       status,
       next: next ? { level: next.level, at: next.at.toISOString() } : null,
@@ -273,7 +283,7 @@ export async function runAgeingCheck(trigger: RunTrigger, asOf: Date = new Date(
           } else {
             for (const r of list) {
               const text = reminderText(
-                { reference: r.reference, customerName: r.customerName, customerPoReference: r.customerPoReference, waitingLines: r.waitingLines, totalLines: r.totalLines, partiallyInvoiced: r.partiallyInvoiced },
+                { reference: r.reference, customerName: r.customerName, customerPoReference: r.customerPoReference, waitingLines: r.waitingLines, totalLines: r.totalLines, partiallyInvoiced: r.partiallyInvoiced, clockFrom: r.clockFrom },
                 r.status as AgeingLevel,
                 r.waitedMs,
                 new Date(r.clockStartedAt)

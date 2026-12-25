@@ -8,6 +8,7 @@ import {
   type InvoiceLineStateForStatus,
 } from "@/lib/invoice-reconciliation/reconcile";
 import { parseScaledDecimal } from "@/lib/picking/validation";
+import { invoiceCeilingByLine } from "@/lib/invoice-first/ceiling";
 
 /**
  * Milestone 5 (SAP Invoice Reconciliation). The database-touching half of
@@ -40,27 +41,14 @@ async function gatherCandidateOrders(
       id: true,
       reference: true,
       customerPoReference: true,
-      pickingSessions: {
-        where: { status: "AUTHORIZED" },
-        orderBy: { authorizedAt: "desc" },
-        take: 1,
-        select: {
-          lines: {
-            select: {
-              foundQuantity: true,
-              orderLine: {
-                select: { id: true, sapItemCodeSnapshot: true, product: { select: { sapItemCode: true } } },
-              },
-            },
-          },
-        },
-      },
+      // M57: every line; which ones are candidates, and up to what quantity, comes from invoiceCeilingByLine
+      // (ordered quantity for an invoice-first order, the authorised picking for an order picked before M57).
+      lines: { select: { id: true, sapItemCodeSnapshot: true, product: { select: { sapItemCode: true } } } },
     },
   });
 
-  const allOrderLineIds = orders.flatMap((order) =>
-    (order.pickingSessions[0]?.lines ?? []).map((line) => line.orderLine.id)
-  );
+  const ceilings = await invoiceCeilingByLine(tx, orders.flatMap((order) => order.lines.map((line) => line.id)));
+  const allOrderLineIds = [...ceilings.keys()];
 
   // One aggregate query for every candidate order line's already-matched,
   // non-cancelled invoiced quantity -- never per-line, to keep this from
@@ -85,14 +73,17 @@ async function gatherCandidateOrders(
     const referenceMatches =
       orderReference !== null && (order.reference === orderReference || order.customerPoReference === orderReference);
 
-    const lines = (order.pickingSessions[0]?.lines ?? [])
-      .filter((line) => line.foundQuantity !== null && !line.foundQuantity.isZero())
+    const lines = order.lines
+      .filter((line) => {
+        const ceiling = ceilings.get(line.id);
+        return ceiling !== undefined && new Prisma.Decimal(ceiling).greaterThan(0);
+      })
       .map((line) => ({
-        orderLineId: line.orderLine.id,
+        orderLineId: line.id,
         orderId: order.id,
-        sapItemCode: line.orderLine.product?.sapItemCode ?? line.orderLine.sapItemCodeSnapshot ?? null,
-        authorizedQuantity: line.foundQuantity!.toString(),
-        alreadyInvoicedQuantity: invoicedByOrderLineId.get(line.orderLine.id) ?? "0.0000",
+        sapItemCode: line.product?.sapItemCode ?? line.sapItemCodeSnapshot ?? null,
+        authorizedQuantity: ceilings.get(line.id)!,
+        alreadyInvoicedQuantity: invoicedByOrderLineId.get(line.id) ?? "0.0000",
       }));
 
     return { orderId: order.id, referenceMatches, lines };
@@ -193,12 +184,8 @@ function formatNonNegativeScaled(scaled: bigint): string {
 /** The order line's authorized quantity, read live from its order's most
  * recently AUTHORIZED PickingSession -- never a stored/cached number. */
 async function getAuthorizedQuantity(tx: PrismaTransactionClient, orderLineId: string): Promise<string | null> {
-  const line = await tx.pickingLine.findFirst({
-    where: { orderLineId, pickingSession: { status: "AUTHORIZED" } },
-    orderBy: { pickingSession: { authorizedAt: "desc" } },
-    select: { foundQuantity: true },
-  });
-  return line?.foundQuantity ? line.foundQuantity.toString() : null;
+  // M57: ordered quantity for an invoice-first order, else the authorised picking (see invoiceCeilingByLine).
+  return (await invoiceCeilingByLine(tx, [orderLineId])).get(orderLineId) ?? null;
 }
 
 /** The order line's current invoiced quantity, read live as a SUM across

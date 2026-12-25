@@ -26,7 +26,8 @@ export type OrderRowInput = EffectiveOrderStatusInput & {
 export type OrderRowNextStep = { label: string; href: string };
 export type StageAge = { since: string; hours: number; text: string } | null;
 
-const TIMED_STAGES = new Set(["Received", "Picking", "Ready to Invoice", "Dispatched"]);
+// "Waiting for SAP invoice" starts when the order entered READY_TO_INVOICE, which is the moment it was sent (M57).
+const TIMED_STAGES = new Set(["Received", "Picking", "Ready to Invoice", "Waiting for SAP invoice", "Dispatched"]);
 
 export function orderStageAge(input: OrderRowInput, now: Date): StageAge {
   const { label } = getEffectiveOrderStatus(input);
@@ -58,14 +59,17 @@ export function orderRowNextStep(input: OrderRowInput): OrderRowNextStep | null 
     case "PENDING_VERIFICATION":
     case "READY_FOR_APPROVAL":
     case "APPROVED":
-      return { label: "Start picking", href: fulfil };
+      // M57: picking is replaced by sending the order to invoicing (warehouse form + SAP handover), done on the order page.
+      return { label: "Send to invoicing", href: `/orders/${input.id}` };
     case "PICKING":
       return { label: "Continue picking", href: fulfil };
     case "READY_TO_INVOICE": {
       const first = getOrderNextActions(input)[0];
       if (!first) return null;
       if (first.key === "INVOICE") return { label: first.label, href: `/invoice-reconciliation/uploads?orderId=${input.id}` };
-      if (first.key === "MARK_DONE") return { label: first.label, href: `/orders/${input.id}` };
+      if (first.key === "MARK_DONE" || first.key === "REPRINT") return { label: first.label, href: `/orders/${input.id}` };
+      if (first.key === "COMPARE") return { label: first.label, href: `/invoicing/${input.id}` };
+      if (first.key === "DELIVER_NO_TRIP") return { label: first.label, href: "/dispatch-list" };
       return { label: first.label, href: fulfil };
     }
     default:

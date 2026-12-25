@@ -38,6 +38,9 @@ export type OrderComparison = {
   orderId: string;
   reference: string;
   currency: string;
+  /** M57: sent to invoicing / compared (invoice-first order). */
+  sentToInvoicingAt: string | null;
+  comparedAt: string | null;
   hasInvoice: boolean;
   lines: OrderLineComparison[];
   extras: ExtraInvoiceLine[];
@@ -54,6 +57,8 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
       id: true,
       reference: true,
       currency: true,
+      sentToInvoicingAt: true,
+      comparedAt: true,
       lines: {
         orderBy: { lineNumber: "asc" },
         select: {
@@ -64,7 +69,8 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
           requestedUnitCode: true,
           product: { select: { sapItemCode: true } },
           unfulfilledDemands: {
-            where: { supersededByDemandId: null },
+            // The picking shortage only: a shortfall recorded at comparison (M57) is this comparison's own outcome.
+            where: { supersededByDemandId: null, source: "PICKING" },
             orderBy: { createdAt: "desc" },
             take: 1,
             select: { unavailableQuantity: true, status: true, cancelledQuantity: true, substitutedQuantity: true, confirmedLostQuantity: true, outstandingQuantity: true },
@@ -99,7 +105,7 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
         deliveryRecord: { select: { id: true } },
         creditNotes: { select: { amount: true } },
         _count: { select: { claims: true } },
-        lines: { orderBy: { lineNumber: "asc" }, select: { lineNumber: true, sapItemCode: true, sapItemDescription: true, quantityInvoiced: true, unitOfMeasure: true, matchedOrderLineId: true, matchedOrderId: true, netAmount: true, lineTotal: true } },
+        lines: { orderBy: { lineNumber: "asc" }, select: { lineNumber: true, sapItemCode: true, sapItemDescription: true, quantityInvoiced: true, unitOfMeasure: true, matchedOrderLineId: true, matchedOrderId: true, matchStatus: true, netAmount: true, lineTotal: true } },
       },
     }),
     db.orderLineInvoiceDifference.findMany({
@@ -124,7 +130,8 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
         e.qty = e.qty.plus(l.quantityInvoiced);
         if (l.unitOfMeasure) e.units.add(l.unitOfMeasure);
         invoicedBy.set(l.matchedOrderLineId, e);
-      } else {
+      } else if (l.matchStatus !== "CANNOT_LINK") {
+        // A line a verifier confirmed belongs to no order line (a substitute or added product) is settled, not "extra".
         extras.push({
           invoiceId: inv.id,
           sapDocNum: inv.sapDocNum,
@@ -165,6 +172,7 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
       latest: r
         ? { reason: r.reason as DifferenceReason, note: r.note, byName: r.createdBy.name, at: r.createdAt.toISOString(), pickedQuantity: dec(r.pickedQuantity), invoicedQuantity: r.invoicedQuantity.toString() }
         : null,
+      invoiceFirst: order.sentToInvoicingAt !== null,
     };
     const d = l.unfulfilledDemands[0];
     return {
@@ -202,6 +210,8 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
     orderId: order.id,
     reference: order.reference,
     currency: order.currency,
+    sentToInvoicingAt: order.sentToInvoicingAt?.toISOString() ?? null,
+    comparedAt: order.comparedAt?.toISOString() ?? null,
     hasInvoice,
     lines,
     extras: extrasHere,
@@ -221,6 +231,8 @@ export async function recordDifferenceReason(orderLineId: string, reason: string
     const comparison = await loadOrderComparison(line.orderId, tx);
     const current = comparison?.lines.find((l) => l.orderLineId === orderLineId);
     if (!comparison || !current) return { ok: false as const, status: 404, message: "Order line not found." };
+    // M57: a confirmed comparison is settled (its lost sales were recorded from these reasons); it is not reopened here.
+    if (comparison.comparedAt) return { ok: false as const, status: 409, message: "This order was already compared with its invoice; its reasons can no longer change." };
     const check = checkReasonInput(reason, note, current.status);
     if (!check.ok) return { ok: false as const, status: 400, message: check.message };
     const row = await tx.orderLineInvoiceDifference.create({

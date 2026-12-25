@@ -35,6 +35,7 @@ export async function startPickingSession(orderId: string, actorId: string): Pro
     select: {
       id: true,
       status: true,
+      sentToInvoicingAt: true,
       lines: { select: { id: true, requestedQuantity: true }, orderBy: { lineNumber: "asc" } },
       // Final completion phase, section 6: a non-CANCELLED dispatch that
       // has already departed or been delivered makes this order physically
@@ -49,6 +50,16 @@ export async function startPickingSession(orderId: string, actorId: string): Pro
   });
   if (!order) {
     return { ok: false, status: 404, message: "Order not found." };
+  }
+  // Milestone 57: picking in SalesFlow is replaced by sending the order to invoicing and comparing it with its SAP
+  // invoice. An order sent to invoicing is never picked. (A FIRST session for any order is refused at the HTTP route,
+  // app/api/orders/[id]/picking; only orders already being picked before M57 may be picked again.)
+  if (order.sentToInvoicingAt) {
+    return {
+      ok: false,
+      status: 409,
+      message: "Picking is no longer recorded in SalesFlow. Send the order to invoicing from the order page; it is then compared with its SAP invoice.",
+    };
   }
   // Milestone 54: a portal order is picked only after staff accept it.
   if (order.status === "AWAITING_ACCEPTANCE") {
