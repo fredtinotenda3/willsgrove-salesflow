@@ -87,4 +87,17 @@ describe.skipIf(!RUN)("M49 empty database", () => {
     expect(r).toMatchObject({ ran: true, ordersWaiting: 0, alertsRaised: 0, notificationsSent: 0 });
     await prisma.invoiceAgeingRun.deleteMany({});
   });
+
+  it("M53: the invoiced revenue report is empty, with costs or without, and invents no figure", async () => {
+    const { getInvoicedRevenueReport } = await import("@/lib/invoiced-revenue/report");
+    for (const canSeeCosts of [true, false]) {
+      const r = await getInvoicedRevenueReport({ from: "2026-12-01", to: "2026-12-14", canSeeCosts, withLines: true });
+      expect(r.revenue).toEqual([]);
+      expect(r.customers).toEqual([]);
+      expect(r.variance).toEqual({ summary: [], rows: [] });
+      expect(r.lost.buckets).toEqual([]);
+      expect(r.lines).toEqual([]);
+      expect(r.profit).toEqual(canSeeCosts ? [] : null);
+    }
+  });
 });

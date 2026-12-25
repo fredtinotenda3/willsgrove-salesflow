@@ -49,7 +49,7 @@ export type LadderInput = {
   ordered: { valueUsd: string; orders: number; unpricedLines: number; otherCurrencyOrders: number };
   approved: { valueUsd: string; orders: number; unpricedLines: number; otherCurrencyOrders: number };
   delivered: { valueUsd: string; deliveries: number; unpricedLines: number };
-  invoiced: { valueUsd: string; invoices: number; otherCurrencyInvoices: number };
+  invoiced: { valueUsd: string; invoices: number; otherCurrencyInvoices: number; notAdded: number };
   scope: string;
   /**
    * Milestone 43: whether SalesFlow records order approval at all. It does not today (orders go from received to
@@ -108,7 +108,7 @@ export function buildLadder(i: LadderInput): LadderStep[] {
       value: toNum(i.invoiced.valueUsd).toFixed(2),
       count: i.invoiced.invoices,
       basis: "ACTUAL",
-      note: `${n(i.invoiced.invoices)} SAP invoice(s) dated ${i.scope}, USD.${gaps([i.invoiced.otherCurrencyInvoices ? `${i.invoiced.otherCurrencyInvoices} invoice(s) in other currencies` : ""])}`,
+      note: `${n(i.invoiced.invoices)} SAP invoice(s) dated ${i.scope}, USD, excluding VAT.${gaps([i.invoiced.otherCurrencyInvoices ? `${i.invoiced.otherCurrencyInvoices} invoice(s) in other currencies` : "", i.invoiced.notAdded ? `${i.invoiced.notAdded} not added (typed in SalesFlow, or VAT treatment not confirmed)` : ""])}`,
       href: "/invoice-reconciliation",
     },
     {
@@ -410,7 +410,7 @@ export type MoneyFigure = {
 
 export type MoneyInput = {
   scope: string;
-  invoiced: { usd: string; count: number; otherCurrency: number };
+  invoiced: { usd: string; count: number; otherCurrency: number; notAdded: number };
   contribution: { completeTrips: number; amount: string; provisional: number; partialTrips: number; partialAmount: string; notComputed: number; trips: number; costDates?: { oldest: string; newest: string } | null } | null;
   lost: { confirmedUsd: string; confirmedCount: number; awaitingUsd: string; awaitingCount: number };
   claims: { raisedUsd: string; raisedCount: number; openNowUsd: string; openNowCount: number; otherCurrencies: string[] };
@@ -423,7 +423,7 @@ export type MoneyInput = {
 /** The Money panel. `contribution` is null for a user without cost permission: the figure is then not built at all. */
 export function buildMoney(i: MoneyInput): MoneyFigure[] {
   const out: MoneyFigure[] = [
-    { key: "invoiced", label: "Invoiced revenue", value: toNum(i.invoiced.usd).toFixed(2), basis: "ACTUAL", note: `${n(i.invoiced.count)} SAP invoice(s) dated ${i.scope}, excluding VAT.${i.invoiced.otherCurrency ? ` ${n(i.invoiced.otherCurrency)} invoice(s) in other currencies are not added.` : ""}`, href: "#b-customers", tone: "in" },
+    { key: "invoiced", label: "Invoiced revenue", value: toNum(i.invoiced.usd).toFixed(2), basis: "ACTUAL", note: `${n(i.invoiced.count)} SAP invoice(s) dated ${i.scope}, excluding VAT (SAP total minus VAT).${i.invoiced.otherCurrency ? ` ${n(i.invoiced.otherCurrency)} invoice(s) in other currencies are not added.` : ""}${i.invoiced.notAdded ? ` ${n(i.invoiced.notAdded)} USD invoice(s) are not added: typed in SalesFlow, or a SAP import whose figures do not show the VAT.` : ""}`, href: "/reports/invoiced-revenue", tone: "in" },
   ];
   if (i.contribution) {
     const c = i.contribution;

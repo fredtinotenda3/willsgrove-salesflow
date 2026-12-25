@@ -473,3 +473,49 @@ ignored after 10 minutes.
 above the previous, enforced) and the capturer flag. Changes need a reason and are audited, like every setting.
 
 Migration `20261224200000_m52_invoice_ageing`: additive (one notification type, one enum, two tables).
+
+## 13. M53 — built: invoiced revenue, price variance, gross profit, lost-sales categories
+
+**One engine** (`lib/invoiced-revenue/core.ts`) decides each invoice's basis from SAP's own numbers:
+
+| Basis | When | Counted as revenue? |
+|---|---|---|
+| Actual — SAP invoice, excluding VAT | net = SAP total − VAT total (after any document discount); with no VAT figure only when sub total, total and lines all agree | Yes |
+| SAP import — VAT treatment not confirmed | a CSV import whose figures do not show the net (e.g. no VAT total) | No — shown beside, as stored |
+| Recorded in SalesFlow — not a SAP invoice | the retired "Record invoice" rows | No — shown beside |
+
+Per-line values (products, price variance, gross profit) are used only where they are known to be net: a verified
+upload (net per line checked in M50), or a CSV import whose line values add up to its pre-VAT sub total (or to the
+net). This keeps the M12 decision — the VAT treatment of SAP CSV line totals is not assumed — but proves it per
+invoice where SAP's numbers allow. Credit notes (one amount, no VAT split) are shown beside revenue, never subtracted.
+Cancelled invoices are counted, not added. Currencies are never added together. Demo data is excluded.
+
+**Invoiced revenue report** (`/reports/invoiced-revenue`, managers and administrators; Reports → Financial):
+revenue by basis and currency; gross profit on goods; prices invoiced against the order (with the customer's price
+list price on the invoice date for the listed lines); lost sales and other shortfalls; customers and products.
+CSV export of every net invoice line (audited as `DATA_EXPORT`); numbers stay numeric, text is formula-safe.
+
+**Gross profit on goods** = net invoiced − buying cost, per currency, only for users with the prices permission:
+it is not computed, returned or exported otherwise. Cost per line: the cost frozen on the order line (same unit and
+currency), else the buying cost in effect on the invoice date (same unit). Complete only when every line is costed and
+every actual invoice has net line values; otherwise "Incomplete — n of m lines costed", with the uncosted revenue
+named. Trip and overhead costs are not deducted (that is the Director's contribution, not changed).
+
+**Lost-sales categories** (raised in the period): lost at picking (customer will not take it) and lost at invoicing
+(a person recorded "not available at invoicing") are lost sales; customer cancelled or reduced, substituted, awaiting
+the customer's decision, still to be invoiced, and corrections are their own categories and never added to lost
+sales. Valued at the same order line's invoiced net price where one exists (actual), otherwise the order's price
+(estimate); lines with no price are counted, not valued. Unexplained differences are counted and linked to
+Ordered vs invoiced, not valued.
+
+**Director, corrected.** Its "Invoiced revenue … excluding VAT" added SAP *totals* (VAT included), and so did
+"after delivery cost"; SalesFlow-typed records were counted as invoiced. Both now use the engine's net; invoices not
+added are counted and named in the note; invoices link to their order by the assigned order (M51), else the header
+match. The trip contribution's invoice check (M19 "invoice equals order") now compares the net (total − VAT) with the
+ex-VAT order amount, so a VAT-rated invoice is no longer flagged as differing.
+
+**Not changed here (follow-up):** the older report modules that sum `SapInvoiceLine.lineTotal` under the label "SAP
+invoice line value" (sales performance, customer and product intelligence, etc.) keep their label and still include
+SalesFlow-typed records; moving them onto this engine is a separate, larger change.
+
+No schema change.

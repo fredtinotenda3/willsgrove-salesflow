@@ -3,6 +3,7 @@ import { cache } from "react";
 import { OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { computeExposureByCurrency } from "@/lib/invoice-claims/financial";
+import { classifyInvoice, type InvoiceSource, type RevenueBasis } from "@/lib/invoiced-revenue/core";
 import { splitLostSales } from "@/lib/profitability/leakage-core";
 import { loadEconomicsForTrips, loadEconomics } from "@/lib/profitability/queries";
 import { localDate, type Window } from "@/lib/director/period";
@@ -21,7 +22,7 @@ import { summariseContribution, type TripContribution } from "@/lib/contribution
  *   Awaiting fulfilment    of THOSE orders, the number still APPROVED/PICKING
  *   Picking availability   found / requested, picking sessions started in the window
  *   Delivery acceptance    accepted / dispatched quantity, deliveries recorded in the window
- *   Invoiced               SAP invoices dated in the window (USD, ex VAT: sub total, else total)
+ *   Invoiced               SAP invoices dated in the window (USD, net = total - VAT where SAP's figures prove it; M53)
  *   Lost to unavailability unavailable lines raised in the window, valued at order prices
  *   Claims                 invoice claims reported in the window and the exposure they raise
  *
@@ -60,6 +61,8 @@ export type InvoiceTripRow = {
   customer: string;
   currency: string;
   invoiceTotal: string | null;
+  /** Milestone 53: ACTUAL rows carry a net invoiceTotal; RECORDED / UNCONFIRMED rows carry none and are never added. */
+  basis: RevenueBasis;
   tripReference: string | null;
   tripStatus: string | null;
   tripCostShare: string | null;
@@ -97,7 +100,21 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     prisma.sapInvoice.findMany({
       where: { invoiceDate: { gte: fromDate, lte: toDate }, isCancelledOrReversed: false, ...demo },
       orderBy: [{ invoiceDate: "asc" }, { sapDocNum: "asc" }],
-      select: { id: true, sapDocNum: true, currencyCode: true, subtotal: true, total: true, customerName: true, matchedCustomer: { select: { name: true } }, matchedOrder: { select: { id: true, reference: true, dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { tripId: true } } } } },
+      select: {
+        id: true,
+        sapDocNum: true,
+        source: true,
+        currencyCode: true,
+        subtotal: true,
+        taxTotal: true,
+        total: true,
+        customerName: true,
+        matchedCustomer: { select: { name: true } },
+        lines: { select: { lineTotal: true, netAmount: true } },
+        // Milestone 51: the order a verified upload was attached to; the header match is the fallback for imports.
+        assignedOrder: { select: { id: true, reference: true, dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { tripId: true } } } },
+        matchedOrder: { select: { id: true, reference: true, dispatchRecords: { where: { status: { not: "CANCELLED" } }, select: { tripId: true } } } },
+      },
     }),
     prisma.dispatchRecord.findMany({ where: { departedAt: range, status: { not: "CANCELLED" }, ...demo }, select: { orderId: true }, distinct: ["orderId"] }),
     prisma.deliveryRecord.findMany({
@@ -186,14 +203,20 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     }
   }
 
-  // --- invoices and the trips that carried them
-  const usdInvoices = invoices.filter((i) => (i.currencyCode ?? "").toUpperCase() === "USD");
-  const tripIds = [...new Set(invoices.flatMap((i) => i.matchedOrder?.dispatchRecords.map((d) => d.tripId).filter((t): t is string => t !== null) ?? []))];
+  // --- invoices and the trips that carried them. Milestone 53: revenue is the net SAP's own figures prove
+  // (lib/invoiced-revenue/core.ts). Invoices typed into SalesFlow, and SAP imports whose VAT treatment is not
+  // confirmed, are listed but never added.
+  const classified = invoices.map((inv) => ({ inv, basis: classifyInvoice({ source: inv.source as InvoiceSource, subtotal: inv.subtotal, taxTotal: inv.taxTotal, total: inv.total, lines: inv.lines }) }));
+  const isUsd = (c: string | null) => (c ?? "").toUpperCase() === "USD";
+  const usdActual = classified.filter((c) => isUsd(c.inv.currencyCode) && c.basis.basis === "ACTUAL");
+  const usdNotAdded = classified.filter((c) => isUsd(c.inv.currencyCode) && c.basis.basis !== "ACTUAL");
+  const orderOf = (inv: (typeof invoices)[number]) => inv.assignedOrder ?? inv.matchedOrder;
+  const tripIds = [...new Set(invoices.flatMap((i) => orderOf(i)?.dispatchRecords.map((d) => d.tripId).filter((t): t is string => t !== null) ?? []))];
   const invoiceEcon = await loadEconomicsForTrips(tripIds);
   const orderEcon = new Map(invoiceEcon.orders.map((o) => [o.orderId, o]));
   const tripOf = new Map(invoiceEcon.trips.map((t) => [t.tripId, t]));
-  const invoiceRows: InvoiceTripRow[] = invoices.map((inv) => {
-    const order = inv.matchedOrder;
+  const invoiceRows: InvoiceTripRow[] = classified.map(({ inv, basis }) => {
+    const order = orderOf(inv);
     const oe = order ? orderEcon.get(order.id) : undefined;
     const trip = oe ? tripOf.get(oe.tripId) : undefined;
     const usd = (inv.currencyCode ?? "").toUpperCase() === "USD";
@@ -206,14 +229,14 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
       orderReference: order?.reference ?? null,
       customer: inv.matchedCustomer?.name ?? inv.customerName ?? "—",
       currency: inv.currencyCode ?? "not recorded",
-      // Milestone 50: invoiced revenue excludes VAT (VAT is owed to ZIMRA, not earned). SAP's sub total is the
-      // ex-VAT figure; rows without one (older CSV imports that did not map it) fall back to the total.
-      invoiceTotal: (inv.subtotal ?? inv.total)?.toFixed(2) ?? null,
+      // Milestone 53: net (total - VAT) where SAP's figures prove it; null otherwise, with the basis saying why.
+      invoiceTotal: basis.net,
+      basis: basis.basis,
       tripReference: trip?.reference ?? null,
       tripStatus: trip?.status ?? null,
       tripCostShare: share,
       costBasis: trip ? `${trip.costBases.join("+").toLowerCase()}${trip.provisional ? ", provisional" : ""}` : order?.dispatchRecords.length ? "trip cost not recorded" : "not on a trip yet",
-      afterDeliveryCost: usd && inv.total !== null && share !== null ? inv.total.minus(share).toFixed(2) : null,
+      afterDeliveryCost: usd && basis.net !== null && share !== null ? D(basis.net).minus(share).toFixed(2) : null,
     };
   });
   const withShare = invoiceRows.filter((r) => r.afterDeliveryCost !== null);
@@ -263,10 +286,12 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     },
     invoiced: {
       count: invoices.length,
-      usdCount: usdInvoices.length,
-      usdTotal: usdInvoices.reduce((s, i) => s.plus(i.total ?? 0), ZERO).toFixed(2),
-      withoutTotal: usdInvoices.filter((i) => i.total === null).length,
-      otherCurrency: invoices.length - usdInvoices.length,
+      usdCount: usdActual.length,
+      usdTotal: usdActual.reduce((s, c) => s.plus(c.basis.net!), ZERO).toFixed(2),
+      /** USD invoices dated in the window that are not added: typed in SalesFlow, or VAT treatment not confirmed. */
+      usdNotAdded: usdNotAdded.length,
+      withoutTotal: usdNotAdded.length,
+      otherCurrency: invoices.filter((i) => !isUsd(i.currencyCode)).length,
       rows: invoiceRows,
       combined: {
         invoices: withShare.length,

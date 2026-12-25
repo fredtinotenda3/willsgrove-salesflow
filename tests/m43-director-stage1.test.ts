@@ -82,7 +82,7 @@ const ladderIn = {
   ordered: { valueUsd: "100", orders: 1, unpricedLines: 0, otherCurrencyOrders: 0 },
   approved: { valueUsd: "0", orders: 0, unpricedLines: 0, otherCurrencyOrders: 0 },
   delivered: { valueUsd: "80", deliveries: 1, unpricedLines: 0 },
-  invoiced: { valueUsd: "90", invoices: 1, otherCurrencyInvoices: 0 },
+  invoiced: { valueUsd: "90", invoices: 1, otherCurrencyInvoices: 0, notAdded: 0 },
 };
 
 describe("approval honesty", () => {
@@ -146,7 +146,7 @@ describe("Needs you: approval requests and overdue deliveries", () => {
 describe("Money: cost dates on Contribution", () => {
   const m = {
     scope: "today",
-    invoiced: { usd: "0", count: 0, otherCurrency: 0 },
+    invoiced: { usd: "0", count: 0, otherCurrency: 0, notAdded: 0 },
     lost: { confirmedUsd: "0", confirmedCount: 0, awaitingUsd: "0", awaitingCount: 0 },
     claims: { raisedUsd: "0", raisedCount: 0, openNowUsd: "0", openNowCount: 0, otherCurrencies: [] },
     returnsAtDeliveryUsd: "0",

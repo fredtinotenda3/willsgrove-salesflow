@@ -4,11 +4,13 @@ import type { OrderContribution } from "@/lib/contribution/core";
 /**
  * Milestone 19 -- the invoice side of the contribution (pure).
  *
- * Decision: invoice amounts are the SAME as order amounts. No VAT adjustment
- * is made anywhere. This check exists to CATCH the case where they are not:
- * an invoice whose total differs from the order it was raised for is flagged
- * (never silently corrected), so a VAT line or a keyed price slips nothing
- * past the report.
+ * Decision (M19, revised in M53): order prices exclude VAT, and SAP fiscal
+ * invoices add VAT on top (verified on the invoice example in M50). So the
+ * invoice is compared with its order on its NET value -- total minus the VAT
+ * SAP records -- and on its total only when SAP records no VAT figure. This
+ * check exists to CATCH an invoice whose net differs from the order it was
+ * raised for: it is flagged (never silently corrected), so a keyed price or a
+ * missing line slips nothing past the report.
  *
  * "Contribution per invoice": an invoice that belongs to exactly one order,
  * where that order has exactly one invoice, carries that order's own figures.
@@ -34,6 +36,8 @@ export type InvoiceInput = {
   currency: string | null;
   /** The invoice header total as recorded; null when not recorded. */
   total: string | null;
+  /** The VAT total SAP records; null when not recorded (then the total is compared as it is). */
+  vat?: string | null;
   lines: InvoiceLineInput[];
 };
 
@@ -52,23 +56,26 @@ export type InvoiceCheck = {
  * half a cent per line, because each invoice line is rounded to the cent.
  */
 export function checkInvoiceAgainstOrder(invoice: InvoiceInput): InvoiceCheck {
-  const none = { invoiceTotal: invoice.total === null ? null : D(invoice.total).toFixed(2), orderAmount: null, difference: null };
+  // Net = total - VAT when SAP records the VAT; otherwise the total as recorded.
+  const compared = invoice.total === null ? null : invoice.vat !== undefined && invoice.vat !== null ? D(invoice.total).minus(D(invoice.vat)) : D(invoice.total);
+  const none = { invoiceTotal: compared === null ? null : compared.toFixed(2), orderAmount: null, difference: null };
   if (invoice.lines.length === 0) return { status: "CANNOT_CHECK", ...none, note: "The invoice has no lines to compare." };
   const orderIds = new Set(invoice.lines.map((l) => l.matchedOrderId));
   if (orderIds.has(null)) return { status: "CANNOT_CHECK", ...none, note: "Some invoice lines are not matched to an order line." };
   if (orderIds.size > 1) return { status: "CANNOT_CHECK", ...none, note: "The invoice covers more than one order." };
   if (invoice.lines.some((l) => l.orderUnitPrice === null)) return { status: "CANNOT_CHECK", ...none, note: "An order line has no price to compare against." };
   const amount = invoice.lines.reduce((s, l) => s.plus(D(l.quantityInvoiced).times(D(l.orderUnitPrice!))), D(0));
-  if (invoice.total === null) return { status: "NO_TOTAL", invoiceTotal: null, orderAmount: amount.toFixed(2), difference: null, note: "The invoice total is not recorded." };
-  const diff = D(invoice.total).minus(amount);
+  if (compared === null) return { status: "NO_TOTAL", invoiceTotal: null, orderAmount: amount.toFixed(2), difference: null, note: "The invoice total is not recorded." };
+  const diff = compared.minus(amount);
   const tolerance = HALF_CENT.times(invoice.lines.length);
-  if (diff.abs().lessThanOrEqualTo(tolerance)) return { status: "MATCHES", invoiceTotal: D(invoice.total).toFixed(2), orderAmount: amount.toFixed(2), difference: "0.00", note: null };
+  if (diff.abs().lessThanOrEqualTo(tolerance)) return { status: "MATCHES", invoiceTotal: compared.toFixed(2), orderAmount: amount.toFixed(2), difference: "0.00", note: null };
+  const basis = invoice.vat !== undefined && invoice.vat !== null ? "net of VAT" : "total (SAP recorded no VAT figure)";
   return {
     status: "DIFFERS",
-    invoiceTotal: D(invoice.total).toFixed(2),
+    invoiceTotal: compared.toFixed(2),
     orderAmount: amount.toFixed(2),
     difference: diff.toFixed(2),
-    note: `The invoice is ${diff.abs().toFixed(2)} ${diff.isPositive() ? "above" : "below"} the order amount. Invoice amounts should equal order amounts (no VAT adjustment is made); check the invoice.`,
+    note: `The invoice ${basis} is ${diff.abs().toFixed(2)} ${diff.isPositive() ? "above" : "below"} the order amount (order prices exclude VAT); check the invoice.`,
   };
 }
 

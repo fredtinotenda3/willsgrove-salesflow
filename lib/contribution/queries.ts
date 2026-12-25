@@ -168,7 +168,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
       ? await prisma.sapInvoice.findMany({
           where: { id: { in: invoiceIds } },
           orderBy: [{ invoiceDate: "asc" }, { sapDocNum: "asc" }],
-          select: { id: true, sapDocNum: true, currencyCode: true, total: true, lines: { select: { quantityInvoiced: true, matchedOrderLine: { select: { orderId: true, approvedUnitPrice: true, customerUnitPrice: true } } } } },
+          select: { id: true, sapDocNum: true, currencyCode: true, total: true, taxTotal: true, lines: { select: { quantityInvoiced: true, matchedOrderLine: { select: { orderId: true, approvedUnitPrice: true, customerUnitPrice: true } } } } },
         })
       : [];
     const inputsByInvoice: InvoiceInput[] = rows.map((r) => ({
@@ -176,6 +176,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
       number: r.sapDocNum,
       currency: r.currencyCode,
       total: r.total?.toFixed(4) ?? null,
+      vat: r.taxTotal?.toFixed(4) ?? null,
       lines: r.lines.map((l) => ({ matchedOrderId: l.matchedOrderLine?.orderId ?? null, quantityInvoiced: l.quantityInvoiced.toFixed(4), orderUnitPrice: (l.matchedOrderLine?.approvedUnitPrice ?? l.matchedOrderLine?.customerUnitPrice)?.toFixed(4) ?? null })),
     }));
     for (const trip of inputs) {

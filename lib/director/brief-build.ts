@@ -64,12 +64,12 @@ export async function assembleBrief(w: DirectorWindow, f: WindowFacts, p: Window
     ordered: values.ordered,
     approved: values.approved,
     delivered: { valueUsd: f.deliveries.salesUsd, deliveries: f.deliveries.count, unpricedLines: f.deliveries.unpricedLines },
-    invoiced: { valueUsd: f.invoiced.usdTotal, invoices: f.invoiced.usdCount, otherCurrencyInvoices: f.invoiced.otherCurrency },
+    invoiced: { valueUsd: f.invoiced.usdTotal, invoices: f.invoiced.usdCount, otherCurrencyInvoices: f.invoiced.otherCurrency, notAdded: f.invoiced.usdNotAdded },
   });
 
   const money = buildMoney({
     scope,
-    invoiced: { usd: f.invoiced.usdTotal, count: f.invoiced.usdCount, otherCurrency: f.invoiced.otherCurrency },
+    invoiced: { usd: f.invoiced.usdTotal, count: f.invoiced.usdCount, otherCurrency: f.invoiced.otherCurrency, notAdded: f.invoiced.usdNotAdded },
     contribution,
     lost: { confirmedUsd: f.lost.confirmed.value, confirmedCount: f.lost.confirmed.count, awaitingUsd: f.lost.awaiting.value, awaitingCount: f.lost.awaiting.count },
     claims: { raisedUsd: f.claims.exposureUsd, raisedCount: f.claims.opened, openNowUsd: live.exposureUsd, openNowCount: live.openClaims, otherCurrencies: f.claims.exposureOther.map((e) => `${e.currency} ${e.amount}`) },

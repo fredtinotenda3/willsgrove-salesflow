@@ -347,7 +347,7 @@ export function buildTrips(trips: readonly TripInput[], canSeeCosts: boolean): {
 
 // ------------------------------------------------------------------------------------------------- customers and products
 
-export type InvoiceRowIn = { invoiceNumber: string; orderId: string | null; orderReference: string | null; customer: string; currency: string; invoiceTotal: string | null };
+export type InvoiceRowIn = { invoiceNumber: string; orderId: string | null; orderReference: string | null; customer: string; currency: string; invoiceTotal: string | null; basis?: "ACTUAL" | "UNCONFIRMED" | "RECORDED" };
 export type DeliveryIn = {
   deliveryId: string;
   orderId: string;
@@ -466,7 +466,7 @@ export function buildCustomers(invoices: readonly InvoiceRowIn[], deliveries: re
       const rejected = del.reduce((s, d) => s + d.rejectedUsd, 0);
       const short = shortLines.filter((l) => l.customer === customer && l.priceUsd !== null).reduce((s, l) => s + l.unavailable * l.priceUsd!, 0);
       const rows: EvidenceRow[] = [
-        ...inv.map((i) => ({ cells: ["Invoice", i.invoiceNumber, i.orderReference ?? "not matched", i.invoiceTotal === null ? "no total" : `${i.currency} ${num(i.invoiceTotal).toFixed(2)}`], href: i.orderId ? `/orders/${i.orderId}` : null })),
+        ...inv.map((i) => ({ cells: ["Invoice", i.invoiceNumber, i.orderReference ?? "not matched", i.invoiceTotal === null ? (i.basis === "RECORDED" ? "not added: typed in SalesFlow" : "not added: VAT treatment not confirmed") : `${i.currency} ${num(i.invoiceTotal).toFixed(2)} excl. VAT`], href: i.orderId ? `/orders/${i.orderId}` : null })),
         ...del.map((d) => ({ cells: ["Delivery", d.outcome.replaceAll("_", " ").toLowerCase(), d.reference, d.rejectedUsd > 0 ? `${usd(d.rejectedUsd)} rejected` : "nothing rejected"], href: `/orders/${d.orderId}` })),
       ];
       return {

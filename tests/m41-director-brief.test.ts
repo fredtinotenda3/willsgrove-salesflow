@@ -24,7 +24,7 @@ const ladderIn = {
   ordered: { valueUsd: "1000", orders: 4, unpricedLines: 0, otherCurrencyOrders: 0 },
   approved: { valueUsd: "800", orders: 3, unpricedLines: 2, otherCurrencyOrders: 1 },
   delivered: { valueUsd: "600.5", deliveries: 2, unpricedLines: 0 },
-  invoiced: { valueUsd: "550", invoices: 2, otherCurrencyInvoices: 0 },
+  invoiced: { valueUsd: "550", invoices: 2, otherCurrencyInvoices: 0, notAdded: 0 },
 };
 
 describe("money ladder", () => {
@@ -170,7 +170,7 @@ describe("the two-minute brief", () => {
 describe("money panel", () => {
   const m = {
     scope: "on Monday",
-    invoiced: { usd: "550", count: 2, otherCurrency: 1 },
+    invoiced: { usd: "550", count: 2, otherCurrency: 1, notAdded: 0 },
     contribution: { completeTrips: 0, amount: "0", provisional: 0, partialTrips: 2, partialAmount: "40", notComputed: 1, trips: 3 },
     lost: { confirmedUsd: "10", confirmedCount: 1, awaitingUsd: "30", awaitingCount: 2 },
     claims: { raisedUsd: "5", raisedCount: 1, openNowUsd: "75", openNowCount: 2, otherCurrencies: ["ZWG 100.00"] },
@@ -202,6 +202,17 @@ describe("money panel", () => {
     expect(f["unsettled-cash"].basis).toBe("PROVISIONAL");
     expect(f["unsettled-cash"].note).toContain("not an expense");
     expect(f["invoiced"].note).toContain("1 invoice(s) in other currencies are not added");
+    expect(f["invoiced"].note).toContain("excluding VAT");
+  });
+
+  it("M53: says how many USD invoices were not added, and why, without adding them", () => {
+    const f = Object.fromEntries(buildMoney({ ...m, invoiced: { ...m.invoiced, notAdded: 3 } }).map((x) => [x.key, x]));
+    expect(f["invoiced"].value).toBe("550.00");
+    expect(f["invoiced"].note).toContain("3 USD invoice(s) are not added: typed in SalesFlow, or a SAP import whose figures do not show the VAT");
+    expect(f["invoiced"].href).toBe("/reports/invoiced-revenue");
+    const ladder = buildLadder({ ...ladderIn, invoiced: { ...ladderIn.invoiced, notAdded: 2 } });
+    expect(ladder[3]!.note).toContain("2 not added (typed in SalesFlow, or VAT treatment not confirmed)");
+    expect(ladder[3]!.note).toContain("excluding VAT");
   });
 
   it("marks a computed contribution Provisional while any trip is unsettled", () => {

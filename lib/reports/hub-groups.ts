@@ -46,6 +46,7 @@ export const REPORT_GROUPS: ReportGroup[] = [
     description: "Money at risk after delivery. SAP remains the system of record; claims are not credit notes.",
     entries: [
       { href: "/reports/financial-exposure", title: "Financial Exposure", description: "Reconciliation, claims, returns and credit notes by currency.", access: "all", icon: "dollar-sign" },
+      { href: "/reports/invoiced-revenue", title: "Invoiced Revenue", description: "Net SAP invoice revenue (excluding VAT) by basis and currency, price variance against orders, gross profit with its completeness, and lost-sales categories.", access: "management", icon: "dollar-sign" },
       { href: "/invoice-claims/dashboard", title: "Invoice Claims Dashboard", description: "Rejected products, delivered vs accepted vs rejected quantity, reasons and unresolved exposure.", access: "all", icon: "file-warning" },
     ],
   },
