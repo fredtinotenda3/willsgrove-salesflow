@@ -62,7 +62,8 @@ export function orderRowNextStep(input: OrderRowInput): OrderRowNextStep | null 
       // M57: picking is replaced by sending the order to invoicing (warehouse form + SAP handover), done on the order page.
       return { label: "Send to invoicing", href: `/orders/${input.id}` };
     case "PICKING":
-      return { label: "Continue picking", href: fulfil };
+      // M58: picking is retired; an order left in it is compared with its SAP invoice.
+      return { label: "Compare with invoice", href: `/invoicing/${input.id}` };
     case "READY_TO_INVOICE": {
       const first = getOrderNextActions(input)[0];
       if (!first) return null;

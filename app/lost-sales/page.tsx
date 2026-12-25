@@ -3,7 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listUnfulfilledDemands } from "@/lib/lost-sales/queries";
-import { getLostSalesReportSummary, getAutomaticLostSalesValue } from "@/lib/lost-sales/queries";
+import { getSupplyShortfall, harareWindow } from "@/lib/reporting/supply-shortfall";
+import { isValidDateOnlyString } from "@/lib/dates";
+import SupplyShortfallTable from "../components/supply-shortfall-table";
 import {
   UNFULFILLED_DEMAND_STATUS_LABELS,
   UNFULFILLED_DEMAND_STATUS_STYLES,
@@ -12,35 +14,17 @@ import { unfulfilledDemandStatusValues } from "@/lib/lost-sales/validation";
 import { initialsFor, avatarColorFor } from "@/lib/order-display";
 import Sidebar from "../components/sidebar";
 import { formatCurrencyAmount } from "@/lib/format/currency";
-import { TrendingDown, ChevronRight, ChevronLeft, PackageX, Ban } from "lucide-react";
+import { TrendingDown, ChevronRight, ChevronLeft, Ban, Download } from "lucide-react";
 
 /**
- * Milestone 4 (Lost-Sales Management).
- *
- * The /lost-sales list page -- spec section 6's required list of
- * unavailable/unfulfilled demand, plus a handful of the spec section 7
- * figures (total unavailable, total outstanding, total confirmed lost) as
- * plain stat tiles. Deliberately no chart/trend view yet -- "avoid
- * unnecessary dashboard complexity... before advanced BI" (spec section
- * 6) -- the full breakdown (top products/customers/reasons) lives at GET
- * /api/lost-sales/reports for a future, explicitly-asked-for reporting
- * page to build on without any schema change.
- *
- * Real Business Data Onboarding round (spec PART A): the "Awaiting
- * customer decision" tile is gone -- there is no decision step left to
- * await (every shortage is automatically cancelled and confirmed lost the
- * moment it's recorded; see lib/lost-sales/create-unfulfilled-demand.ts).
- * Replaced with "Total unavailable quantity (current)," the natural
- * live-shortage figure now that there's no pending-decision count to show.
- *
- * Same "deliberately simple Server Component list, plain query-string
- * pagination" choice as app/fulfilment/page.tsx.
+ * Milestone 4, rebuilt in M58: first the combined product table (ordered, supplied and short, each with its sales
+ * value at the unit price), then the individual shortage records behind it.
  */
 export const instant = false;
 
 const PAGE_SIZE = 10;
 
-type RouteParams = { searchParams: Promise<{ page?: string; status?: string }> };
+type RouteParams = { searchParams: Promise<{ page?: string; status?: string; from?: string; to?: string; short?: string }> };
 
 export default async function LostSalesPage({ searchParams }: RouteParams) {
   const user = await getCurrentUser();
@@ -56,22 +40,16 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
       ? resolved.status
       : undefined;
 
-  const [{ demands, pagination }, summary, automaticValue] = await Promise.all([
-    listUnfulfilledDemands({ page, pageSize: PAGE_SIZE, status }),
-    getLostSalesReportSummary(),
-    // Real-world fix ("lost sales will also have prices not just
-    // quantity... PRICE RECORD SHOULD ALSO BE THERE ON ALL NECESSARY
-    // PLACES, EG LOST SALES"): this function already existed (built for
-    // the spec's required automatic-estimate KPI) and is already used by
-    // the Lost Sales Analytics page -- this plain list page just never
-    // called it. Reusing it here, rather than adding a new value sum
-    // into getLostSalesReportSummary, keeps the same "never blend a
-    // money figure into the quantity-only summary" rule that function's
-    // own comment documents.
-    getAutomaticLostSalesValue(),
-  ]);
+  const window = harareWindow(90);
+  const dateFrom = resolved.from && isValidDateOnlyString(resolved.from) ? resolved.from : window.dateFrom;
+  const dateTo = resolved.to && isValidDateOnlyString(resolved.to) ? resolved.to : window.dateTo;
+  const onlyShort = resolved.short === "1";
 
-  const statusQuery = (targetStatus: string | undefined) => (targetStatus ? `&status=${targetStatus}` : "");
+  const [{ demands, pagination }, supply] = await Promise.all([listUnfulfilledDemands({ page, pageSize: PAGE_SIZE, status }), getSupplyShortfall({ dateFrom, dateTo })]);
+  const productRows = onlyShort ? supply.rows.filter((r) => r.shortQty > 0) : supply.rows;
+  const rangeQuery = `from=${dateFrom}&to=${dateTo}${onlyShort ? "&short=1" : ""}`;
+
+  const statusQuery = (targetStatus: string | undefined) => `${targetStatus ? `&status=${targetStatus}` : ""}&${rangeQuery}`;
 
   return (
     <div className="min-h-screen bg-[#F7F8F6]">
@@ -102,72 +80,31 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
         </header>
 
         <div className="space-y-6 p-8">
-          <section>
-            <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Unfulfilled Demand</h1>
-            <p className="mt-1 text-sm text-gray-500">
-              What the warehouse couldn&apos;t supply, automatically cancelled and recorded as a confirmed lost sale
-              the moment it was found short -- no customer decision step. For trends, breakdowns and a filterable
-              drilldown, see{" "}
-              <Link href="/lost-sales/analytics" className="font-semibold text-[#173D2E] hover:underline">
-                Lost Sales Analytics
-              </Link>
-              .
-            </p>
+          <section aria-labelledby="supply-h" className="rounded-lg border border-[#C9D2C9] bg-white">
+            <div className="flex flex-wrap items-end justify-between gap-3 px-4 py-3">
+              <div>
+                <h1 id="supply-h" className="text-lg font-bold text-[#17251E]">What was ordered, supplied and lost, by product</h1>
+                <p className="text-xs text-gray-600">Orders received {supply.dateFrom} to {supply.dateTo}. Sales before VAT where SAP shows it; credit notes are not deducted.</p>
+              </div>
+              <form method="get" className="flex flex-wrap items-end gap-2 text-xs">
+                <label className="flex flex-col font-semibold text-gray-700">From<input type="date" name="from" defaultValue={dateFrom} className="rounded-md border border-gray-300 px-2 py-1.5 font-normal" /></label>
+                <label className="flex flex-col font-semibold text-gray-700">To<input type="date" name="to" defaultValue={dateTo} className="rounded-md border border-gray-300 px-2 py-1.5 font-normal" /></label>
+                <label className="flex items-center gap-1.5 py-2 font-semibold text-gray-700"><input type="checkbox" name="short" value="1" defaultChecked={onlyShort} /> Only short products (to buy)</label>
+                <button type="submit" className="rounded-md bg-[#173D2E] px-3 py-2 font-semibold text-white">Show</button>
+                <a href={`/api/lost-sales/supply-export?${rangeQuery}`} className="flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-2 font-semibold text-gray-700">
+                  <Download size={13} aria-hidden /> CSV
+                </a>
+              </form>
+            </div>
+            {supply.truncated ? <p role="status" className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">This period has too many lines to show in full. Choose a shorter one.</p> : null}
+            <SupplyShortfallTable rows={productRows} totals={onlyShort ? [] : supply.totals} showMoney caption="Ordered, supplied and short quantities and sales by product" />
           </section>
 
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="flex items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-                <PackageX size={18} />
-              </div>
-              <div>
-                <p className="text-lg font-bold text-[#17251E]">{summary.totalUnavailableQuantity}</p>
-                <p className="text-xs text-gray-500">Total unavailable quantity (current)</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-50 text-cyan-600">
-                <PackageX size={18} />
-              </div>
-              <div>
-                <p className="text-lg font-bold text-[#17251E]">{summary.totalOutstandingQuantity}</p>
-                <p className="text-xs text-gray-500">Outstanding quantity awaiting fulfilment</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-red-50 text-red-600">
-                <Ban size={18} />
-              </div>
-              <div>
-                <p className="text-lg font-bold text-[#17251E]">{summary.totalConfirmedLostQuantity}</p>
-                <p className="text-xs text-gray-500">Confirmed lost quantity (all time)</p>
-              </div>
-            </div>
-            {/* Real-world fix: quantity alone doesn't tell a manager how
-                much money is at stake. Deliberately labelled "estimated"
-                and caveated, never blended with the quantity tiles above
-                -- same "never invent/blend a value" discipline as every
-                other money figure in this module (see
-                getAutomaticLostSalesValue's own comment). */}
-            <div className="flex items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                <TrendingDown size={18} />
-              </div>
-              <div>
-                <p className="text-lg font-bold text-[#17251E]">{formatCurrencyAmount("USD", automaticValue.estimatedValue)}</p>
-                <p className="text-xs text-gray-500">
-                  Lost Value (current)
-                  {automaticValue.demandsWithoutEstimate > 0
-                    ? ` -- excludes ${automaticValue.demandsWithoutEstimate} demand(s) with no resolvable price`
-                    : ""}
-                </p>
-              </div>
-            </div>
-          </section>
+          <h2 className="text-sm font-bold text-[#17251E]">Shortage records, order by order</h2>
 
           <section className="flex flex-wrap items-center gap-2">
             <Link
-              href="/lost-sales"
+              href={`/lost-sales?${rangeQuery}`}
               className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${
                 !status ? "bg-[#173D2E] text-white" : "bg-white text-gray-500 border border-gray-200"
               }`}
@@ -193,8 +130,8 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
                 <TrendingDown size={28} className="mx-auto text-gray-300" />
                 <p className="mt-3 text-sm font-semibold text-gray-600">Nothing here</p>
                 <p className="mt-1 text-xs text-gray-500">
-                  No unfulfilled-demand records match this filter. A record is created automatically whenever an
-                  authorized picking session leaves part of an order unavailable.
+                  No shortage records match this filter. A record is created when an order is compared with its invoice and
+                  something ordered was not supplied.
                 </p>
               </div>
             ) : (

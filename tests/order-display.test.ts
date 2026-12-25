@@ -184,14 +184,15 @@ describe("invoice-aware effective status and next actions", () => {
   it("offers exactly the next button at each stage, invoice before dispatch", () => {
     const keys = (input: Parameters<typeof getOrderNextActions>[0]) => getOrderNextActions(input).map((a) => a.key);
     expect(keys({ ...base, invoiceState: "NONE" })).toEqual(["INVOICE"]);
-    expect(keys({ ...base, invoiceState: "PARTIAL" })).toEqual(["INVOICE", "DISPATCH"]);
-    expect(keys({ ...base, invoiceState: "FULL" })).toEqual(["DISPATCH"]);
+    expect(keys({ ...base, invoiceState: "PARTIAL" })).toEqual(["INVOICE", "DISPATCH", "COMPARE"]);
+    expect(keys({ ...base, invoiceState: "FULL" })).toEqual(["DISPATCH", "COMPARE"]);
+    expect(keys({ ...base, invoiceState: "FULL", compared: true })).toEqual(["DISPATCH"]);
     expect(keys({ ...base, invoiceState: "FULL", dispatchStatuses: ["DEPARTED"] })).toEqual(["RECORD_DELIVERY"]);
     expect(keys({ ...base, invoiceState: "FULL", dispatchStatuses: ["DELIVERED"] })).toEqual(["MARK_DONE"]);
     expect(keys({ ...base, invoiceState: "FULL", dispatchStatuses: ["DELIVERED"], completed: true })).toEqual([]);
-    // M57: a received order is sent to invoicing; an order still in legacy picking has no button here.
+    // M57: a received order is sent to invoicing; M58: an order left in picking is compared with its invoice.
     expect(keys({ status: "APPROVED", dispatchStatuses: [] })).toEqual(["SEND_TO_INVOICING"]);
-    expect(keys({ status: "PICKING", dispatchStatuses: [] })).toEqual([]);
+    expect(keys({ status: "PICKING", dispatchStatuses: [] })).toEqual(["COMPARE"]);
     // Delivered orders are read-only: no invoice/dispatch buttons, even a legacy one that was never invoiced.
     expect(keys({ ...base, invoiceState: "NONE", dispatchStatuses: ["DELIVERED"] })).toEqual(["MARK_DONE"]);
     expect(keys({ ...base, invoiceState: "NONE", dispatchStatuses: ["DEPARTED"] })).toEqual(["INVOICE", "RECORD_DELIVERY"]);

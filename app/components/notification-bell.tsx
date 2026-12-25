@@ -26,7 +26,7 @@ type NotificationRow = {
 
 const POLL_INTERVAL_MS = 30000;
 
-export default function NotificationBell() {
+export default function NotificationBell({ placement = "up" }: { placement?: "up" | "down" }) {
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
@@ -117,19 +117,19 @@ export default function NotificationBell() {
     <div className="relative" ref={containerRef}>
       <button
         onClick={toggleOpen}
-        aria-label="Notifications"
-        className="relative flex h-10 w-10 items-center justify-center rounded-lg text-white/60 transition hover:bg-white/[0.07] hover:text-white"
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+        className={`relative flex h-10 w-10 items-center justify-center rounded-lg transition hover:bg-white/[0.07] hover:text-white ${unreadCount > 0 ? "bg-white/10 text-white" : "text-white/70"}`}
       >
-        <Bell size={17} />
+        <Bell size={19} />
         {unreadCount > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D7F36B] px-1 text-[9px] font-bold text-[#10271F]">
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[11px] font-bold text-[#10271F] ring-2 ring-[#10271F]">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute bottom-[52px] left-0 z-20 w-80 overflow-hidden rounded-xl border border-white/10 bg-[#152E24] text-left shadow-lg">
+        <div className={`absolute z-20 w-80 overflow-hidden ${placement === "down" ? "-left-[200px] top-11" : "bottom-[52px] left-0"} rounded-xl border border-white/10 bg-[#152E24] text-left shadow-lg`}>
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
             <p className="text-xs font-semibold text-white">Notifications</p>
             {unreadCount > 0 && (

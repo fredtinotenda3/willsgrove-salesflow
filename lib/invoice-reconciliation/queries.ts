@@ -1,5 +1,6 @@
 import "server-only";
 import { invoiceCeilingByLine } from "@/lib/invoice-first/ceiling";
+import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { computeOrderLineReconciliation, type OrderLineInvoiceStatusValue } from "@/lib/invoice-reconciliation/reconcile";
@@ -506,7 +507,7 @@ export type CandidateOrderLineForMatching = {
  */
 export async function getCandidateOrderLinesForCustomer(customerId: string): Promise<CandidateOrderLineForMatching[]> {
   const orders = await prisma.customerOrder.findMany({
-    where: { customerId, status: "READY_TO_INVOICE" },
+    where: { customerId, status: { in: [...COMPARABLE_STATUSES] } },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,

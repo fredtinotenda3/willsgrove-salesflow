@@ -700,3 +700,19 @@ current page's link is scrolled into view. The non-functional "Sales Department 
 **Assumptions taken (not answered):** one "Send to invoicing" button prints both documents; only "not available
 when invoicing" becomes a lost sale (stock or quality — there is no separate quality reason); "delivered without a
 trip" records the method, date and who received it.
+
+## 18. Milestone 58 -- one comparison queue, price checks, and ordered / supplied / short by product
+
+No schema change and no data migration.
+
+- **Comparison replaces picking everywhere.** Every accepted order without `comparedAt` is "waiting for comparison"
+  (`uncomparedWhere`), including never-sent and left-in-picking orders. Confirming moves such an order to
+  `READY_TO_INVOICE` with a history row. `/fulfilment` redirects to `/invoicing`.
+- **Invoice matching.** An order not yet in `READY_TO_INVOICE` is a candidate only when the invoice names it (printed
+  reference, or the order a person chose at verification), so an unreferenced invoice cannot drift onto it.
+- **Price, unit and quantity are required** before send, handover or warehouse-form print (server enforced). Only a
+  price saved on the line counts; a price-list fallback does not.
+- **Product report** (`lib/reporting/supply-shortfall*`): one row per product, unit and currency. Supplied = matched,
+  non-cancelled SAP invoice lines; short = current shortage records; the rest is "not compared yet" or "neither
+  invoiced nor short". Credit notes are not deducted.
+- Director and management reports keep their earlier "awaiting fulfilment" and picking definitions.

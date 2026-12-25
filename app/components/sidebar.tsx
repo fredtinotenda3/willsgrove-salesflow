@@ -7,6 +7,7 @@ import {
   Activity,
   BadgeDollarSign,
   BarChart3,
+  BellRing,
   Boxes,
   Building2,
   ClipboardList,
@@ -164,6 +165,25 @@ export default function Sidebar() {
     };
   }, [pathname]);
 
+  // M58: how many portal orders wait to be accepted; checked on arrival and every minute.
+  const [portalWaiting, setPortalWaiting] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const check = () =>
+      fetch("/api/orders/summary", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!cancelled && typeof data.counts?.awaitingAcceptance === "number") setPortalWaiting(data.counts.awaitingAcceptance);
+        })
+        .catch(() => {});
+    check();
+    const interval = setInterval(check, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [pathname]);
+
   const drawerVisible = isDesktop || mobileNavOpen;
 
   // The whole menu is one scroll column: bring the current page's link into view on arrival (it may sit low down).
@@ -249,6 +269,12 @@ export default function Sidebar() {
           <p className="text-[15px] font-bold leading-tight tracking-tight">Willsgrove</p>
           <p className="text-[10px] font-medium tracking-[0.13em] text-white/50">SALESFLOW</p>
         </div>
+        {/* M58: the bell sits in the pinned row, where it is always on screen. */}
+        {!showCollapsed && (
+          <div className="ml-auto">
+            <NotificationBell placement="down" />
+          </div>
+        )}
       </div>
 
       {/* M57: ONE scrollable column -- search, every section and the account controls scroll together, so the menu
@@ -261,6 +287,22 @@ export default function Sidebar() {
         {!showCollapsed && (
           <div className="px-4 pt-4">
             <SidebarSearch />
+          </div>
+        )}
+
+        {portalWaiting > 0 && (
+          <div className="px-3 pt-3">
+            {/* A full navigation, so the Orders page reads the view from the address even when it is already open. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- deliberate, see above */}
+            <a
+              href="/orders?view=AWAITING_ACCEPTANCE"
+              aria-label={`${portalWaiting} portal orders awaiting acceptance`}
+              className="sf-collapse-center flex items-center gap-2 rounded-lg bg-orange-500 px-3 py-2.5 text-[13px] font-bold text-[#10271F] hover:bg-orange-400"
+            >
+              <BellRing size={17} className="shrink-0" aria-hidden />
+              <span className="sf-label flex-1">Portal orders to accept</span>
+              <span className="rounded-full bg-[#10271F] px-2 text-[11px] text-white">{portalWaiting}</span>
+            </a>
           </div>
         )}
 
@@ -364,9 +406,11 @@ export default function Sidebar() {
             <span className="sf-label">Collapse</span>
           </button>
 
-        <div className="flex items-center gap-1">
-          <NotificationBell />
-        </div>
+        {showCollapsed && (
+          <div className="flex justify-center">
+            <NotificationBell />
+          </div>
+        )}
 
         {menuOpen && (
           <div className="absolute bottom-[72px] left-4 right-4 z-10 overflow-hidden rounded-xl border border-white/10 bg-[#152E24] shadow-lg">

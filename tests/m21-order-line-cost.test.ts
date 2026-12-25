@@ -138,8 +138,10 @@ describe("editing a line's cost on the order page", () => {
     expect(lib).toMatch(/where: \{ id: lineId, orderId \}/);
   });
   it("the order page shows the editable cells only to users with the prices permission", () => {
-    const page = readFileSync("app/orders/[id]/page.tsx", "utf8");
-    expect(page).toMatch(/\{canSeeCosts && \(\s*<LineCostCells/);
+    // M58: the lines table is its own component; the page passes it the server-side permission.
+    const sheet = readFileSync("app/orders/[id]/order-lines-sheet.tsx", "utf8");
+    expect(sheet).toMatch(/\{canSeeCosts && \(\s*<LineCostCells/);
+    expect(readFileSync("app/orders/[id]/page.tsx", "utf8")).toMatch(/<OrderLinesSheet [^>]*canSeeCosts=\{canSeeCosts\}/);
   });
 });
 

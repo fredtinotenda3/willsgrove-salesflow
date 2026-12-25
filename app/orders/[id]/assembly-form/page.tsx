@@ -1,4 +1,6 @@
 import { redirect, notFound } from "next/navigation";
+import Link from "next/link";
+import { orderPriceBlockers } from "@/lib/invoice-first/send";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getOrderById } from "@/lib/order-queries";
 import { isValidId } from "@/lib/http";
@@ -69,6 +71,26 @@ export default async function AssemblyFormPage({ params }: RouteParams) {
   }
   if (NOT_ASSEMBLABLE_STATUSES.has(order.status) || order.lines.length === 0) {
     notFound();
+  }
+
+  // M58: the form is not printed while a line has no price or unit -- say which, and where to fix it.
+  const blockers = await orderPriceBlockers(id);
+  if (blockers && blockers.length > 0) {
+    return (
+      <main className="mx-auto max-w-xl p-8">
+        <div role="alert" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-6 text-sm text-amber-950">
+          <h1 className="text-base font-bold">{order.reference} cannot be printed yet</h1>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {blockers.map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
+          <Link href={`/orders/${order.id}`} className="mt-4 inline-flex rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white">
+            Open the order
+          </Link>
+        </div>
+      </main>
+    );
   }
 
   const customerName = order.customer?.name ?? "Unknown customer";

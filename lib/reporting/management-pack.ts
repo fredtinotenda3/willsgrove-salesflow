@@ -51,7 +51,7 @@ function toPackKpi(current: DashboardKpi, prior: DashboardKpi | undefined): Pack
 }
 
 /** KPIs that describe a point-in-time position rather than the period, so a "previous period" value would be misleading. */
-const POINT_IN_TIME_KPI_IDS = new Set(["ordersAwaitingFulfilment", "openInvoiceClaims", "claimsFinancialExposure"]);
+const POINT_IN_TIME_KPI_IDS = new Set(["ordersAwaitingComparison", "openInvoiceClaims", "claimsFinancialExposure"]);
 
 export async function getManagementPack(viewerId: string, viewerRole: string, period: PackPeriod): Promise<ManagementPack> {
   const base = baseFilters();

@@ -4,18 +4,21 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { type ActionQueueItem, type ActionQueueSeverity, type OperationalDashboard } from "@/lib/reporting/operational-dashboard";
 import { getDecisionDashboard, type DashboardKpi } from "@/lib/reporting/decision-dashboard";
-import { RequestedVsUnavailableTrendChart, EstimatedLostValueTrendChart } from "@/components/charts/lost-sales-trend";
 import { EarnedVsLostChart } from "@/components/charts/earned-vs-lost";
 import { ChartInsight } from "@/components/charts/chart-insight";
 import { getEarnedVsLost } from "@/lib/reporting/earned-vs-lost";
-import { dashboardTrendInsight, earnedVsLostInsight } from "@/lib/lost-sales/insights";
+import { earnedVsLostInsight } from "@/lib/lost-sales/insights";
 import { listOrders } from "@/lib/order-queries";
 import { getEffectiveOrderStatus, formatOrderDate, formatOrderAmountWithEstimate, initialsFor, avatarColorFor } from "@/lib/order-display";
 import type { ReportFilters } from "@/lib/reporting/types";
 import Sidebar from "./components/sidebar";
+import SupplyShortfallTable from "./components/supply-shortfall-table";
+import PortalOrdersAlert from "./components/portal-orders-alert";
+import { getSupplyShortfall, harareWindow } from "@/lib/reporting/supply-shortfall";
+import { getOrderStageCounts } from "@/lib/order-queries";
 import { Button } from "@/components/ui/button";
 
-import { Search, Plus, ShoppingCart, Clock3, Truck, MoreHorizontal, ChevronDown, ArrowRight, AlertTriangle, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Minus, Gauge, Receipt, Wallet } from "lucide-react";
+import { Search, Plus, ShoppingCart, Clock3, Truck, MoreHorizontal, ChevronDown, ArrowRight, AlertTriangle, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Minus, Receipt, Wallet } from "lucide-react";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 
 // Cache Components (next.config.ts: cacheComponents: true) can't prerender
@@ -46,8 +49,7 @@ export const instant = false;
 const KPI_ICONS: Record<string, { icon: typeof ShoppingCart; bg: string; color: string }> = {
   ordersReceived: { icon: ShoppingCart, bg: "bg-blue-50", color: "text-blue-600" },
   orderApprovalRate: { icon: CheckCircle2, bg: "bg-indigo-50", color: "text-indigo-600" },
-  pickingAvailabilityRate: { icon: Gauge, bg: "bg-purple-50", color: "text-purple-600" },
-  ordersAwaitingFulfilment: { icon: Clock3, bg: "bg-amber-50", color: "text-amber-600" },
+  ordersAwaitingComparison: { icon: Clock3, bg: "bg-amber-50", color: "text-amber-600" },
   deliveryAcceptanceRate: { icon: Truck, bg: "bg-green-50", color: "text-green-600" },
   openInvoiceClaims: { icon: Receipt, bg: "bg-rose-50", color: "text-rose-600" },
   claimsFinancialExposure: { icon: Wallet, bg: "bg-orange-50", color: "text-orange-600" },
@@ -118,7 +120,7 @@ const PIPELINE_STAGES: { key: keyof OperationalDashboard["snapshot"]; name: stri
   { key: "ordersReceived", name: "Received", color: "bg-blue-500" },
   { key: "ordersAwaitingApproval", name: "Awaiting Approval", color: "bg-amber-500" },
   { key: "ordersApproved", name: "Approved", color: "bg-indigo-500" },
-  { key: "ordersAwaitingFulfilment", name: "Awaiting Fulfilment", color: "bg-purple-500" },
+  { key: "ordersAwaitingComparison", name: "Waiting for comparison", color: "bg-purple-500" },
   { key: "ordersDispatched", name: "Dispatched", color: "bg-orange-500" },
   { key: "ordersDelivered", name: "Delivered", color: "bg-green-500" },
 ];
@@ -221,11 +223,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const earnedPeriod: "day" | "week" | "month" = rawPeriod === "week" || rawPeriod === "month" ? rawPeriod : "day";
   const canSeeMoney = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
 
-  const [dashboard, recentOrders, earnedVsLost] = await Promise.all([
+  const [dashboard, recentOrders, earnedVsLost, supply, stageCounts] = await Promise.all([
     getDecisionDashboard(user.id, user.role, filters),
     listOrders({ search: "", status: null, includeDemo: false, page: 1, pageSize: 5 }),
     // Money figures follow the dashboard's existing rule: management roles only.
     canSeeMoney ? getEarnedVsLost({ ...earnedVsLostWindow(earnedPeriod), period: earnedPeriod }) : Promise.resolve(null),
+    getSupplyShortfall(harareWindow(30)),
+    getOrderStageCounts(),
   ]);
 
   // Role-based access (spec section 3 / lib/reporting/access.ts's own
@@ -237,7 +241,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   // page/route enforces its own access independently (see that file's
   // comment for why).
   const isManagement = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
-  const visibleKpis: DashboardKpi[] = dashboard.kpis.filter((kpi) => kpi.visibility === "all" || isManagement);
+  const visibleKpis: DashboardKpi[] = dashboard.kpis.filter((kpi) => (kpi.visibility === "all" || isManagement) && kpi.id !== "pickingAvailabilityRate");
   const pipelineMax = Math.max(1, ...PIPELINE_STAGES.map((stage) => dashboard.snapshot[stage.key]));
 
   return (
@@ -290,6 +294,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         {/* Dashboard content */}
         <div className="space-y-7 p-8">
 
+          <PortalOrdersAlert count={stageCounts.awaitingAcceptance} />
+
           {/* Welcome section */}
           <section className="flex items-center justify-between gap-5">
 
@@ -339,25 +345,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             </div>
           </section>
 
-          {/* Trends: reuses the exact same lost-sales trend charts and data
-              as /lost-sales/analytics (components/charts/lost-sales-trend.tsx) --
-              never a second, re-derived implementation of the same chart. */}
-          <section className="grid grid-cols-2 gap-5">
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
-              <SectionHeading
-                title="Requested vs. Unavailable (trend)"
-                description="Daily demand vs. shortage quantity, trailing 30 days"
-                action="Full analytics"
-                actionHref="/lost-sales/analytics"
-              />
-              <RequestedVsUnavailableTrendChart data={dashboard.trend} />
-              <ChartInsight insight={dashboardTrendInsight(dashboard.trend)} />
-            </div>
+          {/* M58: what we supplied, against what we failed to supply. */}
             {earnedVsLost ? (
               <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
                 <SectionHeading
-                  title="Money we get vs. lost sales"
-                  description={`Invoiced (SAP) vs. estimated and confirmed lost sales, ${earnedPeriod === "day" ? "daily, last 30 days" : earnedPeriod === "week" ? "weekly, last 12 weeks" : "monthly, last 6 months"}`}
+                  title="Sales we got vs. sales we lost"
+                  description={`Invoiced in SAP against what was ordered but not supplied, ${earnedPeriod === "day" ? "daily, last 30 days" : earnedPeriod === "week" ? "weekly, last 12 weeks" : "monthly, last 6 months"}`}
                   action="Full analytics"
                   actionHref="/lost-sales/analytics"
                 />
@@ -373,20 +366,21 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                     </Link>
                   ))}
                 </div>
-                <EarnedVsLostChart series={earnedVsLost.series} height={200} />
+                <EarnedVsLostChart series={earnedVsLost.series} height={260} />
                 <ChartInsight insight={earnedVsLostInsight(earnedVsLost.series.map((s) => s.totals))} />
               </div>
-            ) : (
-              <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
-                <SectionHeading
-                  title="Requested vs. Unavailable value (trend)"
-                  description="Order-line Total (Amount) for requested vs. lost quantity by day, trailing 30 days"
-                  action="Full analytics"
-                  actionHref="/lost-sales/analytics"
-                />
-                <EstimatedLostValueTrendChart data={dashboard.trend} />
-              </div>
-            )}
+            ) : null}
+
+          <section className="rounded-xl border border-[#E8EBE6] bg-white">
+            <div className="px-6 pt-5">
+              <SectionHeading
+                title="Supplied vs. short, by product"
+                description={`Orders from the last 30 days: the ${Math.min(10, supply.rows.length)} products losing the most sales`}
+                action="All products"
+                actionHref="/lost-sales"
+              />
+            </div>
+            <SupplyShortfallTable rows={supply.rows.slice(0, 10)} totals={[]} showMoney={canSeeMoney} caption="Products with the most lost sales in the last 30 days" />
           </section>
 
           {/* Pipeline and exceptions */}

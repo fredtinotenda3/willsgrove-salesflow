@@ -16,7 +16,7 @@ export const KPI_POLARITY: Record<string, KpiPolarity> = {
   orderApprovalRate: "up-good",
   pickingAvailabilityRate: "up-good",
   deliveryAcceptanceRate: "up-good",
-  ordersAwaitingFulfilment: "down-good",
+  ordersAwaitingComparison: "down-good",
   openInvoiceClaims: "down-good",
   claimsFinancialExposure: "down-good",
   estimatedLostSalesValue: "down-good",

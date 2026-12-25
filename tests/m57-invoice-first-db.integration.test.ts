@@ -152,10 +152,9 @@ describe.skipIf(!RUN)("M57 invoice-first flow on the database", () => {
     expect(f?.basis).toBe("AWAITING_COMPARISON");
     expect(f?.lines.map((l) => l.dispatchableQuantity)).toEqual(["0", "0", "0"]);
 
-    const { listInvoicingQueue } = await import("@/lib/invoice-first/compare");
-    const q = await listInvoicingQueue(false);
-    expect(q.awaitingInvoice.map((r) => r.orderId)).toContain(orderId);
-    expect(q.awaitingComparison.map((r) => r.orderId)).not.toContain(orderId);
+    const { listComparisonQueue } = await import("@/lib/invoice-first/compare");
+    const q = await listComparisonQueue(false);
+    expect(q.rows.find((r) => r.orderId === orderId)?.stage).toBe("WAITING_FOR_INVOICE");
   });
 
   it("compares with the invoice: a line left off is a difference, never 'not picked'", async () => {
@@ -164,10 +163,10 @@ describe.skipIf(!RUN)("M57 invoice-first flow on the database", () => {
     const c = (await loadOrderComparison(orderId))!;
     expect(c.lines.map((l) => `${l.status}:${l.invoiceGap}`)).toEqual(["FULLY_INVOICED:0", "UNEXPLAINED:5", "UNEXPLAINED:25"]);
 
-    const { listInvoicingQueue, confirmComparison } = await import("@/lib/invoice-first/compare");
-    const q = await listInvoicingQueue(false);
-    const row = q.awaitingComparison.find((r) => r.orderId === orderId);
-    expect(row).toMatchObject({ invoiceNumbers: [`${TAG}-1`], needsAttention: 2 });
+    const { listComparisonQueue, confirmComparison } = await import("@/lib/invoice-first/compare");
+    const q = await listComparisonQueue(false);
+    const row = q.rows.find((r) => r.orderId === orderId);
+    expect(row).toMatchObject({ stage: "READY_TO_COMPARE", invoiceNumbers: [`${TAG}-1`], needsAttention: 2 });
 
     const blocked = await confirmComparison(orderId, admin());
     expect(blocked).toMatchObject({ ok: false, status: 409 });

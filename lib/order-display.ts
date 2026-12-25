@@ -173,6 +173,8 @@ const RECEIVED_STAGE: ReadonlySet<string> = new Set(["RECEIVED", "PENDING_VERIFI
 export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "NONE", completed = false, sentToInvoicing = false, compared = false }: EffectiveOrderStatusInput): OrderNextAction[] {
   // M57: a received order goes to invoicing (warehouse form + SAP handover printed together). Picking is no longer offered.
   if (RECEIVED_STAGE.has(String(status))) return [{ key: "SEND_TO_INVOICING", label: "Send to invoicing" }];
+  // M58: an order left in picking is finished by comparing it with its SAP invoice.
+  if (status === "PICKING") return [{ key: "COMPARE", label: "Compare with invoice" }];
   if (status !== "READY_TO_INVOICE" || completed) return [];
 
   // A cancelled dispatch is not part of the order's delivery any more: ignoring it stops an order whose only live
@@ -205,6 +207,8 @@ export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "
 
   if (departedNotDelivered) actions.push({ key: "RECORD_DELIVERY", label: "Record delivery" });
   else if (invoiceState !== "NONE") actions.push({ key: "DISPATCH", label: hasPlanned ? "Open dispatch" : "Dispatch" });
+  // M58: an order picked before comparison existed is still waiting to be compared.
+  if (invoiceState !== "NONE" && !compared && !departedNotDelivered) actions.push({ key: "COMPARE", label: "Compare with invoice" });
   return actions;
 }
 

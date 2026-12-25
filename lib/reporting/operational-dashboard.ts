@@ -1,4 +1,5 @@
 import "server-only";
+import { countAwaitingComparison } from "@/lib/invoice-first/compare";
 import { prisma } from "@/lib/prisma";
 import { getQuotationDashboardCounts } from "@/lib/quotations/queries";
 import { getApprovalDashboard } from "@/lib/approvals/queries";
@@ -55,7 +56,7 @@ export type OperationalDashboard = {
     ordersReceived: number;
     ordersAwaitingApproval: number;
     ordersApproved: number;
-    ordersAwaitingFulfilment: number;
+    ordersAwaitingComparison: number;
     ordersDispatched: number;
     ordersDelivered: number;
     openInvoiceClaims: number;
@@ -73,11 +74,8 @@ export async function getOperationalDashboard(viewerId: string, viewerRole: stri
     ordersReceived,
     ordersAwaitingApproval,
     ordersApproved,
-    // "Awaiting fulfilment" corrected: APPROVED/PICKING orders with no
-    // DispatchRecord that has actually DEPARTED or DELIVERED yet --
-    // replaces app/page.tsx's old proxy (APPROVED && handedToSapAt is
-    // null), which measured SAP handover timing, not fulfilment.
-    ordersAwaitingFulfilment,
+    // M58: comparison replaced picking, so the live backlog is orders not yet compared with their SAP invoice.
+    ordersAwaitingComparison,
     ordersDispatched,
     ordersDelivered,
     openInvoiceClaims,
@@ -89,9 +87,7 @@ export async function getOperationalDashboard(viewerId: string, viewerRole: stri
     prisma.customerOrder.count({ where: { ...demoWhere, status: "RECEIVED" } }),
     prisma.customerOrder.count({ where: { ...demoWhere, status: "READY_FOR_APPROVAL" } }),
     prisma.customerOrder.count({ where: { ...demoWhere, status: "APPROVED" } }),
-    prisma.customerOrder.count({
-      where: { ...demoWhere, status: { in: ["APPROVED", "PICKING"] }, dispatchRecords: { none: { status: { in: ["DEPARTED", "DELIVERED"] } } } },
-    }),
+    countAwaitingComparison(filters.includeDemo),
     prisma.customerOrder.count({ where: { ...demoWhere, dispatchRecords: { some: { status: { in: ["DEPARTED", "DELIVERED"] } } } } }),
     prisma.customerOrder.count({ where: { ...demoWhere, dispatchRecords: { some: { deliveryRecord: { isNot: null } } } } }),
     prisma.invoiceClaim.count({ where: { ...demoWhere, status: { in: ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION"] } } }),
@@ -122,10 +118,10 @@ export async function getOperationalDashboard(viewerId: string, viewerRole: stri
       drillDown: { label: "Review inbox", href: "/communications/inbox" },
     },
     {
-      label: "Orders awaiting fulfilment",
-      count: ordersAwaitingFulfilment,
-      severity: ordersAwaitingFulfilment > 0 ? "attention" : "info",
-      drillDown: { label: "View orders awaiting fulfilment", href: "/fulfilment" },
+      label: "Orders waiting for comparison",
+      count: ordersAwaitingComparison,
+      severity: ordersAwaitingComparison > 0 ? "attention" : "info",
+      drillDown: { label: "Compare orders with their invoices", href: "/invoicing" },
     },
     {
       label: "Open invoice claims",
@@ -156,7 +152,7 @@ export async function getOperationalDashboard(viewerId: string, viewerRole: stri
       ordersReceived,
       ordersAwaitingApproval,
       ordersApproved,
-      ordersAwaitingFulfilment,
+      ordersAwaitingComparison,
       ordersDispatched,
       ordersDelivered,
       openInvoiceClaims,

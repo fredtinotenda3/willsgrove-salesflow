@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { isValidId } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
@@ -12,7 +12,6 @@ import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
 import { confirmBlockers } from "@/lib/invoice-first/compare";
 import { LOST_SALE_REASONS } from "@/lib/invoice-first/core";
 import { InvoiceComparisonPanel } from "@/components/invoice-differences/comparison-panel";
-import { SendToInvoicingButton } from "@/components/invoice-first/send-to-invoicing-button";
 import Sidebar from "../../components/sidebar";
 import { ConfirmComparison } from "./confirm-comparison";
 
@@ -33,14 +32,13 @@ export default async function CompareOrderPage({ params }: RouteParams) {
   const [order, comparison, canExplain] = await Promise.all([
     prisma.customerOrder.findUnique({
       where: { id },
-      select: { id: true, reference: true, status: true, customerPoReference: true, requestedDeliveryDate: true, customer: { select: { name: true } }, comparedBy: { select: { name: true } } },
+      select: { id: true, reference: true, customerPoReference: true, requestedDeliveryDate: true, customer: { select: { name: true } }, comparedBy: { select: { name: true } } },
     }),
     loadOrderComparison(id),
     mayVerifyInvoices(user),
   ]);
   if (!order || !comparison) notFound();
   const blockers = confirmBlockers(comparison);
-  const sent = comparison.sentToInvoicingAt !== null;
   const lostSaleLines = comparison.lines
     .filter((l) => l.status === "EXPLAINED" && l.latest && LOST_SALE_REASONS.has(l.latest.reason) && scaled(l.invoiceGap) > BigInt(0))
     .map((l) => `#${l.lineNumber} ${l.description}: ${Number(l.invoiceGap).toLocaleString("en-GB", { maximumFractionDigits: 4 })} ${l.unit ?? ""}`.trim());
@@ -51,7 +49,7 @@ export default async function CompareOrderPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Fulfil", "Invoicing & comparison", order.reference]} />
+            <Trail parts={["Fulfil", "Waiting for comparison", order.reference]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Compare {order.reference} with its SAP invoice</h2>
           </div>
         </header>
@@ -66,12 +64,7 @@ export default async function CompareOrderPage({ params }: RouteParams) {
             <Link href="/invoicing" className="font-semibold text-[#173D2E] hover:underline">Back to the list</Link>
           </p>
 
-          {!sent ? (
-            <section className="flex items-start gap-2 rounded-xl border border-[#E8EBE6] bg-white p-5 text-sm text-[#17251E]">
-              <Clock size={16} className="mt-0.5 text-[#5E6B63]" aria-hidden />
-              <p>This order has not been sent to invoicing{order.status === "READY_TO_INVOICE" ? " (it was picked before the invoice comparison existed; its invoice is checked on the order page)" : ""}.</p>
-            </section>
-          ) : comparison.comparedAt ? (
+          {comparison.comparedAt ? (
             <section className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900">
               <CheckCircle2 size={16} className="mt-0.5" aria-hidden />
               <p>
@@ -85,7 +78,6 @@ export default async function CompareOrderPage({ params }: RouteParams) {
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
                 <ul className="space-y-0.5">{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
               </div>
-              {!comparison.hasInvoice ? <SendToInvoicingButton orderId={order.id} mode="reprint" className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9E2D3] bg-white px-4 py-2 text-xs font-semibold text-[#173D2E]" /> : null}
             </section>
           ) : (
             <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D9E2D3] bg-[#F7FAF4] p-5">

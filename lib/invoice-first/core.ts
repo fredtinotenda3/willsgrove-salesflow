@@ -40,8 +40,29 @@ export function coveredQuantity(basis: DispatchBasis, picked: bigint, invoiced: 
   return invoiced < picked ? invoiced : picked;
 }
 
-/** Order statuses from which an order can be sent to invoicing (received, not picked, not closed). */
-export const SENDABLE_STATUSES: ReadonlySet<string> = new Set(["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED"]);
+/** Order statuses from which an order can be sent to invoicing (received or left in picking, not yet at invoicing, not closed). */
+export const SENDABLE_STATUSES: ReadonlySet<string> = new Set(["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING"]);
+
+/**
+ * M58 -- every order still waiting to be compared with its SAP invoice, whatever stage it had reached before
+ * comparison replaced picking. Comparison can be confirmed for any of them once an invoice is on file.
+ * Not here: drafts, portal orders nobody has accepted, and cancelled or rejected orders.
+ */
+export const COMPARABLE_STATUSES = ["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING", "READY_TO_INVOICE"] as const;
+
+/** Problems with the prices and units of an order's lines, in words. Nothing may be sent or printed until none remain. */
+export function priceAndUnitBlockers(lines: readonly { lineNumber: number; unit: string | null; quantity: string | null; unitPrice: string | null }[]): string[] {
+  const numbers = (list: number[]) => `line${list.length === 1 ? "" : "s"} ${list.map((n) => `#${n}`).join(", ")}`;
+  const positive = (v: string | null) => v !== null && Number(v) > 0;
+  const out: string[] = [];
+  const price = lines.filter((l) => !positive(l.unitPrice)).map((l) => l.lineNumber);
+  const unit = lines.filter((l) => !l.unit || l.unit.trim() === "").map((l) => l.lineNumber);
+  const qty = lines.filter((l) => !positive(l.quantity)).map((l) => l.lineNumber);
+  if (price.length > 0) out.push(`Enter the unit price on ${numbers(price)}.`);
+  if (unit.length > 0) out.push(`Enter the unit on ${numbers(unit)}.`);
+  if (qty.length > 0) out.push(`Enter a quantity above zero on ${numbers(qty)}.`);
+  return out;
+}
 
 export type InvoiceFirstStage = "NOT_SENT" | "AWAITING_INVOICE" | "AWAITING_COMPARISON" | "COMPARED";
 

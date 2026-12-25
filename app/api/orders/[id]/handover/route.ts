@@ -1,3 +1,4 @@
+import { orderPriceBlockers } from "@/lib/invoice-first/send";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { isValidId, readJsonObject } from "@/lib/http";
@@ -72,6 +73,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return Response.json({ success: false, message: "Only a sales manager, an administrator or a user allowed to manage prices can include buying costs." }, { status: 403 });
     }
     const includeCost = maySeeCosts && parsed.data.includeCost !== false;
+
+    // M58: nothing is printed or handed to invoicing while a line has no price or unit.
+    const blockers = await orderPriceBlockers(id);
+    if (blockers && blockers.length > 0) {
+      return Response.json({ success: false, message: blockers.join(" ") }, { status: 409 });
+    }
 
     const result = await generateHandover(id, user.id, parsed.data.format, { includeCost });
     if (!result.ok) {

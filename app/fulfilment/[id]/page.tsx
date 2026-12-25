@@ -15,7 +15,6 @@ import { INVOICE_RECONCILIATION_STATUS_LABELS, INVOICE_RECONCILIATION_STATUS_STY
 import { UNFULFILLED_DEMAND_STATUS_LABELS, UNFULFILLED_DEMAND_STATUS_STYLES } from "@/lib/lost-sales/display";
 import { ArrowLeft, ArrowUpRight, ExternalLink, Ban, Receipt, PackageCheck, TrendingDown } from "lucide-react";
 import PickingPanel from "./picking-panel";
-import { SENDABLE_STATUSES } from "@/lib/invoice-first/core";
 import { Scale } from "lucide-react";
 import DispatchPanel from "./dispatch-panel";
 
@@ -59,7 +58,8 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
   // status -- see lib/order-display.ts's getEffectiveOrderStatus.
   const { label: statusLabel, style: statusStyle } = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed, sentToInvoicing: order.sentToInvoicing, compared: order.compared });
   // M57: an order still waiting to be sent, or sent to invoicing, is never picked here -- the invoice comparison replaced it.
-  const invoiceFirst = order.sentToInvoicing || (SENDABLE_STATUSES.has(order.status) && order.pickingSessions.length === 0);
+  // M58: picking is retired. Only an order already picked (and waiting at Ready to Invoice) still shows its picking record.
+  const invoiceFirst = order.sentToInvoicing || order.status !== "READY_TO_INVOICE";
   const canAuthorize = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
   const notPickable = NOT_PICKABLE_STATUSES.has(order.status);
 
@@ -86,14 +86,14 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
             <nav aria-label="Breadcrumb" className="text-xs text-gray-500">
               <Link href="/" className="hover:text-[#173D2E] hover:underline">Workspace</Link>
               {" / "}
-              <Link href="/fulfilment" className="hover:text-[#173D2E] hover:underline">Picking &amp; Fulfilment</Link>
+              <Link href="/dispatch-list" className="hover:text-[#173D2E] hover:underline">Ready to dispatch</Link>
               {" / "}
               <span className="text-gray-500">{order.reference}</span>
             </nav>
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{order.reference}</h2>
           </div>
           <Link
-            href="/fulfilment"
+            href="/dispatch-list"
             className="flex items-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
           >
             <ArrowLeft size={15} />

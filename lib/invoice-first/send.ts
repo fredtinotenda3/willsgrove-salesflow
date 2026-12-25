@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { generateHandover, type GenerateHandoverResult } from "@/lib/handover/generate-handover";
-import { SENDABLE_STATUSES } from "./core";
+import { priceAndUnitBlockers, SENDABLE_STATUSES } from "./core";
 
 /**
  * Milestone 57 -- "Send to invoicing". Replaces starting picking.
@@ -22,11 +22,41 @@ export type SendToInvoicingResult =
   | { ok: true; alreadySent: boolean; handover: Extract<GenerateHandoverResult, { ok: true }>["handover"] | null; handoverError: string | null }
   | Fail;
 
+type SendLine = { lineNumber: number; productId: string | null; sapItemCodeSnapshot: string | null; unit: string | null; quantity: string | null; unitPrice: string | null };
+
+/** What the checks need from an order line, in one place so the send, print and handover paths cannot drift. */
+export const SEND_LINE_SELECT = { lineNumber: true, productId: true, sapItemCodeSnapshot: true, requestedUnitCode: true, requestedQuantity: true, customerUnitPrice: true, approvedUnitPrice: true } as const;
+
+export function toSendLine(l: {
+  lineNumber: number;
+  productId: string | null;
+  sapItemCodeSnapshot: string | null;
+  requestedUnitCode: string | null;
+  requestedQuantity: { toString(): string } | null;
+  customerUnitPrice: { toString(): string } | null;
+  approvedUnitPrice: { toString(): string } | null;
+}): SendLine {
+  return {
+    lineNumber: l.lineNumber,
+    productId: l.productId,
+    sapItemCodeSnapshot: l.sapItemCodeSnapshot,
+    unit: l.requestedUnitCode,
+    quantity: l.requestedQuantity?.toString() ?? null,
+    unitPrice: (l.approvedUnitPrice ?? l.customerUnitPrice)?.toString() ?? null,
+  };
+}
+
+/** Price, unit and quantity problems of a stored order; checked before anything is printed. Null = order not found. */
+export async function orderPriceBlockers(orderId: string): Promise<string[] | null> {
+  const order = await prisma.customerOrder.findUnique({ where: { id: orderId }, select: { lines: { orderBy: { lineNumber: "asc" }, select: SEND_LINE_SELECT } } });
+  return order ? priceAndUnitBlockers(order.lines.map(toSendLine)) : null;
+}
+
 /** Problems that stop an order being sent, in words. Pure over the facts given. */
 export function sendBlockers(order: {
   status: string;
   customerPoReference: string | null;
-  lines: { lineNumber: number; productId: string | null; sapItemCodeSnapshot: string | null }[];
+  lines: SendLine[];
 }): string[] {
   const problems: string[] = [];
   if (order.status === "AWAITING_ACCEPTANCE") problems.push("This order came from the customer portal and has not been accepted yet.");
@@ -37,6 +67,7 @@ export function sendBlockers(order: {
   if (order.lines.length === 0) problems.push("This order has no lines.");
   const unmatched = order.lines.filter((l) => !l.productId && !l.sapItemCodeSnapshot).map((l) => l.lineNumber);
   if (unmatched.length > 0) problems.push(`Choose the SAP product for line${unmatched.length === 1 ? "" : "s"} ${unmatched.map((n) => `#${n}`).join(", ")} first.`);
+  problems.push(...priceAndUnitBlockers(order.lines));
   return problems;
 }
 
@@ -51,18 +82,17 @@ export async function sendToInvoicing(orderId: string, actor: Actor, opts: { inc
         customerPoReference: true,
         sentToInvoicingAt: true,
         comparedAt: true,
-        lines: { select: { lineNumber: true, productId: true, sapItemCodeSnapshot: true } },
-        pickingSessions: { select: { id: true }, take: 1 },
+        lines: { select: SEND_LINE_SELECT },
       },
     });
     if (!order) return { ok: false as const, status: 404, message: "Order not found." };
     if (order.comparedAt) return { ok: false as const, status: 409, message: "This order was already compared with its invoice; the forms can no longer be reprinted from here." };
-    // Already sent: this is a reprint. Nothing about the order changes.
-    if (order.sentToInvoicingAt) return { ok: true as const, alreadySent: true };
-    if (order.status === "READY_TO_INVOICE" || order.pickingSessions.length > 0) {
-      return { ok: false as const, status: 409, message: "This order went through picking before invoice-first was switched on. Finish it from Picking & Fulfilment." };
+    const problems = sendBlockers({ ...order, lines: order.lines.map(toSendLine) });
+    // Already sent: this is a reprint. Nothing about the order changes, but a price removed since sending still blocks it.
+    if (order.sentToInvoicingAt) return problems.length > 0 ? { ok: false as const, status: 409, message: problems.join(" ") } : { ok: true as const, alreadySent: true };
+    if (order.status === "READY_TO_INVOICE") {
+      return { ok: false as const, status: 409, message: "This order was picked before comparison replaced picking. Compare it with its SAP invoice from Waiting for comparison." };
     }
-    const problems = sendBlockers(order);
     if (problems.length > 0) return { ok: false as const, status: 409, message: problems.join(" ") };
 
     const now = new Date();

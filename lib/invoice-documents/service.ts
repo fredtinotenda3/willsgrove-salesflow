@@ -1,4 +1,5 @@
 import "server-only";
+import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -342,10 +343,10 @@ export async function verifyInvoiceDocument(docId: string, input: VerifyInput, a
       });
     }
 
-    // Lines are matched only to the order the person chose, and only once that order's picking is authorised
-    // (READY_TO_INVOICE): an invoice for an order still being picked stays for reconciliation by hand.
+    // Lines are matched only to the order the person chose. M58: that includes an order not yet sent or left in
+    // picking, because comparison replaced picking.
     let matchedLines = 0;
-    if (order && order.status === "READY_TO_INVOICE") {
+    if (order && (COMPARABLE_STATUSES as readonly string[]).includes(order.status)) {
       matchedLines = (await runAutoMatchForInvoice(tx, invoice.id, actor.id, order.reference)).matchedCount;
     }
     await recomputeInvoiceHeaderStatus(tx, invoice.id);

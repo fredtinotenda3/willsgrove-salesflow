@@ -1,11 +1,12 @@
 import { loadOrderProgress, loadSingleOrderProgress } from "@/lib/order-progress";
+import { uncomparedWhere } from "@/lib/invoice-first/compare";
 import { Prisma, OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { computeOrderPricing, describePricingGaps, resolveVatRatePercent } from "@/lib/order-pricing";
 import { loadTaxRatesByCode, resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
 import { loadDispatchAssignmentHistory } from "@/lib/fulfilment/assignment-history-queries";
 import { isOrderView, type OrderView } from "@/lib/order-views";
-import { DISPATCHED_NOT_DELIVERED, IN_PICKING, orderViewWhere } from "@/lib/order-stage-where";
+import { DISPATCHED_NOT_DELIVERED, orderViewWhere } from "@/lib/order-stage-where";
 
 export const ORDER_DEFAULT_PAGE_SIZE = 10;
 export const ORDER_MAX_PAGE_SIZE = 100;
@@ -205,15 +206,16 @@ const EXCLUDE_DELIVERED_ORDERS: Prisma.CustomerOrderWhereInput = {
 export async function getOrderStageCounts(includeDemo = false) {
   const demo: Prisma.CustomerOrderWhereInput = includeDemo ? {} : { isDemo: false };
   const count = (where: Prisma.CustomerOrderWhereInput) => prisma.customerOrder.count({ where: { AND: [demo, where] } });
-  const [total, received, picking, dispatched, readyToInvoice, invoiced] = await Promise.all([
+  const [total, received, awaitingComparison, awaitingAcceptance, dispatched, readyToInvoice, invoiced] = await Promise.all([
     count({}),
     count(orderViewWhere("RECEIVED")),
-    count(IN_PICKING),
+    count(uncomparedWhere(includeDemo)),
+    count({ status: "AWAITING_ACCEPTANCE" }),
     count(DISPATCHED_NOT_DELIVERED),
     count(orderViewWhere("READY_TO_INVOICE")),
     count(orderViewWhere("INVOICED")),
   ]);
-  return { total, received, picking, dispatched, readyToInvoice, invoiced };
+  return { total, received, awaitingComparison, awaitingAcceptance, dispatched, readyToInvoice, invoiced };
 }
 
 /** For each order, the time of the latest status-history entry into its current status (absent when none recorded). */

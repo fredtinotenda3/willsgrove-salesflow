@@ -46,7 +46,7 @@ export function PortalAcceptancePanel({ orderId, info }: { orderId: string; info
       </p>
       <p className="mt-1 text-sm text-amber-900">
         Sent by {info.accountName} ({info.email}) on {DT.format(new Date(info.submittedAt))}
-        {info.requestedDeliveryDate ? `; delivery wanted ${DAY.format(new Date(`${info.requestedDeliveryDate}T12:00:00Z`))}` : ""}. Check the lines and prices, then accept it so it can be picked. Picking is blocked until then.
+        {info.requestedDeliveryDate ? `; delivery wanted ${DAY.format(new Date(`${info.requestedDeliveryDate}T12:00:00Z`))}` : ""}. Check the lines and prices, then accept it. It cannot be sent or printed until then.
       </p>
       {info.unpricedLines > 0 ? (
         <p role="note" className="mt-2 text-sm font-semibold text-red-800">

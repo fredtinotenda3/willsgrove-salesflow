@@ -113,7 +113,7 @@ describe.skipIf(!RUN)("M45 Stage 3 on the database", () => {
     const { orderStageAge, orderRowNextStep } = await import("@/lib/order-row-guide");
     const now = new Date("2026-12-22T08:00:00Z");
     expect(orderStageAge(picking, now)?.text).toBe("2d");
-    expect(orderRowNextStep(picking)?.label).toBe("Continue picking");
+    expect(orderRowNextStep(picking)?.label).toBe("Compare with invoice");
     expect(orderStageAge(onRoad, now)?.text).toBe("26h");
   });
 });

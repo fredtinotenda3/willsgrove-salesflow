@@ -172,7 +172,8 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
       latest: r
         ? { reason: r.reason as DifferenceReason, note: r.note, byName: r.createdBy.name, at: r.createdAt.toISOString(), pickedQuantity: dec(r.pickedQuantity), invoicedQuantity: r.invoicedQuantity.toString() }
         : null,
-      invoiceFirst: order.sentToInvoicingAt !== null,
+      // M58: once an invoice is on file every order is compared with what was ORDERED (or picked, where it was).
+      invoiceFirst: order.sentToInvoicingAt !== null || hasInvoice,
     };
     const d = l.unfulfilledDemands[0];
     return {

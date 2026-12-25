@@ -5,6 +5,7 @@ import { getOrderById } from "@/lib/order-queries";
 import { formatOrderDate } from "@/lib/order-display";
 import { resolveAssemblyFormLine } from "@/lib/assembly-form/resolve-line";
 import { buildAssemblyFormPdf } from "@/lib/assembly-form/pdf";
+import { orderPriceBlockers } from "@/lib/invoice-first/send";
 import { COMPANY_NAME, COMPANY_ADDRESS, COMPANY_TAGLINE } from "@/lib/company-info";
 
 const NOT_ASSEMBLABLE_STATUSES = new Set(["CANCELLED", "REJECTED"]);
@@ -27,6 +28,11 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   const order = await getOrderById(id);
   if (!order || NOT_ASSEMBLABLE_STATUSES.has(order.status) || order.lines.length === 0) {
     return NextResponse.json({ success: false, message: "No assembly form is available for this order." }, { status: 404 });
+  }
+
+  const blockers = await orderPriceBlockers(id);
+  if (blockers && blockers.length > 0) {
+    return NextResponse.json({ success: false, message: blockers.join(" ") }, { status: 409 });
   }
 
   const lines = order.lines.map((line) => resolveAssemblyFormLine(line));

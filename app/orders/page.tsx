@@ -5,6 +5,7 @@ import { Trail } from "@/components/system/trail";
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import Sidebar from "../components/sidebar";
+import PortalOrdersAlert from "../components/portal-orders-alert";
 import { PaginationButtons } from "../components/pagination";
 import { ORDER_TABS, ORDER_VIEW_LABELS, type OrderView } from "@/lib/order-views";
 import { receivedDayKey, receivedGroupLabel, receivedTime, rowNumber } from "@/lib/order-grouping";
@@ -19,7 +20,7 @@ import {
   avatarColorFor,
 } from "@/lib/order-display";
 
-import { Search, Plus, FileText, MessageCircle, Mail, Clock3, ClipboardList, Truck, ReceiptText, FileCheck2, ShoppingCart, ArrowUpRight, Eye, AlertCircle, Loader2, Globe } from "lucide-react";
+import { Search, Plus, FileText, MessageCircle, Mail, Clock3, Scale, Truck, ReceiptText, FileCheck2, ShoppingCart, ArrowUpRight, Eye, AlertCircle, Loader2, Globe } from "lucide-react";
 
 function SourceIcon({ source }: { source: string }) {
   if (source === "EMAIL") return <Mail size={14} className="text-blue-500" />;
@@ -64,7 +65,7 @@ type OrderListResponse = {
   pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
 };
 
-type StageCounts = { total: number; received: number; picking: number; dispatched: number; readyToInvoice: number; invoiced: number };
+type StageCounts = { total: number; received: number; awaitingComparison: number; awaitingAcceptance: number; dispatched: number; readyToInvoice: number; invoiced: number };
 
 async function fetchStageCounts(): Promise<StageCounts | null> {
   try {
@@ -179,6 +180,13 @@ export default function OrdersPage() {
     };
   }, []);
 
+  // M58: the portal alert links to /orders?view=AWAITING_ACCEPTANCE. Read after mount so server and client render alike.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("view");
+    const view = ORDER_TABS.find((tab) => tab === wanted);
+    if (view) void Promise.resolve().then(() => setActiveView(view));
+  }, []);
+
   const selectView = (view: OrderView) => {
     setActiveView(view);
     setPage(1);
@@ -195,8 +203,8 @@ export default function OrdersPage() {
   }> = [
     { title: "Total Orders", value: counts?.total ?? null, icon: ShoppingCart, color: "bg-blue-50 text-blue-600", note: "Every recorded order", view: "OPEN" },
     { title: "Received", value: counts?.received ?? null, icon: Clock3, color: "bg-amber-50 text-amber-600", note: "New, awaiting verification", view: "RECEIVED" },
-    { title: "Picking", value: counts?.picking ?? null, icon: ClipboardList, color: "bg-purple-50 text-purple-600", note: "In the warehouse now", href: "/fulfilment" },
-    { title: "Ready to Invoice", value: counts?.readyToInvoice ?? null, icon: ReceiptText, color: "bg-green-50 text-green-600", note: "Picked, invoice not yet recorded", view: "READY_TO_INVOICE" },
+    { title: "To compare", value: counts?.awaitingComparison ?? null, icon: Scale, color: "bg-purple-50 text-purple-600", note: "Waiting for invoice comparison", href: "/invoicing" },
+    { title: "Ready to Invoice", value: counts?.readyToInvoice ?? null, icon: ReceiptText, color: "bg-green-50 text-green-600", note: "Sent for invoicing", view: "READY_TO_INVOICE" },
     { title: "Invoiced", value: counts?.invoiced ?? null, icon: FileCheck2, color: "bg-teal-50 text-teal-600", note: "Invoiced, awaiting dispatch", view: "INVOICED" },
     { title: "Dispatched", value: counts?.dispatched ?? null, icon: Truck, color: "bg-orange-50 text-orange-600", note: "Out for delivery", href: "/deliveries" },
   ];
@@ -222,6 +230,8 @@ export default function OrdersPage() {
 
         {/* Page content */}
         <div className="space-y-7 p-8">
+          <PortalOrdersAlert count={counts?.awaitingAcceptance ?? 0} />
+
           {/* Page heading */}
           <section className="flex items-center justify-between">
             <PageHeader title="Orders" purpose="Every open order, newest first, with how long it has been in its stage and its next step." />
@@ -285,7 +295,7 @@ export default function OrdersPage() {
               </p>
             </div>
 
-            {/* Stage tabs. Picking and Dispatched orders are not listed here --
+            {/* Stage tabs. Uncompared and Dispatched orders are not listed here --
                 they live on their own pages (links at the end). */}
             <div className="flex items-center gap-6 overflow-x-auto border-b border-gray-100 px-6">
               {ORDER_TABS.map((view) => (
@@ -303,8 +313,8 @@ export default function OrdersPage() {
                 </button>
               ))}
               <span className="h-5 w-px shrink-0 bg-gray-200" aria-hidden />
-              <Link href="/fulfilment" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
-                Picking <ArrowUpRight size={12} />
+              <Link href="/invoicing" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
+                Waiting for comparison <ArrowUpRight size={12} />
               </Link>
               <Link href="/deliveries" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
                 Dispatched <ArrowUpRight size={12} />
@@ -536,8 +546,8 @@ export default function OrdersPage() {
                           <Search size={25} className="text-gray-300" />
                           <p className="mt-3 text-sm font-semibold text-gray-600">No orders found</p>
                           <p className="mt-1 text-xs text-gray-500">
-                            Try another tab or search. Orders being picked are on{" "}
-                            <Link href="/fulfilment" className="font-semibold text-[#28583F] hover:underline">Picking</Link>, dispatched ones on{" "}
+                            Try another tab or search. Orders not yet compared are on{" "}
+                            <Link href="/invoicing" className="font-semibold text-[#28583F] hover:underline">Waiting for comparison</Link>, dispatched ones on{" "}
                             <Link href="/deliveries" className="font-semibold text-[#28583F] hover:underline">Dispatch</Link> and{" "}
                             <Link href="/deliveries/history" className="font-semibold text-[#28583F] hover:underline">Delivered</Link>.
                           </p>

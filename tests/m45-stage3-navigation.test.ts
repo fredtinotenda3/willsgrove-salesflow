@@ -31,8 +31,10 @@ describe("M45 navigation model", () => {
     // Milestone 47: Customer pricing and Price list import moved from the sidebar into the pricing tab bar.
     const tabbed = ["/price-lists/customers", "/price-lists/import"];
     for (const h of tabbed) expect(PRICING_TABS.map((t) => t.href)).toContain(h);
-    expect(new Set([...items.map((i) => i.href), ...tabbed])).toEqual(new Set(Object.keys(BEFORE)));
-    expect(items.length).toBe(Object.keys(BEFORE).length - tabbed.length);
+    // M58: comparison replaced picking; /fulfilment is kept as a redirect to the comparison queue, not as a link.
+    const redirected = ["/fulfilment"];
+    expect(new Set([...items.map((i) => i.href), ...tabbed, ...redirected])).toEqual(new Set(Object.keys(BEFORE)));
+    expect(items.length).toBe(Object.keys(BEFORE).length - tabbed.length - redirected.length);
     for (const i of items) expect(i.roles ? [...i.roles].sort() : null).toEqual(BEFORE[i.href] ? [...BEFORE[i.href]!].sort() : null);
   });
 
@@ -111,9 +113,9 @@ describe("M45 orders list row guide", () => {
   });
 
   it("gives one next step that matches the workflow", () => {
-    // M57: a received order is sent to invoicing from the order page; picking is offered only to orders already in it.
+    // M57: a received order is sent to invoicing from the order page; an order left in picking is compared instead.
     expect(orderRowNextStep(base)).toEqual({ label: "Send to invoicing", href: "/orders/o1" });
-    expect(orderRowNextStep({ ...base, status: "PICKING" })).toEqual({ label: "Continue picking", href: "/fulfilment/o1" });
+    expect(orderRowNextStep({ ...base, status: "PICKING" })).toEqual({ label: "Compare with invoice", href: "/invoicing/o1" });
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE" })).toEqual({ label: "Upload SAP invoice", href: "/invoice-reconciliation/uploads?orderId=o1" });
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE", invoiceState: "FULL" })?.label).toBe("Dispatch");
     expect(orderRowNextStep({ ...base, status: "READY_TO_INVOICE", invoiceState: "FULL", dispatchStatuses: ["DEPARTED"] })?.label).toBe("Record delivery");

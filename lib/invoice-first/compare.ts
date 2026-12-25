@@ -7,7 +7,7 @@ import { loadOrderComparison, type OrderComparison } from "@/lib/invoice-differe
 import { scaled, unscaled } from "@/lib/invoice-differences/core";
 import { resolveOriginalDemandFields } from "@/lib/lost-sales/resolve-fields";
 import { resolveEstimatedLostSaleValue } from "@/lib/lost-sales/estimate-value";
-import { BLOCKING_LINE_STATUSES, LOST_SALE_REASONS } from "./core";
+import { BLOCKING_LINE_STATUSES, COMPARABLE_STATUSES, LOST_SALE_REASONS } from "./core";
 
 /**
  * Milestone 57 -- comparing an order with its SAP invoice, the step that replaces recording found quantities.
@@ -22,62 +22,99 @@ import { BLOCKING_LINE_STATUSES, LOST_SALE_REASONS } from "./core";
 type Actor = { id: string; role: string };
 type Fail = { ok: false; status: number; message: string };
 
+export type QueueStage = "READY_TO_COMPARE" | "WAITING_FOR_INVOICE" | "NOT_SENT";
+
 export type QueueRow = {
   orderId: string;
   reference: string;
   customerName: string;
   customerPoReference: string | null;
   requestedDeliveryDate: string | null;
-  sentToInvoicingAt: string;
-  sentByName: string | null;
   isDemo: boolean;
+  currency: string;
+  lineCount: number;
+  /** Quantity x unit price of the priced lines. */
+  orderedValue: string;
+  unpricedLines: number;
   invoiceNumbers: string[];
-  /** Lines or invoice lines a person still has to deal with before confirming (comparison queue only). */
+  stage: QueueStage;
+  /** Lines or invoice lines a person still has to deal with before confirming (ready-to-compare rows only). */
   needsAttention: number | null;
 };
 
-export type InvoicingQueue = { awaitingInvoice: QueueRow[]; awaitingComparison: QueueRow[]; truncated: boolean };
+export type ComparisonQueue = { rows: QueueRow[]; total: number; truncated: boolean };
 
-const QUEUE_LIMIT = 200;
+const QUEUE_LIMIT = 300;
 const ATTENTION_LIMIT = 60;
+const STAGE_ORDER: Record<QueueStage, number> = { READY_TO_COMPARE: 0, WAITING_FOR_INVOICE: 1, NOT_SENT: 2 };
 
-export async function listInvoicingQueue(includeDemo = false): Promise<InvoicingQueue> {
-  const orders = await prisma.customerOrder.findMany({
-    where: { status: "READY_TO_INVOICE", sentToInvoicingAt: { not: null }, comparedAt: null, ...(includeDemo ? {} : { isDemo: false }) },
-    orderBy: [{ requestedDeliveryDate: { sort: "asc", nulls: "last" } }, { sentToInvoicingAt: "asc" }],
-    take: QUEUE_LIMIT + 1,
-    select: {
-      id: true,
-      reference: true,
-      customerPoReference: true,
-      requestedDeliveryDate: true,
-      sentToInvoicingAt: true,
-      isDemo: true,
-      sentToInvoicingBy: { select: { name: true } },
-      customer: { select: { name: true } },
-      assignedSapInvoices: { where: { isCancelledOrReversed: false }, select: { sapDocNum: true } },
-      lines: { select: { matchedSapInvoiceLines: { where: { sapInvoice: { isCancelledOrReversed: false } }, select: { sapInvoice: { select: { sapDocNum: true } } } } } },
-    },
-  });
-  const truncated = orders.length > QUEUE_LIMIT;
-  const rows = orders.slice(0, QUEUE_LIMIT).map((o) => {
+/** M58: one definition of "waiting for comparison", used by the queue and every card that counts it. */
+export function uncomparedWhere(includeDemo = false) {
+  return { status: { in: [...COMPARABLE_STATUSES] }, comparedAt: null, ...(includeDemo ? {} : { isDemo: false }) };
+}
+
+export async function countAwaitingComparison(includeDemo = false): Promise<number> {
+  return prisma.customerOrder.count({ where: uncomparedWhere(includeDemo) });
+}
+
+export async function listComparisonQueue(includeDemo = false): Promise<ComparisonQueue> {
+  const [total, orders] = await Promise.all([
+    countAwaitingComparison(includeDemo),
+    prisma.customerOrder.findMany({
+      where: uncomparedWhere(includeDemo),
+      orderBy: [{ requestedDeliveryDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+      take: QUEUE_LIMIT,
+      select: {
+        id: true,
+        reference: true,
+        customerPoReference: true,
+        requestedDeliveryDate: true,
+        sentToInvoicingAt: true,
+        status: true,
+        currency: true,
+        isDemo: true,
+        customer: { select: { name: true } },
+        assignedSapInvoices: { where: { isCancelledOrReversed: false }, select: { sapDocNum: true } },
+        lines: {
+          select: {
+            requestedQuantity: true,
+            customerUnitPrice: true,
+            approvedUnitPrice: true,
+            matchedSapInvoiceLines: { where: { sapInvoice: { isCancelledOrReversed: false } }, select: { sapInvoice: { select: { sapDocNum: true } } } },
+          },
+        },
+      },
+    }),
+  ]);
+  const rows: QueueRow[] = orders.map((o) => {
     const invoiceNumbers = [...new Set([...o.assignedSapInvoices.map((i) => i.sapDocNum), ...o.lines.flatMap((l) => l.matchedSapInvoiceLines.map((m) => m.sapInvoice.sapDocNum))])].sort();
+    let value = new Prisma.Decimal(0);
+    let unpricedLines = 0;
+    for (const l of o.lines) {
+      const price = l.approvedUnitPrice ?? l.customerUnitPrice;
+      if (price === null) unpricedLines += 1;
+      else value = value.plus(price.times(l.requestedQuantity));
+    }
+    // "Sent" includes orders that reached invoicing through picking before M57.
+    const sent = o.sentToInvoicingAt !== null || o.status === "READY_TO_INVOICE";
     return {
       orderId: o.id,
       reference: o.reference,
       customerName: o.customer.name,
       customerPoReference: o.customerPoReference,
       requestedDeliveryDate: o.requestedDeliveryDate ? o.requestedDeliveryDate.toISOString().slice(0, 10) : null,
-      sentToInvoicingAt: o.sentToInvoicingAt!.toISOString(),
-      sentByName: o.sentToInvoicingBy?.name ?? null,
       isDemo: o.isDemo,
+      currency: o.currency,
+      lineCount: o.lines.length,
+      orderedValue: value.toFixed(2),
+      unpricedLines,
       invoiceNumbers,
-      needsAttention: null as number | null,
+      stage: invoiceNumbers.length > 0 ? "READY_TO_COMPARE" : sent ? "WAITING_FOR_INVOICE" : "NOT_SENT",
+      needsAttention: null,
     };
   });
-  const awaitingInvoice = rows.filter((r) => r.invoiceNumbers.length === 0);
-  const awaitingComparison = rows.filter((r) => r.invoiceNumbers.length > 0);
-  const counted = awaitingComparison.slice(0, ATTENTION_LIMIT);
+  rows.sort((a, b) => STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage]); // stable: delivery date order is kept within a stage
+  const counted = rows.filter((r) => r.stage === "READY_TO_COMPARE").slice(0, ATTENTION_LIMIT);
   for (let i = 0; i < counted.length; i += 8) {
     const batch = counted.slice(i, i + 8);
     const comparisons = await Promise.all(batch.map((r) => loadOrderComparison(r.orderId)));
@@ -86,7 +123,7 @@ export async function listInvoicingQueue(includeDemo = false): Promise<Invoicing
       r.needsAttention = c ? attentionCount(c) : null;
     });
   }
-  return { awaitingInvoice, awaitingComparison, truncated };
+  return { rows, total, truncated: total > rows.length };
 }
 
 /** What blocks confirming, counted: lines with an unexplained/over/outdated/other-unit difference plus unmatched invoice lines. */
@@ -118,8 +155,8 @@ export async function confirmComparison(orderId: string, actor: Actor): Promise<
       select: { id: true, status: true, isDemo: true, customerId: true, sentToInvoicingAt: true, comparedAt: true },
     });
     if (!order) return { ok: false as const, status: 404, message: "Order not found." };
-    if (!order.sentToInvoicingAt || order.status !== "READY_TO_INVOICE") {
-      return { ok: false as const, status: 409, message: "Only an order sent to invoicing can be compared with its invoice." };
+    if (!(COMPARABLE_STATUSES as readonly string[]).includes(order.status)) {
+      return { ok: false as const, status: 409, message: "A draft, unaccepted, cancelled or rejected order cannot be compared with an invoice." };
     }
     if (order.comparedAt) return { ok: false as const, status: 409, message: "This order was already compared." };
 
@@ -222,7 +259,23 @@ export async function confirmComparison(orderId: string, actor: Actor): Promise<
       }
     }
 
-    await tx.customerOrder.update({ where: { id: orderId }, data: { comparedAt: now, comparedById: actor.id } });
+    // M58: an order that never went through "Send to invoicing" (received, or left in picking) joins the same flow
+    // here: the invoice on file shows it was invoiced. Its status change is recorded like any other.
+    const moved = order.status !== "READY_TO_INVOICE";
+    await tx.customerOrder.update({
+      where: { id: orderId },
+      data: {
+        comparedAt: now,
+        comparedById: actor.id,
+        ...(moved ? { status: "READY_TO_INVOICE" as const } : {}),
+        ...(order.sentToInvoicingAt ? {} : { sentToInvoicingAt: now, sentToInvoicingById: actor.id }),
+      },
+    });
+    if (moved) {
+      await tx.orderStatusHistory.create({
+        data: { orderId, changedById: actor.id, fromStatus: order.status, toStatus: "READY_TO_INVOICE", notes: "Compared with its SAP invoice (comparison replaces picking)." },
+      });
+    }
     await tx.auditEvent.create({
       data: {
         actorId: actor.id,

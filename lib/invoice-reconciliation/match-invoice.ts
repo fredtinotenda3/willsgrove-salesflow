@@ -9,6 +9,7 @@ import {
 } from "@/lib/invoice-reconciliation/reconcile";
 import { parseScaledDecimal } from "@/lib/picking/validation";
 import { invoiceCeilingByLine } from "@/lib/invoice-first/ceiling";
+import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
 
 /**
  * Milestone 5 (SAP Invoice Reconciliation). The database-touching half of
@@ -21,26 +22,20 @@ import { invoiceCeilingByLine } from "@/lib/invoice-first/ceiling";
  * way, so the two can never behave differently.
  */
 
-const ELIGIBLE_ORDER_STATUSES = ["READY_TO_INVOICE"] as const;
-
 async function gatherCandidateOrders(
   tx: PrismaTransactionClient,
   customerId: string,
   orderReference: string | null
 ): Promise<MatchCandidateOrder[]> {
   const orders = await tx.customerOrder.findMany({
-    // Prisma's generated filter expects a mutable OrderStatus[]; spread
-    // into a fresh array rather than loosening ELIGIBLE_ORDER_STATUSES's
-    // own `as const` (kept for its literal-narrowing elsewhere). This
-    // mismatch was also the root cause of the `pickingSessions`/implicit-
-    // `any` errors below: the `where` clause failing to typecheck made
-    // the whole findMany call fall back to a less-specific overload, so
-    // `orders`'s inferred element type lost its `select`-narrowed shape.
-    where: { customerId, status: { in: [...ELIGIBLE_ORDER_STATUSES] } },
+    // M58: every order still waiting for comparison can be invoiced. One not yet sent (or left in picking) is only a
+    // candidate when the invoice names it (below), so an invoice without a reference can never drift onto it.
+    where: { customerId, status: { in: [...COMPARABLE_STATUSES] } },
     select: {
       id: true,
       reference: true,
       customerPoReference: true,
+      status: true,
       // M57: every line; which ones are candidates, and up to what quantity, comes from invoiceCeilingByLine
       // (ordered quantity for an invoice-first order, the authorised picking for an order picked before M57).
       lines: { select: { id: true, sapItemCodeSnapshot: true, product: { select: { sapItemCode: true } } } },
@@ -69,9 +64,10 @@ async function gatherCandidateOrders(
     invoicedSoFar.map((row) => [row.matchedOrderLineId as string, (row._sum.quantityInvoiced ?? new Prisma.Decimal(0)).toString()])
   );
 
-  return orders.map((order) => {
-    const referenceMatches =
-      orderReference !== null && (order.reference === orderReference || order.customerPoReference === orderReference);
+  const named = (order: (typeof orders)[number]) => orderReference !== null && (order.reference === orderReference || order.customerPoReference === orderReference);
+
+  return orders.filter((order) => order.status === "READY_TO_INVOICE" || named(order)).map((order) => {
+    const referenceMatches = named(order);
 
     const lines = order.lines
       .filter((line) => {
