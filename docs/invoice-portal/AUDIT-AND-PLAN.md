@@ -519,3 +519,46 @@ invoice line value" (sales performance, customer and product intelligence, etc.)
 SalesFlow-typed records; moving them onto this engine is a separate, larger change.
 
 No schema change.
+
+## 14. M54 — built: customer portal foundation
+
+**Decisions (25 December 2026):** staff accept every portal order before picking; prices hidden unless switched on
+per customer; one portal login per SAP customer (a buyer for two branches has two logins, so two email addresses).
+
+**Schema (additive, migration `20261225120000_m54_customer_portal`).** New enum values `OrderSource.CUSTOMER_PORTAL`,
+`OrderStatus.AWAITING_ACCEPTANCE`, `NotificationType.PORTAL_ORDER_SUBMITTED`. New tables `PortalAccount` (one per
+customer, unique email), `PortalSession`, `PortalToken` (invite / reset, SHA-256 only), `PortalAuthAttempt` (rate
+limits), `PortalDraft`, `PortalDraftLine`. New columns `Customer.portalPricesVisible` (default off) and
+`CustomerOrder.portalAccountId`, `acceptedById`, `acceptedAt`. No existing column changed.
+
+**Identity is separate from staff.**
+- Customers are never `User` rows. Portal cookie `sf_portal` (24 h, httpOnly, SameSite=Lax) carries a JWT signed with
+  a key derived from AUTH_SECRET for the portal alone, with its own audience; the staff resolver never reads it and
+  the portal resolver never accepts `sf_session`. Both directions are tested.
+- Every portal query takes its customer and login from the session, never from the request. Another customer's
+  draft or order answers 404.
+- Sign-in, link use and reset are rate limited in the database (works across Vercel instances); an unknown email
+  costs the same bcrypt time as a wrong password and gets the same answer.
+- Links are 256-bit, single use (a conditional update), 7 days for an invitation, 24 hours for a reset; a new link
+  replaces the old one. Using a link, disabling the login or changing its email signs the login out everywhere.
+- `/portal/*` pages are `noindex`, `no-store`, not frameable, and have their own sign-in page.
+
+**Ordering.** Catalogue: active, non-demo products with a unit; names holding every typed word first. No SAP codes
+shown. Drafts are saved server-side (up to 20 open, 200 lines). Quantities: positive, up to 4 decimals; a comma is
+refused rather than guessed. Submission is idempotent (`portal-draft:<id>`), re-checks every product, and creates the
+order through the same `createOrderCore` as staff orders, as *Awaiting acceptance*, with the delivery instructions in
+the order's source text. Managers, administrators and the customer's account manager are notified.
+
+**Staff.** The order page shows who sent a portal order; any member of staff accepts it (→ Received) or rejects it
+with a 10–500 character reason the customer sees. Picking is refused until it is accepted, and the order is not
+offered for invoicing. Managers and administrators manage the login and the prices switch on the customer page;
+because email is not set up, the link is shown once for staff to send.
+
+**What the customer sees.** Tracking in words and icons from recorded events only (submitted, accepted, picking,
+picked, invoiced from *verified* SAP invoices, dispatched, delivered); a rejected or cancelled order stops and lists
+only what happened. With prices on: ex-VAT price-list estimates labelled "not an invoice", no total while any line
+lacks a price, and invoice nets only where the M53 engine confirms them.
+
+**Not in M54 (M55):** PO upload through intake, saved lists and frequent products, customer notifications (needs
+decision 9, email). **Follow-up flagged:** the *staff* sign-in limiter (`lib/auth/rate-limit.ts`) is in memory, so it
+does not hold across Vercel instances; the portal's database limiter can be reused for it.

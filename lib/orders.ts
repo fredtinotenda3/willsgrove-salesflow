@@ -90,9 +90,13 @@ export async function createOrderCore(
   reference: string,
   input: OrderCreationInput,
   createdById: string,
-  isDemo: boolean
+  isDemo: boolean,
+  // Milestone 54: a customer-portal order starts as AWAITING_ACCEPTANCE and records the portal login that placed it.
+  // Every other caller leaves this out and gets exactly the behaviour it always had (RECEIVED).
+  options: { initialStatus?: "RECEIVED" | "AWAITING_ACCEPTANCE"; portalAccountId?: string; statusNote?: string } = {}
 ): Promise<OrderCreationCoreResult> {
   const now = new Date();
+  const initialStatus = options.initialStatus === "AWAITING_ACCEPTANCE" ? OrderStatus.AWAITING_ACCEPTANCE : OrderStatus.RECEIVED;
 
   // Server-side price-list resolution (lib/order-price-resolution.ts). A
   // line that arrives with no customerUnitPrice but a known product gets
@@ -150,7 +154,8 @@ export async function createOrderCore(
       salespersonId: input.salespersonId ?? null,
       customerPoReference: input.customerPoReference ?? null,
       source: input.source,
-      status: OrderStatus.RECEIVED,
+      status: initialStatus,
+      portalAccountId: options.portalAccountId ?? null,
       // Milestone 0 fix (round 5): see lib/dates.ts -- Prisma's @db.Date
       // columns need a Date object or a full ISO-8601 datetime string,
       // never a bare "YYYY-MM-DD" string.
@@ -191,8 +196,8 @@ export async function createOrderCore(
       orderId: created.id,
       changedById: createdById,
       fromStatus: null,
-      toStatus: OrderStatus.RECEIVED,
-      notes: "Order received.",
+      toStatus: initialStatus,
+      notes: options.statusNote ?? "Order received.",
     },
   });
 

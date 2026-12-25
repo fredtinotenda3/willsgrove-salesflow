@@ -35,6 +35,7 @@
  */
 
 export const ORDER_STATUSES = [
+  "AWAITING_ACCEPTANCE",
   "RECEIVED",
   "PENDING_VERIFICATION",
   "READY_FOR_APPROVAL",
@@ -48,6 +49,7 @@ export const ORDER_STATUSES = [
 export type OrderStatusValue = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatusValue, string> = {
+  AWAITING_ACCEPTANCE: "Awaiting acceptance",
   RECEIVED: "Received",
   PENDING_VERIFICATION: "Pending Verification",
   READY_FOR_APPROVAL: "Ready for Approval",
@@ -60,6 +62,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatusValue, string> = {
 };
 
 export const ORDER_STATUS_STYLES: Record<OrderStatusValue, string> = {
+  AWAITING_ACCEPTANCE: "bg-amber-50 text-amber-800",
   RECEIVED: "bg-blue-50 text-blue-700",
   PENDING_VERIFICATION: "bg-amber-50 text-amber-700",
   READY_FOR_APPROVAL: "bg-purple-50 text-purple-700",
@@ -297,6 +300,8 @@ export const ORDER_SOURCE_LABELS: Record<OrderSourceValue, string> = {
 
 /** Safe lookup for a value that is typed/validated as OrderSourceValue server-side but arrives over the wire as a plain string. */
 export function orderSourceLabel(source: string): string {
+  // Milestone 54: portal orders are not a manual-entry source, so they are not in ORDER_SOURCES.
+  if (source === "CUSTOMER_PORTAL") return "Customer portal";
   return (ORDER_SOURCE_LABELS as Record<string, string>)[source] ?? source;
 }
 

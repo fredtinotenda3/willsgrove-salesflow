@@ -21,7 +21,7 @@ export function isEligibleAssignee(user: { status: RecordStatusName } | null | u
  * closed for ownership change: the person who owned an order when it was
  * invoiced or ended stays on the record (history protection).
  */
-export const REASSIGNABLE_ORDER_STATUSES = ["DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING"] as const;
+export const REASSIGNABLE_ORDER_STATUSES = ["AWAITING_ACCEPTANCE", "DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING"] as const;
 
 export function isReassignableOrderStatus(status: string): boolean {
   return (REASSIGNABLE_ORDER_STATUSES as readonly string[]).includes(status);

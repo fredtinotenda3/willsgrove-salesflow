@@ -19,11 +19,12 @@ import {
   avatarColorFor,
 } from "@/lib/order-display";
 
-import { Search, Plus, FileText, MessageCircle, Mail, Clock3, ClipboardList, Truck, ReceiptText, FileCheck2, ShoppingCart, ArrowUpRight, Eye, AlertCircle, Loader2 } from "lucide-react";
+import { Search, Plus, FileText, MessageCircle, Mail, Clock3, ClipboardList, Truck, ReceiptText, FileCheck2, ShoppingCart, ArrowUpRight, Eye, AlertCircle, Loader2, Globe } from "lucide-react";
 
 function SourceIcon({ source }: { source: string }) {
   if (source === "EMAIL") return <Mail size={14} className="text-blue-500" />;
   if (source === "WHATSAPP") return <MessageCircle size={14} className="text-green-600" />;
+  if (source === "CUSTOMER_PORTAL") return <Globe size={14} className="text-emerald-700" />;
   return <FileText size={14} className="text-gray-500" />;
 }
 

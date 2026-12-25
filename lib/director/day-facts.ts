@@ -35,7 +35,7 @@ const PROGRESSED: OrderStatus[] = [OrderStatus.APPROVED, OrderStatus.PICKING, Or
 const AWAITING_FULFILMENT: OrderStatus[] = [OrderStatus.APPROVED, OrderStatus.PICKING];
 
 export const PIPELINE_STAGES = [
-  { key: "AWAITING_REVIEW", label: "Awaiting review", statuses: ["RECEIVED", "PENDING_VERIFICATION"] },
+  { key: "AWAITING_REVIEW", label: "Awaiting review", statuses: ["AWAITING_ACCEPTANCE", "RECEIVED", "PENDING_VERIFICATION"] },
   { key: "AWAITING_APPROVAL", label: "Awaiting approval", statuses: ["READY_FOR_APPROVAL"] },
   { key: "APPROVED", label: "Approved, not picked", statuses: ["APPROVED"] },
   { key: "PICKING", label: "Picking", statuses: ["PICKING"] },

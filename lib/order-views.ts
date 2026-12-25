@@ -12,6 +12,7 @@
  */
 export const ORDER_VIEWS = [
   "OPEN",
+  "AWAITING_ACCEPTANCE",
   "RECEIVED",
   "PENDING_VERIFICATION",
   "READY_FOR_APPROVAL",
@@ -28,12 +29,14 @@ export const ORDER_VIEWS = [
  * views (links and the API still accept them) but nothing in the app moves an
  * order into those states today, so they are not offered as tabs.
  */
-export const ORDER_TABS = ["OPEN", "RECEIVED", "READY_TO_INVOICE", "INVOICED", "CANCELLED"] as const satisfies readonly (typeof ORDER_VIEWS)[number][];
+// Milestone 54: portal orders waiting for staff get their own tab, right after "All open".
+export const ORDER_TABS = ["OPEN", "AWAITING_ACCEPTANCE", "RECEIVED", "READY_TO_INVOICE", "INVOICED", "CANCELLED"] as const satisfies readonly (typeof ORDER_VIEWS)[number][];
 
 export type OrderView = (typeof ORDER_VIEWS)[number];
 
 export const ORDER_VIEW_LABELS: Record<OrderView, string> = {
   OPEN: "All open",
+  AWAITING_ACCEPTANCE: "Awaiting acceptance (portal)",
   RECEIVED: "Received",
   PENDING_VERIFICATION: "Pending Verification",
   READY_FOR_APPROVAL: "Ready for Approval",

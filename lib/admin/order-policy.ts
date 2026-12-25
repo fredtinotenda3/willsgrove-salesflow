@@ -13,7 +13,7 @@ export type OrderGuardFacts = {
 };
 
 /** Correctable details (PO reference, delivery date/address, notes) until the order is approved. Never after fulfilment starts. */
-export const EDITABLE_ORDER_STATUSES = ["DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED"] as const;
+export const EDITABLE_ORDER_STATUSES = ["AWAITING_ACCEPTANCE", "DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED"] as const;
 
 export function checkOrderEditable(o: OrderGuardFacts): AdminChangeCheck {
   if (!(EDITABLE_ORDER_STATUSES as readonly string[]).includes(o.status)) return { ok: false, message: `Orders in status ${o.status.replace(/_/g, " ")} can no longer be edited.` };

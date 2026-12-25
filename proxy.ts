@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 
+// Milestone 54: the customer portal has its own cookie and its own sign-in page. A staff session never opens a portal
+// page and a portal session never opens a staff page (the real checks live in lib/portal/guard.ts and
+// lib/auth/current-user.ts; this is only the optimistic redirect, like the one below).
+const PORTAL_COOKIE_NAME = "sf_portal";
+const PORTAL_PUBLIC = /^\/portal\/(login|invite|reset|forgot)(\/|$)/;
+
 /**
  * OPTIMISTIC check only. This runs on Next.js's Node.js proxy runtime
  * before routes render, and it does exactly one thing: if a request for a
@@ -20,6 +26,12 @@ import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
  * matched for a given path, the real checks still hold the line.
  */
 export function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  if (path === "/portal" || path.startsWith("/portal/")) {
+    if (PORTAL_PUBLIC.test(path) || request.cookies.has(PORTAL_COOKIE_NAME)) return withPortalHeaders(NextResponse.next());
+    return NextResponse.redirect(new URL("/portal/login", request.url));
+  }
+
   const hasSessionCookie = request.cookies.has(SESSION_COOKIE_NAME);
 
   if (!hasSessionCookie) {
@@ -29,6 +41,15 @@ export function proxy(request: NextRequest) {
   }
 
   return NextResponse.next();
+}
+
+/** Portal pages are private to one customer: never indexed, never framed, never cached by a shared proxy. */
+function withPortalHeaders(response: NextResponse): NextResponse {
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  response.headers.set("X-Frame-Options", "DENY");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
 }
 
 export const config = {

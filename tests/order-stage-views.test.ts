@@ -48,7 +48,7 @@ describe("pageWindow", () => {
 
 describe("Orders page tabs", () => {
   it("offer only stages orders pass through, all of which are valid views", () => {
-    expect([...ORDER_TABS]).toEqual(["OPEN", "RECEIVED", "READY_TO_INVOICE", "INVOICED", "CANCELLED"]);
+    expect([...ORDER_TABS]).toEqual(["OPEN", "AWAITING_ACCEPTANCE", "RECEIVED", "READY_TO_INVOICE", "INVOICED", "CANCELLED"]);
     for (const tab of ORDER_TABS) expect(ORDER_VIEWS).toContain(tab);
   });
 });

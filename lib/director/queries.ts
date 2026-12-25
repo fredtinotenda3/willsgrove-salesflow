@@ -11,7 +11,7 @@ import { listUnsettledAdvances } from "@/lib/trips/queries";
  */
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
-const OPEN_ORDER_STATUSES = ["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING", "READY_TO_INVOICE"] as const;
+const OPEN_ORDER_STATUSES = ["AWAITING_ACCEPTANCE", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING", "READY_TO_INVOICE"] as const;
 const OPEN_CLAIM_STATUSES = ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION", "APPROVED", "PARTIALLY_RESOLVED"] as const;
 
 export async function positions(now: Date, includeDemo: boolean, slippingAgeDays: number) {

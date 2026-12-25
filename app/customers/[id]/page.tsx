@@ -13,7 +13,9 @@ import Sidebar from "../../components/sidebar";
 import { PageHeader, SectionCard, MetricCard, DataQualityBadge, EmptyState } from "../../reports/_components/ui";
 import { ReportFilterBar } from "../../reports/_components/filter-bar";
 import { formatCurrencyAmount } from "@/lib/format/currency";
-import { AlertCircle, ArrowLeft, Building2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Building2, Globe } from "lucide-react";
+import { mayManagePortal, portalAccountForCustomer } from "@/lib/portal/accounts";
+import { CustomerPortalPanel } from "./portal-panel";
 
 /**
  * Milestone 13 (Customer Intelligence). Customer 360 profile. Open to ALL
@@ -96,6 +98,9 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
     notFound();
   }
 
+  // Milestone 54: the portal login is managed by sales managers and administrators only.
+  const portal = mayManagePortal(user) ? await portalAccountForCustomer(id) : null;
+
   const basePath = `/customers/${id}`;
   const { customer, revenue, purchasing, lostSales, commercialHealth, salespersonRelationship, dataQuality } = profile;
 
@@ -150,6 +155,12 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
               <MetricCard title="Orders on record" value={String(customer.orderCount)} />
             </div>
           </SectionCard>
+
+          {portal ? (
+            <SectionCard title="Customer portal" icon={<Globe size={18} />} description="One login for this customer. Portal orders wait for staff to accept them before picking.">
+              <CustomerPortalPanel customerId={id} customerActive={customer.status === "ACTIVE"} account={portal.account} pricesVisible={portal.pricesVisible} />
+            </SectionCard>
+          ) : null}
 
           {/* --- SAP invoice activity + line value by currency --- */}
           <SectionCard

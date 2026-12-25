@@ -11,6 +11,8 @@ import Sidebar from "../../components/sidebar";
 import OrderLifecycleStepper from "../../components/order-lifecycle-stepper";
 import RecordInvoicePanel from "./record-invoice-panel";
 import OrderNextStep from "./order-next-step";
+import { PortalAcceptancePanel } from "./portal-acceptance-panel";
+import { portalOrderForAcceptance } from "@/lib/portal/acceptance";
 import { prisma } from "@/lib/prisma";
 import { loadOrderComparison } from "@/lib/invoice-differences/service";
 import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
@@ -142,6 +144,9 @@ export default async function OrderDetailPage({ params }: RouteParams) {
     prisma.invoiceDocument.findMany({ where: { orderHintId: order.id, status: { in: ["UPLOADED", "READ", "READ_FAILED"] } }, select: { id: true, originalFileName: true } }),
     user ? mayVerifyInvoices(user) : Promise.resolve(false),
   ]);
+  // Milestone 54: a customer-portal order waits for a member of staff to accept or reject it.
+  const portalWaiting = order.status === "AWAITING_ACCEPTANCE" ? await portalOrderForAcceptance(order.id) : null;
+
   const pickingStep =
     order.lines.length > 0 && order.status !== "READY_TO_INVOICE"
       ? orderRowNextStep({ id: order.id, status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed, createdAt: order.createdAt, statusSince: null, onRoadSince: [] })
@@ -325,6 +330,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               its own when this order has nothing dispatched-but-
               uninvoiced (the common case) -- see record-invoice-panel.tsx's
               own comment for what this closes. */}
+          {portalWaiting ? <PortalAcceptancePanel orderId={order.id} info={portalWaiting} /> : null}
           <OrderNextStep orderId={order.id} actions={nextActions} statusLabel={statusLabel} />
           {/* Milestone 45: before invoicing there is still one explicit next step -- picking, done on the fulfilment page. */}
           {nextActions.length === 0 && pickingStep ? (

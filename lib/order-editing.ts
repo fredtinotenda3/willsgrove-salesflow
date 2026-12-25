@@ -54,7 +54,7 @@ export type OrderEditFacts = {
   pickedLineIds: string[];
 };
 
-const PRE_PICKING = new Set(["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "DRAFT"]);
+const PRE_PICKING = new Set(["AWAITING_ACCEPTANCE", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "DRAFT"]);
 
 /** Pure: the policy for a given state. Unit-tested. */
 export function computeOrderEditPolicy(f: OrderEditFacts): OrderEditPolicy {

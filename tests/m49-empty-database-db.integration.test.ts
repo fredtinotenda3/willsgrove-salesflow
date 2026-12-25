@@ -100,4 +100,22 @@ describe.skipIf(!RUN)("M49 empty database", () => {
       expect(r.profit).toEqual(canSeeCosts ? [] : null);
     }
   });
+  it("M54: the customer portal answers cleanly with no customers, logins, products or orders", async () => {
+    const { verifyPortalLogin, checkPortalLink, portalAccountForCustomer } = await import("@/lib/portal/accounts");
+    const { resolvePortalSession } = await import("@/lib/portal/session");
+    const { newPortalToken } = await import("@/lib/portal/core");
+    const { listDrafts, listOrders, searchCatalogue, getOrder, getDraft } = await import("@/lib/portal/ordering");
+    expect(await verifyPortalLogin("nobody@example.test", "whatever password", "203.0.113.9")).toMatchObject({ ok: false, status: 401 });
+    expect(await checkPortalLink(newPortalToken().token, "INVITE")).toMatchObject({ ok: false });
+    expect(await resolvePortalSession("not-a-cookie")).toBeNull();
+    expect(await portalAccountForCustomer("cempty000000000000000000")).toBeNull();
+    const ghost = { sessionId: "s", accountId: "cempty000000000000000000", accountName: "x", email: "x@example.test", customerId: "cempty000000000000000001", customerName: "x", pricesVisible: true };
+    expect(await listDrafts(ghost)).toEqual([]);
+    expect(await listOrders(ghost, {})).toEqual({ rows: [], total: 0, page: 1, pages: 1 });
+    expect(await searchCatalogue(ghost, "butternut")).toEqual({ items: [], currency: null });
+    expect(await getOrder(ghost, "cempty000000000000000002")).toBeNull();
+    expect(await getDraft(ghost, "cempty000000000000000003")).toBeNull();
+    const { prisma } = await import("@/lib/prisma");
+    await prisma.portalAuthAttempt.deleteMany({});
+  });
 });

@@ -33,7 +33,7 @@ const HAS_LIVE_INVOICE: Prisma.CustomerOrderWhereInput = {
   matchedSapInvoiceLines: { some: { sapInvoice: { isCancelledOrReversed: false } } },
 };
 
-const ORDERS_PAGE_STATUSES = ["DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "READY_TO_INVOICE"] as const;
+const ORDERS_PAGE_STATUSES = ["AWAITING_ACCEPTANCE", "DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "READY_TO_INVOICE"] as const;
 
 /** Orders page views: intake -> approval -> picked/invoiced, until the order leaves the warehouse. */
 export function orderViewWhere(view: OrderView): Prisma.CustomerOrderWhereInput {

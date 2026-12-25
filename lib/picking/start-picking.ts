@@ -50,6 +50,10 @@ export async function startPickingSession(orderId: string, actorId: string): Pro
   if (!order) {
     return { ok: false, status: 404, message: "Order not found." };
   }
+  // Milestone 54: a portal order is picked only after staff accept it.
+  if (order.status === "AWAITING_ACCEPTANCE") {
+    return { ok: false, status: 409, message: "This order came from the customer portal and has not been accepted yet. Accept it on the order page first." };
+  }
   if (ORDER_STATUSES_THAT_CANNOT_BE_PICKED.has(order.status)) {
     return { ok: false, status: 409, message: "Cannot start picking for a cancelled or rejected order." };
   }

@@ -45,6 +45,8 @@ enum OrderSource {
   // not have to join Quotation just to tell these orders apart from a
   // plain manually-keyed one.
   QUOTATION
+  // Milestone 54: placed by the customer in the customer portal (createOrderCore, portal session's customer only).
+  CUSTOMER_PORTAL
 }
 
 enum OrderStatus {
@@ -68,6 +70,9 @@ enum OrderStatus {
   READY_TO_INVOICE
   REJECTED
   CANCELLED
+  // Milestone 54: a portal order waiting for staff to accept it (-> RECEIVED) or reject it (-> REJECTED). It cannot
+  // be picked until accepted.
+  AWAITING_ACCEPTANCE
 }
 
 enum VerificationStatus {
@@ -298,6 +303,9 @@ model User {
   reviewedInvoiceDocuments     InvoiceDocument[]       @relation("InvoiceDocumentReviewer")
   verifiedSapInvoices          SapInvoice[]            @relation("SapInvoiceVerifier")
   cancelledSapInvoices         SapInvoice[]            @relation("SapInvoiceCanceller")
+  acceptedOrders               CustomerOrder[]         @relation("OrderAcceptor")
+  invitedPortalAccounts        PortalAccount[]         @relation("PortalAccountInviter")
+  createdPortalTokens          PortalToken[]           @relation("PortalTokenCreator")
   invoiceDifferenceNotes       OrderLineInvoiceDifference[]
 
   // Milestone 6A (Invoice Claims Management). Same "no dedicated role"
@@ -495,6 +503,9 @@ model Customer {
   // administrator assigns one; nothing is backfilled or guessed.
   accountManagerId String?
   accountManager   User?   @relation("CustomerAccountManager", fields: [accountManagerId], references: [id], onDelete: SetNull)
+  // Milestone 54: customer portal. Prices are hidden in the portal unless switched on here.
+  portalPricesVisible Boolean        @default(false)
+  portalAccount       PortalAccount?
 
   isDemo Boolean @default(false)
 
@@ -685,6 +696,7 @@ model Product {
   // Milestone 15 (Decision Intelligence).
   decisionRecommendations DecisionRecommendation[]
 
+  portalDraftLines PortalDraftLine[]
   @@index([itemName])
   // Trigram GIN indexes: catalogue search is case-insensitive substring
   // (ILIKE '%lemon%'), which a btree cannot serve. Needs pg_trgm (created in
@@ -992,6 +1004,13 @@ model CustomerOrder {
   assignedSapInvoices    SapInvoice[]             @relation("SapInvoiceAssignedOrder")
   invoiceDifferences     OrderLineInvoiceDifference[]
   invoiceAgeingAlerts    InvoiceAgeingAlert[]
+  // Milestone 54: the portal login that placed the order, and who accepted it (portal orders only).
+  portalAccountId String?
+  portalAccount   PortalAccount? @relation(fields: [portalAccountId], references: [id], onDelete: Restrict)
+  acceptedById    String?
+  acceptedBy      User?          @relation("OrderAcceptor", fields: [acceptedById], references: [id], onDelete: Restrict)
+  acceptedAt      DateTime?      @db.Timestamptz(6)
+  portalDraft     PortalDraft?
 
   // Milestone 6A (Invoice Claims Management). Nullable on InvoiceClaim
   // itself ("where possible, the original SalesFlow order") -- see that
@@ -1046,6 +1065,7 @@ model CustomerOrder {
   // Milestone 15 (Decision Intelligence).
   decisionRecommendations DecisionRecommendation[]
 
+  @@index([portalAccountId])
   @@index([customerId])
   @@index([status])
   @@index([orderDate])
@@ -3836,6 +3856,9 @@ enum NotificationType {
 
   // Milestone 52: an order has waited past an invoice-ageing threshold for its SAP invoice.
   INVOICE_AGEING
+
+  // Milestone 54: a customer submitted an order in the portal; it waits for acceptance.
+  PORTAL_ORDER_SUBMITTED
 }
 
 model Notification {
@@ -5888,4 +5911,117 @@ model InvoiceAgeingRun {
   alerts InvoiceAgeingAlert[]
 
   @@index([startedAt])
+}
+
+// ============================================================================
+// Milestone 54 -- customer portal. A portal account is NOT a User: it has its
+// own sessions, its own cookie and its own guards, so no internal guard can
+// ever accept it and no portal guard can accept a staff session. Every portal
+// query takes the customer from the portal session, never from the request.
+// One account per customer (branch), per the decision of 25 December 2026.
+// ============================================================================
+enum PortalAccountStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+model PortalAccount {
+  id           String              @id @default(cuid())
+  customerId   String              @unique
+  email        String              @unique
+  name         String
+  /// Null until the invitation is accepted and a password chosen.
+  passwordHash String?
+  status       PortalAccountStatus @default(INVITED)
+  invitedById  String
+  lastLoginAt  DateTime?           @db.Timestamptz(6)
+  disabledAt   DateTime?           @db.Timestamptz(6)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(6)
+
+  customer  Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invitedBy User            @relation("PortalAccountInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+  sessions  PortalSession[]
+  tokens    PortalToken[]
+  drafts    PortalDraft[]
+  orders    CustomerOrder[]
+}
+
+model PortalSession {
+  id        String    @id @default(cuid())
+  accountId String
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt DateTime  @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  userAgent String?
+  ipAddress String?
+
+  account PortalAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+}
+
+enum PortalTokenKind {
+  INVITE
+  RESET
+}
+
+/// Single-use link tokens. Only the SHA-256 of the token is stored; the token itself is shown once to staff.
+model PortalToken {
+  id          String          @id @default(cuid())
+  accountId   String
+  kind        PortalTokenKind
+  tokenHash   String          @unique
+  expiresAt   DateTime        @db.Timestamptz(6)
+  usedAt      DateTime?       @db.Timestamptz(6)
+  createdById String
+  createdAt   DateTime        @default(now()) @db.Timestamptz(6)
+
+  account   PortalAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  createdBy User          @relation("PortalTokenCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+}
+
+/// Sign-in and link attempts, for rate limiting that holds across server instances (Vercel runs many).
+model PortalAuthAttempt {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([key, createdAt])
+}
+
+/// A customer's order being prepared in the portal. Staff do not see drafts. Submitting creates the order once.
+model PortalDraft {
+  id                    String    @id @default(cuid())
+  accountId             String
+  customerId            String
+  customerPoReference   String?
+  deliveryInstructions  String?
+  requestedDeliveryDate DateTime? @db.Date
+  submittedOrderId      String?   @unique
+  submittedAt           DateTime? @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(6)
+
+  account        PortalAccount     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  submittedOrder CustomerOrder?    @relation(fields: [submittedOrderId], references: [id], onDelete: Restrict)
+  lines          PortalDraftLine[]
+
+  @@index([accountId, submittedAt])
+}
+
+model PortalDraftLine {
+  id        String  @id @default(cuid())
+  draftId   String
+  productId String
+  quantity  Decimal @db.Decimal(18, 4)
+  position  Int
+
+  draft   PortalDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  product Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([draftId])
 }

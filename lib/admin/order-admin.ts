@@ -12,7 +12,7 @@ import { pricingFromLines, summariseOrderTotal } from "@/lib/order-totals";
 
 const TX = { maxWait: 15000, timeout: 15000 };
 
-export const OPEN_ORDER_STATUSES = ["DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING"] as const;
+export const OPEN_ORDER_STATUSES = ["AWAITING_ACCEPTANCE", "DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING"] as const;
 export const ORDER_STATUSES = [...OPEN_ORDER_STATUSES, "READY_TO_INVOICE", "REJECTED", "CANCELLED"] as const;
 
 export type OrderFilters = { q?: string; status?: string; salespersonId?: string; unassigned?: boolean; customerId?: string; from?: Date; to?: Date; staleBefore?: Date; source?: string };

@@ -13,7 +13,7 @@ import { countOverdueApprovals, integrationHealth } from "./ops-admin";
  * always lands on the records behind the number. Money is never summed across
  * currencies: it is reported per currency.
  */
-export const OPEN_ORDER_STATUSES = ["DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING"] as const;
+export const OPEN_ORDER_STATUSES = ["AWAITING_ACCEPTANCE", "DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING"] as const;
 /** Exposure is computed claim by claim (the figures are derived, not stored), so the dashboard bounds the work. */
 export const EXPOSURE_CLAIM_CAP = 500;
 const CONCLUDED_CLAIM = ["RESOLVED", "REJECTED", "CLOSED"] as const;
