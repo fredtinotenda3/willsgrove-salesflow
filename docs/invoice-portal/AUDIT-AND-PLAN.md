@@ -432,3 +432,44 @@ it will need the driver-adapter error too if the project moves to Prisma driver 
 
 Migration `20261224180000_m51_invoice_differences`: additive (one enum, one table, three nullable columns, indexes,
 the backfill).
+
+## 12. M52 — built: reminders for orders waiting too long for an invoice
+
+Decision 8 taken with its default: **approaching at 24 h, overdue at 48 h, significantly overdue at 96 h, counted
+from picking authorised**, elapsed hours (nights and weekends included), times shown in Harare. Decision 9 as
+recommended: **in-app (notification bell) now**; email waits for the email provider.
+
+**When an order is waiting.** The clock starts at the newest authorised picking of the order. A picked line keeps it
+running while it is not invoiced (no live invoice line covers it) and has no reason that closes it — "still to be
+invoiced on another invoice" keeps it running, any other M51 reason given for the current quantities stops it. An
+invoice in another unit counts as an invoice (M51 shows the unit problem). Demo orders are excluded. Re-authorised
+picking starts a new clock.
+
+**Invoice ageing page** (`/invoice-reconciliation/ageing`, sidebar under Money): counts per level; every waiting
+order with customer, PO, received, picking authorised, wait, level (words and icon) and when the next level falls,
+"no SAP invoice yet" or "partly invoiced: n of m lines still waiting", who captured it and the salesperson, and the
+reminders already sent. Filters by level. "Check now" for managers, administrators and invoice verifiers.
+
+**Reminders.** One per order, level and clock start (`InvoiceAgeingAlert`, unique key), only for the highest level
+reached — an order first seen already significantly overdue gets one reminder, not three. They go to active sales
+managers, administrators and users allowed to verify invoices; with `invoicing.ageingRemindCapturer` = 1 also to the
+order's capturer and salesperson for their own orders. More than 5 new reminders for one person in one check arrive
+as one summary linking to the page. Orders whose clock started more than 30 days ago are listed but not pushed, so the
+first check after deployment cannot flood anyone with old backlog. Alerts, notifications and an audit record
+(`INVOICE_AGEING_REMINDERS_SENT`) commit together under a lock; alerts are never deleted.
+
+**When the check runs.** Your Vercel account is a personal (Hobby) account, where a cron runs at most once a day, so:
+- Vercel Cron, daily at 04:30 UTC = 06:30 Harare (`vercel.json`), on `/api/cron/invoice-ageing`, which needs
+  `Authorization: Bearer <CRON_SECRET>` and refuses everything when `CRON_SECRET` is not set. Hobby crons fire
+  within the hour, not on the minute.
+- Staff activity: the notification bell polls every 30 seconds; after its response is sent, a check runs if the
+  last one started at least 15 minutes ago (one look per server instance per minute). So reminders arrive within
+  about 15 minutes during working hours.
+- "Check now" on the page.
+Each check is an `InvoiceAgeingRun` (trigger, counts, error). Two checks never run at once; a run that died is
+ignored after 10 minutes.
+
+**Settings** (Administration → Business configuration → Invoice ageing): the three hours (1–720, each strictly
+above the previous, enforced) and the capturer flag. Changes need a reason and are audited, like every setting.
+
+Migration `20261224200000_m52_invoice_ageing`: additive (one notification type, one enum, two tables).

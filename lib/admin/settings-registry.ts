@@ -13,7 +13,7 @@ import { INTELLIGENCE_THRESHOLDS, type IntelligenceThresholds } from "@/lib/mana
  * historical-record protection.
  */
 
-export type SettingGroup = "management" | "quotations" | "operations" | "trips" | "routing" | "director";
+export type SettingGroup = "management" | "quotations" | "operations" | "invoicing" | "trips" | "routing" | "director";
 
 export type SettingDefinition = {
   key: string;
@@ -85,6 +85,52 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     max: 365,
     defaultValue: 7,
     effect: "Administration Centre and Assignment Management.",
+  },
+  // Milestone 52 -- invoice ageing. The clock starts when picking is authorised and stops once every picked line
+  // is invoiced or has a reason that closes it. Hours are elapsed hours, weekends and nights included.
+  {
+    key: "invoicing.ageingApproachingHours",
+    group: "invoicing",
+    label: "Waiting for invoice: approaching after (hours)",
+    description: "An order still waiting for its SAP invoice this many hours after picking was authorised is shown as approaching, and a first reminder is sent.",
+    unit: "hours",
+    min: 1,
+    max: 720,
+    defaultValue: 24,
+    effect: "Invoice ageing page and its reminders.",
+  },
+  {
+    key: "invoicing.ageingOverdueHours",
+    group: "invoicing",
+    label: "Waiting for invoice: overdue after (hours)",
+    description: "After this many hours the order is overdue and a second reminder is sent. Must be longer than the approaching line.",
+    unit: "hours",
+    min: 1,
+    max: 720,
+    defaultValue: 48,
+    effect: "Invoice ageing page and its reminders.",
+  },
+  {
+    key: "invoicing.ageingSignificantlyOverdueHours",
+    group: "invoicing",
+    label: "Waiting for invoice: significantly overdue after (hours)",
+    description: "After this many hours the order is significantly overdue and a final reminder is sent. Must be longer than the overdue line.",
+    unit: "hours",
+    min: 1,
+    max: 720,
+    defaultValue: 96,
+    effect: "Invoice ageing page and its reminders.",
+  },
+  {
+    key: "invoicing.ageingRemindCapturer",
+    group: "invoicing",
+    label: "Also remind the person who captured the order",
+    description: "1 = the order's capturer and its salesperson also get the reminders for their own orders. 0 = only sales managers, administrators and users allowed to verify invoices get them.",
+    unit: "flag",
+    min: 0,
+    max: 1,
+    defaultValue: 0,
+    effect: "Who receives invoice ageing reminders.",
   },
   // Milestone 17A -- trips, cash advances and settlement. The approval
   // threshold for a cash advance is NOT here: it is an approval policy
@@ -216,6 +262,8 @@ const ORDERED_PAIRS: { lower: string; higher: string; message: string }[] = [
   { lower: "management.outstandingOrderAgeDays", higher: "management.outstandingOrderCriticalAgeDays", message: "The critical outstanding-order age must be longer than the flag age." },
   { lower: "management.awaitingFulfilmentAgeDays", higher: "management.awaitingFulfilmentCriticalAgeDays", message: "The critical awaiting-fulfilment age must be longer than the flag age." },
   { lower: "management.repeatShortageLines", higher: "management.repeatShortageCriticalLines", message: "The critical shortage line count must exceed the repeat line count." },
+  { lower: "invoicing.ageingApproachingHours", higher: "invoicing.ageingOverdueHours", message: "The overdue line must be longer than the approaching line." },
+  { lower: "invoicing.ageingOverdueHours", higher: "invoicing.ageingSignificantlyOverdueHours", message: "The significantly overdue line must be longer than the overdue line." },
 ];
 
 export type SettingChangeCheck = { ok: true; value: number } | { ok: false; message: string };

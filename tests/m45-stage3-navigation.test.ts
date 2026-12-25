@@ -9,6 +9,8 @@ const BEFORE: Record<string, string[] | null> = {
   "/": null, "/orders": null, "/orders/new": null, "/orders/intake": null, "/communications/inbox": null, "/quotations": null,
   "/approvals": null, "/customers": null, "/products": null, "/stock": null, "/fulfilment": null, "/deliveries": null,
   "/trips": null, "/deliveries/history": null, "/invoice-claims": null, "/invoice-reconciliation": null,
+  // Milestone 52 adds one link, deliberately: Invoice ageing, visible to every role like reconciliation.
+  "/invoice-reconciliation/ageing": null,
   "/returns-credits": null, "/lost-sales": null, "/communications": null, "/reports": null,
   "/reports/director": MANAGERS, "/reports/profitability": MANAGERS, "/routes-costs": MANAGERS, "/trips/planner": MANAGERS,
   "/catalogue/health": null, "/tax-codes/import": null, "/item-master/import": null, "/prices": null, "/price-lists": null,
@@ -43,6 +45,8 @@ describe("M45 navigation model", () => {
 
   it("highlights only the most specific link", () => {
     expect(activeHref("/trips/planner")).toBe("/trips/planner");
+    expect(activeHref("/invoice-reconciliation/ageing")).toBe("/invoice-reconciliation/ageing");
+    expect(activeHref("/invoice-reconciliation/abc")).toBe("/invoice-reconciliation");
     expect(activeHref("/trips/abc")).toBe("/trips");
     expect(activeHref("/deliveries/history")).toBe("/deliveries/history");
     expect(activeHref("/orders/new")).toBe("/orders/new");

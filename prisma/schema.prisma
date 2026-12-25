@@ -991,6 +991,7 @@ model CustomerOrder {
   // Milestone 51: invoices a person assigned to this order when verifying them (even if no line matched).
   assignedSapInvoices    SapInvoice[]             @relation("SapInvoiceAssignedOrder")
   invoiceDifferences     OrderLineInvoiceDifference[]
+  invoiceAgeingAlerts    InvoiceAgeingAlert[]
 
   // Milestone 6A (Invoice Claims Management). Nullable on InvoiceClaim
   // itself ("where possible, the original SalesFlow order") -- see that
@@ -3832,6 +3833,9 @@ enum NotificationType {
   // either a manual Resend or a phone-call follow-up.
   CHANNEL_INTAKE_RECEIVED
   OUTBOUND_MESSAGE_FAILED
+
+  // Milestone 52: an order has waited past an invoice-ageing threshold for its SAP invoice.
+  INVOICE_AGEING
 }
 
 model Notification {
@@ -5830,4 +5834,58 @@ model TripCashRate {
 
   @@index([kind, status, routeId])
   @@index([routeId])
+}
+
+// ============================================================================
+// Milestone 52 -- invoice ageing reminders. The clock starts when picking is
+// authorised (the order is then waiting for its SAP invoice) and stops once
+// every picked line is invoiced or has a reason that closes it. Thresholds are
+// SystemSettings (invoicing.*). One alert per order, level and clock start:
+// the unique key is what stops a reminder being sent twice, however often the
+// check runs and from wherever it is triggered. Alerts are never deleted, so
+// the order keeps its reminder history after it is invoiced.
+// ============================================================================
+enum InvoiceAgeingLevel {
+  APPROACHING
+  OVERDUE
+  SIGNIFICANTLY_OVERDUE
+}
+
+model InvoiceAgeingAlert {
+  id             String             @id @default(cuid())
+  orderId        String
+  level          InvoiceAgeingLevel
+  /// When the clock started for this order (newest authorised picking). A re-authorised picking starts a new clock.
+  clockStartedAt DateTime           @db.Timestamptz(6)
+  /// Whole hours waited when the alert was raised, and the threshold crossed -- what the reminder said, as it said it.
+  hoursWaiting   Int
+  thresholdHours Int
+  /// Number of people notified, and whether they got it inside a summary notification rather than one for this order.
+  recipientCount Int
+  inDigest       Boolean            @default(false)
+  runId          String?
+  createdAt      DateTime           @default(now()) @db.Timestamptz(6)
+
+  order CustomerOrder     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  run   InvoiceAgeingRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, level, clockStartedAt])
+  @@index([createdAt])
+}
+
+/// One check of all waiting orders. Triggered by the daily cron, by staff using the app (at most every 15 minutes),
+/// or by hand from the ageing page. Kept as the record of when reminders were last checked, and of any failure.
+model InvoiceAgeingRun {
+  id                String    @id @default(cuid())
+  trigger           String // CRON | ACTIVITY | MANUAL
+  startedAt         DateTime  @default(now()) @db.Timestamptz(6)
+  finishedAt        DateTime? @db.Timestamptz(6)
+  ordersWaiting     Int?
+  alertsRaised      Int?
+  notificationsSent Int?
+  error             String?
+
+  alerts InvoiceAgeingAlert[]
+
+  @@index([startedAt])
 }

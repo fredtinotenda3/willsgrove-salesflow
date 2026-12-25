@@ -86,6 +86,12 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
               Ordered vs invoiced
             </Link>
             <Link
+              href="/invoice-reconciliation/ageing"
+              className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+            >
+              Invoice ageing
+            </Link>
+            <Link
               href="/invoice-reconciliation/import"
               className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50"
             >

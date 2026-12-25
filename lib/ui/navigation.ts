@@ -24,6 +24,7 @@ export type NavIconKey =
   | "FileText"
   | "FileWarning"
   | "Gauge"
+  | "Hourglass"
   | "Inbox"
   | "LayoutDashboard"
   | "MapPinned"
@@ -93,6 +94,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { name: "Invoice claims", href: "/invoice-claims", icon: "FileWarning" },
       { name: "Invoice reconciliation", href: "/invoice-reconciliation", icon: "Receipt" },
+      { name: "Invoice ageing", href: "/invoice-reconciliation/ageing", icon: "Hourglass" },
       { name: "Returns and credits", href: "/returns-credits", icon: "Undo2" },
       { name: "Lost sales", href: "/lost-sales", icon: "TrendingDown" },
       { name: "Prices", href: "/prices", icon: "DollarSign" },

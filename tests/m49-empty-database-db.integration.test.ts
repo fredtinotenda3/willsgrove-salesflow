@@ -78,4 +78,13 @@ describe.skipIf(!RUN)("M49 empty database", () => {
     const s = (await globalSearch("anything"))!;
     expect(Object.values(s.hits).every((h) => h.length === 0)).toBe(true);
   });
+
+  it("M52: lists no order waiting for an invoice, and a check runs cleanly without reminding anyone", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const { listWaitingOrders, runAgeingCheck } = await import("@/lib/invoice-ageing/service");
+    expect((await listWaitingOrders()).rows).toEqual([]);
+    const r = await runAgeingCheck("MANUAL");
+    expect(r).toMatchObject({ ran: true, ordersWaiting: 0, alertsRaised: 0, notificationsSent: 0 });
+    await prisma.invoiceAgeingRun.deleteMany({});
+  });
 });
