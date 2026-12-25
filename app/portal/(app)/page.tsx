@@ -2,6 +2,9 @@ import Link from "next/link";
 import { FileText } from "lucide-react";
 import { requirePortalPage } from "@/lib/portal/guard";
 import { listDrafts, listOrders } from "@/lib/portal/ordering";
+import { frequentProducts, listSavedLists } from "@/lib/portal/lists";
+import { UploadButton } from "../_components/upload-button";
+import { ListActions } from "../_components/list-actions";
 import { portalDate, portalDateTime, portalMoney } from "@/lib/portal/format";
 import { PortalFrame } from "../_components/frame";
 import { NewOrderButton } from "../_components/new-order-button";
@@ -12,7 +15,7 @@ export const instant = false;
 
 export default async function PortalHomePage() {
   const principal = await requirePortalPage();
-  const [drafts, recent] = await Promise.all([listDrafts(principal), listOrders(principal, { page: 1 })]);
+  const [drafts, recent, lists, frequent] = await Promise.all([listDrafts(principal), listOrders(principal, { page: 1 }), listSavedLists(principal), frequentProducts(principal)]);
   const latest = recent.rows.slice(0, 5);
   return (
     <PortalFrame principal={principal} active="home">
@@ -21,8 +24,12 @@ export default async function PortalHomePage() {
           <h1 className="text-2xl font-bold text-[#17251E]">Hello, {principal.accountName}</h1>
           <p className="text-sm text-[#5E6B63]">Ordering for {principal.customerName}.</p>
         </div>
-        <NewOrderButton />
+        <div className="flex flex-wrap gap-2">
+          <UploadButton />
+          <NewOrderButton />
+        </div>
       </div>
+      <p className="mt-2 text-xs text-[#5E6B63]">Upload your purchase order as a PDF, a photo, an Excel file or a CSV (up to 15 MB). You check every line before you submit.</p>
 
       <section aria-labelledby="drafts" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
         <h2 id="drafts" className="font-bold text-[#17251E]">
@@ -47,6 +54,51 @@ export default async function PortalHomePage() {
           </ul>
         )}
       </section>
+
+      {lists.length > 0 ? (
+        <section aria-labelledby="lists" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
+          <div className="flex items-center justify-between">
+            <h2 id="lists" className="font-bold text-[#17251E]">
+              Saved lists
+            </h2>
+            <Link href="/portal/lists" className="text-sm font-semibold text-[#1F7A4D] hover:underline">
+              Manage lists
+            </Link>
+          </div>
+          <ul className="mt-3 divide-y divide-[#EEF2EE]">
+            {lists.slice(0, 5).map((l) => (
+              <li key={l.id} className="flex flex-wrap items-center gap-3 py-3">
+                <span className="font-semibold text-[#17251E]">{l.name}</span>
+                <span className="text-sm text-[#5E6B63]">
+                  {l.lines} product{l.lines === 1 ? "" : "s"}
+                </span>
+                <span className="ml-auto">
+                  <ListActions listId={l.id} name={l.name} compact />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {frequent.length > 0 ? (
+        <section aria-labelledby="frequent" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
+          <h2 id="frequent" className="font-bold text-[#17251E]">
+            What you order most
+          </h2>
+          <p className="text-xs text-[#5E6B63]">Last 6 months, by number of orders. Add them quickly on the order form.</p>
+          <ul className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+            {frequent.map((f) => (
+              <li key={f.productId} className="flex justify-between gap-3">
+                <span className="text-[#17251E]">{f.name}</span>
+                <span className="whitespace-nowrap text-[#5E6B63]">
+                  {f.orders} order{f.orders === 1 ? "" : "s"} · last {f.lastQuantity} {f.unit}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section aria-labelledby="recent" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
         <div className="flex items-center justify-between">

@@ -31,6 +31,14 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
             {portalDate(o.date)}
             {o.requestedDeliveryDate ? ` · delivery wanted ${portalDate(o.requestedDeliveryDate)}` : ""}
           </p>
+          {o.upload ? (
+            <p className="text-sm text-[#5E6B63]">
+              From your file{" "}
+              <a href={`/api/portal/documents/${o.upload.documentId}`} className="font-semibold text-[#1F7A4D] hover:underline">
+                {o.upload.fileName}
+              </a>
+            </p>
+          ) : null}
         </div>
         {canReorder ? <NewOrderButton fromOrderId={o.id} /> : null}
       </div>

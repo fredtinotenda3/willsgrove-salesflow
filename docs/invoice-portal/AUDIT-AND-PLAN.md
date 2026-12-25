@@ -562,3 +562,41 @@ lacks a price, and invoice nets only where the M53 engine confirms them.
 **Not in M54 (M55):** PO upload through intake, saved lists and frequent products, customer notifications (needs
 decision 9, email). **Follow-up flagged:** the *staff* sign-in limiter (`lib/auth/rate-limit.ts`) is in memory, so it
 does not hold across Vercel instances; the portal's database limiter can be reused for it.
+
+## 15. M55 — built: PO upload, saved lists, frequent products, customer notifications
+
+**Schema (additive, migration `20261225180000_m55_portal_upload_lists_notifications`).** New tables
+`PortalUploadLine`, `PortalSavedList`, `PortalSavedListLine`, `PortalNotification` (enum `PortalNotificationKind`);
+nullable `PortalDraft.sourceDocumentId` and `PortalAccount.notificationsSyncedAt`. Nothing existing changes.
+
+**PO upload.** The customer uploads a PDF, photo, Excel or CSV (15 MB, 10 per hour per login, type sniffed). It goes
+through the staff intake unchanged (`createPoIntake`: storage, extraction, audit) and the staff matcher
+(`matchProductDescription`, customer aliases included), recorded under the portal's inactive system user. A line
+goes on the draft only when the match is confident, the product is orderable, the quantity reads cleanly and the unit
+on the file agrees with the product's unit (spelling variants only: "kgs" = KG; boxes vs KG is never converted).
+Every other line waits as *needs your choice* (no match, unsure, quantity, unit, repeated product); the suggestion is
+listed but never pre-selected; the draft cannot be submitted while a line waits. PO number and delivery date are
+taken from the file's header. On submission the file is attached to the order, as staff uploads are.
+- A file read by the *mock* reader (no AI key) is refused outside tests: its lines are a sample, not the order.
+- A price list, delivery note or unrelated file is refused.
+- **Deviation from §4.5, on purpose:** no separate `CUSTOMER_PORTAL_UPLOAD` source. Acceptance, tracking, filters
+  and labels all key on `CUSTOMER_PORTAL`; the attached file and the order's source text say it came from a file.
+- **Double-order guard:** a customer's upload is not staff intake work. It is hidden from the PO intake list, and the
+  review workspace and review confirmation refuse it (409), identified by its uploader, so even a deleted draft's
+  file can never be reviewed into a second order.
+
+**Saved lists.** Per login, up to 30, named; saved from the order form (products and quantities only), replaced by
+name, renamed, deleted; "Order from this list" copies the products that can still be ordered into a new draft.
+
+**What you order most.** The customer's products by number of orders in the last 180 days (staff-taken orders
+included; rejected, cancelled and demo orders excluded), still orderable, with the latest quantity in the product's
+own unit; shown on the home page and as quick-add buttons on the order form (price only if prices are on).
+
+**Customer notifications (decision 9: in the portal now, email later).** Worked out from the order's recorded events,
+the same ones tracking uses: accepted (portal orders), invoiced (verified SAP invoice), on its way (departure),
+delivered (delivery record), not accepted, cancelled (their status-history time). One per order and kind (unique
+key), at most one refresh a minute per login, only for orders created after the login existed. No staff workflow
+changed. There is no "needs clarification" notice: SalesFlow has no such workflow to record it.
+
+**Follow-ups:** email for these notices once a provider is configured; learning customer-scoped product aliases from
+choices staff accept (not done: a customer's pick alone does not teach the matcher).

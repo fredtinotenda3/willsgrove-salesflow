@@ -697,6 +697,8 @@ model Product {
   decisionRecommendations DecisionRecommendation[]
 
   portalDraftLines PortalDraftLine[]
+  portalListLines   PortalSavedListLine[]
+  portalUploadLines PortalUploadLine[]
   @@index([itemName])
   // Trigram GIN indexes: catalogue search is case-insensitive substring
   // (ILIKE '%lemon%'), which a btree cannot serve. Needs pg_trgm (created in
@@ -1011,6 +1013,7 @@ model CustomerOrder {
   acceptedBy      User?          @relation("OrderAcceptor", fields: [acceptedById], references: [id], onDelete: Restrict)
   acceptedAt      DateTime?      @db.Timestamptz(6)
   portalDraft     PortalDraft?
+  portalNotifications PortalNotification[]
 
   // Milestone 6A (Invoice Claims Management). Nullable on InvoiceClaim
   // itself ("where possible, the original SalesFlow order") -- see that
@@ -1205,6 +1208,7 @@ model OrderDocument {
   order          CustomerOrder?  @relation(fields: [orderId], references: [id], onDelete: Restrict)
   uploadedBy     User            @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
   extractionRuns ExtractionRun[]
+  portalDraft    PortalDraft?
 
   // Milestone 10 (Communication Channels & Fulfilment). Pure Prisma
   // inverse side of MessageIntake.resultingOrderDocumentId (a unique
@@ -5937,6 +5941,8 @@ model PortalAccount {
   invitedById  String
   lastLoginAt  DateTime?           @db.Timestamptz(6)
   disabledAt   DateTime?           @db.Timestamptz(6)
+  /// Milestone 55: when this login's notifications were last worked out from its orders' recorded events.
+  notificationsSyncedAt DateTime?  @db.Timestamptz(6)
   createdAt    DateTime            @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime            @updatedAt @db.Timestamptz(6)
 
@@ -5946,6 +5952,8 @@ model PortalAccount {
   tokens    PortalToken[]
   drafts    PortalDraft[]
   orders    CustomerOrder[]
+  savedLists    PortalSavedList[]
+  notifications PortalNotification[]
 }
 
 model PortalSession {
@@ -6003,12 +6011,16 @@ model PortalDraft {
   requestedDeliveryDate DateTime? @db.Date
   submittedOrderId      String?   @unique
   submittedAt           DateTime? @db.Timestamptz(6)
+  /// Milestone 55: the PO file the customer uploaded to start this draft (read by the existing PO intake).
+  sourceDocumentId      String?   @unique
   createdAt             DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt             DateTime  @updatedAt @db.Timestamptz(6)
 
   account        PortalAccount     @relation(fields: [accountId], references: [id], onDelete: Cascade)
   submittedOrder CustomerOrder?    @relation(fields: [submittedOrderId], references: [id], onDelete: Restrict)
+  sourceDocument OrderDocument?    @relation(fields: [sourceDocumentId], references: [id], onDelete: Restrict)
   lines          PortalDraftLine[]
+  uploadLines    PortalUploadLine[]
 
   @@index([accountId, submittedAt])
 }
@@ -6024,4 +6036,86 @@ model PortalDraftLine {
   product Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@index([draftId])
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Milestone 55 -- customer portal: PO upload review, saved lists, customer notifications. All additive.
+
+/// One line read from a customer's uploaded PO that the matcher could not settle with confidence. It never becomes an
+/// order line by itself: the customer picks the product (or drops the line), and only then is a draft line made.
+model PortalUploadLine {
+  id                  String    @id @default(cuid())
+  draftId             String
+  lineNumber          Int
+  originalDescription String
+  extractedQuantity   String?
+  extractedUnit       String?
+  /// The matcher's best suggestion, if any (never pre-selected without the customer confirming it).
+  suggestedProductId  String?
+  /// Up to five candidates as the matcher scored them: [{ productId, itemName, score }].
+  candidates          Json
+  /// Why the line needs the customer: NO_MATCH, UNSURE_MATCH, QUANTITY, UNIT.
+  reason              String
+  resolvedAt          DateTime? @db.Timestamptz(6)
+  /// RESOLVED (a draft line was made) or DROPPED (the customer left it out).
+  resolution          String?
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+
+  draft            PortalDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  suggestedProduct Product?    @relation(fields: [suggestedProductId], references: [id], onDelete: SetNull)
+
+  @@index([draftId, resolvedAt])
+}
+
+model PortalSavedList {
+  id        String   @id @default(cuid())
+  accountId String
+  name      String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  account PortalAccount         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  lines   PortalSavedListLine[]
+
+  @@unique([accountId, name])
+}
+
+model PortalSavedListLine {
+  id        String  @id @default(cuid())
+  listId    String
+  productId String
+  quantity  Decimal @db.Decimal(18, 4)
+  position  Int
+
+  list    PortalSavedList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([listId, position])
+}
+
+enum PortalNotificationKind {
+  ACCEPTED
+  REJECTED
+  INVOICED
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+
+/// A customer-facing notice about one of the customer's orders. Worked out from the order's recorded events (the same
+/// ones the tracking steps use), so a notice never appears before its event exists; one per order and kind.
+model PortalNotification {
+  id        String                 @id @default(cuid())
+  accountId String
+  orderId   String
+  kind      PortalNotificationKind
+  eventAt   DateTime               @db.Timestamptz(6)
+  readAt    DateTime?              @db.Timestamptz(6)
+  createdAt DateTime               @default(now()) @db.Timestamptz(6)
+
+  account PortalAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  order   CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, orderId, kind])
+  @@index([accountId, readAt])
 }

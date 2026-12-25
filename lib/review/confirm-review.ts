@@ -22,6 +22,7 @@
  * own createOrder() already uses for its own (differently-shaped) input.
  */
 import "server-only";
+import { PORTAL_SYSTEM_EMAIL } from "@/lib/portal/system-user";
 import type { OrderSource } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createOrderCore, generateOrderReference, isUniqueViolation, TRANSACTION_OPTIONS, type OrderCreationInput } from "@/lib/orders";
@@ -77,10 +78,15 @@ export async function confirmReviewSession(
 ): Promise<ConfirmReviewResult> {
   const document = await prisma.orderDocument.findUnique({
     where: { id: documentId },
-    select: { id: true, orderId: true, checksum: true, sourceChannel: true },
+    select: { id: true, orderId: true, checksum: true, sourceChannel: true, uploadedBy: { select: { email: true } } },
   });
   if (!document) {
     return { ok: false, status: 404, message: "Document not found." };
+  }
+  // Milestone 55: a customer's portal upload is turned into an order by the customer's own submission, never here --
+  // confirming it here as well would create the same order twice.
+  if (document.uploadedBy.email === PORTAL_SYSTEM_EMAIL) {
+    return { ok: false, status: 409, message: "This file was uploaded by the customer in the portal. It becomes an order when the customer submits it; accept that order on its order page." };
   }
   if (document.orderId) {
     return { ok: false, status: 409, message: "This document has already been confirmed into an order." };

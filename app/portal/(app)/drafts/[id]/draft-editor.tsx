@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Search, Send, Trash2, X } from "lucide-react";
+import { BookmarkPlus, FileText, Loader2, Plus, Search, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { CatalogueItem, DraftView } from "@/lib/portal/ordering";
+import type { FrequentProduct } from "@/lib/portal/lists";
+import { PendingLines } from "./pending-lines";
 import { portalMoney } from "@/lib/portal/format";
 
 type Line = { productId: string; name: string; unit: string; quantity: string; price: string | null; orderable: boolean };
@@ -17,7 +19,7 @@ const QTY = /^\d{1,6}(\.\d{1,4})?$/;
  * quantity, Enter in a quantity goes back to the search box for the next line. Nothing is submitted until the
  * customer reviews the order and presses Submit; the server checks everything again.
  */
-export function DraftEditor({ draft, pricesVisible }: { draft: DraftView; pricesVisible: boolean }) {
+export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: DraftView; pricesVisible: boolean; frequent?: FrequentProduct[] }) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>(draft.lines);
   const [po, setPo] = useState(draft.customerPoReference ?? "");
@@ -75,8 +77,8 @@ export function DraftEditor({ draft, pricesVisible }: { draft: DraftView; prices
     };
   }
 
-  function add(item: CatalogueItem) {
-    setLines((prev) => (prev.some((l) => l.productId === item.id) ? prev : [...prev, { productId: item.id, name: item.name, unit: item.unit, quantity: "", price: item.price, orderable: true }]));
+  function add(item: CatalogueItem, quantity = "") {
+    setLines((prev) => (prev.some((l) => l.productId === item.id) ? prev : [...prev, { productId: item.id, name: item.name, unit: item.unit, quantity, price: item.price, orderable: true }]));
     setTerm("");
     setResults([]);
     setDirty(true);
@@ -86,13 +88,14 @@ export function DraftEditor({ draft, pricesVisible }: { draft: DraftView; prices
 
   const problems = useMemo(() => {
     const out: string[] = [];
+    if (draft.pending.length > 0) out.push(`${draft.pending.length} line(s) from your file still need your choice (above).`);
     if (lines.length === 0) out.push("Add at least one product.");
     lines.forEach((l, i) => {
       if (!l.orderable) out.push(`Line ${i + 1} (${l.name}) can no longer be ordered. Remove it.`);
       else if (!QTY.test(l.quantity.trim()) || Number(l.quantity) <= 0) out.push(`Line ${i + 1} (${l.name}): enter a quantity above zero.`);
     });
     return out;
-  }, [lines]);
+  }, [lines, draft.pending.length]);
 
   const total = useMemo(() => {
     if (!pricesVisible) return null;
@@ -152,6 +155,28 @@ export function DraftEditor({ draft, pricesVisible }: { draft: DraftView; prices
   const input = "mt-1 block w-full rounded-lg border border-[#D9DED7] bg-white px-3 py-2.5 font-normal";
   return (
     <div className="mt-5 space-y-5">
+      {draft.upload ? (
+        <p className="flex flex-wrap items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm text-[#3D4A42] ring-1 ring-[#E1E7E2]">
+          <FileText className="h-4 w-4" aria-hidden />
+          Read from your file
+          <a href={`/api/portal/documents/${draft.upload.documentId}`} className="font-semibold text-[#1F7A4D] hover:underline">
+            {draft.upload.fileName}
+          </a>
+          — check every line before you submit.
+        </p>
+      ) : null}
+      {draft.pending.length > 0 ? (
+        <PendingLines
+          draftId={draft.id}
+          pending={draft.pending}
+          beforeAction={async () => (dirty ? save() : true)}
+          afterAction={() => {
+            setDirty(false);
+            router.refresh();
+          }}
+        />
+      ) : null}
+
       <section aria-labelledby="add" className="rounded-2xl border border-[#E1E7E2] bg-white p-5">
         <h2 id="add" className="font-bold text-[#17251E]">
           Products
@@ -213,6 +238,26 @@ export function DraftEditor({ draft, pricesVisible }: { draft: DraftView; prices
           ) : null}
         </div>
 
+        {frequent.some((f) => !lines.some((l) => l.productId === f.productId)) ? (
+          <div className="mt-3">
+            <p className="text-xs font-semibold text-[#5E6B63]">You often order (adds your last quantity):</p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {frequent
+                .filter((f) => !lines.some((l) => l.productId === f.productId))
+                .map((f) => (
+                  <button
+                    key={f.productId}
+                    type="button"
+                    onClick={() => add({ id: f.productId, name: f.name, unit: f.unit, price: f.price }, f.lastQuantity)}
+                    className="flex min-h-9 items-center gap-1 rounded-full border border-[#D9DED7] bg-white px-3 text-sm text-[#17251E] hover:bg-[#E8F1EA]"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden />
+                    {f.name} <span className="text-[#5E6B63]">{f.lastQuantity} {f.unit}</span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        ) : null}
         {lines.length === 0 ? (
           <p className="mt-4 text-sm text-[#5E6B63]">No products yet. Search above and press Enter to add one.</p>
         ) : (
@@ -330,7 +375,7 @@ export function DraftEditor({ draft, pricesVisible }: { draft: DraftView; prices
         </section>
       ) : null}
 
-      {problems.length > 0 && lines.length > 0 ? (
+      {problems.length > 0 && (lines.length > 0 || draft.pending.length > 0) ? (
         <ul role="status" className="list-disc rounded-lg bg-amber-50 py-2 pl-8 pr-3 text-sm text-amber-900">
           {problems.map((p) => (
             <li key={p}>{p}</li>
@@ -347,6 +392,31 @@ export function DraftEditor({ draft, pricesVisible }: { draft: DraftView; prices
         <button type="button" disabled={busy !== null} onClick={() => run("save")} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D9DED7] bg-white px-4 font-semibold text-[#3D4A42] disabled:opacity-60">
           {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
           Save for later
+        </button>
+        <button
+          type="button"
+          disabled={busy !== null || lines.length === 0}
+          onClick={async () => {
+            const name = window.prompt("Name for this list (e.g. Monday order)");
+            if (!name || !name.trim()) return;
+            setBusy("save");
+            try {
+              if (!(await save())) return;
+              const send = (replace: boolean) =>
+                fetch("/api/portal/lists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draftId: draft.id, name, replace }) });
+              let res = await send(false);
+              if (res.status === 409 && window.confirm(`You already have a list called "${name.trim()}". Replace its products with these?`)) res = await send(true);
+              const body = (await res.json().catch(() => null)) as { success?: boolean; message?: string } | null;
+              if (res.ok && body?.success) toast.success(`Saved as the list "${name.trim()}".`);
+              else if (res.status !== 409) toast.error(body?.message ?? "Could not save the list.");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D9DED7] bg-white px-4 font-semibold text-[#3D4A42] disabled:opacity-60"
+        >
+          <BookmarkPlus className="h-4 w-4" aria-hidden />
+          Save as a list
         </button>
         <button
           type="button"

@@ -92,3 +92,40 @@ export function parsePortalQuantity(raw: string | number): string | null {
   if (!(n > 0)) return null;
   return s.replace(/^0+(?=\d)/, "");
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Milestone 55: uploaded POs.
+
+const UNIT_WORDS: Record<string, string> = {
+  KG: "KG", KGS: "KG", KILO: "KG", KILOS: "KG", KILOGRAM: "KG", KILOGRAMS: "KG",
+  EA: "EA", EACH: "EA", UNIT: "EA", UNITS: "EA", PC: "EA", PCS: "EA", PIECE: "EA", PIECES: "EA",
+  BOX: "BOX", BOXES: "BOX", BX: "BOX",
+};
+
+function unitKey(raw: string): string {
+  const u = raw.toUpperCase().replace(/[^A-Z]/g, "");
+  if (UNIT_WORDS[u]) return UNIT_WORDS[u];
+  if (/(CH|SH|X)ES$/.test(u)) return u.slice(0, -2); // BUNCHES -> BUNCH
+  if (u.length > 2 && u.endsWith("S")) return u.slice(0, -1); // TRAYS -> TRAY, NETS -> NET
+  return u;
+}
+
+/**
+ * Whether the unit written on the customer's PO is the product's own selling unit. Only spelling variants count as
+ * the same ("kgs" = KG, "boxes" = BOX, "trays" = TRAY); a different unit (boxes vs KG) is never converted -- the
+ * customer is asked instead. No unit written means nothing to disagree with.
+ */
+export function unitsAgree(written: string | null | undefined, productUnit: string): boolean {
+  if (!written || !written.trim()) return true;
+  const w = unitKey(written);
+  return w === "" || w === unitKey(productUnit);
+}
+
+/** Classifications a customer's upload may be read as an order from. A price list or delivery note is refused. */
+export const ORDER_LIKE_CLASSIFICATIONS = new Set(["CUSTOMER_PO", "HANDWRITTEN_LIST", "CHAT_SCREENSHOT", "ORDER_SHEET"]);
+
+export const PORTAL_UPLOAD_MAX_BYTES = 15 * 1024 * 1024;
+export const PORTAL_UPLOAD_LIMIT = { perAccount: 10, windowMs: 60 * 60 * 1000 };
+
+export type { UploadLineReason } from "./upload-text";
+export { UPLOAD_REASON_TEXT } from "./upload-text";

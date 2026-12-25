@@ -118,4 +118,19 @@ describe.skipIf(!RUN)("M49 empty database", () => {
     const { prisma } = await import("@/lib/prisma");
     await prisma.portalAuthAttempt.deleteMany({});
   });
+  it("M55: uploads, saved lists, frequent products and notices are empty without errors", async () => {
+    const { listSavedLists, frequentProducts, getSavedList } = await import("@/lib/portal/lists");
+    const { listNotices, unreadNoticeCount, syncPortalNotifications } = await import("@/lib/portal/notifications");
+    const { portalDocumentFor } = await import("@/lib/portal/upload");
+    const { listPoIntakeDocuments } = await import("@/lib/po-intake-queries");
+    const ghost = { sessionId: "s", accountId: "cempty000000000000000000", accountName: "x", email: "x@example.test", customerId: "cempty000000000000000001", customerName: "x", pricesVisible: true };
+    expect(await listSavedLists(ghost)).toEqual([]);
+    expect(await getSavedList(ghost, "cempty000000000000000004")).toBeNull();
+    expect(await frequentProducts(ghost)).toEqual([]);
+    expect(await syncPortalNotifications(ghost, { force: true })).toBe(0);
+    expect(await listNotices(ghost)).toEqual([]);
+    expect(await unreadNoticeCount(ghost)).toBe(0);
+    expect(await portalDocumentFor(ghost, "cempty000000000000000005")).toBeNull();
+    expect(await listPoIntakeDocuments()).toEqual([]);
+  });
 });

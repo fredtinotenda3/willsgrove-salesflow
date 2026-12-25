@@ -6,6 +6,7 @@
  */
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { NOT_PORTAL_UPLOAD } from "@/lib/portal/system-user";
 
 export type PoIntakeListItem = {
   id: string;
@@ -20,6 +21,8 @@ export type PoIntakeListItem = {
 
 export async function listPoIntakeDocuments(limit = 50): Promise<PoIntakeListItem[]> {
   const documents = await prisma.orderDocument.findMany({
+    // Milestone 55: customers' portal uploads are not staff intake work (they become orders when the customer submits).
+    where: NOT_PORTAL_UPLOAD,
     orderBy: { createdAt: "desc" },
     take: Math.min(Math.max(limit, 1), 200),
     select: {

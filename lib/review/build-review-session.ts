@@ -17,6 +17,7 @@
  * are untouched.
  */
 import "server-only";
+import { PORTAL_SYSTEM_EMAIL } from "@/lib/portal/system-user";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -80,10 +81,14 @@ function toCandidatesArray(value: unknown): ProductMatchCandidate[] {
 export async function getOrBuildReviewSession(documentId: string): Promise<BuildReviewSessionResult> {
   const document = await prisma.orderDocument.findUnique({
     where: { id: documentId },
-    select: { id: true, checksum: true, orderId: true, order: { select: { id: true, reference: true } } },
+    select: { id: true, checksum: true, orderId: true, order: { select: { id: true, reference: true } }, uploadedBy: { select: { email: true } } },
   });
   if (!document) {
     return { ok: false, status: 404, message: "Document not found." };
+  }
+  // Milestone 55: see confirm-review.ts -- a customer's portal upload is never reviewed into a second order.
+  if (document.uploadedBy.email === PORTAL_SYSTEM_EMAIL) {
+    return { ok: false, status: 409, message: "This file was uploaded by the customer in the portal. It becomes an order when the customer submits it; accept that order on its order page." };
   }
 
   const extractionRun = await prisma.extractionRun.findFirst({

@@ -6,7 +6,7 @@ import { createOrderCore, generateOrderReference, isUniqueViolation, TRANSACTION
 import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
 import { hashPassword } from "@/lib/auth/password";
 import { classifyInvoice, type InvoiceSource } from "@/lib/invoiced-revenue/core";
-import { MAX_DRAFT_LINES, parsePortalQuantity, trackingFor, type Tracking } from "./core";
+import { MAX_DRAFT_LINES, parsePortalQuantity, trackingFor, type Tracking, type UploadLineReason } from "./core";
 import type { PortalPrincipal } from "./session";
 
 /**
@@ -21,13 +21,13 @@ const notFound: Fail = { ok: false, status: 404, message: "Not found." };
 const MAX_OPEN_DRAFTS = 20;
 
 /** Products a customer may order: active, real (not demo), with a unit to order in. */
-const ORDERABLE: Prisma.ProductWhereInput = { status: "ACTIVE", isDemo: false, unitOfMeasure: { not: null } };
+export const ORDERABLE: Prisma.ProductWhereInput = { status: "ACTIVE", isDemo: false, unitOfMeasure: { not: null } };
 
 const CATALOGUE_PAGE = 20;
 
 export type CatalogueItem = { id: string; name: string; unit: string; price: string | null };
 
-async function pricesFor(p: PortalPrincipal, productIds: string[]): Promise<{ prices: Map<string, string>; currency: string | null }> {
+export async function pricesFor(p: PortalPrincipal, productIds: string[]): Promise<{ prices: Map<string, string>; currency: string | null }> {
   if (!p.pricesVisible || productIds.length === 0) return { prices: new Map(), currency: null };
   const r = await resolveCustomerPriceListPrices(prisma, p.customerId, productIds);
   return { prices: r.priceByProductId, currency: r.currencyCode };
@@ -72,6 +72,21 @@ export type DraftView = {
   updatedAt: string;
   lines: { productId: string; name: string; unit: string; quantity: string; price: string | null; orderable: boolean }[];
   currency: string | null;
+  /** Milestone 55: the PO file this draft was read from, if any. */
+  upload: { documentId: string; fileName: string } | null;
+  /** Milestone 55: lines from that file still waiting for the customer to choose a product (or leave them out). */
+  pending: PendingUploadLine[];
+};
+
+export type PendingUploadLine = {
+  id: string;
+  lineNumber: number;
+  description: string;
+  quantity: string | null;
+  unit: string | null;
+  reason: UploadLineReason;
+  suggestedProductId: string | null;
+  candidates: { productId: string; name: string; unit: string }[];
 };
 
 export async function listDrafts(p: PortalPrincipal) {
@@ -100,6 +115,8 @@ export async function getDraft(p: PortalPrincipal, draftId: string): Promise<Dra
     select: {
       id: true, customerPoReference: true, deliveryInstructions: true, requestedDeliveryDate: true, updatedAt: true,
       lines: { orderBy: { position: "asc" }, select: { quantity: true, product: { select: { id: true, itemName: true, unitOfMeasure: true, status: true, isDemo: true } } } },
+      sourceDocument: { select: { id: true, originalFileName: true } },
+      uploadLines: { where: { resolvedAt: null }, orderBy: { lineNumber: "asc" }, select: { id: true, lineNumber: true, originalDescription: true, extractedQuantity: true, extractedUnit: true, reason: true, suggestedProductId: true, candidates: true } },
     },
   });
   if (!d) return null;
@@ -111,6 +128,17 @@ export async function getDraft(p: PortalPrincipal, draftId: string): Promise<Dra
     requestedDeliveryDate: d.requestedDeliveryDate ? d.requestedDeliveryDate.toISOString().slice(0, 10) : null,
     updatedAt: d.updatedAt.toISOString(),
     currency,
+    upload: d.sourceDocument ? { documentId: d.sourceDocument.id, fileName: d.sourceDocument.originalFileName } : null,
+    pending: d.uploadLines.map((u) => ({
+      id: u.id,
+      lineNumber: u.lineNumber,
+      description: u.originalDescription,
+      quantity: u.extractedQuantity,
+      unit: u.extractedUnit,
+      reason: u.reason as UploadLineReason,
+      suggestedProductId: u.suggestedProductId,
+      candidates: Array.isArray(u.candidates) ? (u.candidates as PendingUploadLine["candidates"]) : [],
+    })),
     lines: d.lines.map((l) => ({
       productId: l.product.id,
       name: l.product.itemName,
@@ -179,14 +207,14 @@ export async function deleteDraft(p: PortalPrincipal, draftId: string): Promise<
   return r.count === 1 ? { ok: true } : notFound;
 }
 
-const PORTAL_SYSTEM_EMAIL = "customer-portal@system.salesflow.invalid";
+import { PORTAL_SYSTEM_EMAIL } from "./system-user";
 
 /**
  * The staff-side "created by" of a portal order. An INACTIVE system user with a random, never-disclosed password:
  * it can never sign in (login and every session check require ACTIVE) and never has a session. Who actually placed
  * the order is CustomerOrder.portalAccountId.
  */
-async function portalSystemUserId(): Promise<string> {
+export async function portalSystemUserId(): Promise<string> {
   const existing = await prisma.user.findUnique({ where: { email: PORTAL_SYSTEM_EMAIL }, select: { id: true } });
   if (existing) return existing.id;
   const passwordHash = await hashPassword(randomBytes(48).toString("base64url"));
@@ -218,8 +246,9 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
         }
         const draft = await tx.portalDraft.findUniqueOrThrow({
           where: { id: draftId },
-          select: { customerPoReference: true, deliveryInstructions: true, requestedDeliveryDate: true, lines: { orderBy: { position: "asc" }, select: { quantity: true, product: { select: { id: true, itemName: true, sapItemCode: true, unitOfMeasure: true, status: true, isDemo: true } } } } },
+          select: { customerPoReference: true, deliveryInstructions: true, requestedDeliveryDate: true, sourceDocument: { select: { id: true, originalFileName: true } }, _count: { select: { uploadLines: { where: { resolvedAt: null } } } }, lines: { orderBy: { position: "asc" }, select: { quantity: true, product: { select: { id: true, itemName: true, sapItemCode: true, unitOfMeasure: true, status: true, isDemo: true } } } } },
         });
+        if (draft._count.uploadLines > 0) return { ok: false as const, status: 409, message: `${draft._count.uploadLines} line(s) from your file still need a product. Choose one or leave the line out.` };
         if (draft.lines.length === 0) return { ok: false as const, status: 400, message: "Add at least one product before submitting." };
         const bad = draft.lines.find((l) => l.product.status !== "ACTIVE" || l.product.isDemo || !l.product.unitOfMeasure);
         if (bad) return { ok: false as const, status: 409, message: `${bad.product.itemName} cannot be ordered any more. Remove it and submit again.` };
@@ -227,6 +256,7 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
         const reference = generateOrderReference();
         const source = [
           `Ordered in the customer portal by ${p.accountName} (${p.email}).`,
+          draft.sourceDocument ? `Read from the customer's uploaded file "${draft.sourceDocument.originalFileName}" and checked by the customer.` : null,
           draft.deliveryInstructions ? `Delivery instructions: ${draft.deliveryInstructions}` : null,
         ].filter(Boolean).join("\n");
         const created = await createOrderCore(
@@ -252,6 +282,8 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
           { initialStatus: "AWAITING_ACCEPTANCE", portalAccountId: p.accountId, statusNote: `Submitted in the customer portal by ${p.accountName}; waiting for acceptance.` }
         );
         await tx.portalDraft.update({ where: { id: draftId }, data: { submittedOrderId: created.id, submittedAt: new Date() } });
+        // Milestone 55: the customer's own file is kept with the order, as staff uploads are.
+        if (draft.sourceDocument) await tx.orderDocument.update({ where: { id: draft.sourceDocument.id }, data: { orderId: created.id, status: "CONFIRMED" } });
 
         // Staff are told at once: active managers and administrators, and the customer's account manager.
         const customer = await tx.customer.findUniqueOrThrow({ where: { id: p.customerId }, select: { name: true, accountManagerId: true } });
@@ -295,7 +327,7 @@ function orderValue(lines: { requestedQuantity: Prisma.Decimal; approvedUnitPric
   return lines.reduce((s, l) => s.plus(D(l.requestedQuantity).times(unitPrice(l)!)), D(0)).toFixed(2);
 }
 
-const TRACKING_SELECT = {
+export const TRACKING_SELECT = {
   status: true,
   source: true,
   receivedAt: true,
@@ -305,14 +337,14 @@ const TRACKING_SELECT = {
   dispatchRecords: { where: { status: { not: "CANCELLED" as const } }, select: { departedAt: true, deliveryRecord: { select: { recordedAt: true } } } },
 } satisfies Prisma.CustomerOrderSelect;
 
-type TrackingRow = Prisma.CustomerOrderGetPayload<{ select: typeof TRACKING_SELECT }>;
+export type TrackingRow = Prisma.CustomerOrderGetPayload<{ select: typeof TRACKING_SELECT }>;
 
 function minDate(dates: (Date | null | undefined)[]): Date | null {
   const ds = dates.filter((d): d is Date => d instanceof Date);
   return ds.length ? new Date(Math.min(...ds.map((d) => d.getTime()))) : null;
 }
 
-function tracking(o: TrackingRow, invoicedAt: Date | null): Tracking {
+export function tracking(o: TrackingRow, invoicedAt: Date | null): Tracking {
   return trackingFor({
     status: o.status,
     fromPortal: o.source === "CUSTOMER_PORTAL",
@@ -327,7 +359,7 @@ function tracking(o: TrackingRow, invoicedAt: Date | null): Tracking {
 }
 
 /** Verified SAP invoices only (not cancelled, not typed into SalesFlow), linked to the order by a line or by assignment. */
-async function invoicesFor(orderIds: string[]) {
+export async function invoicesFor(orderIds: string[]) {
   if (orderIds.length === 0) return [];
   return prisma.sapInvoice.findMany({
     where: {
@@ -340,7 +372,7 @@ async function invoicesFor(orderIds: string[]) {
   });
 }
 
-const invoiceOrders = (inv: { assignedOrderId: string | null; lines: { matchedOrderId: string | null }[] }) => new Set([inv.assignedOrderId, ...inv.lines.map((l) => l.matchedOrderId)].filter((x): x is string => Boolean(x)));
+export const invoiceOrders = (inv: { assignedOrderId: string | null; lines: { matchedOrderId: string | null }[] }) => new Set([inv.assignedOrderId, ...inv.lines.map((l) => l.matchedOrderId)].filter((x): x is string => Boolean(x)));
 
 export type OrderListRow = { id: string; reference: string; customerPoReference: string | null; date: string; lines: number; status: string; stopped: boolean; value: string | null; currency: string; fromPortal: boolean };
 
@@ -401,6 +433,8 @@ export type OrderDetail = {
   lines: { name: string; quantity: string; unit: string; unitPrice: string | null; value: string | null; reorderable: boolean }[];
   value: string | null;
   invoices: { number: string; date: string | null; net: string | null; currency: string | null }[];
+  /** Milestone 55: the PO file the customer uploaded for this order, if any. */
+  upload: { documentId: string; fileName: string } | null;
 };
 
 export async function getOrder(p: PortalPrincipal, orderId: string): Promise<OrderDetail | null> {
@@ -410,6 +444,7 @@ export async function getOrder(p: PortalPrincipal, orderId: string): Promise<Ord
       id: true, reference: true, customerPoReference: true, currency: true, requestedDeliveryDate: true, ...TRACKING_SELECT,
       lines: { orderBy: { lineNumber: "asc" }, select: { originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, product: { select: { itemName: true, status: true, isDemo: true, unitOfMeasure: true } } } },
       statusHistory: { where: { toStatus: "REJECTED" }, orderBy: { createdAt: "desc" }, take: 1, select: { notes: true } },
+      portalDraft: { select: { accountId: true, sourceDocument: { select: { id: true, originalFileName: true } } } },
     },
   });
   if (!o) return null;
@@ -441,6 +476,7 @@ export async function getOrder(p: PortalPrincipal, orderId: string): Promise<Ord
       const b = classifyInvoice({ source: inv.source as InvoiceSource, subtotal: inv.subtotal, taxTotal: inv.taxTotal, total: inv.total, lines: inv.lines });
       return { number: inv.sapDocNum, date: inv.invoiceDate ? inv.invoiceDate.toISOString().slice(0, 10) : null, net: p.pricesVisible ? b.net : null, currency: inv.currencyCode };
     }),
+    upload: o.portalDraft?.accountId === p.accountId && o.portalDraft.sourceDocument ? { documentId: o.portalDraft.sourceDocument.id, fileName: o.portalDraft.sourceDocument.originalFileName } : null,
   };
 }
 
