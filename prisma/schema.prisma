@@ -6013,6 +6013,8 @@ model PortalDraft {
   submittedAt           DateTime? @db.Timestamptz(6)
   /// Milestone 55: the PO file the customer uploaded to start this draft (read by the existing PO intake).
   sourceDocumentId      String?   @unique
+  /// M56: where to deliver (required to submit, as on staff orders).
+  deliveryAddress       String?
   createdAt             DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt             DateTime  @updatedAt @db.Timestamptz(6)
 
@@ -6031,6 +6033,12 @@ model PortalDraftLine {
   productId String
   quantity  Decimal @db.Decimal(18, 4)
   position  Int
+  /// M56: the customer's own wording for the line (from their PO); null = the SAP product name.
+  customerDescription String?
+  /// M56: the unit ordered (the PO's unit, else the product's selling unit).
+  unitCode            String?
+  /// M56: the price the customer wrote on their PO (never our selling price).
+  customerUnitPrice   Decimal? @db.Decimal(18, 4)
 
   draft   PortalDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
   product Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
@@ -6050,6 +6058,8 @@ model PortalUploadLine {
   originalDescription String
   extractedQuantity   String?
   extractedUnit       String?
+  /// M56: the price written on the PO line, if any.
+  customerUnitPrice   String?
   /// The matcher's best suggestion, if any (never pre-selected without the customer confirming it).
   suggestedProductId  String?
   /// Up to five candidates as the matcher scored them: [{ productId, itemName, score }].

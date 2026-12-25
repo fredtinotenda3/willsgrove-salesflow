@@ -10,7 +10,7 @@ import { fail, ok } from "@/lib/portal/http";
 type RouteContext = { params: Promise<{ id: string; lineId: string }> };
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("drop") }).strict(),
-  z.object({ action: z.literal("choose"), productId: z.string().max(64), quantity: z.union([z.string().max(20), z.number()]) }).strict(),
+  z.object({ action: z.literal("choose"), productId: z.string().max(64), quantity: z.union([z.string().max(20), z.number()]), unit: z.string().max(20).optional() }).strict(),
 ]);
 
 export async function POST(request: NextRequest, context: RouteContext) {
@@ -26,6 +26,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (!parsed.success) return fail({ status: 400, message: "Invalid request." });
   const a = parsed.data;
   if (a.action === "choose" && !isValidId(a.productId)) return fail({ status: 400, message: "Choose a product." });
-  const r = await resolveUploadLine(auth.principal, id, lineId, a.action === "drop" ? { drop: true } : { productId: a.productId, quantity: a.quantity });
+  const r = await resolveUploadLine(auth.principal, id, lineId, a.action === "drop" ? { drop: true } : { productId: a.productId, quantity: a.quantity, unit: a.unit });
   return r.ok ? ok() : fail(r);
 }

@@ -2,6 +2,8 @@ import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { DEFAULT_ORDERS_MAILBOX, graphConfig } from "@/lib/channels/email/graph-mailbox";
+import { CheckMailboxButton } from "./check-mailbox-button";
 import { listMessageIntakes } from "@/lib/channels/queries";
 import Sidebar from "../../components/sidebar";
 import { MessageSquare, Paperclip, ChevronRight } from "lucide-react";
@@ -60,6 +62,10 @@ export default async function MessageInboxPage({ searchParams }: RouteParams) {
             <Trail parts={["Sell", "Message inbox"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Message Inbox</h2>
           </div>
+          {/* M56: the orders mailbox (Microsoft 365) -- managers and administrators can read it on demand. */}
+          {user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR" ? (
+            <CheckMailboxButton mailbox={graphConfig()?.mailbox ?? (process.env.ORDERS_MAILBOX?.trim() || DEFAULT_ORDERS_MAILBOX)} connected={graphConfig() !== null} />
+          ) : null}
         </header>
 
         <div className="space-y-6 p-8">

@@ -40,6 +40,9 @@ export function classifyHeaderLabel(raw: string): ColumnKind | null {
   if (/\b(description|desc|product|item|details?|article)\b/.test(t)) return "description";
   if (/\b(unit\s*(cost|price)|price|cost|rate)\b/.test(t)) return "price";
   if (/\b(amount|line\s*value|line\s*total|value|total|ext)\b/.test(t)) return "value";
+  // M56: a column headed just "Unit" / "UOM" is the unit of measure. Checked BEFORE the quantity rule below, whose
+  // "units?" (for a "Units" count column) used to swallow it -- every unit in such a file was then lost.
+  if (/^(uom|u\/m|unit|unit of measure|measure)$/.test(t)) return "unit";
   if (/\b(qty|quantity|qnty|ordered|order\s*qty|units?)\b/.test(t)) return "qty";
   if (/\b(uom|unit|measure)\b/.test(t)) return "unit";
   if (/\b(pack|case\s*size)\b/.test(t)) return "pack";
@@ -77,6 +80,12 @@ function findHeaderRows(lines: string[]): HeaderRow[] {
   for (let index = 0; index < lines.length; index++) {
     const cells = splitCells(lines[index]!);
     if (cells.length < 2 || !looksLikeHeaderRow(cells)) continue;
+    // M56: a header row must label itself -- at least two of its own cells, and at least half of them, read as column
+    // headings. Without this, a data row whose numbers are all single digits ("Butternut large   5   kgs") "looked
+    // like" a header, borrowed the real header's labels from the row above, and ended the table before its first line:
+    // every small spreadsheet order (quantities under 10) then fell back to free-text reading.
+    const own = cells.filter((c) => classifyHeaderLabel(c.text) !== null).length;
+    if (own < 2 || own * 2 < cells.length) continue;
     // Rows above are read word by word: wrapped header fragments are often
     // printed one space apart ("Qty. to Qty. to Direct Unit Disc.") and
     // must still land on the right column below.

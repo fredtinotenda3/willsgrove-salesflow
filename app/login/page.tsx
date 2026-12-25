@@ -116,6 +116,13 @@ function LoginForm() {
             {submitting ? "Signing in…" : "Sign in"}
           </button>
         </form>
+        {/* M56: customers who land here are sent to their own sign-in. */}
+        <p className="mt-4 text-center text-xs text-[#10271F]/70">
+          Ordering as a Willsgrove customer?{" "}
+          <a href="/portal/login" className="font-semibold text-[#1F7A4D] hover:underline">
+            Sign in to the customer portal
+          </a>
+        </p>
       </div>
     </div>
   );

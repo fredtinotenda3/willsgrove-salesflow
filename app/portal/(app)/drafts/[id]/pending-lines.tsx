@@ -34,6 +34,8 @@ function PendingRow({ draftId, line, beforeAction, afterAction }: { draftId: str
   const [productId, setProductId] = useState<string>("");
   const [options, setOptions] = useState(line.candidates);
   const [quantity, setQuantity] = useState(line.quantity && QTY.test(line.quantity.trim()) ? line.quantity.trim() : "");
+  // The unit written on the PO is kept unless the customer changes it; with none, the chosen product's unit.
+  const [unit, setUnit] = useState(line.unit ?? "");
   const [term, setTerm] = useState("");
   const [found, setFound] = useState<CatalogueItem[]>([]);
   const [busy, setBusy] = useState<"choose" | "drop" | null>(null);
@@ -64,7 +66,7 @@ function PendingRow({ draftId, line, beforeAction, afterAction }: { draftId: str
       const res = await fetch(`/api/portal/drafts/${draftId}/upload-lines/${line.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(kind === "drop" ? { action: "drop" } : { action: "choose", productId, quantity: quantity.trim() }),
+        body: JSON.stringify(kind === "drop" ? { action: "drop" } : { action: "choose", productId, quantity: quantity.trim(), unit: (unit.trim() || chosen?.unit || "").toUpperCase() }),
       });
       const body = (await res.json().catch(() => null)) as { success?: boolean; message?: string } | null;
       if (!res.ok || !body?.success) return void toast.error(body?.message ?? "That did not work.");
@@ -92,9 +94,10 @@ function PendingRow({ draftId, line, beforeAction, afterAction }: { draftId: str
             {line.unit ? ` ${line.unit}` : ""}
           </span>
         ) : null}
+        {line.customerPrice ? <span className="text-[#5E6B63]"> · your price {line.customerPrice}</span> : null}
       </p>
       <p className="mt-0.5 text-xs text-amber-900">{UPLOAD_REASON_TEXT[line.reason]}</p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
+      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto_auto] sm:items-end">
         <div className="space-y-2">
           <label className="block text-xs font-semibold text-[#17251E]">
             Product
@@ -135,7 +138,11 @@ function PendingRow({ draftId, line, beforeAction, afterAction }: { draftId: str
           </div>
         </div>
         <label className="block text-xs font-semibold text-[#17251E]">
-          Quantity{chosen ? ` (${chosen.unit})` : ""}
+          Unit
+          <input value={unit} maxLength={20} placeholder={chosen?.unit || "unit"} onChange={(e) => setUnit(e.target.value.toUpperCase())} className={`mt-1 block w-20 uppercase ${field}`} />
+        </label>
+        <label className="block text-xs font-semibold text-[#17251E]">
+          Quantity
           <input inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-invalid={quantity !== "" && !qtyOk} className={`mt-1 block w-28 text-right tabular-nums ${field}`} />
         </label>
         <button type="button" disabled={busy !== null || !productId || !qtyOk} onClick={() => act("choose")} className="flex min-h-10 items-center gap-1.5 rounded-lg bg-[#173D2E] px-3 text-sm font-semibold text-white disabled:opacity-50">

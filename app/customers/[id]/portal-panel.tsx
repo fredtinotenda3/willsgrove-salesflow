@@ -15,7 +15,7 @@ const when = (iso: string | null) => (iso ? DT.format(new Date(iso)) : "never");
  * Milestone 54 -- staff panel for this customer's portal login (one login per SAP customer / branch).
  * Email is not set up yet, so a link is shown here once and staff send it to the customer themselves.
  */
-export function CustomerPortalPanel({ customerId, customerActive, account, pricesVisible }: { customerId: string; customerActive: boolean; account: PortalAccountView | null; pricesVisible: boolean }) {
+export function CustomerPortalPanel({ customerId, customerActive, account, pricesVisible, portalAddress }: { customerId: string; customerActive: boolean; account: PortalAccountView | null; pricesVisible: boolean; portalAddress: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [link, setLink] = useState<{ url: string; expiresAt: string; kind: string } | null>(null);
@@ -47,6 +47,9 @@ export function CustomerPortalPanel({ customerId, customerActive, account, price
 
   return (
     <div className="space-y-4 text-sm">
+      <p className="text-xs text-[#5E6B63]">
+        Customers sign in at <span className="font-mono text-[#17251E]">{portalAddress}</span> (the invitation link signs them in the first time).
+      </p>
       {link ? (
         <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
           <p className="font-semibold text-emerald-900">

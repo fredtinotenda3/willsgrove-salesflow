@@ -13,7 +13,20 @@ const schema = z
     customerPoReference: z.string().max(100).nullable().optional(),
     deliveryInstructions: z.string().max(1000).nullable().optional(),
     requestedDeliveryDate: z.string().max(10).nullable().optional(),
-    lines: z.array(z.object({ productId: z.string().max(64), quantity: z.union([z.string().max(20), z.number()]) }).strict()).max(200),
+    deliveryAddress: z.string().max(500).nullable().optional(),
+    lines: z
+      .array(
+        z
+          .object({
+            productId: z.string().max(64),
+            quantity: z.union([z.string().max(20), z.number()]),
+            unit: z.string().max(20).nullable().optional(),
+            description: z.string().max(500).nullable().optional(),
+            customerPrice: z.union([z.string().max(20), z.number()]).nullable().optional(),
+          })
+          .strict(),
+      )
+      .max(200),
   })
   .strict();
 

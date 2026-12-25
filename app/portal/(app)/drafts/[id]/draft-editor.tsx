@@ -2,14 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookmarkPlus, FileText, Loader2, Plus, Search, Send, Trash2, X } from "lucide-react";
+import { BookmarkPlus, FileDown, FileText, Loader2, Plus, Search, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { CatalogueItem, DraftView } from "@/lib/portal/ordering";
 import type { FrequentProduct } from "@/lib/portal/lists";
 import { PendingLines } from "./pending-lines";
 import { portalMoney } from "@/lib/portal/format";
 
-type Line = { productId: string; name: string; unit: string; quantity: string; price: string | null; orderable: boolean };
+type Line = { productId: string; name: string; description: string | null; unit: string; productUnit: string; quantity: string; customerPrice: string | null; price: string | null; orderable: boolean };
+
+const UNIT = /^[A-Za-z][A-Za-z/. -]{0,19}$/;
+const PRICE = /^\d{1,10}(\.\d{1,4})?$/;
+/** The price a line is valued at: the customer's own price if written, else our price-list price (if shown). */
+const linePrice = (l: Line) => (l.customerPrice && PRICE.test(l.customerPrice.trim()) ? l.customerPrice.trim() : l.price);
 type Saved = { success?: boolean; message?: string; orderId?: string; reference?: string };
 
 const QTY = /^\d{1,6}(\.\d{1,4})?$/;
@@ -19,12 +24,18 @@ const QTY = /^\d{1,6}(\.\d{1,4})?$/;
  * quantity, Enter in a quantity goes back to the search box for the next line. Nothing is submitted until the
  * customer reviews the order and presses Submit; the server checks everything again.
  */
+/** Today in Harare, for the earliest delivery date the form offers. */
+function today(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
 export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: DraftView; pricesVisible: boolean; frequent?: FrequentProduct[] }) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>(draft.lines);
   const [po, setPo] = useState(draft.customerPoReference ?? "");
   const [notes, setNotes] = useState(draft.deliveryInstructions ?? "");
   const [date, setDate] = useState(draft.requestedDeliveryDate ?? "");
+  const [address, setAddress] = useState(draft.deliveryAddress ?? "");
   const [currency, setCurrency] = useState<string | null>(draft.currency);
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<CatalogueItem[]>([]);
@@ -78,7 +89,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
   }
 
   function add(item: CatalogueItem, quantity = "") {
-    setLines((prev) => (prev.some((l) => l.productId === item.id) ? prev : [...prev, { productId: item.id, name: item.name, unit: item.unit, quantity, price: item.price, orderable: true }]));
+    setLines((prev) => (prev.some((l) => l.productId === item.id) ? prev : [...prev, { productId: item.id, name: item.name, description: null, unit: item.unit, productUnit: item.unit, quantity, customerPrice: null, price: item.price, orderable: true }]));
     setTerm("");
     setResults([]);
     setDirty(true);
@@ -93,16 +104,23 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
     lines.forEach((l, i) => {
       if (!l.orderable) out.push(`Line ${i + 1} (${l.name}) can no longer be ordered. Remove it.`);
       else if (!QTY.test(l.quantity.trim()) || Number(l.quantity) <= 0) out.push(`Line ${i + 1} (${l.name}): enter a quantity above zero.`);
+      else if (!UNIT.test(l.unit.trim())) out.push(`Line ${i + 1} (${l.name}): enter the unit (for example KG, PNT, EA).`);
+      else if (l.customerPrice && l.customerPrice.trim() && !PRICE.test(l.customerPrice.trim())) out.push(`Line ${i + 1} (${l.name}): the price must be a number.`);
     });
+    // The same required fields as a staff order.
+    if (!po.trim()) out.push("Enter your PO number.");
+    if (!date) out.push("Enter the delivery date you want.");
+    if (!address.trim()) out.push("Enter the delivery address.");
     return out;
-  }, [lines, draft.pending.length]);
+  }, [lines, draft.pending.length, po, date, address]);
 
   const total = useMemo(() => {
     if (!pricesVisible) return null;
     let sum = 0;
     for (const l of lines) {
-      if (l.price === null || !QTY.test(l.quantity.trim())) return null; // a missing price is never counted as zero
-      sum += Number(l.price) * Number(l.quantity);
+      const price = linePrice(l);
+      if (price === null || !QTY.test(l.quantity.trim())) return null; // a missing price is never counted as zero
+      sum += Number(price) * Number(l.quantity);
     }
     return sum.toFixed(2);
   }, [lines, pricesVisible]);
@@ -115,7 +133,15 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
         customerPoReference: po.trim() || null,
         deliveryInstructions: notes.trim() || null,
         requestedDeliveryDate: date || null,
-        lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity.trim() })),
+        deliveryAddress: address.trim() || null,
+        lines: lines.map((l) => ({
+          productId: l.productId,
+          quantity: l.quantity.trim(),
+          unit: l.unit.trim().toUpperCase() || null,
+          // The customer's own wording is kept only where it differs from the SAP name.
+          description: l.description && l.description.trim() && l.description.trim() !== l.name ? l.description.trim() : null,
+          customerPrice: l.customerPrice && l.customerPrice.trim() ? l.customerPrice.trim() : null,
+        })),
       }),
     });
     const body = (await res.json().catch(() => null)) as Saved | null;
@@ -261,12 +287,15 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
         {lines.length === 0 ? (
           <p className="mt-4 text-sm text-[#5E6B63]">No products yet. Search above and press Enter to add one.</p>
         ) : (
-          <table className="mt-4 w-full text-sm">
+          <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm">
             <caption className="sr-only">Order lines</caption>
             <thead className="text-left text-xs uppercase tracking-wide text-[#5E6B63]">
               <tr>
-                <th scope="col" className="py-2">Product</th>
+                <th scope="col" className="py-2">Description (as on your PO)</th>
                 <th scope="col" className="py-2">Quantity</th>
+                <th scope="col" className="py-2">Unit</th>
+                <th scope="col" className="py-2">Your price</th>
                 {pricesVisible ? <th scope="col" className="py-2 text-right">Value excl. VAT</th> : null}
                 <th scope="col" className="py-2">
                   <span className="sr-only">Remove</span>
@@ -276,38 +305,71 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
             <tbody className="divide-y divide-[#EEF2EE]">
               {lines.map((l, i) => {
                 const bad = l.quantity !== "" && !QTY.test(l.quantity.trim());
+                const badUnit = !UNIT.test(l.unit.trim());
+                const badPrice = Boolean(l.customerPrice && l.customerPrice.trim() && !PRICE.test(l.customerPrice.trim()));
+                const set = (patch: Partial<Line>) => change(setLines)(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                const price = linePrice(l);
                 return (
-                  <tr key={l.productId}>
+                  <tr key={l.productId} className="align-top">
                     <td className="py-2 pr-3">
-                      <span className="font-semibold text-[#17251E]">{l.name}</span>
-                      {!l.orderable ? <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-800">No longer available</span> : null}
+                      <input
+                        aria-label={`Description of line ${i + 1}`}
+                        value={l.description ?? l.name}
+                        maxLength={500}
+                        onChange={(e) => set({ description: e.target.value })}
+                        className="min-h-10 w-full min-w-48 rounded-lg border border-[#D9DED7] px-2"
+                      />
+                      <span className="mt-0.5 block text-xs text-[#5E6B63]">
+                        Willsgrove item: {l.name}
+                        {l.productUnit && l.unit.trim().toUpperCase() !== l.productUnit.toUpperCase() ? ` · sold per ${l.productUnit}` : ""}
+                      </span>
+                      {!l.orderable ? <span className="mt-1 inline-block rounded bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-800">No longer available</span> : null}
                     </td>
                     <td className="py-2 pr-3">
-                      <div className="flex items-center gap-2">
-                        <input
-                          ref={(el) => {
-                            if (el) qtyRefs.current.set(l.productId, el);
-                            else qtyRefs.current.delete(l.productId);
-                          }}
-                          inputMode="decimal"
-                          aria-label={`Quantity of ${l.name} in ${l.unit}`}
-                          aria-invalid={bad}
-                          value={l.quantity}
-                          onChange={(e) => change(setLines)(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              searchRef.current?.focus();
-                            }
-                          }}
-                          className={`min-h-10 w-28 rounded-lg border px-2 text-right tabular-nums ${bad ? "border-red-600" : "border-[#D9DED7]"}`}
-                        />
-                        <span className="text-[#5E6B63]">{l.unit}</span>
-                      </div>
+                      <input
+                        ref={(el) => {
+                          if (el) qtyRefs.current.set(l.productId, el);
+                          else qtyRefs.current.delete(l.productId);
+                        }}
+                        inputMode="decimal"
+                        aria-label={`Quantity of ${l.name}`}
+                        aria-invalid={bad}
+                        value={l.quantity}
+                        onChange={(e) => set({ quantity: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            searchRef.current?.focus();
+                          }
+                        }}
+                        className={`min-h-10 w-24 rounded-lg border px-2 text-right tabular-nums ${bad ? "border-red-600" : "border-[#D9DED7]"}`}
+                      />
+                    </td>
+                    <td className="py-2 pr-3">
+                      <input
+                        aria-label={`Unit of ${l.name}`}
+                        aria-invalid={badUnit}
+                        value={l.unit}
+                        maxLength={20}
+                        placeholder="KG"
+                        onChange={(e) => set({ unit: e.target.value.toUpperCase() })}
+                        className={`min-h-10 w-20 rounded-lg border px-2 uppercase ${badUnit ? "border-red-600" : "border-[#D9DED7]"}`}
+                      />
+                    </td>
+                    <td className="py-2 pr-3">
+                      <input
+                        inputMode="decimal"
+                        aria-label={`Your price for ${l.name}`}
+                        aria-invalid={badPrice}
+                        value={l.customerPrice ?? ""}
+                        placeholder={pricesVisible && l.price ? `list ${l.price}` : "optional"}
+                        onChange={(e) => set({ customerPrice: e.target.value })}
+                        className={`min-h-10 w-24 rounded-lg border px-2 text-right tabular-nums ${badPrice ? "border-red-600" : "border-[#D9DED7]"}`}
+                      />
                     </td>
                     {pricesVisible ? (
-                      <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">
-                        {l.price === null ? "price on request" : QTY.test(l.quantity.trim()) ? portalMoney((Number(l.price) * Number(l.quantity)).toFixed(2), currency) : "—"}
+                      <td className="whitespace-nowrap py-2 pr-3 pt-4 text-right tabular-nums">
+                        {price === null ? "price on request" : QTY.test(l.quantity.trim()) ? portalMoney((Number(price) * Number(l.quantity)).toFixed(2), currency) : "—"}
                       </td>
                     ) : null}
                     <td className="py-2 text-right">
@@ -320,6 +382,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
               })}
             </tbody>
           </table>
+          </div>
         )}
         {pricesVisible && lines.length > 0 ? (
           <p className="mt-3 text-right text-sm">
@@ -340,12 +403,21 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
           Order details
         </h2>
         <label className="block text-sm font-semibold text-[#17251E]">
-          Your PO reference <span className="font-normal text-[#5E6B63]">(optional)</span>
-          <input maxLength={100} value={po} onChange={(e) => change(setPo)(e.target.value)} className={input} />
+          Your PO number <span aria-hidden className="text-red-700">*</span>
+          <input required aria-required maxLength={100} value={po} onChange={(e) => change(setPo)(e.target.value)} className={input} />
         </label>
         <label className="block text-sm font-semibold text-[#17251E]">
-          Delivery wanted on <span className="font-normal text-[#5E6B63]">(optional)</span>
-          <input type="date" value={date} onChange={(e) => change(setDate)(e.target.value)} className={input} />
+          Delivery date <span aria-hidden className="text-red-700">*</span>
+          <input required aria-required type="date" min={today()} value={date} onChange={(e) => change(setDate)(e.target.value)} className={input} />
+        </label>
+        <label className="block text-sm font-semibold text-[#17251E] sm:col-span-2">
+          Delivery address <span aria-hidden className="text-red-700">*</span>
+          <textarea required aria-required maxLength={500} rows={2} value={address} onChange={(e) => change(setAddress)(e.target.value)} className={input} />
+          {!address.trim() && draft.deliveryAddressSuggestion ? (
+            <button type="button" onClick={() => change(setAddress)(draft.deliveryAddressSuggestion!)} className="mt-1 text-xs font-semibold text-[#1F7A4D] hover:underline">
+              Use the address of your last order: {draft.deliveryAddressSuggestion}
+            </button>
+          ) : null}
         </label>
         <label className="block text-sm font-semibold text-[#17251E] sm:col-span-2">
           Delivery instructions <span className="font-normal text-[#5E6B63]">(optional)</span>
@@ -392,6 +464,29 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
         <button type="button" disabled={busy !== null} onClick={() => run("save")} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D9DED7] bg-white px-4 font-semibold text-[#3D4A42] disabled:opacity-60">
           {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
           Save for later
+        </button>
+        <button
+          type="button"
+          disabled={busy !== null || lines.length === 0}
+          onClick={async () => {
+            // Open the tab first (pop-up blockers allow it only straight from the click), then save and point it at the PDF.
+            const tab = window.open("about:blank", "_blank");
+            setBusy("save");
+            try {
+              if (!(await save())) {
+                tab?.close();
+                return;
+              }
+              if (tab) tab.location.href = `/api/portal/drafts/${draft.id}/pdf`;
+              else window.open(`/api/portal/drafts/${draft.id}/pdf`, "_self");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D9DED7] bg-white px-4 font-semibold text-[#3D4A42] disabled:opacity-60"
+        >
+          <FileDown className="h-4 w-4" aria-hidden />
+          Preview PDF
         </button>
         <button
           type="button"

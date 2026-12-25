@@ -158,7 +158,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
 
           {portal ? (
             <SectionCard title="Customer portal" icon={<Globe size={18} />} description="One login for this customer. Portal orders wait for staff to accept them before picking.">
-              <CustomerPortalPanel customerId={id} customerActive={customer.status === "ACTIVE"} account={portal.account} pricesVisible={portal.pricesVisible} />
+              <CustomerPortalPanel customerId={id} customerActive={customer.status === "ACTIVE"} account={portal.account} pricesVisible={portal.pricesVisible} portalAddress={`${(process.env.APP_BASE_URL ?? "").replace(/\/$/, "")}/portal/login`} />
             </SectionCard>
           ) : null}
 

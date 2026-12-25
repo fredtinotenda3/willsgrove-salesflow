@@ -331,6 +331,12 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               uninvoiced (the common case) -- see record-invoice-panel.tsx's
               own comment for what this closes. */}
           {portalWaiting ? <PortalAcceptancePanel orderId={order.id} info={portalWaiting} /> : null}
+          {/* M56: every order as Willsgrove's standard purchase-order PDF (the customer's wording, quantities, units and prices against SAP codes). */}
+          <p className="text-xs">
+            <a href={`/api/orders/${order.id}/standard-po`} target="_blank" rel="noopener" className="font-semibold text-[#173D2E] hover:underline">
+              Standard purchase order (PDF)
+            </a>
+          </p>
           <OrderNextStep orderId={order.id} actions={nextActions} statusLabel={statusLabel} />
           {/* Milestone 45: before invoicing there is still one explicit next step -- picking, done on the fulfilment page. */}
           {nextActions.length === 0 && pickingStep ? (

@@ -45,7 +45,7 @@ describe.skipIf(!RUN)("M54 customer portal on the database", () => {
     const { createDraft, saveDraft, submitDraft } = await import("@/lib/portal/ordering");
     const d = await createDraft(p);
     if (!d.ok) throw new Error(d.message);
-    const s = await saveDraft(p, d.id, { customerPoReference: `PO-${TAG}`, deliveryInstructions: "Back gate, before 10am", requestedDeliveryDate: "2027-01-05", lines });
+    const s = await saveDraft(p, d.id, { customerPoReference: `PO-${TAG}`, deliveryInstructions: "Back gate, before 10am", requestedDeliveryDate: "2099-01-05", deliveryAddress: "Stand 24, Cnr Manda, Rusape", lines });
     if (!s.ok) throw new Error(s.message);
     const r = await submitDraft(p, d.id);
     if (!r.ok) throw new Error(r.message);
@@ -72,6 +72,8 @@ describe.skipIf(!RUN)("M54 customer portal on the database", () => {
     ids.prodGone = await product("GONE");
     ids.prodDemo = await product("DEMO", { isDemo: true });
     await prisma.customerProductPrice.create({ data: { customerId: ids.custA, productId: ids.prodApple, currencyCode: "USD", unitPrice: "2.5000" } });
+    // M56: accepting needs every line priced, as a staff order does.
+    for (const productId of [ids.prodPear, ids.prodGone]) await prisma.customerProductPrice.create({ data: { customerId: ids.custA, productId, currencyCode: "USD", unitPrice: "1.0000" } });
     accounts.a = await inviteAndActivate(ids.custA, emails.a, "Ana Buyer");
     accounts.b = await inviteAndActivate(ids.custB, emails.b, "Ben Buyer");
   });

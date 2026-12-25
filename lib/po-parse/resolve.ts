@@ -217,7 +217,10 @@ async function resolveOne(line: ParsedLine, customerId: string | null): Promise<
   const aTokens = scoreTokens(`${line.description}`);
   const scored = pool
     .map((p) => {
-      const r = scoreProductMatch(aTokens, p.itemName, undefined, { wrote: line.customerItemCode, candidateCode: p.sapItemCode });
+      // The customer's own item code (e.g. TM's "100071") is never used to choose a product: products are SAP items,
+      // matched on what the line says. A customer code that happened to equal one of our SAP codes would pick the
+      // wrong product with near-certainty and no warning.
+      const r = scoreProductMatch(aTokens, p.itemName);
       return { p, score: r.score, packMatch: r.packMatch };
     })
     .filter((s) => s.score > 0.2)
@@ -233,7 +236,7 @@ async function resolveOne(line: ParsedLine, customerId: string | null): Promise<
 
   if (confident && top) {
     const out = suggestions[0]!;
-    return finalise({ ...base, matched: out, matchSource: line.customerItemCode && out.sapItemCode === line.customerItemCode ? "CODE" : "TEXT", matchScore: out.score, suggestions });
+    return finalise({ ...base, matched: out, matchSource: "TEXT", matchScore: out.score, suggestions });
   }
   return finalise({ ...base, matchSource: "NONE", matchScore: top ? Number(top.score.toFixed(3)) : null, suggestions });
 }
@@ -241,7 +244,12 @@ async function resolveOne(line: ParsedLine, customerId: string | null): Promise<
 /** Chooses the quantity/unit shown in the form. The PO's own words win; the catalogue fills gaps. */
 function finalise(r: Omit<ResolvedLine, "finalQuantity" | "finalUnit">): ResolvedLine {
   let qty = r.quantity;
-  let unit = r.unit;
+  // The PO's own unit: written in a unit column, or (Willsgrove's rule) the selling unit at the END of the
+  // customer's description -- "APPLES G/D P/KG" -> KG, "CAULIFLOWER 300G PNT" -> PNT, "CARROTS 1KG PAC" -> PKT,
+  // "CUCUMBER ENGLISH EACH" -> EA. A bare pack size ("BABY MARROW 250G") states no selling unit, so the matched
+  // SAP product's unit applies below.
+  const statedUnit = r.unit ?? sellingUnitFromName(r.description);
+  let unit = statedUnit;
   const warnings = [...r.warnings];
 
   if (r.matched) {
@@ -262,7 +270,7 @@ function finalise(r: Omit<ResolvedLine, "finalQuantity" | "finalUnit">): Resolve
     if (!unit && productUnit) unit = productUnit;
     // "English cucumber x 2" is a count; if the item sells per KG, the 2 may not be kilos.
     // Only for loose per-kg items ("Cucumber per kg"), not packs that merely end in a weight ("Apples 1.5Kg").
-    if (!r.unit && !r.measureOnly && sellingUnitFromName(r.matched.itemName) === "KG" && qty) {
+    if (!statedUnit && !r.measureOnly && sellingUnitFromName(r.matched.itemName) === "KG" && qty) {
       warnings.push(`The PO gives a count (${qty}) but ${r.matched.itemName} is sold per KG -- confirm the quantity.`);
     }
     // The catalogue sells this item in a different unit than the PO wrote (e.g. PO "PNT", catalogue "KG").

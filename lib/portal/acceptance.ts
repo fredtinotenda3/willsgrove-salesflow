@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { recordProductAlias } from "@/lib/matching/aliases";
 
 /**
  * Milestone 54 -- staff accept or reject a portal order. Any active member of staff may: it is the same judgement
@@ -9,17 +10,46 @@ import { prisma } from "@/lib/prisma";
 type Actor = { id: string; role: string };
 type Result = { ok: true } | { ok: false; status: number; message: string };
 
-async function decide(orderId: string, actor: Actor, accept: boolean, reason: string | null): Promise<Result> {
+async function decide(orderId: string, actor: Actor, accept: boolean, reason: string | null, salespersonIdIn: string | null = null): Promise<Result> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "CustomerOrder" WHERE "id" = ${orderId} FOR UPDATE`;
-    const order = await tx.customerOrder.findUnique({ where: { id: orderId }, select: { status: true, reference: true, portalAccountId: true } });
+    const order = await tx.customerOrder.findUnique({
+      where: { id: orderId },
+      select: {
+        status: true, reference: true, portalAccountId: true, customerId: true, salespersonId: true, isDemo: true,
+        lines: { select: { originalProductDescription: true, productId: true, customerUnitPrice: true, approvedUnitPrice: true, product: { select: { itemName: true } } } },
+      },
+    });
     if (!order) return { ok: false as const, status: 404, message: "Order not found." };
     if (order.status !== "AWAITING_ACCEPTANCE") return { ok: false as const, status: 409, message: "This order is not waiting for acceptance (someone may have decided it already). Reload the page." };
+    let salespersonId: string | null = null;
+    if (accept) {
+      // M56: the same rules as creating a staff order -- every line priced, and a salesperson.
+      const unpriced = order.lines.filter((l) => l.customerUnitPrice === null && l.approvedUnitPrice === null).length;
+      if (unpriced) return { ok: false as const, status: 409, message: `${unpriced} line(s) have no unit price. Set the prices (edit the order) before accepting.` };
+      if (!order.salespersonId) {
+        if (!salespersonIdIn) return { ok: false as const, status: 400, message: "This customer has no account manager. Choose the salesperson for this order." };
+        const sp = await tx.user.findFirst({ where: { id: salespersonIdIn, status: "ACTIVE" }, select: { id: true } });
+        if (!sp) return { ok: false as const, status: 400, message: "Choose an active salesperson." };
+        salespersonId = sp.id;
+      }
+    }
     const now = new Date();
     await tx.customerOrder.update({
       where: { id: orderId },
-      data: accept ? { status: "RECEIVED", acceptedById: actor.id, acceptedAt: now } : { status: "REJECTED" },
+      data: accept ? { status: "RECEIVED", acceptedById: actor.id, acceptedAt: now, ...(salespersonId ? { salespersonId } : {}) } : { status: "REJECTED" },
     });
+    if (accept) {
+      // M56 learning: once staff have checked and accepted the order, the customer's own wording for each line is
+      // remembered for THIS customer ("APPLES G/D P/KG" -> the SAP item chosen), so their next PO -- portal, upload
+      // or New order -- fills that line by itself. Lines whose wording is just the SAP name teach nothing new.
+      for (const l of order.lines) {
+        if (!l.productId || !l.product) continue;
+        const wording = l.originalProductDescription.trim();
+        if (!wording || wording.toLowerCase() === l.product.itemName.trim().toLowerCase()) continue;
+        await recordProductAlias(tx, { rawText: wording, productId: l.productId, customerId: order.customerId, createdById: actor.id, isDemo: order.isDemo });
+      }
+    }
     await tx.orderStatusHistory.create({
       data: {
         orderId,
@@ -30,14 +60,14 @@ async function decide(orderId: string, actor: Actor, accept: boolean, reason: st
       },
     });
     await tx.auditEvent.create({
-      data: { actorId: actor.id, action: accept ? "PORTAL_ORDER_ACCEPTED" : "PORTAL_ORDER_REJECTED", entityType: "CustomerOrder", entityId: orderId, beforeData: { status: "AWAITING_ACCEPTANCE" }, afterData: { status: accept ? "RECEIVED" : "REJECTED", reason, reference: order.reference, portalAccountId: order.portalAccountId } },
+      data: { actorId: actor.id, action: accept ? "PORTAL_ORDER_ACCEPTED" : "PORTAL_ORDER_REJECTED", entityType: "CustomerOrder", entityId: orderId, beforeData: { status: "AWAITING_ACCEPTANCE" }, afterData: { status: accept ? "RECEIVED" : "REJECTED", reason, reference: order.reference, portalAccountId: order.portalAccountId, ...(salespersonId ? { salespersonId, salespersonChosenAtAcceptance: true } : {}) } },
     });
     return { ok: true as const };
   });
 }
 
-export function acceptPortalOrder(orderId: string, actor: Actor): Promise<Result> {
-  return decide(orderId, actor, true, null);
+export function acceptPortalOrder(orderId: string, actor: Actor, opts: { salespersonId?: string | null } = {}): Promise<Result> {
+  return decide(orderId, actor, true, null, opts.salespersonId ?? null);
 }
 
 /** The reason is shown to the customer in the portal, so it must be written for them. */
@@ -48,10 +78,22 @@ export async function rejectPortalOrder(orderId: string, reasonRaw: string, acto
 }
 
 /** What the staff order page shows while a portal order waits: who sent it and when delivery is wanted. */
-export async function portalOrderForAcceptance(orderId: string): Promise<{ accountName: string; email: string; submittedAt: string; requestedDeliveryDate: string | null } | null> {
+export type PortalAcceptanceInfo = {
+  accountName: string;
+  email: string;
+  submittedAt: string;
+  requestedDeliveryDate: string | null;
+  /** M56: no account manager on the customer, so staff choose a salesperson when accepting. */
+  needsSalesperson: boolean;
+  salespeople: { id: string; name: string }[];
+  /** M56: lines with no unit price; staff price them before accepting. */
+  unpricedLines: number;
+};
+
+export async function portalOrderForAcceptance(orderId: string): Promise<PortalAcceptanceInfo | null> {
   const o = await prisma.customerOrder.findUnique({
     where: { id: orderId },
-    select: { status: true, createdAt: true, requestedDeliveryDate: true, portalAccount: { select: { name: true, email: true } } },
+    select: { status: true, createdAt: true, requestedDeliveryDate: true, salespersonId: true, portalAccount: { select: { name: true, email: true } }, lines: { select: { customerUnitPrice: true, approvedUnitPrice: true } } },
   });
   if (!o || o.status !== "AWAITING_ACCEPTANCE" || !o.portalAccount) return null;
   return {
@@ -59,5 +101,10 @@ export async function portalOrderForAcceptance(orderId: string): Promise<{ accou
     email: o.portalAccount.email,
     submittedAt: o.createdAt.toISOString(),
     requestedDeliveryDate: o.requestedDeliveryDate ? o.requestedDeliveryDate.toISOString().slice(0, 10) : null,
+    needsSalesperson: o.salespersonId === null,
+    salespeople: o.salespersonId === null
+      ? await prisma.user.findMany({ where: { status: "ACTIVE", role: { in: ["SALESPERSON", "SALES_MANAGER", "ADMINISTRATOR"] }, email: { not: { endsWith: "@system.salesflow.invalid" } } }, orderBy: { name: "asc" }, select: { id: true, name: true } })
+      : [],
+    unpricedLines: o.lines.filter((l) => l.customerUnitPrice === null && l.approvedUnitPrice === null).length,
   };
 }

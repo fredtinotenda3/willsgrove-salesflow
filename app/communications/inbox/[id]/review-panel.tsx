@@ -213,6 +213,29 @@ export default function ReviewPanel({ messageIntakeId }: { messageIntakeId: stri
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-[#9B3B3B]">{actionError}</div>
           )}
 
+          {/* M56: the everyday way -- the New order page reads the email's PO (PDF, Excel, CSV or text) with the same
+              reader as uploads there, fills the customer, PO number, address and lines, and links this email to the order. */}
+          <div className="rounded-xl border border-[#D9E2D3] bg-[#F7FAF4] p-6">
+            <h2 className="text-[13px] font-bold text-[#17251E]">Create the order from this email</h2>
+            <p className="mt-1 text-xs text-gray-500">Opens New order with the PO read into it. Check the lines, then save; this email is linked to the order.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {intake.attachments.map((attachment) => (
+                <Link
+                  key={attachment.id}
+                  href={`/orders/new?fromMessage=${intake.id}&attachment=${attachment.id}`}
+                  className="rounded-lg bg-[#173D2E] px-3 py-2 text-xs font-semibold text-white hover:bg-[#28583F]"
+                >
+                  From {attachment.originalFileName}
+                </Link>
+              ))}
+              {intake.bodyText ? (
+                <Link href={`/orders/new?fromMessage=${intake.id}`} className="rounded-lg border border-[#D9E2D3] bg-white px-3 py-2 text-xs font-semibold text-[#173D2E] hover:bg-[#EEF4EA]">
+                  From the email text
+                </Link>
+              ) : null}
+            </div>
+          </div>
+
           <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
             <h2 className="text-[13px] font-bold text-[#17251E]">Convert to PO intake</h2>
             <p className="mt-1 text-xs text-gray-500">

@@ -40,7 +40,12 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
             </p>
           ) : null}
         </div>
-        {canReorder ? <NewOrderButton fromOrderId={o.id} /> : null}
+        <div className="flex flex-wrap gap-2">
+          <a href={`/api/portal/orders/${o.id}/pdf`} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D9DED7] bg-white px-4 py-2.5 font-semibold text-[#3D4A42] hover:bg-[#F1F5F1]">
+            Download PDF
+          </a>
+          {canReorder ? <NewOrderButton fromOrderId={o.id} /> : null}
+        </div>
       </div>
 
       <section aria-labelledby="where" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">

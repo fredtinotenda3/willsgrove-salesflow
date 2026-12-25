@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { MAX_DRAFT_LINES } from "./core";
-import { createDraft, ORDERABLE, pricesFor } from "./ordering";
+import { createDraft, ORDERABLE, pricesFor, sellUnit } from "./ordering";
 import type { PortalPrincipal } from "./session";
 
 /**
@@ -14,7 +14,7 @@ type Fail = { ok: false; status: number; message: string };
 const notFound: Fail = { ok: false, status: 404, message: "Not found." };
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 export const MAX_LISTS = 30;
-const isOrderable = (p: { status: string; isDemo: boolean; unitOfMeasure: string | null }) => p.status === "ACTIVE" && !p.isDemo && p.unitOfMeasure !== null;
+const isOrderable = (p: { status: string; isDemo: boolean }) => p.status === "ACTIVE" && !p.isDemo;
 
 function cleanName(raw: string): string | null {
   const name = (raw ?? "").replace(/\s+/g, " ").trim();
@@ -37,13 +37,13 @@ export type SavedListView = { id: string; name: string; lines: { productId: stri
 export async function getSavedList(p: PortalPrincipal, listId: string): Promise<SavedListView | null> {
   const l = await prisma.portalSavedList.findFirst({
     where: { id: listId, accountId: p.accountId },
-    select: { id: true, name: true, lines: { orderBy: { position: "asc" }, select: { quantity: true, product: { select: { id: true, itemName: true, unitOfMeasure: true, status: true, isDemo: true } } } } },
+    select: { id: true, name: true, lines: { orderBy: { position: "asc" }, select: { quantity: true, product: { select: { id: true, itemName: true, unitOfMeasure: true, category: true, status: true, isDemo: true } } } } },
   });
   if (!l) return null;
   return {
     id: l.id,
     name: l.name,
-    lines: l.lines.map((x) => ({ productId: x.product.id, name: x.product.itemName, unit: x.product.unitOfMeasure ?? "", quantity: D(x.quantity).toString(), orderable: isOrderable(x.product) })),
+    lines: l.lines.map((x) => ({ productId: x.product.id, name: x.product.itemName, unit: sellUnit(x.product), quantity: D(x.quantity).toString(), orderable: isOrderable(x.product) })),
   };
 }
 
@@ -54,7 +54,7 @@ export async function getSavedList(p: PortalPrincipal, listId: string): Promise<
 export async function saveDraftAsList(p: PortalPrincipal, draftId: string, rawName: string, replace: boolean): Promise<{ ok: true; id: string } | Fail> {
   const name = cleanName(rawName);
   if (!name) return { ok: false, status: 400, message: "Give the list a name of up to 60 characters." };
-  const draft = await prisma.portalDraft.findFirst({ where: { id: draftId, accountId: p.accountId }, select: { lines: { orderBy: { position: "asc" }, select: { productId: true, quantity: true } } } });
+  const draft = await prisma.portalDraft.findFirst({ where: { id: draftId, accountId: p.accountId }, select: { lines: { orderBy: { position: "asc" }, select: { productId: true, quantity: true, unitCode: true } } } });
   if (!draft) return notFound;
   if (draft.lines.length === 0) return { ok: false, status: 400, message: "Add products before saving a list." };
   const lines = draft.lines.slice(0, MAX_DRAFT_LINES).map((l, i) => ({ productId: l.productId, quantity: l.quantity, position: i }));
@@ -93,7 +93,7 @@ export async function draftFromList(p: PortalPrincipal, listId: string): Promise
   const l = await getSavedList(p, listId);
   if (!l) return notFound;
   const copy = l.lines.filter((x) => x.orderable);
-  const d = await createDraft(p, copy.map((x) => ({ productId: x.productId, quantity: x.quantity })));
+  const d = await createDraft(p, copy.map((x) => ({ productId: x.productId, quantity: x.quantity, unitCode: x.unit || null })));
   if (!d.ok) return d;
   return { ok: true, draftId: d.id, copied: copy.length, skipped: l.lines.length - copy.length };
 }
@@ -121,15 +121,16 @@ export async function frequentProducts(p: PortalPrincipal, now = new Date()): Pr
     },
     orderBy: { order: { createdAt: "desc" } },
     take: 5000,
-    select: { orderId: true, requestedQuantity: true, requestedUnitCode: true, product: { select: { id: true, itemName: true, unitOfMeasure: true } } },
+    select: { orderId: true, requestedQuantity: true, requestedUnitCode: true, product: { select: { id: true, itemName: true, unitOfMeasure: true, category: true } } },
   });
   const byProduct = new Map<string, { name: string; unit: string; orders: Set<string>; lastQuantity: string | null }>();
   for (const l of lines) {
     const pr = l.product!;
-    const e = byProduct.get(pr.id) ?? { name: pr.itemName, unit: pr.unitOfMeasure!, orders: new Set<string>(), lastQuantity: null };
+    const unit = sellUnit(pr);
+    const e = byProduct.get(pr.id) ?? { name: pr.itemName, unit, orders: new Set<string>(), lastQuantity: null };
     e.orders.add(l.orderId);
     // Newest first: the first line seen in the product's own unit gives the quantity to suggest.
-    if (e.lastQuantity === null && l.requestedUnitCode.toUpperCase() === pr.unitOfMeasure!.toUpperCase()) e.lastQuantity = D(l.requestedQuantity).toString();
+    if (e.lastQuantity === null && unit && l.requestedUnitCode.toUpperCase() === unit.toUpperCase()) e.lastQuantity = D(l.requestedQuantity).toString();
     byProduct.set(pr.id, e);
   }
   const top = [...byProduct.entries()]

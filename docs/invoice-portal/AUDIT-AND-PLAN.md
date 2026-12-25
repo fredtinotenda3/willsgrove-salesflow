@@ -600,3 +600,55 @@ changed. There is no "needs clarification" notice: SalesFlow has no such workflo
 
 **Follow-ups:** email for these notices once a provider is configured; learning customer-scoped product aliases from
 choices staff accept (not done: a customer's pick alone does not teach the matcher).
+
+## 16. M56 — built: portal orders match staff orders, standard PO PDF, the orders mailbox
+
+Asked for on 25 December 2026, after M50–M55 were verified: portal order lines must carry the customer's own
+description, quantity, unit and price with the option to change them; products are SAP items only; the same required
+fields as a staff order; the system must learn customers' wording; Excel orders must reach the team as a standard
+PDF like the TM purchase order; a TM PO that read correctly on New order had failed in the portal; customers must
+reach the portal easily; and every order goes through **orders@willsgrove.co.zw** (Microsoft 365 / Outlook).
+
+**Root cause of the portal failure (my M55 error).** The portal used the older PO-intake extraction, which needs the
+vision model even for a PDF with a text layer; New order uses `lib/po-parse` (text PDFs, spreadsheets and text read
+without AI). The portal now uses the same reader and resolver as New order. Two reader bugs found on the way, fixed
+for both: a column headed "Unit" was read as a second quantity column (units lost); and a data row whose numbers are
+all single digits "looked like" a header and ended the table (every small spreadsheet order fell back to free text).
+
+**Lines.** Each portal line keeps the customer's description (editable), quantity, unit and price (their own); the
+product is the SAP item, shown beside it. The unit is the PO's unit — a unit column, or the selling unit at the end of
+the description (P/KG → KG, PNT, PAC → PKT, EACH → EA) — else the SAP product's unit (`unitForProduct`). The same
+rule now fills New order. Customer item codes (TM's "100071") never choose a product: a code equal to one of our SAP
+codes would have picked the wrong item with near certainty. M54 required a SAP unit of measure to order a product,
+which hid products whose unit is only in their name; orderable is now active and real, unit from the name rule.
+
+**Required fields.** PO number, delivery date (today or later, Harare) and delivery address are required to submit
+(the address of the customer's latest order is offered); order date is the submission day; the salesperson is the
+customer's account manager. Lines without the customer's own price are priced from the price list by
+`createOrderCore`, as staff orders are.
+
+**Acceptance.** Every line must have a unit price (as on staff orders); when the customer has no account manager,
+staff choose the salesperson. **Learning:** when staff accept a portal order, each line's customer wording is saved
+as a customer-scoped product alias, so that customer's next PO — portal, upload or New order — fills it by itself.
+Learning happens only after staff have checked the order (assumption; the question was left unanswered).
+
+**Standard PO PDF** (`lib/po-pdf/standard-po.ts`, `pdf-lib`). Made from the checked lines (assumption: not by
+converting a spreadsheet's cells — reading Excel directly is more accurate, and the PDF then states exactly what was
+submitted). Laid out like the TM PO, and read back by our own reader to the same header and lines (tested). The
+customer can preview it before submitting and download it for any of their orders; staff download it from any order;
+a copy is attached to each portal order on submission. Price rule: a customer sees only prices they wrote, unless
+their prices are on; staff see every price.
+
+**Orders mailbox** (`lib/channels/email/graph-mailbox.ts`). Microsoft Graph, read-only: live change notifications
+(clientState secret, constant-time), a daily job that renews the subscription and re-reads the last 3 days, and
+"Check now" in the Message inbox. Each email is recorded once in the Message inbox; readable attachments kept, the
+rest listed; our own replies skipped. **Create the order from this email** opens New order with the attachment or
+text read in and links the email to the order. Setup for the Microsoft 365 administrator:
+`docs/integrations/ORDERS-MAILBOX.md` (app registration, Mail.Read restricted to orders@ by an application access
+policy). Not verified against Willsgrove's tenant — tested against a fake Graph.
+
+**Easier portal access.** The staff sign-in page links to the customer portal; the staff panel shows the portal
+address to give customers.
+
+**Not done:** sending email (invitations, customer notices) — needs a sending domain or Mail.Send; a draft from the
+same Excel file being turned into an editable spreadsheet for the customer (they edit lines on screen instead).

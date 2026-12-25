@@ -513,6 +513,9 @@ export default function NewOrderPage() {
   const [repeatBannerText, setRepeatBannerText] = useState<string | null>(null);
   const [repeatLoadError, setRepeatLoadError] = useState<string | null>(null);
   const repeatFromAppliedRef = useRef(false);
+  // M56: "Create the order from this email" (Message inbox) -- the email whose PO this order is made from.
+  const fromMessageAppliedRef = useRef(false);
+  const fromMessageIdRef = useRef<string | null>(null);
   const pendingRepeatLocationIdRef = useRef<string | null>(null);
 
   // Debounced customer search. Nothing is reset synchronously when the
@@ -1057,6 +1060,43 @@ export default function NewOrderPage() {
     }
   }
 
+  // M56: `?fromMessage=<messageIntakeId>[&attachment=<attachmentId>]` loads that email's attachment (or, without one,
+  // its text) into the same reader as an upload here. Nothing is saved until the operator saves the order.
+  useEffect(() => {
+    if (fromMessageAppliedRef.current) return;
+    fromMessageAppliedRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const messageId = params.get("fromMessage");
+    if (!messageId || !/^[a-z0-9]{20,40}$/i.test(messageId)) return;
+    const attachmentId = params.get("attachment");
+    fromMessageIdRef.current = messageId;
+    (async () => {
+      try {
+        if (attachmentId && /^[a-z0-9]{20,40}$/i.test(attachmentId)) {
+          const res = await fetch(`/api/channels/intake/${messageId}/attachments/${attachmentId}`, { cache: "no-store" });
+          if (!res.ok) throw new Error("attachment");
+          const blob = await res.blob();
+          const disposition = res.headers.get("content-disposition") ?? "";
+          const named = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] ?? /filename="([^"]+)"/i.exec(disposition)?.[1];
+          const file = new File([blob], named ? decodeURIComponent(named) : "email-attachment", { type: blob.type || "application/octet-stream" });
+          setSelectedFiles([file]);
+          void analysePo({ file });
+        } else {
+          const res = await fetch(`/api/channels/intake/${messageId}`, { cache: "no-store" });
+          const data = (await res.json().catch(() => null)) as { intake?: { bodyText?: string | null } } | null;
+          const text = data?.intake?.bodyText?.trim() ?? "";
+          if (!res.ok || !text) throw new Error("text");
+          setPastedText(text);
+          void analysePo({ text });
+        }
+      } catch {
+        setAnalysisError("The email could not be loaded. Open it in the Message inbox and try again.");
+      }
+    })();
+    // Runs once, on arrival; analysePo is a stable function of this component.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function chooseAnalysedCustomer(candidate: ParsePoCandidate) {
     setSelectedCustomer({ id: candidate.id, name: candidate.name, sapCustomerCode: candidate.sapCustomerCode, primaryLocation: null });
     setAnalysis((prev) => (prev ? { ...prev, customer: { status: "matched", customer: candidate, matchedOn: "", note: null, alternatives: [] } } : prev));
@@ -1304,6 +1344,14 @@ export default function NewOrderPage() {
 
       setCreatedOrder(data.order);
       toast.success("Order created", { description: data.order.reference });
+      // M56: an order made from an email in the Message inbox is linked to that email (the email leaves the queue).
+      if (fromMessageIdRef.current) {
+        const messageId = fromMessageIdRef.current;
+        fromMessageIdRef.current = null;
+        void fetch(`/api/channels/intake/${messageId}/link`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ targetType: "ORDER", targetId: data.order.id, reviewNotes: "Order created from this email (New order)." }) })
+          .then((r) => (r.ok ? null : toast.warning("The order was saved, but the email could not be linked to it. Link it from the Message inbox.")))
+          .catch(() => toast.warning("The order was saved, but the email could not be linked to it. Link it from the Message inbox."));
+      }
       const bookSaved = (data.costBookUpdates ?? []).filter((u) => u.saved);
       const bookNotSaved = (data.costBookUpdates ?? []).filter((u) => !u.saved);
       if (bookSaved.length > 0) toast.success(`Buying costs updated for ${bookSaved.length} product(s)`, { description: bookSaved.map((u) => `line ${u.lineNumber}: ${u.message}`).join(" · ") });

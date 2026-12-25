@@ -47,10 +47,23 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
     const { uploadPurchaseOrder } = await import("@/lib/portal/upload");
     return uploadPurchaseOrder(p, { bytes: csv(rows), fileName: "our-po.csv", mimeType: "text/csv" });
   }
+  /** M56: a submission needs a PO number, a delivery date and a delivery address, as staff orders do. */
+  async function completeDraft(p: Principal, draftId: string) {
+    const { getDraft, saveDraft } = await import("@/lib/portal/ordering");
+    const d = (await getDraft(p, draftId))!;
+    const s = await saveDraft(p, draftId, {
+      customerPoReference: d.customerPoReference ?? `PO-${TAG}`,
+      requestedDeliveryDate: "2099-01-05",
+      deliveryAddress: d.deliveryAddress ?? "12 Test Road, Harare",
+      lines: d.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unit: l.unit, description: l.description, customerPrice: l.customerPrice })),
+    });
+    if (!s.ok) throw new Error(s.message);
+  }
   async function submit(p: Principal, lines: { productId: string; quantity: string }[]) {
     const { createDraft, submitDraft } = await import("@/lib/portal/ordering");
     const d = await createDraft(p, lines);
     if (!d.ok) throw new Error(d.message);
+    await completeDraft(p, d.id);
     const r = await submitDraft(p, d.id);
     if (!r.ok) throw new Error(r.message);
     return r.orderId;
@@ -59,7 +72,7 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
   beforeAll(async () => {
     const { prisma } = await import("@/lib/prisma");
     ids.admin = (await prisma.user.create({ data: { name: `${TAG} admin`, email: `${tag}-admin@example.test`, passwordHash: "x", role: "ADMINISTRATOR" }, select: { id: true } })).id;
-    const customer = (s: string) => prisma.customer.create({ data: { name: `${TAG} ${s}`, sapCustomerCode: `${TAG}-${s}`, currencyCode: "USD" }, select: { id: true } }).then((c) => c.id);
+    const customer = (s: string) => prisma.customer.create({ data: { name: `${TAG} ${s}`, sapCustomerCode: `${TAG}-${s}`, currencyCode: "USD", accountManagerId: ids.admin }, select: { id: true } }).then((c) => c.id);
     ids.custA = await customer("A");
     ids.custB = await customer("B");
     const product = (name: string, unit: string, extra: object = {}) =>
@@ -68,6 +81,8 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
     ids.tomato = await product("tomato box", "BOX");
     ids.onion = await product("onion red pocket", "POC");
     ids.gone = await product("lettuce iceberg", "EA");
+    // M56: accepting needs every line priced.
+    for (const customerId of [ids.custA, ids.custB]) for (const productId of [ids.butternut, ids.tomato, ids.onion, ids.gone]) await prisma.customerProductPrice.create({ data: { customerId, productId, currencyCode: "USD", unitPrice: "1.0000" } });
     accounts.a = await account(ids.custA, `${tag}-a@example.test`);
     accounts.b = await account(ids.custB, `${tag}-b@example.test`);
     A = await principalFor(accounts.a);
@@ -100,7 +115,7 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
     let draftId = "";
     let documentId = "";
 
-    it("reads a CSV PO: confident lines go on the draft, everything else waits with a reason", async () => {
+    it("reads a CSV PO with the New order reader: confident lines go on the draft, everything else waits with a reason", async () => {
       const r = await upload(A, [
         [`${TAG} butternut large`, "5", "kgs"],
         [`${TAG} tomato box`, "2", "boxes"],
@@ -109,7 +124,8 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
         [`${TAG} tomato box`, "3", "kg"],
         [`${TAG} butternut large`, "2", "kg"],
       ]);
-      expect(r).toMatchObject({ ok: true, added: 2, needsChoice: 4 });
+      // M56: the New order reader skips a row with no readable quantity ("lots"), so five lines are read.
+      expect(r).toMatchObject({ ok: true, added: 2, needsChoice: 3 });
       if (!r.ok) return;
       draftId = r.draftId;
       const { getDraft } = await import("@/lib/portal/ordering");
@@ -122,9 +138,13 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
       documentId = d.upload!.documentId;
       const reasons = Object.fromEntries(d.pending.map((x) => [x.lineNumber, x.reason]));
       expect(["NO_MATCH", "UNSURE_MATCH"]).toContain(reasons[3]);
-      expect(reasons[4]).toBe("QUANTITY");
-      expect(reasons[5]).toBe("UNIT");
-      expect(reasons[6]).toBe("DUPLICATE");
+      expect(reasons[4]).toBe("UNIT"); // 3 kg of a product sold per BOX
+      expect(reasons[5]).toBe("DUPLICATE");
+      // M56: lines keep the customer's own wording and the unit written on the file.
+      expect(d.lines.map((l) => [l.description, l.unit])).toEqual([
+        [`${TAG} butternut large`, "KG"],
+        [`${TAG} tomato box`, "BOX"],
+      ]);
       expect(d.pending.every((x) => x.candidates.every((c) => c.name.startsWith(TAG) || c.name.length > 0))).toBe(true);
     });
 
@@ -158,12 +178,12 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
       expect(await resolveUploadLine(A, draftId, byLine(3), { productId: ids.onion, quantity: "4" })).toMatchObject({ ok: true });
       expect(await resolveUploadLine(A, draftId, byLine(3), { drop: true })).toMatchObject({ ok: false, status: 409 }); // settled once
       expect(await resolveUploadLine(A, draftId, byLine(4), { drop: true })).toMatchObject({ ok: true });
-      expect(await resolveUploadLine(A, draftId, byLine(5), { drop: true })).toMatchObject({ ok: true });
-      expect(await resolveUploadLine(A, draftId, byLine(6), { productId: ids.butternut, quantity: "2" })).toMatchObject({ ok: true }); // 5 + 2
+      expect(await resolveUploadLine(A, draftId, byLine(5), { productId: ids.butternut, quantity: "2" })).toMatchObject({ ok: true }); // 5 + 2
       const d = (await getDraft(A, draftId))!;
       expect(d.pending).toEqual([]);
       expect(Object.fromEntries(d.lines.map((l) => [l.productId, l.quantity]))).toEqual({ [ids.butternut]: "7", [ids.tomato]: "2", [ids.onion]: "4" });
 
+      await completeDraft(A, draftId);
       const r = await submitDraft(A, draftId);
       expect(r.ok).toBe(true);
       if (!r.ok) return;
@@ -177,20 +197,20 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
       expect((await getOrder(A, r.orderId))!.upload?.documentId).toBe(documentId);
     });
 
-    it("refuses files it cannot read as an order, and never shows the mock reader's sample lines outside tests", async () => {
+    it("refuses files it cannot read as an order; a scan without the vision reader is refused, never filled with sample lines", async () => {
       const { uploadPurchaseOrder } = await import("@/lib/portal/upload");
       expect(await uploadPurchaseOrder(A, { bytes: Buffer.from("hello"), fileName: "x.exe", mimeType: "application/octet-stream" })).toMatchObject({ ok: false });
       expect(await uploadPurchaseOrder(A, { bytes: Buffer.alloc(0), fileName: "e.csv", mimeType: "text/csv" })).toMatchObject({ ok: false, status: 400 });
-      expect(await uploadPurchaseOrder(A, { bytes: Buffer.from("Colour,Size\nred,3\n"), fileName: "x.csv", mimeType: "text/csv" })).toMatchObject({ ok: false, status: 422 });
+      expect(await uploadPurchaseOrder(A, { bytes: Buffer.from("Colour,Size\n"), fileName: "x.csv", mimeType: "text/csv" })).toMatchObject({ ok: false, status: 422 });
       const pdf = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
-      const before = { node: process.env.NODE_ENV, provider: process.env.EXTRACTION_PROVIDER };
-      setEnv("EXTRACTION_PROVIDER", "mock");
-      setEnv("NODE_ENV", "production");
+      const key = process.env.ANTHROPIC_API_KEY;
+      setEnv("ANTHROPIC_API_KEY", undefined);
       try {
-        expect(await uploadPurchaseOrder(A, { bytes: pdf, fileName: "scan.pdf", mimeType: "application/pdf" })).toMatchObject({ ok: false, status: 503 });
+        const r = await uploadPurchaseOrder(A, { bytes: pdf, fileName: "scan.pdf", mimeType: "application/pdf" });
+        expect(r).toMatchObject({ ok: false, status: 422 });
+        if (!r.ok) expect(r.message).toMatch(/scanned page/);
       } finally {
-        setEnv("NODE_ENV", before.node);
-        setEnv("EXTRACTION_PROVIDER", before.provider);
+        setEnv("ANTHROPIC_API_KEY", key);
       }
     });
 

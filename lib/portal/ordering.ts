@@ -7,6 +7,7 @@ import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
 import { hashPassword } from "@/lib/auth/password";
 import { classifyInvoice, type InvoiceSource } from "@/lib/invoiced-revenue/core";
 import { MAX_DRAFT_LINES, parsePortalQuantity, trackingFor, type Tracking, type UploadLineReason } from "./core";
+import { unitForProduct } from "@/lib/po-parse/units";
 import type { PortalPrincipal } from "./session";
 
 /**
@@ -20,8 +21,22 @@ const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const notFound: Fail = { ok: false, status: 404, message: "Not found." };
 const MAX_OPEN_DRAFTS = 20;
 
-/** Products a customer may order: active, real (not demo), with a unit to order in. */
-export const ORDERABLE: Prisma.ProductWhereInput = { status: "ACTIVE", isDemo: false, unitOfMeasure: { not: null } };
+/**
+ * Products a customer may order: active and real (not demo). M56: a SAP unit of measure is no longer required --
+ * many SAP items carry none and state their selling unit at the end of the name ("Lettuce Each", "Apples P/KG"); the
+ * unit comes from the same rule the New order page uses (sellUnit below). Where no unit can be told, the customer
+ * enters one, as staff do.
+ */
+export const ORDERABLE: Prisma.ProductWhereInput = { status: "ACTIVE", isDemo: false };
+const PRODUCT_UNIT_SELECT = { itemName: true, unitOfMeasure: true, category: true } as const;
+/** The selling unit of a SAP product: its SAP unit, else the unit at the end of its name (lib/po-parse/units.ts). */
+export const sellUnit = (p: { itemName: string; unitOfMeasure: string | null; category: string | null }) => unitForProduct(p) ?? "";
+const isOrderableProduct = (p: { status: string; isDemo: boolean }) => p.status === "ACTIVE" && !p.isDemo;
+
+/** Today's date in Harare (YYYY-MM-DD): the order date of a portal submission. */
+export function harareToday(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
 
 const CATALOGUE_PAGE = 20;
 
@@ -38,7 +53,7 @@ export async function searchCatalogue(p: PortalPrincipal, q: string): Promise<{ 
   if (term.length < 2) return { items: [], currency: null };
   const words = [...new Set(term.split(/\s+/).filter((w) => w.length >= 2))].slice(0, 8);
   if (words.length === 0) return { items: [], currency: null };
-  const select = { id: true, itemName: true, unitOfMeasure: true } as const;
+  const select = { id: true, ...PRODUCT_UNIT_SELECT } as const;
   // Products whose name holds every word come first; only then products holding some of the words fill the rest.
   // (Fetching "any word" first and ranking afterwards lets a common word push the best matches out of the page.)
   const all = await prisma.product.findMany({
@@ -58,7 +73,7 @@ export async function searchCatalogue(p: PortalPrincipal, q: string): Promise<{ 
       : [];
   const ranked = [...all, ...some];
   const { prices, currency } = await pricesFor(p, ranked.map((x) => x.id));
-  return { items: ranked.map((x) => ({ id: x.id, name: x.itemName, unit: x.unitOfMeasure!, price: prices.get(x.id) ?? null })), currency };
+  return { items: ranked.map((x) => ({ id: x.id, name: x.itemName, unit: sellUnit(x), price: prices.get(x.id) ?? null })), currency };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -70,8 +85,15 @@ export type DraftView = {
   deliveryInstructions: string | null;
   requestedDeliveryDate: string | null;
   updatedAt: string;
-  lines: { productId: string; name: string; unit: string; quantity: string; price: string | null; orderable: boolean }[];
+  /**
+   * name: the SAP product; description: the customer's own wording (null = the SAP name); unit: the unit ordered;
+   * customerPrice: the price the customer wrote; price: our price-list price (only when prices are switched on).
+   */
+  lines: { productId: string; name: string; description: string | null; unit: string; productUnit: string; quantity: string; customerPrice: string | null; price: string | null; orderable: boolean }[];
   currency: string | null;
+  /** M56: where to deliver (required to submit); suggestion = the address of this customer's latest order, if any. */
+  deliveryAddress: string | null;
+  deliveryAddressSuggestion: string | null;
   /** Milestone 55: the PO file this draft was read from, if any. */
   upload: { documentId: string; fileName: string } | null;
   /** Milestone 55: lines from that file still waiting for the customer to choose a product (or leave them out). */
@@ -84,6 +106,7 @@ export type PendingUploadLine = {
   description: string;
   quantity: string | null;
   unit: string | null;
+  customerPrice: string | null;
   reason: UploadLineReason;
   suggestedProductId: string | null;
   candidates: { productId: string; name: string; unit: string }[];
@@ -99,11 +122,17 @@ export async function listDrafts(p: PortalPrincipal) {
   return drafts.map((d) => ({ id: d.id, customerPoReference: d.customerPoReference, updatedAt: d.updatedAt.toISOString(), lines: d._count.lines }));
 }
 
-export async function createDraft(p: PortalPrincipal, lines: { productId: string; quantity: string }[] = []): Promise<{ ok: true; id: string } | Fail> {
+export type NewDraftLine = { productId: string; quantity: string; unitCode?: string | null; customerDescription?: string | null; customerUnitPrice?: string | null };
+
+export async function createDraft(p: PortalPrincipal, lines: NewDraftLine[] = []): Promise<{ ok: true; id: string } | Fail> {
   const open = await prisma.portalDraft.count({ where: { accountId: p.accountId, submittedAt: null } });
   if (open >= MAX_OPEN_DRAFTS) return { ok: false, status: 409, message: `You have ${MAX_OPEN_DRAFTS} unfinished orders. Submit or delete one first.` };
   const d = await prisma.portalDraft.create({
-    data: { accountId: p.accountId, customerId: p.customerId, lines: { create: lines.map((l, i) => ({ productId: l.productId, quantity: l.quantity, position: i })) } },
+    data: {
+      accountId: p.accountId,
+      customerId: p.customerId,
+      lines: { create: lines.map((l, i) => ({ productId: l.productId, quantity: l.quantity, position: i, unitCode: l.unitCode ?? null, customerDescription: l.customerDescription ?? null, customerUnitPrice: l.customerUnitPrice ?? null })) },
+    },
     select: { id: true },
   });
   return { ok: true, id: d.id };
@@ -114,9 +143,10 @@ export async function getDraft(p: PortalPrincipal, draftId: string): Promise<Dra
     where: { id: draftId, accountId: p.accountId, submittedAt: null },
     select: {
       id: true, customerPoReference: true, deliveryInstructions: true, requestedDeliveryDate: true, updatedAt: true,
-      lines: { orderBy: { position: "asc" }, select: { quantity: true, product: { select: { id: true, itemName: true, unitOfMeasure: true, status: true, isDemo: true } } } },
+      deliveryAddress: true,
+      lines: { orderBy: { position: "asc" }, select: { quantity: true, unitCode: true, customerDescription: true, customerUnitPrice: true, product: { select: { id: true, status: true, isDemo: true, ...PRODUCT_UNIT_SELECT } } } },
       sourceDocument: { select: { id: true, originalFileName: true } },
-      uploadLines: { where: { resolvedAt: null }, orderBy: { lineNumber: "asc" }, select: { id: true, lineNumber: true, originalDescription: true, extractedQuantity: true, extractedUnit: true, reason: true, suggestedProductId: true, candidates: true } },
+      uploadLines: { where: { resolvedAt: null }, orderBy: { lineNumber: "asc" }, select: { id: true, lineNumber: true, originalDescription: true, extractedQuantity: true, extractedUnit: true, customerUnitPrice: true, reason: true, suggestedProductId: true, candidates: true } },
     },
   });
   if (!d) return null;
@@ -135,17 +165,23 @@ export async function getDraft(p: PortalPrincipal, draftId: string): Promise<Dra
       description: u.originalDescription,
       quantity: u.extractedQuantity,
       unit: u.extractedUnit,
+      customerPrice: u.customerUnitPrice,
       reason: u.reason as UploadLineReason,
       suggestedProductId: u.suggestedProductId,
       candidates: Array.isArray(u.candidates) ? (u.candidates as PendingUploadLine["candidates"]) : [],
     })),
+    deliveryAddress: d.deliveryAddress,
+    deliveryAddressSuggestion: d.deliveryAddress ? null : await latestDeliveryAddress(p.customerId),
     lines: d.lines.map((l) => ({
       productId: l.product.id,
       name: l.product.itemName,
-      unit: l.product.unitOfMeasure ?? "",
+      description: l.customerDescription,
+      unit: l.unitCode ?? sellUnit(l.product),
+      productUnit: sellUnit(l.product),
       quantity: D(l.quantity).toString(),
+      customerPrice: l.customerUnitPrice === null ? null : D(l.customerUnitPrice).toString(),
       price: prices.get(l.product.id) ?? null,
-      orderable: l.product.status === "ACTIVE" && !l.product.isDemo && l.product.unitOfMeasure !== null,
+      orderable: isOrderableProduct(l.product),
     })),
   };
 }
@@ -154,8 +190,18 @@ export type DraftInput = {
   customerPoReference?: string | null;
   deliveryInstructions?: string | null;
   requestedDeliveryDate?: string | null;
-  lines: { productId: string; quantity: string | number }[];
+  deliveryAddress?: string | null;
+  lines: { productId: string; quantity: string | number; unit?: string | null; description?: string | null; customerPrice?: string | number | null }[];
 };
+
+/** The delivery address of this customer's latest order (staff or portal), to suggest -- never filled in silently. */
+async function latestDeliveryAddress(customerId: string): Promise<string | null> {
+  const o = await prisma.customerOrder.findFirst({ where: { customerId, isDemo: false, deliveryAddress: { not: null } }, orderBy: { createdAt: "desc" }, select: { deliveryAddress: true } });
+  return o?.deliveryAddress?.trim() || null;
+}
+
+const UNIT_RE = /^[A-Za-z][A-Za-z/.\- ]{0,19}$/;
+const PRICE_RE = /^\d{1,10}(\.\d{1,4})?$/;
 
 function cleanText(v: string | null | undefined, max: number): string | null {
   const t = (v ?? "").trim();
@@ -171,12 +217,17 @@ async function lockOwnDraft(tx: PrismaTransactionClient, p: PortalPrincipal, dra
 export async function saveDraft(p: PortalPrincipal, draftId: string, input: DraftInput): Promise<{ ok: true } | Fail> {
   if (!Array.isArray(input.lines)) return { ok: false, status: 400, message: "Lines are missing." };
   if (input.lines.length > MAX_DRAFT_LINES) return { ok: false, status: 400, message: `An order can have at most ${MAX_DRAFT_LINES} lines.` };
-  const lines: { productId: string; quantity: string }[] = [];
+  const lines: NewDraftLine[] = [];
   for (const [i, l] of input.lines.entries()) {
     const qty = parsePortalQuantity(l?.quantity ?? "");
     if (typeof l?.productId !== "string" || l.productId.length > 64) return { ok: false, status: 400, message: `Line ${i + 1}: choose a product.` };
     if (!qty) return { ok: false, status: 400, message: `Line ${i + 1}: enter a quantity above zero (up to 4 decimals).` };
-    lines.push({ productId: l.productId, quantity: qty });
+    const unit = typeof l.unit === "string" ? l.unit.trim().toUpperCase() : "";
+    if (unit && !UNIT_RE.test(unit)) return { ok: false, status: 400, message: `Line ${i + 1}: the unit can only hold letters (for example KG, PNT, EA).` };
+    const description = typeof l.description === "string" ? l.description.replace(/\s+/g, " ").trim().slice(0, 500) : "";
+    const priceRaw = l.customerPrice === null || l.customerPrice === undefined ? "" : String(l.customerPrice).trim();
+    if (priceRaw && !PRICE_RE.test(priceRaw)) return { ok: false, status: 400, message: `Line ${i + 1}: enter the price as a number (up to 4 decimals), or leave it empty.` };
+    lines.push({ productId: l.productId, quantity: qty, unitCode: unit || null, customerDescription: description || null, customerUnitPrice: priceRaw || null });
   }
   const date = input.requestedDeliveryDate ? String(input.requestedDeliveryDate) : null;
   if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date)) return { ok: false, status: 400, message: "Enter a valid delivery date." };
@@ -189,13 +240,17 @@ export async function saveDraft(p: PortalPrincipal, draftId: string, input: Draf
     if (!d) return notFound;
     if (d.submittedAt) return { ok: false as const, status: 409, message: "This order has already been submitted." };
     await tx.portalDraftLine.deleteMany({ where: { draftId } });
-    if (lines.length) await tx.portalDraftLine.createMany({ data: lines.map((l, i) => ({ draftId, productId: l.productId, quantity: l.quantity, position: i })) });
+    if (lines.length)
+      await tx.portalDraftLine.createMany({
+        data: lines.map((l, i) => ({ draftId, productId: l.productId, quantity: l.quantity, position: i, unitCode: l.unitCode ?? null, customerDescription: l.customerDescription ?? null, customerUnitPrice: l.customerUnitPrice ?? null })),
+      });
     await tx.portalDraft.update({
       where: { id: draftId },
       data: {
         customerPoReference: cleanText(input.customerPoReference, 100),
         deliveryInstructions: cleanText(input.deliveryInstructions, 1000),
         requestedDeliveryDate: date ? new Date(`${date}T00:00:00Z`) : null,
+        deliveryAddress: cleanText(input.deliveryAddress, 500),
       },
     });
     return { ok: true as const };
@@ -246,12 +301,29 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
         }
         const draft = await tx.portalDraft.findUniqueOrThrow({
           where: { id: draftId },
-          select: { customerPoReference: true, deliveryInstructions: true, requestedDeliveryDate: true, sourceDocument: { select: { id: true, originalFileName: true } }, _count: { select: { uploadLines: { where: { resolvedAt: null } } } }, lines: { orderBy: { position: "asc" }, select: { quantity: true, product: { select: { id: true, itemName: true, sapItemCode: true, unitOfMeasure: true, status: true, isDemo: true } } } } },
+          select: {
+            customerPoReference: true, deliveryInstructions: true, requestedDeliveryDate: true, deliveryAddress: true,
+            sourceDocument: { select: { id: true, originalFileName: true } },
+            _count: { select: { uploadLines: { where: { resolvedAt: null } } } },
+            lines: { orderBy: { position: "asc" }, select: { quantity: true, unitCode: true, customerDescription: true, customerUnitPrice: true, product: { select: { id: true, sapItemCode: true, status: true, isDemo: true, ...PRODUCT_UNIT_SELECT } } } },
+          },
         });
         if (draft._count.uploadLines > 0) return { ok: false as const, status: 409, message: `${draft._count.uploadLines} line(s) from your file still need a product. Choose one or leave the line out.` };
         if (draft.lines.length === 0) return { ok: false as const, status: 400, message: "Add at least one product before submitting." };
-        const bad = draft.lines.find((l) => l.product.status !== "ACTIVE" || l.product.isDemo || !l.product.unitOfMeasure);
+        // M56: the same required fields as a staff order (PO reference, delivery date, delivery address; the order date
+        // is today and the salesperson is the customer's account manager -- see below).
+        const today = harareToday();
+        if (!draft.customerPoReference) return { ok: false as const, status: 400, message: "Enter your PO number." };
+        if (!draft.requestedDeliveryDate) return { ok: false as const, status: 400, message: "Enter the delivery date you want." };
+        const deliveryDate = draft.requestedDeliveryDate.toISOString().slice(0, 10);
+        if (deliveryDate < today) return { ok: false as const, status: 400, message: "The delivery date cannot be in the past." };
+        if (!draft.deliveryAddress) return { ok: false as const, status: 400, message: "Enter the delivery address." };
+        const bad = draft.lines.find((l) => !isOrderableProduct(l.product));
         if (bad) return { ok: false as const, status: 409, message: `${bad.product.itemName} cannot be ordered any more. Remove it and submit again.` };
+        const noUnit = draft.lines.find((l) => !(l.unitCode ?? sellUnit(l.product)));
+        if (noUnit) return { ok: false as const, status: 400, message: `Enter the unit for ${noUnit.customerDescription ?? noUnit.product.itemName}.` };
+        const customer = await tx.customer.findUniqueOrThrow({ where: { id: p.customerId }, select: { name: true, accountManagerId: true, accountManager: { select: { status: true } } } });
+        const salespersonId = customer.accountManagerId && customer.accountManager?.status === "ACTIVE" ? customer.accountManagerId : null;
 
         const reference = generateOrderReference();
         const source = [
@@ -266,16 +338,25 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
             customerId: p.customerId,
             customerPoReference: draft.customerPoReference,
             source: "CUSTOMER_PORTAL",
-            requestedDeliveryDate: draft.requestedDeliveryDate ? draft.requestedDeliveryDate.toISOString().slice(0, 10) : undefined,
+            orderDate: today,
+            requestedDeliveryDate: deliveryDate,
+            deliveryAddress: draft.deliveryAddress,
+            salespersonId,
             originalSourceText: source,
             idempotencyKey: `portal-draft:${draftId}`,
-            lines: draft.lines.map((l) => ({
-              originalProductDescription: l.product.itemName,
-              productId: l.product.id,
-              sapItemCodeSnapshot: l.product.sapItemCode,
-              requestedQuantity: D(l.quantity).toString(),
-              requestedUnitCode: l.product.unitOfMeasure!,
-            })),
+            // M56: each line keeps the customer's own wording, quantity, unit and price; the product is the SAP item.
+            // A line with no price of the customer's own is priced from the customer's price list by createOrderCore,
+            // exactly as a staff order is (currency included); a line with neither stays unpriced for staff to price.
+            lines: draft.lines.map((l) => {
+              return {
+                originalProductDescription: l.customerDescription ?? l.product.itemName,
+                productId: l.product.id,
+                sapItemCodeSnapshot: l.product.sapItemCode,
+                requestedQuantity: D(l.quantity).toString(),
+                requestedUnitCode: (l.unitCode ?? sellUnit(l.product)).toUpperCase(),
+                customerUnitPrice: l.customerUnitPrice !== null ? D(l.customerUnitPrice).toString() : undefined,
+              };
+            }),
           } as Parameters<typeof createOrderCore>[2],
           systemUserId,
           false,
@@ -286,7 +367,6 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
         if (draft.sourceDocument) await tx.orderDocument.update({ where: { id: draft.sourceDocument.id }, data: { orderId: created.id, status: "CONFIRMED" } });
 
         // Staff are told at once: active managers and administrators, and the customer's account manager.
-        const customer = await tx.customer.findUniqueOrThrow({ where: { id: p.customerId }, select: { name: true, accountManagerId: true } });
         const staff = await tx.user.findMany({
           where: { status: "ACTIVE", OR: [{ role: { in: ["SALES_MANAGER", "ADMINISTRATOR"] } }, ...(customer.accountManagerId ? [{ id: customer.accountManagerId }] : [])] },
           select: { id: true },
@@ -484,11 +564,21 @@ export async function getOrder(p: PortalPrincipal, orderId: string): Promise<Ord
 export async function reorder(p: PortalPrincipal, orderId: string): Promise<{ ok: true; draftId: string; copied: number; skipped: number } | Fail> {
   const o = await prisma.customerOrder.findFirst({
     where: { id: orderId, customerId: p.customerId, isDemo: false },
-    select: { lines: { orderBy: { lineNumber: "asc" }, select: { requestedQuantity: true, requestedUnitCode: true, product: { select: { id: true, status: true, isDemo: true, unitOfMeasure: true } } } } },
+    select: { lines: { orderBy: { lineNumber: "asc" }, select: { originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, product: { select: { id: true, status: true, isDemo: true, itemName: true } } } } },
   });
   if (!o) return notFound;
-  const copy = o.lines.filter((l) => l.product && l.product.status === "ACTIVE" && !l.product.isDemo && l.product.unitOfMeasure && l.product.unitOfMeasure.toUpperCase() === l.requestedUnitCode.toUpperCase());
-  const d = await createDraft(p, copy.map((l) => ({ productId: l.product!.id, quantity: D(l.requestedQuantity).toString() })));
+  // Lines with a SAP product that can still be ordered, with the customer's wording and unit as before. Old prices
+  // are not copied: the new order is priced afresh.
+  const copy = o.lines.filter((l) => l.product && isOrderableProduct(l.product));
+  const d = await createDraft(
+    p,
+    copy.map((l) => ({
+      productId: l.product!.id,
+      quantity: D(l.requestedQuantity).toString(),
+      unitCode: l.requestedUnitCode.toUpperCase(),
+      customerDescription: l.originalProductDescription !== l.product!.itemName ? l.originalProductDescription : null,
+    })),
+  );
   if (!d.ok) return d;
   return { ok: true, draftId: d.id, copied: copy.length, skipped: o.lines.length - copy.length };
 }
