@@ -5387,6 +5387,11 @@ model Trip {
 
   notes String?
 
+  /// Milestone 60: the Loader/Checker written at the top of the Despatch Sheet.
+  loaderChecker       String?  @db.VarChar(80)
+  /// Milestone 60: diesel budgeted for the run, in litres. Never an actual: actual litres are on the settlement.
+  plannedDieselLitres Decimal? @db.Decimal(10, 1)
+
   createdById String
   isDemo      Boolean  @default(false)
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
@@ -5411,6 +5416,7 @@ model Trip {
   costLines        TripCostLine[]
   attachments      TripAttachment[]
   approvalRequests ApprovalRequest[] @relation("TripApprovalRequests")
+  despatchLines    DespatchSheetLine[]
 
   // "One open (PLANNED) trip per vehicle and driver" is enforced in
   // lib/trips/service.ts under a Vehicle row lock (SELECT ... FOR UPDATE):
@@ -5825,12 +5831,35 @@ model TripRoute {
   name        String   @unique @db.VarChar(80)
   matchTerms  String[] @default([])
   isActive    Boolean  @default(true)
+  /// Milestone 60: diesel budget for a run on this route, in litres.
+  dieselLitres Decimal? @db.Decimal(10, 1)
   createdById String
   updatedById String
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @db.Timestamptz(6)
 
   rates TripCashRate[]
+}
+
+/// Milestone 60: what is marked against one invoice on a trip's Despatch Sheet. A row with isExtra is an
+/// invoice on the truck that has no order in SalesFlow; it is a record of the sheet, never a sale.
+model DespatchSheetLine {
+  id            String   @id @default(cuid())
+  tripId        String
+  invoiceNumber String   @db.VarChar(40)
+  customerName  String   @db.VarChar(160)
+  isExtra       Boolean  @default(false)
+  returned      Boolean?
+  binsLoaded    Int?
+  binsReturned  Boolean?
+  updatedById   String
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, invoiceNumber])
+  @@index([invoiceNumber])
 }
 
 enum TripCashRateKind {

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { TripExpenseCategoryValue } from "@/lib/trips/constants";
+import { litresText } from "@/lib/trips/despatch-core";
 
 /**
  * Milestone 32 -- standard trip cash rates. Pure rules, no database, safe in
@@ -71,6 +72,8 @@ export const routeInputSchema = z.object({
   /** Comma-separated words found in delivery addresses on this route. The name is always a match term. */
   matchTerms: z.string().trim().max(500).optional().default(""),
   isActive: z.boolean().optional(),
+  /** Milestone 60: absent = leave as is; "" = clear. */
+  dieselLitres: litresText.optional(),
 });
 export type RouteInput = z.infer<typeof routeInputSchema>;
 
@@ -127,7 +130,7 @@ export function formatDay(isoDay: string): string {
 // Views
 // ---------------------------------------------------------------------------
 
-export type RouteView = { id: string; name: string; matchTerms: string[]; isActive: boolean };
+export type RouteView = { id: string; name: string; matchTerms: string[]; isActive: boolean; dieselLitres?: string | null };
 export type RateView = { id: string; kind: RateKind; routeId: string | null; amountUsd: string; validFrom: string; validTo: string | null; status: RateStatus };
 
 export function inDate(rate: Pick<RateView, "validFrom" | "validTo">, day: string): boolean {

@@ -48,9 +48,12 @@ const isAdmin = (user: Pick<AuthenticatedUser, "role">) => user.role === "ADMINI
 // ---------------------------------------------------------------------------
 
 export async function listRoutes(): Promise<RouteView[]> {
-  const rows = await prisma.tripRoute.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], select: { id: true, name: true, matchTerms: true, isActive: true } });
-  return rows;
+  const rows = await prisma.tripRoute.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], select: routeSelect });
+  return rows.map(toRouteView);
 }
+
+const routeSelect = { id: true, name: true, matchTerms: true, isActive: true, dieselLitres: true } as const;
+const toRouteView = (r: { id: string; name: string; matchTerms: string[]; isActive: boolean; dieselLitres: Prisma.Decimal | null }): RouteView => ({ ...r, dieselLitres: r.dieselLitres?.toFixed(1) ?? null });
 
 export type RateRow = RateView & { routeName: string | null; note: string | null; evidence: string | null; createdBy: string; approvedBy: string | null; approvedAt: string | null; retiredBy: string | null; retireReason: string | null; usedOnLines: number };
 
@@ -95,10 +98,10 @@ export async function listRates(args: { status: RateStatus | "ALL"; page: number
 export async function loadPlanRates(): Promise<{ routes: RouteView[]; rates: RateView[]; today: string }> {
   const today = rateDateFor(new Date());
   const [routes, rates] = await Promise.all([
-    prisma.tripRoute.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, matchTerms: true, isActive: true } }),
+    prisma.tripRoute.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: routeSelect }),
     prisma.tripCashRate.findMany({ where: { status: "APPROVED", OR: [{ validTo: null }, { validTo: { gte: fromDay(today) } }] }, select: { id: true, kind: true, routeId: true, amountUsd: true, validFrom: true, validTo: true, status: true } }),
   ]);
-  return { routes, rates: rates.map(toView), today };
+  return { routes: routes.map(toRouteView), rates: rates.map(toView), today };
 }
 
 // ---------------------------------------------------------------------------
@@ -113,15 +116,16 @@ export async function saveRoute(routeId: string | null, input: RouteInput, actor
   try {
     return await prisma.$transaction(async (tx) => {
       if (routeId) {
-        const before = await tx.tripRoute.findUnique({ where: { id: routeId }, select: { name: true, matchTerms: true, isActive: true } });
+        const before = await tx.tripRoute.findUnique({ where: { id: routeId }, select: { name: true, matchTerms: true, isActive: true, dieselLitres: true } });
         if (!before) return { ok: false as const, status: 404, message: "Route not found." };
-        const after = { name, matchTerms, isActive: input.isActive ?? before.isActive };
+        const previous = before.dieselLitres?.toFixed(1) ?? null;
+        const after = { name, matchTerms, isActive: input.isActive ?? before.isActive, dieselLitres: input.dieselLitres === undefined ? previous : input.dieselLitres || null };
         await tx.tripRoute.update({ where: { id: routeId }, data: { ...after, updatedById: actor.id } });
-        await tx.auditEvent.create({ data: { actorId: actor.id, action: "TRIP_ROUTE_UPDATED", entityType: "TripRoute", entityId: routeId, beforeData: before, afterData: after } });
+        await tx.auditEvent.create({ data: { actorId: actor.id, action: "TRIP_ROUTE_UPDATED", entityType: "TripRoute", entityId: routeId, beforeData: { ...before, dieselLitres: previous }, afterData: after } });
         return { ok: true as const, id: routeId };
       }
-      const created = await tx.tripRoute.create({ data: { name, matchTerms, isActive: input.isActive ?? true, createdById: actor.id, updatedById: actor.id }, select: { id: true } });
-      await tx.auditEvent.create({ data: { actorId: actor.id, action: "TRIP_ROUTE_CREATED", entityType: "TripRoute", entityId: created.id, afterData: { name, matchTerms } } });
+      const created = await tx.tripRoute.create({ data: { name, matchTerms, isActive: input.isActive ?? true, dieselLitres: input.dieselLitres || null, createdById: actor.id, updatedById: actor.id }, select: { id: true } });
+      await tx.auditEvent.create({ data: { actorId: actor.id, action: "TRIP_ROUTE_CREATED", entityType: "TripRoute", entityId: created.id, afterData: { name, matchTerms, dieselLitres: input.dieselLitres || null } } });
       return { ok: true as const, id: created.id };
     });
   } catch (error) {

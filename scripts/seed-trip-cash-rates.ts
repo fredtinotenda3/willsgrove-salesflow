@@ -41,14 +41,27 @@ async function main() {
     const result = await prisma.$transaction(async (tx) => {
       const routeIds = new Map<string, string>();
       let routesAdded = 0;
+      let litresAdded = 0;
       let ratesAdded = 0;
       let ratesSkipped = 0;
       for (const r of SEED_ROUTES) {
-        const existing = await tx.tripRoute.findFirst({ where: { name: { equals: r.name, mode: "insensitive" } }, select: { id: true } });
-        if (existing) { routeIds.set(r.name, existing.id); continue; }
+        const existing = await tx.tripRoute.findFirst({ where: { name: { equals: r.name, mode: "insensitive" } }, select: { id: true, dieselLitres: true } });
+        if (existing) {
+          routeIds.set(r.name, existing.id);
+          // Only fill an empty diesel budget: a figure already typed on screen is never overwritten.
+          if (r.dieselLitres && existing.dieselLitres === null) {
+            litresAdded++;
+            console.log(`  ${apply ? "set" : "would set"} diesel ${r.name.padEnd(18)} ${r.dieselLitres} L`);
+            if (apply) {
+              await tx.tripRoute.update({ where: { id: existing.id }, data: { dieselLitres: r.dieselLitres, updatedById: actor.id } });
+              await tx.auditEvent.create({ data: { actorId: actor.id, action: "TRIP_ROUTE_UPDATED", entityType: "TripRoute", entityId: existing.id, afterData: { dieselLitres: r.dieselLitres, source: "seed-trip-cash-rates" } } });
+            }
+          }
+          continue;
+        }
         routesAdded++;
         if (!apply) { routeIds.set(r.name, `new:${r.name}`); continue; }
-        const created = await tx.tripRoute.create({ data: { name: r.name, matchTerms: parseMatchTerms(r.name, r.matchTerms), createdById: actor.id, updatedById: actor.id }, select: { id: true } });
+        const created = await tx.tripRoute.create({ data: { name: r.name, matchTerms: parseMatchTerms(r.name, r.matchTerms), dieselLitres: r.dieselLitres ?? null, createdById: actor.id, updatedById: actor.id }, select: { id: true } });
         await tx.auditEvent.create({ data: { actorId: actor.id, action: "TRIP_ROUTE_CREATED", entityType: "TripRoute", entityId: created.id, afterData: { name: r.name, source: "seed-trip-cash-rates" } } });
         routeIds.set(r.name, created.id);
       }
@@ -64,10 +77,10 @@ async function main() {
         const created = await tx.tripCashRate.create({ data: { kind: r.kind, routeId, amountUsd: new Prisma.Decimal(r.amountUsd), validFrom: fromDay(r.validFrom), validTo: r.validTo ? fromDay(r.validTo) : null, status: "DRAFT", evidence: r.evidence, note: r.note ?? null, createdById: actor.id, updatedById: actor.id }, select: { id: true } });
         await tx.auditEvent.create({ data: { actorId: actor.id, action: "TRIP_CASH_RATE_CREATED", entityType: "TripCashRate", entityId: created.id, afterData: { kind: r.kind, route: r.route, amountUsd: r.amountUsd, validFrom: r.validFrom, validTo: r.validTo, status: "DRAFT", source: "seed-trip-cash-rates" } } });
       }
-      return { routesAdded, ratesAdded, ratesSkipped };
+      return { routesAdded, litresAdded, ratesAdded, ratesSkipped };
     }, { timeout: 60_000 });
 
-    console.log(`\n${apply ? "Done" : "Dry run (nothing saved; add --apply)"}: routes ${apply ? "added" : "to add"} ${result.routesAdded}, draft rates ${apply ? "added" : "to add"} ${result.ratesAdded}, already there ${result.ratesSkipped}. Actor: ${actor.name}.`);
+    console.log(`\n${apply ? "Done" : "Dry run (nothing saved; add --apply)"}: routes ${apply ? "added" : "to add"} ${result.routesAdded}, draft rates ${apply ? "added" : "to add"} ${result.ratesAdded}, already there ${result.ratesSkipped}; diesel budgets ${apply ? "filled" : "to fill"} on existing routes ${result.litresAdded}. Actor: ${actor.name}.`);
     if (apply && result.ratesAdded > 0) console.log("Next: Routes & costs -> Trip cash rates -> Drafts. An administrator checks and approves each one.");
   } finally {
     await prisma.$disconnect();

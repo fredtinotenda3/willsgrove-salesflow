@@ -740,3 +740,26 @@ trips are all settled, or delivered without a trip. One source of truth, no drif
 
 **Known limits.** 400 orders per view. CSV-imported invoice lines that match no order line and no assigned order are
 not listed. Next.js 16.4.4 has published advisories (fixed in 16.5.2); upgrade is a separate change.
+
+## Milestone 60 -- Despatch Sheet and Trip Cost sheet
+
+Sources: the blank Despatch Sheet, one filled example, the "Trip Cost" sheet, and a pasted redesign
+specification used only where it matched an existing gap.
+
+Built:
+- Despatch Sheet per trip (`/trips/[id]/despatch-sheet`), screen and print, same columns as the paper.
+  Stored in `DespatchSheetLine` plus `Trip.loaderChecker`. Marks record the paper only: they never change
+  a delivery, claim, stock or revenue.
+- A hand-typed row covers an invoice on the truck with no SalesFlow order. It is deliberately not a sale.
+  It is refused if SalesFlow holds the invoice or another live trip lists it.
+- Diesel budget in litres per route (`TripRoute.dieselLitres`), copied to the trip at planning time
+  (`Trip.plannedDieselLitres`) so later route changes do not rewrite history; compared with settlement litres.
+- Trip Cost sheet tolls added to the draft-rate loader. Travel + meals ($15 + $35) is the existing
+  "Team meals + transport" $50 rate, so no new cost kind.
+
+Decided against (already covered, or would disturb the workflow): a second dispatch record type, automatic
+trips on every dispatch (Plan trip already creates trip and dispatches in one confirm), sales records from
+typed invoices (needs a decision on customer, products and VAT and would bypass comparison).
+
+Open questions: Chipinge diesel (sheet says 80 L; Mutare on the way is 200 L); what the first "Returned"
+column on the paper means (signed invoice, or goods).

@@ -8,6 +8,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { isValidId } from "@/lib/http";
 import { getTripDetail } from "@/lib/trips/queries";
+import { checkDiesel } from "@/lib/trips/despatch-core";
 import { loadTripCashActor } from "@/lib/trips/service";
 import { hasTripCashPermission } from "@/lib/trips/rules";
 import { getSettingValues } from "@/lib/admin/settings-store";
@@ -95,6 +96,7 @@ export default async function TripPage({ params }: Params) {
     ...(trip.secondAssistant ? [{ id: trip.secondAssistant.id, label: `${trip.secondAssistant.name} (assistant)` }] : []),
   ];
   const settled = trip.status === "SETTLED";
+  const diesel = checkDiesel(trip.plannedDieselLitres, trip.settlement ? trip.settlement.lines.filter((l) => l.category === "FUEL") : null);
   const orderValueCount = trip.orderValues.length;
   const actualValues = trip.orderValues.filter((o) => o.valueBasis === "actual" && o.salesValue !== null).length;
   const missingValues = trip.orderValues.filter((o) => o.salesValue === null).length;
@@ -154,6 +156,14 @@ export default async function TripPage({ params }: Params) {
                 </dd>
               </div>
             </dl>
+            <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
+              <Link href={`/trips/${trip.id}/despatch-sheet`} className="rounded-lg bg-[#173D2E] px-3 py-1.5 font-semibold text-white hover:brightness-110">Despatch sheet</Link>
+              <span className="text-gray-600">
+                Diesel: budget {diesel.budget === null ? "not set" : `${diesel.budget} L`} · used {diesel.recorded === null ? "not recorded" : `${diesel.recorded} L`}
+                {diesel.difference !== null ? ` (${Number(diesel.difference) > 0 ? "+" : ""}${diesel.difference} L)` : ""}
+                {diesel.note ? <span className="text-gray-500"> · {diesel.note}</span> : null}
+              </span>
+            </div>
             {trip.vehicleOnAnotherTrip && <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">This vehicle is also on trip {trip.vehicleOnAnotherTrip}, which has no return recorded. Check both trips.</p>}
             {trip.status === "CANCELLED" && (
               <p className="mt-4 rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">

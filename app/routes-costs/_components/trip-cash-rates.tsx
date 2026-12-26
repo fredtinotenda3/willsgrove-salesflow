@@ -25,12 +25,14 @@ const STATUS_STYLE = { DRAFT: "bg-amber-50 text-amber-800", APPROVED: "bg-emeral
 function RouteRow({ route }: { route: RouteView }) {
   const [name, setName] = useState(route.name);
   const [terms, setTerms] = useState(route.matchTerms.filter((t) => t !== route.name.toLowerCase()).join(", "));
+  const [litres, setLitres] = useState(route.dieselLitres ?? "");
   const { busy, error, run } = useJsonAction();
-  const save = (isActive: boolean) => run(`/api/trip-routes/${route.id}`, "PATCH", { name: name.trim(), matchTerms: terms, isActive }, isActive === route.isActive ? "Route saved" : isActive ? "Route switched on" : "Route switched off");
+  const save = (isActive: boolean) => run(`/api/trip-routes/${route.id}`, "PATCH", { name: name.trim(), matchTerms: terms, isActive, dieselLitres: litres.trim() }, isActive === route.isActive ? "Route saved" : isActive ? "Route switched on" : "Route switched off");
   return (
     <tr className={`align-top ${route.isActive ? "" : "opacity-60"}`}>
       <td className="px-6 py-2.5"><Input aria-label={`Route name, ${route.name}`} value={name} onChange={(e) => setName(e.target.value)} className="h-8 w-40 text-xs" maxLength={80} /></td>
       <td className="px-3 py-2.5"><Input aria-label={`Words that find route ${route.name} in an address`} value={terms} onChange={(e) => setTerms(e.target.value)} className="h-8 w-72 text-xs" maxLength={500} placeholder="e.g. ruwa, bromley" /></td>
+      <td className="px-3 py-2.5"><Input aria-label={`Diesel budget in litres, ${route.name}`} value={litres} onChange={(e) => setLitres(e.target.value)} className="h-8 w-20 text-xs" inputMode="decimal" /></td>
       <td className="px-3 py-2.5 text-gray-500">{route.isActive ? "On" : "Off"}</td>
       <td className="px-3 py-2.5">
         <div className="flex gap-1.5">
@@ -68,9 +70,9 @@ export function RoutesPanel({ routes }: { routes: RouteView[] }) {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
-              <tr><th className="px-6 py-2.5 font-semibold">Route</th><th className="px-3 py-2.5 font-semibold">Also found by (the name always counts)</th><th className="px-3 py-2.5 font-semibold">State</th><th className="px-3 py-2.5" /></tr>
+              <tr><th className="px-6 py-2.5 font-semibold">Route</th><th className="px-3 py-2.5 font-semibold">Also found by (the name always counts)</th><th className="px-3 py-2.5 font-semibold">Diesel (L)</th><th className="px-3 py-2.5 font-semibold">State</th><th className="px-3 py-2.5" /></tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">{routes.map((r) => <RouteRow key={`${r.id}-${r.name}-${r.isActive}-${r.matchTerms.join(",")}`} route={r} />)}</tbody>
+            <tbody className="divide-y divide-gray-50">{routes.map((r) => <RouteRow key={`${r.id}-${r.name}-${r.isActive}-${r.matchTerms.join(",")}-${r.dieselLitres ?? ""}`} route={r} />)}</tbody>
           </table>
         </div>
       )}

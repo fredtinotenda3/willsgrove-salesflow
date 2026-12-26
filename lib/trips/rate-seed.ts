@@ -8,21 +8,43 @@ import type { RateKind } from "@/lib/trips/rates-core";
  * cash book are left out rather than guessed.
  */
 
-export type SeedRoute = { name: string; matchTerms: string };
+export type SeedRoute = { name: string; matchTerms: string; dieselLitres?: string };
 export type SeedRate = { kind: RateKind; route: string | null; amountUsd: string; validFrom: string; validTo: string | null; evidence: string; note?: string };
 
 export const SEED_ROUTES: SeedRoute[] = [
   { name: "Marondera", matchTerms: "" },
   { name: "Honde", matchTerms: "honde valley" },
-  { name: "Mount Darwin", matchTerms: "mt darwin, mtdarwin" },
+  { name: "Mount Darwin", matchTerms: "mt darwin, mtdarwin", dieselLitres: "150" },
   { name: "Bindura", matchTerms: "" },
   { name: "Eskbank", matchTerms: "" },
-  { name: "Muzarabani", matchTerms: "" },
+  { name: "Muzarabani", matchTerms: "mzarabani", dieselLitres: "150" },
+  // Milestone 60: routes on the "Trip Cost" sheet. Chipinge has no litres: the sheet's 80 L needs confirming
+  // (Mutare, on the way, is 200 L). Its toll is loaded as written.
+  { name: "Masvingo", matchTerms: "", dieselLitres: "200" },
+  { name: "Zvishavane", matchTerms: "", dieselLitres: "240" },
+  { name: "Gweru", matchTerms: "", dieselLitres: "200" },
+  { name: "Shurugwi", matchTerms: "", dieselLitres: "200" },
+  { name: "Mutare", matchTerms: "", dieselLitres: "200" },
+  { name: "Chipinge", matchTerms: "" },
+  { name: "Kariba", matchTerms: "", dieselLitres: "240" },
+  { name: "Kariba + Barracks", matchTerms: "", dieselLitres: "290" },
 ];
 
 const BOOK = "Cash book 2025-26";
 
+const SHEET = "Trip Cost sheet";
+const SHEET_NOTE = "The sheet shows no start date: set the right one before approving.";
+const sheetToll = (route: string, amountUsd: string): SeedRate => ({ kind: "TOLLS", route, amountUsd, validFrom: "2026-12-01", validTo: null, evidence: `${SHEET}: tolls $${amountUsd}`, note: SHEET_NOTE });
+
 export const SEED_RATES: SeedRate[] = [
+  sheetToll("Masvingo", "80"),
+  sheetToll("Zvishavane", "100"),
+  sheetToll("Gweru", "80"),
+  sheetToll("Shurugwi", "100"),
+  sheetToll("Mutare", "60"),
+  sheetToll("Chipinge", "80"),
+  sheetToll("Kariba", "40"),
+  sheetToll("Kariba + Barracks", "40"),
   { kind: "TOLLS", route: "Marondera", amountUsd: "20", validFrom: "2025-01-01", validTo: null, evidence: `${BOOK}: $20 on 92% of Marondera toll lines` },
   { kind: "TOLLS", route: "Honde", amountUsd: "100", validFrom: "2025-01-01", validTo: null, evidence: `${BOOK}: $100 on 83% of Honde toll lines` },
   { kind: "TOLLS", route: "Mount Darwin", amountUsd: "40", validFrom: "2025-01-01", validTo: null, evidence: `${BOOK}: $40 on 70% of Mt Darwin toll lines` },

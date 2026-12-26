@@ -10,6 +10,7 @@ import { FormSelect } from "../../components/form-select";
 import { TRIP_EXPENSE_CATEGORIES, TRIP_EXPENSE_LABELS, type TripExpenseCategoryValue } from "@/lib/trips/constants";
 import { defaultDropNumbers, estimatePlanContribution, summariseCash, summarisePlan } from "@/lib/trips/plan-core";
 import { suggestCash, type AllowancePurpose, type PlaceDefault } from "@/lib/trips/defaults-core";
+import { litresText, suggestDieselLitres } from "@/lib/trips/despatch-core";
 import { MAX_NIGHTS, MEAL_KINDS, RATE_KIND_LABELS, buildStandardCash, rateDateFor, suggestRoutes, type MealKind, type RateView, type RouteView } from "@/lib/trips/rates-core";
 import type { PlannableOrder } from "@/lib/trips/plan";
 import { OrderPicker } from "./order-picker";
@@ -49,6 +50,9 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   const [routeChoice, setRouteChoice] = useState<string[] | null>(null);
   const [mealKind, setMealKind] = useState<MealKind | "">("TEAM_MEALS");
   const [nights, setNights] = useState("");
+  // Milestone 60: loader/checker for the Despatch Sheet, and the diesel budget (null = follow the routes).
+  const [loaderChecker, setLoaderChecker] = useState("");
+  const [dieselChoice, setDieselChoice] = useState<string | null>(null);
   // Milestone 40: our own truck, or a truck hired for this trip (its hire is part of the trip cost).
   const [hired, setHired] = useState(false);
   const [hireAmount, setHireAmount] = useState("");
@@ -73,6 +77,8 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   const rateDay = departure && !Number.isNaN(new Date(departure).getTime()) ? rateDateFor(new Date(departure)) : planRates.today;
   const routeSuggestion = useMemo(() => suggestRoutes(planRates.routes, chosen.map((o) => o.locationLabel ?? o.customerName)), [planRates.routes, chosen]);
   const routeIds = routeChoice ?? routeSuggestion.routeIds;
+  const diesel = suggestDieselLitres(planRates.routes, routeIds);
+  const dieselLitres = dieselChoice ?? diesel?.litres ?? "";
   const nightsNumber = /^\d{1,2}$/.test(nights.trim()) ? Number(nights.trim()) : 0;
   const nightsValid = nights.trim() === "" || (/^\d{1,2}$/.test(nights.trim()) && nightsNumber <= MAX_NIGHTS);
   const standard = useMemo(
@@ -127,6 +133,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   async function confirm() {
     setError(null);
     if (!nightsValid) return setError(`Nights away is a whole number from 0 to ${MAX_NIGHTS}.`);
+    if (!litresText.safeParse(dieselLitres).success) return setError("The diesel budget is a number of litres, e.g. 200.");
     if (staleStandard) return setError('The standard cash is out of date for this trip. Press "Fill standard cash" again.');
     if (hired && canRecordCash) {
       if (!hireValid) return setError("Enter the hire cost of the hired truck (USD), e.g. 250 or 250.50.");
@@ -150,6 +157,8 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
           orderIds: chosen.map((o) => o.orderId),
           drops: dropOverride ?? undefined,
           nightsAway: nights.trim() !== "" ? nightsNumber : undefined,
+          loaderChecker: loaderChecker.trim() || undefined,
+          plannedDieselLitres: dieselLitres.trim() || undefined,
           vehicleHire: hired && canRecordCash ? { amount: hireAmount.trim(), hiredFrom: hiredFrom.trim(), ...(hireNote.trim() ? { note: hireNote.trim() } : {}) } : undefined,
           advances:
             filledCash.length > 0
@@ -192,6 +201,8 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
           <label className={label}>Assistant<FormSelect value={assistantId} onValueChange={setAssistantId} options={[{ value: "", label: "Select assistant" }, ...assistants.map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Assistant" /></label>
           <label className={label}>Second assistant (optional)<FormSelect value={secondAssistantId} onValueChange={setSecondAssistantId} options={[{ value: "", label: "None" }, ...assistants.filter((v) => v.id !== assistantId).map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Second assistant" /></label>
           <label className={label}>Planned departure (optional)<Input type="datetime-local" value={departure} onChange={(e) => setDeparture(e.target.value)} className="mt-1 h-9 text-xs" /></label>
+          <label className={label}>Loader/Checker (optional)<Input value={loaderChecker} onChange={(e) => setLoaderChecker(e.target.value)} maxLength={80} className="mt-1 h-9 text-xs" /></label>
+          <label className={label}>Diesel budget, litres (optional)<Input value={dieselLitres} inputMode="decimal" onChange={(e) => setDieselChoice(e.target.value)} className="mt-1 h-9 text-xs" />{dieselChoice === null && diesel ? <span className="mt-0.5 block text-[10px]">From route {diesel.route}</span> : null}</label>
         </div>
       </section>
 

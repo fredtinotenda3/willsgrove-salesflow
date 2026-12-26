@@ -274,10 +274,10 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
       if (open) throw new TripRuleError(409, `Trip ${open.reference} is still open for this vehicle and driver. Add these invoices to it with "Add invoice" on that trip, or depart or cancel it before planning another.`);
 
       const trip = await tx.trip.create({
-        data: { reference: generateTripReference(), vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, plannedDepartureAt, nightsAway: input.nightsAway ?? null, notes: input.notes ?? null, createdById: actorId, isDemo: tripIsDemo },
+        data: { reference: generateTripReference(), vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, plannedDepartureAt, nightsAway: input.nightsAway ?? null, notes: input.notes ?? null, loaderChecker: input.loaderChecker || null, plannedDieselLitres: input.plannedDieselLitres || null, createdById: actorId, isDemo: tripIsDemo },
         select: { id: true, reference: true, driverId: true, assistantId: true, secondAssistantId: true, isDemo: true },
       });
-      await tx.auditEvent.create({ data: { actorId, action: "TRIP_CREATED", entityType: "Trip", entityId: trip.id, afterData: { reference: trip.reference, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, createdFrom: "PLAN_TRIP" } } });
+      await tx.auditEvent.create({ data: { actorId, action: "TRIP_CREATED", entityType: "Trip", entityId: trip.id, afterData: { reference: trip.reference, vehicleId: input.vehicleId, driverId: input.driverId, assistantId: input.assistantId, secondAssistantId, loaderChecker: input.loaderChecker || null, plannedDieselLitres: input.plannedDieselLitres || null, createdFrom: "PLAN_TRIP" } } });
 
       const dispatched: string[] = [];
       for (const orderId of input.orderIds) {

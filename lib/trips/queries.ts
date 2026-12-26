@@ -466,6 +466,7 @@ export async function getTripDetail(tripId: string) {
     advances,
     standards,
     nightsAway: trip.nightsAway,
+    plannedDieselLitres: trip.plannedDieselLitres?.toFixed(1) ?? null,
     cash,
     cost,
     allocation,

@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { advanceLineSchema } from "@/lib/trips/validation";
 import { stopKeyForOrder } from "@/lib/trips/rules";
+import { litresText } from "@/lib/trips/despatch-core";
 
 /**
  * Milestone 19A -- trip-first dispatch (pure): the request schema for the
@@ -48,6 +49,9 @@ export const planTripSchema = z
     nightsAway: z.number().int().min(0).max(60).optional(),
     advanceReason: z.string().trim().max(1000).optional(),
     notes: z.string().trim().max(1000).optional(),
+    /** Milestone 60: written at the top of the Despatch Sheet, and the diesel budget in litres. */
+    loaderChecker: z.string().trim().max(80).optional(),
+    plannedDieselLitres: litresText.optional(),
     /** Milestone 40: present only when the truck is hired for this trip. */
     vehicleHire: vehicleHireSchema.optional(),
   })
