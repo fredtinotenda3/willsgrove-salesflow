@@ -50,12 +50,14 @@ export async function planSheets(file: SheetFile): Promise<{ plans: SheetPlan[];
   const decisions = decideRows(file.sheets);
   const invoices = await prisma.sapInvoice.findMany({
     where: { isCancelledOrReversed: false },
-    select: { sapDocNum: true, lines: { select: { matchedOrderId: true } } },
+    select: { sapDocNum: true, assignedOrderId: true, lines: { select: { matchedOrderId: true } } },
   });
+  // The app's own rule for which orders an invoice belongs to: the order chosen at verification, and any a line was matched to.
+  const ordersOfInvoice = (i: (typeof invoices)[number]) => [...new Set([i.assignedOrderId, ...i.lines.map((l) => l.matchedOrderId)].filter((v): v is string => !!v))];
   const byDigits = new Map<string, typeof invoices>();
   for (const i of invoices) byDigits.set(invoiceDigits(i.sapDocNum), [...(byDigits.get(invoiceDigits(i.sapDocNum)) ?? []), i]);
 
-  const orderIds = [...new Set(invoices.flatMap((i) => i.lines.flatMap((l) => (l.matchedOrderId ? [l.matchedOrderId] : []))))];
+  const orderIds = [...new Set(invoices.flatMap(ordersOfInvoice))];
   const orders = new Map(
     (
       await prisma.customerOrder.findMany({
@@ -66,7 +68,7 @@ export async function planSheets(file: SheetFile): Promise<{ plans: SheetPlan[];
   );
   const waiting = await dispatchableLines(prisma, [...orders.values()].flatMap((o) => o.lines.map((l) => l.id)));
   const invoicesOfOrder = new Map<string, Set<string>>();
-  for (const i of invoices) for (const l of i.lines) if (l.matchedOrderId) invoicesOfOrder.set(l.matchedOrderId, (invoicesOfOrder.get(l.matchedOrderId) ?? new Set()).add(invoiceDigits(i.sapDocNum)));
+  for (const i of invoices) for (const id of ordersOfInvoice(i)) invoicesOfOrder.set(id, (invoicesOfOrder.get(id) ?? new Set()).add(invoiceDigits(i.sapDocNum)));
 
   const [{ routes, rates }, defaults, settings, fuelPrices] = await Promise.all([
     loadPlanRates(),
@@ -97,7 +99,7 @@ export async function planSheets(file: SheetFile): Promise<{ plans: SheetPlan[];
       const found = byDigits.get(row.invoice) ?? [];
       if (found.length === 0) { drop(unverified.has(row.invoice) ? "uploaded but not verified yet: open it, check it and compare" : "not in the system: upload its PDF and compare it"); continue; }
       if (found.length > 1) { drop(`matches more than one invoice (${found.map((f) => f.sapDocNum).join(", ")})`); continue; }
-      const linked = [...new Set(found[0].lines.map((l) => l.matchedOrderId).filter((v): v is string => !!v))];
+      const linked = ordersOfInvoice(found[0]);
       if (linked.length === 0) { drop("uploaded but not linked to an order"); continue; }
       for (const id of linked) {
         const o = orders.get(id);
@@ -185,7 +187,7 @@ export async function planSheets(file: SheetFile): Promise<{ plans: SheetPlan[];
   const written = new Set(file.sheets.flatMap((s) => s.rows.map((r) => r.invoice)));
   const notOnAnySheet = invoices
     .filter((i) => !written.has(invoiceDigits(i.sapDocNum)))
-    .map((i) => ({ invoice: i.sapDocNum, order: orders.get(i.lines.find((l) => l.matchedOrderId)?.matchedOrderId ?? "")?.reference ?? null }));
+    .map((i) => ({ invoice: i.sapDocNum, order: orders.get(ordersOfInvoice(i)[0] ?? "")?.reference ?? null }));
   return { plans, notOnAnySheet };
 }
 

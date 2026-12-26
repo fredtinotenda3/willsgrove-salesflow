@@ -47,7 +47,7 @@ describe.skipIf(!RUN)("M62 despatch sheets", () => {
     sheets: [{ id: TAG, date: "2026-12-22", vehicle: PLATE, driver: `${TAG} driver`, assistant: `${TAG} mate`, rows: NUM.map((n, i) => ({ invoice: n, customer: `TM ${TAG}town`, ...(i === 1 ? { date: "2026-12-20", delivered: "2026-12-23" } : {}) })) }],
   });
 
-  async function invoiceAndCompare(i: number) {
+  async function invoiceAndCompare(i: number, beforeConfirm?: () => Promise<void>) {
     const { uploadInvoiceDocument, verifyInvoiceDocument } = await import("@/lib/invoice-documents/service");
     const { buildBatchRows } = await import("@/lib/invoice-documents/batch");
     const { confirmComparison } = await import("@/lib/invoice-first/compare");
@@ -58,6 +58,7 @@ describe.skipIf(!RUN)("M62 despatch sheets", () => {
     if (!u.ok) throw new Error(u.message);
     const [row] = await buildBatchRows(await prisma.invoiceDocument.findMany({ where: { id: { in: u.ids } }, select: { id: true, status: true, extraction: true, originalFileName: true } }));
     expect(await verifyInvoiceDocument(row!.id, { reading: row!.reading, orderId: orderIds[i]!, acknowledgeMismatches: false, note: null }, admin)).toMatchObject({ ok: true });
+    await beforeConfirm?.();
     expect(await confirmComparison(orderIds[i]!, admin)).toMatchObject({ ok: true });
   }
 
@@ -114,7 +115,13 @@ describe.skipIf(!RUN)("M62 despatch sheets", () => {
     const { planSheets, applySheets } = await import("@/lib/trips/backfill");
     const file = sheetFileSchema.parse(sheetFile());
 
-    await invoiceAndCompare(0);
+    // Verified against an order but no line matched yet: it is still that order's invoice, so the report says to compare.
+    await invoiceAndCompare(0, async () => {
+      const lines = await prisma.sapInvoiceLine.findMany({ where: { sapInvoice: { sapDocNum: `HRE${NUM[0]}` } }, select: { id: true, matchedOrderId: true, matchedOrderLineId: true } });
+      for (const l of lines) await prisma.sapInvoiceLine.update({ where: { id: l.id }, data: { matchedOrderId: null, matchedOrderLineId: null } });
+      expect((await planSheets(file)).plans[0]!.left[0]!.reason).toContain("is not ready: compare it");
+      for (const l of lines) await prisma.sapInvoiceLine.update({ where: { id: l.id }, data: { matchedOrderId: l.matchedOrderId, matchedOrderLineId: l.matchedOrderLineId } });
+    });
     const first = (await planSheets(file)).plans[0]!;
     expect(first.blockers).toEqual([]);
     expect([first.hired, first.orders.length, first.left.map((l) => l.reason)]).toEqual([true, 1, ["not in the system: upload its PDF and compare it"]]);
