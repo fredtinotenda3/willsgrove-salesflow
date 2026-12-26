@@ -773,3 +773,23 @@ column on the paper means (signed invoice, or goods).
 - Hired truck: no driver allowance (refused in plan, advances, hire cost line and settlement). Assistant allowance and fuel unchanged.
 - Setting `trips.hiredTruckRateUsd` (default 200) fills the hire cost on Plan trip.
 - Plan trip: fuel cash = diesel litres x price (latest USD FuelPrice in force; editable per trip). No schema change.
+
+## Milestone 62 -- entering paper despatch sheets after the fact
+
+`npm run db:despatch-sheets` reads `data/despatch/*.json` (the sheets, typed by hand from photos) and records one trip per
+sheet for the invoices that are uploaded and compared. Preview by default; `--apply --confirm <db-host>` writes.
+
+Decisions:
+- Same planTrip / departTrip as the screens. departTrip takes an optional past `departedAt` (server callers only); the
+  audit event says it was entered after the fact. The sheets carry no time: 06:00 Harare is recorded.
+- A row is left out, never guessed: reversed, no number, on two sheets, held, customer beside it does not match the
+  order, or the order also has an invoice that is not on that sheet.
+- One trip per sheet (marker in the trip notes). A late invoice joins it; hire and cash are not recorded again.
+- Hired truck: hire, fuel and assistant allowance only. `hiredTrucksAlsoGet` adds tolls, meals or accommodation.
+  This is narrower than the Plan trip screen, which still offers tolls and meals on hired trucks.
+- Cash uses approved rates, Trip defaults allowances, route diesel litres x diesel price. A missing one is listed.
+  When no diesel price was effective on the sheet date, the latest one is used and the line says so.
+- At the owner's request (all up to date, only settlement left) each dispatch is recorded delivered in full and the trip
+  returned on the sheet's dates (06:00 out, 18:00 delivered/returned). No customer message is queued. A shortage or
+  rejection must be handled before running (hold the row). Late invoices may join a returned, unsettled trip.
+- Sheets naming no assistant use the driver's standing crew. A date written beside a row overrides the sheet date.

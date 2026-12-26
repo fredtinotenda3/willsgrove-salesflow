@@ -19,6 +19,7 @@
     "db:load-price-sheets": "tsx --conditions=react-server scripts/load-price-sheets.ts",
     "db:reconcile-price-books": "tsx --conditions=react-server scripts/reconcile-price-books.ts",
     "db:reset-for-recompare": "tsx --conditions=react-server scripts/reset-for-recompare.ts",
+    "db:despatch-sheets": "tsx --conditions=react-server scripts/apply-despatch-sheets.ts",
     "db:seed-trip-cash-rates": "tsx --conditions=react-server scripts/seed-trip-cash-rates.ts",
     "db:audit-line-prices": "tsx --conditions=react-server scripts/audit-order-line-prices.ts",
     "db:fix-product-units": "tsx --conditions=react-server scripts/fix-product-units.ts",

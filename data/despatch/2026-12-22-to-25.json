@@ -1,0 +1,166 @@
+{
+  "hiredTrucks": ["AGT9080", "AFT7496", "AFG6749"],
+  "hiredTrucksAlsoGet": [],
+  "sheets": [
+    {
+      "id": "2026-12-22-AFK5777",
+      "date": "2026-12-22",
+      "vehicle": "AFK5777",
+      "driver": "Spencer",
+      "assistant": "Eria",
+      "secondAssistant": "Wilbur",
+      "loaderChecker": "Pastor",
+      "note": "Loader's name is hard to read.",
+      "rows": [
+        {"invoice": "666923", "customer": "TM Gweru"},
+        {"invoice": "666905", "customer": "TM Kwekwe"},
+        {"invoice": "666166", "customer": "TM Gweru"},
+        {"invoice": "666523", "customer": "TM Gweru"},
+        {"invoice": "666661", "customer": "TM Gweru"},
+        {"invoice": "666866", "customer": "TM Megawatt"},
+        {"invoice": "666761", "customer": "TM Megawatt"},
+        {"invoice": "666869", "customer": "TM Megawatt"},
+        {"invoice": "666750", "customer": "TM Megawatt"},
+        {"invoice": "666782", "customer": "TM Megawatt"},
+        {"invoice": "666656", "customer": "TM Shurugwi", "hold": "marked X and not ticked on the sheet: confirm it was loaded"},
+        {"invoice": "666435", "customer": "TM Shurugwi", "hold": "marked X and not ticked on the sheet: confirm it was loaded"},
+        {"invoice": "666378", "customer": "TM Shurugwi", "hold": "marked X and not ticked on the sheet: confirm it was loaded"},
+        {"invoice": "666925", "customer": "TM Shurugwi", "hold": "marked X and not ticked on the sheet: confirm it was loaded"},
+        {"invoice": "666926", "customer": "TM Kwekwe"},
+        {"invoice": "666927", "customer": "TM Kwekwe"},
+        {"invoice": "666923", "customer": "TM Gweru"},
+        {"invoice": "666929", "customer": "TM Kwekwe"}
+      ]
+    },
+    {
+      "id": "2026-12-22-AFU0078",
+      "date": "2026-12-22",
+      "vehicle": "AFU0078",
+      "driver": "Anelka",
+      "assistant": "Sewell",
+      "secondAssistant": "Trevor",
+      "loaderChecker": "Connie",
+      "note": "The AFG6749 sheet (driver Bonnie) repeats these Chinhoyi South invoices: taken as one truck, AFU0078. 664473 is reversed.",
+      "rows": [
+        {"invoice": "663386", "customer": "Caribbea Bay", "reversed": true},
+        {"invoice": "664467", "customer": "TM Kariba"},
+        {"invoice": "664462", "customer": "TM Kariba"},
+        {"invoice": "664435", "customer": "TM Karoi"},
+        {"invoice": "664084", "customer": "TM Karoi"},
+        {"invoice": "664080", "customer": "TM Karoi"},
+        {"invoice": "664393", "customer": "TM Karoi"},
+        {"invoice": "664461", "customer": "TM Chinhoyi North"},
+        {"invoice": "664459", "customer": "TM Chinhoyi North"},
+        {"invoice": "664472", "customer": "TM Chinhoyi South"},
+        {"invoice": "664473", "customer": "TM Chinhoyi South", "reversed": true},
+        {"invoice": "664471", "customer": "TM Chinhoyi South"},
+        {"invoice": "663750", "customer": "Fresh Fiesta"},
+        {"invoice": "664598", "customer": "Caribbea Bay"},
+        {"invoice": "665629", "customer": "TM Chinhoyi South"}
+      ]
+    },
+    {
+      "id": "2026-12-22-AGT9080",
+      "date": "2026-12-22",
+      "vehicle": "AGT9080",
+      "driver": "Nelson",
+      "assistant": "Munya",
+      "loaderChecker": "Mkaro",
+      "note": "Dated 22/12.",
+      "rows": [
+        {"invoice": "664448", "customer": "TM Chipinge"},
+        {"invoice": "664437", "customer": "TM Sakubva"},
+        {"invoice": "664453", "customer": "TM Chipinge"},
+        {"invoice": "664474", "customer": "TM Mutare"},
+        {"invoice": "664366", "customer": "TM Sakubva"},
+        {"invoice": "664475", "customer": "TM Mutare"}
+      ]
+    },
+    {
+      "id": "2026-12-23-AFT7496",
+      "date": "2026-12-23",
+      "vehicle": "AFT7496",
+      "driver": "Vincent",
+      "assistant": "Ozwell",
+      "loaderChecker": "M Makoroni",
+      "note": "Driver line reads Vincent & Oswell: Oswell is entered as Ozwell.",
+      "rows": [
+        {"invoice": "668544", "customer": "TM Zvishavane"},
+        {"invoice": "668406", "customer": "TM Zvishavane"},
+        {"invoice": "668408", "customer": "TM Zvishavane"},
+        {"invoice": "668441", "customer": "Balmain Spar"},
+        {"invoice": "668618", "customer": "TM Chivhu"},
+        {"invoice": "668486", "customer": "TM Chivhu"},
+        {"invoice": "668838", "customer": "TM Masvingo"},
+        {"invoice": "668865", "customer": "TM Masvingo"},
+        {"invoice": "669633", "customer": "TM Zvishavane"},
+        {"invoice": "669631", "customer": "TM Chivhu"},
+        {"invoice": "669627", "customer": "TM Masvingo"}
+      ]
+    },
+    {
+      "id": "2026-12-24-AFU0078",
+      "date": "2026-12-24",
+      "vehicle": "AFU0078",
+      "driver": "Anelka",
+      "assistant": "Sewell",
+      "secondAssistant": "Trevor",
+      "loaderChecker": "Mkaro",
+      "rows": [
+        {"invoice": "672553", "customer": "TM Chinhoyi South"},
+        {"invoice": "672463", "customer": "TM Chinhoyi South"},
+        {"invoice": "672352", "customer": "Carib Bay"},
+        {"invoice": "670633", "customer": "TM Chinhoyi North"},
+        {"invoice": "671781", "customer": "TM Karoi"},
+        {"invoice": "671740", "customer": "TM Kariba"},
+        {"invoice": "670545", "customer": "Carib Bay"},
+        {"invoice": "670559", "customer": "Yummy"}
+      ]
+    },
+    {
+      "id": "2026-12-24-AFK5777",
+      "date": "2026-12-24",
+      "vehicle": "AFK5777",
+      "driver": "Spencer",
+      "assistant": "Eria",
+      "secondAssistant": "Wilbur",
+      "loaderChecker": "Connie",
+      "note": "The first 8 rows are 24/12, the rest 22/12. 654800 has 17/12 written beside it and is entered as 22/12.",
+      "rows": [
+        {"invoice": "670650", "customer": "TM Sakubva", "reversed": true},
+        {"invoice": "670655", "customer": "TM Sakubva", "reversed": true},
+        {"invoice": "670187", "customer": "Delta Mutare"},
+        {"invoice": "671824", "customer": "TM Rusape"},
+        {"invoice": "671811", "customer": "TM Rusape"},
+        {"invoice": "671909", "customer": "TM Mutare"},
+        {"invoice": "672280", "customer": "TM Sakubva"},
+        {"invoice": "672244", "customer": "TM Sakubva"},
+        {"invoice": "668274", "customer": "TM Sakubva", "date": "2026-12-22"},
+        {"invoice": "665546", "customer": "TM Mutare", "date": "2026-12-22", "delivered": "2026-12-25"},
+        {"invoice": "665506", "customer": "TM Mutare", "date": "2026-12-22", "delivered": "2026-12-25"},
+        {"invoice": "654800", "customer": "TM Sakubva", "date": "2026-12-22", "delivered": "2026-12-25"},
+        {"invoice": "665523", "customer": "TM Sakubva", "date": "2026-12-22", "delivered": "2026-12-25"},
+        {"invoice": "665536", "customer": "TM Sakubva", "date": "2026-12-22", "delivered": "2026-12-25"}
+      ]
+    },
+    {
+      "id": "2026-12-25-AGT9080",
+      "date": "2026-12-25",
+      "vehicle": "AGT9080",
+      "driver": "Nelson",
+      "assistant": "Munya",
+      "loaderChecker": "M Makoroni",
+      "rows": [
+        {"invoice": "673315", "customer": "TM Kwekwe"},
+        {"invoice": "673692", "customer": "TM Shurugwi"},
+        {"invoice": "673733", "customer": "TM Kadoma"},
+        {"invoice": "673783", "customer": "TM Gweru"},
+        {"invoice": "673764", "customer": "The Fog Kadoma"},
+        {"invoice": "674156", "customer": "TM Megawatt"},
+        {"invoice": "674142", "customer": "TM Kwekwe"},
+        {"invoice": "", "customer": "TM Shurugwi"},
+        {"invoice": "674173", "customer": "TM Megawatt"}
+      ]
+    }
+  ]
+}

@@ -156,6 +156,8 @@ export type AttachDispatchArgs = {
   actorId: string;
   /** Milestone 19: a person's own grouping of orders into drops on Plan trip; absent = the default rule (stopKeyForOrder). */
   stopKeyOverride?: string;
+  /** Milestone 62: entering a paper despatch sheet after the fact -- an invoice may join the sheet's trip though it has departed or returned (never once settled). Server scripts only. */
+  lateEntry?: boolean;
 };
 
 /**
@@ -183,7 +185,7 @@ export async function attachDispatchToTripTx(tx: PrismaTransactionClient, args: 
     await tx.$queryRaw`SELECT "id" FROM "Trip" WHERE "id" = ${args.choice.tripId} FOR UPDATE`;
     const chosen = await tx.trip.findUnique({ where: { id: args.choice.tripId }, select: { id: true, reference: true, status: true, vehicleId: true, driverId: true, assistantId: true, secondAssistantId: true } });
     if (!chosen) throw new TripRuleError(404, "The chosen trip no longer exists.");
-    if (chosen.status !== "PLANNED") throw new TripRuleError(409, `Trip ${chosen.reference} has already ${chosen.status === "CANCELLED" ? "been cancelled" : "departed"}; choose another trip or a new one.`);
+    if (chosen.status !== "PLANNED" && !(args.lateEntry && (chosen.status === "DEPARTED" || chosen.status === "COMPLETED"))) throw new TripRuleError(409, `Trip ${chosen.reference} has already ${chosen.status === "CANCELLED" ? "been cancelled" : "departed"}; choose another trip or a new one.`);
     if (chosen.vehicleId !== args.vehicleId || chosen.driverId !== args.driverId || chosen.assistantId !== args.assistantId || !sameAssistant(chosen.secondAssistantId, args.secondAssistantId)) {
       throw new TripRuleError(409, `Trip ${chosen.reference} has a different vehicle, driver or assistants. Pick the same crew as the trip, or change the trip's crew first.`);
     }
@@ -408,11 +410,13 @@ export async function voidTripAdvance(tripId: string, advanceId: string, reason:
  * A forgotten return would then block the next day's dispatch; instead the
  * trip page and list flag a vehicle that is on more than one open trip.
  */
-export async function departTrip(tripId: string, odometerRaw: string | undefined, actorId: string, options: { odometerOptional?: boolean } = {}): Promise<TripResult> {
+export async function departTrip(tripId: string, odometerRaw: string | undefined, actorId: string, options: { odometerOptional?: boolean; departedAt?: Date } = {}): Promise<TripResult> {
   try {
     const settings = await getSettingValues();
     const odometer = parseOdometer(odometerRaw ?? null);
     if (odometerRaw && !odometer) throw new TripRuleError(400, "Enter the odometer reading in km, e.g. 182345.");
+    // Milestone 62: a past departure read off a paper despatch sheet. Never a future one; the audit trail says it was entered later.
+    if (options.departedAt && options.departedAt.getTime() > Date.now()) throw new TripRuleError(400, "A departure cannot be recorded in the future.");
     if (settings["trips.requireOdometer"] === 1 && !odometer && !options.odometerOptional) throw new TripRuleError(400, "Record the odometer reading at departure (depart from the trip page).");
 
     await prisma.$transaction(async (tx) => {
@@ -427,14 +431,14 @@ export async function departTrip(tripId: string, odometerRaw: string | undefined
       const planned = await tx.dispatchRecord.findMany({ where: { tripId, status: "PLANNED" }, select: { id: true } });
       if (planned.length === 0) throw new TripRuleError(409, "This trip has no planned dispatch to depart with.");
 
-      const now = new Date();
+      const now = options.departedAt ?? new Date();
       await tx.trip.update({ where: { id: tripId }, data: { status: "DEPARTED", departedAt: now, departedById: actorId, odometerStartKm: odometer } });
       for (const d of planned) {
         await tx.dispatchRecord.update({ where: { id: d.id }, data: { status: "DEPARTED", departedAt: now, departedById: actorId } });
         await tx.auditEvent.create({ data: { actorId, action: "DISPATCH_RECORD_DEPARTED", entityType: "DispatchRecord", entityId: d.id, afterData: { tripId, tripReference: trip.reference } } });
       }
       await tx.auditEvent.create({
-        data: { actorId, action: "TRIP_DEPARTED", entityType: "Trip", entityId: tripId, afterData: { odometerStartKm: odometer?.toFixed(1) ?? null, dispatches: planned.length } },
+        data: { actorId, action: "TRIP_DEPARTED", entityType: "Trip", entityId: tripId, afterData: { odometerStartKm: odometer?.toFixed(1) ?? null, dispatches: planned.length, ...(options.departedAt ? { departedAt: options.departedAt.toISOString(), enteredAfterTheFact: true } : {}) } },
       });
     }, TRANSACTION_OPTIONS);
     return { ok: true };
@@ -443,7 +447,7 @@ export async function departTrip(tripId: string, odometerRaw: string | undefined
   }
 }
 
-export async function recordTripReturn(tripId: string, odometerRaw: string | undefined, actorId: string, options: { odometerOptional?: boolean } = {}): Promise<TripResult> {
+export async function recordTripReturn(tripId: string, odometerRaw: string | undefined, actorId: string, options: { odometerOptional?: boolean; returnedAt?: Date } = {}): Promise<TripResult> {
   try {
     const settings = await getSettingValues();
     const odometer = parseOdometer(odometerRaw ?? null);
@@ -461,9 +465,11 @@ export async function recordTripReturn(tripId: string, odometerRaw: string | und
       }
       const distance = odometerDistance(trip.odometerStartKm, odometer);
       if (!distance.ok) throw new TripRuleError(400, distance.message);
-      await tx.trip.update({ where: { id: tripId }, data: { status: "COMPLETED", returnedAt: new Date(), returnedById: actorId, odometerEndKm: odometer } });
+      // Milestone 62: a past return read off a paper despatch sheet. Never a future one.
+      if (options.returnedAt && options.returnedAt.getTime() > Date.now()) throw new TripRuleError(400, "A return cannot be recorded in the future.");
+      await tx.trip.update({ where: { id: tripId }, data: { status: "COMPLETED", returnedAt: options.returnedAt ?? new Date(), returnedById: actorId, odometerEndKm: odometer } });
       await tx.auditEvent.create({
-        data: { actorId, action: "TRIP_RETURNED", entityType: "Trip", entityId: tripId, afterData: { odometerEndKm: odometer?.toFixed(1) ?? null, distanceKm: distance.km } },
+        data: { actorId, action: "TRIP_RETURNED", entityType: "Trip", entityId: tripId, afterData: { odometerEndKm: odometer?.toFixed(1) ?? null, distanceKm: distance.km, ...(options.returnedAt ? { returnedAt: options.returnedAt.toISOString(), enteredAfterTheFact: true } : {}) } },
       });
     }, TRANSACTION_OPTIONS);
     return { ok: true };

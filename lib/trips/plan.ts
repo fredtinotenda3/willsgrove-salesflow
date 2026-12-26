@@ -30,7 +30,7 @@ const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const MAX_CANDIDATES = 300;
 
 /** Dispatchable quantity per order line, inside or outside a transaction. */
-async function dispatchableLines(db: PrismaTransactionClient, orderLineIds: string[]): Promise<Map<string, Prisma.Decimal>> {
+export async function dispatchableLines(db: PrismaTransactionClient, orderLineIds: string[]): Promise<Map<string, Prisma.Decimal>> {
   if (orderLineIds.length === 0) return new Map();
   const [picked, invoiced, dispatched, owners] = await Promise.all([
     db.pickingLine.groupBy({ by: ["orderLineId"], where: { orderLineId: { in: orderLineIds }, foundQuantity: { not: null }, pickingSession: { status: "AUTHORIZED" } }, _sum: { foundQuantity: true } }),
@@ -158,7 +158,7 @@ type CrewSnapshot = { driverName: string; assistantName: string; secondAssistant
 /** Puts ONE order on an existing PLANNED trip with everything invoiced and not yet dispatched. Runs inside the caller's transaction. */
 async function dispatchOrderToTripTx(
   tx: PrismaTransactionClient,
-  args: { tripId: string; tripIsDemo: boolean; vehicleId: string; driverId: string; assistantId: string; secondAssistantId: string | null; plannedDepartureAt: Date | null; orderId: string; actorId: string; crew: CrewSnapshot; stopKeyOverride?: string }
+  args: { tripId: string; tripIsDemo: boolean; vehicleId: string; driverId: string; assistantId: string; secondAssistantId: string | null; plannedDepartureAt: Date | null; orderId: string; actorId: string; crew: CrewSnapshot; stopKeyOverride?: string; lateEntry?: boolean }
 ): Promise<{ dispatchRecordId: string; reference: string }> {
   await tx.$queryRaw`SELECT "id" FROM "CustomerOrder" WHERE "id" = ${args.orderId} FOR UPDATE`;
   const order = await tx.customerOrder.findUnique({
@@ -239,6 +239,7 @@ async function dispatchOrderToTripTx(
     choice: { mode: "existing", tripId: args.tripId },
     actorId: args.actorId,
     stopKeyOverride: args.stopKeyOverride,
+    lateEntry: args.lateEntry,
   });
   return { dispatchRecordId: record.id, reference: order.reference };
 }
@@ -330,6 +331,39 @@ export async function addOrdersToTrip(tripId: string, orderIds: string[], actorI
         refs.push(d.reference);
       }
       await tx.auditEvent.create({ data: { actorId, action: "TRIP_ORDERS_ADDED", entityType: "Trip", entityId: tripId, afterData: { orders: refs } } });
+      return refs.length;
+    }, { ...TRANSACTION_OPTIONS, maxWait: 20000, timeout: 60000 });
+    return { ok: true, added };
+  } catch (error) {
+    if (error instanceof TripRuleError) return { ok: false, status: error.status, message: error.message };
+    throw error;
+  }
+}
+
+/**
+ * Milestone 62: an invoice from a paper despatch sheet, uploaded after that sheet's trip was already recorded as
+ * departed or returned. It joins the same trip (no second trip, so no second hire or cash) and departs at the trip's own time.
+ */
+export async function addLateOrdersToTrip(tripId: string, orderIds: string[], actorId: string): Promise<TripResult<{ added: number }>> {
+  try {
+    const trip = await prisma.trip.findUnique({
+      where: { id: tripId },
+      select: { id: true, status: true, isDemo: true, vehicleId: true, driverId: true, assistantId: true, secondAssistantId: true, departedAt: true, plannedDepartureAt: true, driver: { select: { name: true } }, assistant: { select: { name: true } }, secondAssistant: { select: { name: true } }, vehicle: { select: { registrationNumber: true } } },
+    });
+    if (!trip) throw new TripRuleError(404, "Trip not found.");
+    const departedAt = trip.departedAt;
+    if ((trip.status !== "DEPARTED" && trip.status !== "COMPLETED") || !departedAt) throw new TripRuleError(409, "Only a trip that has departed and is not yet settled can take a late invoice this way.");
+    const snapshot: CrewSnapshot = { driverName: trip.driver.name, assistantName: trip.assistant.name, secondAssistantName: trip.secondAssistant?.name ?? null, vehicleRegistration: trip.vehicle.registrationNumber };
+    const added = await prisma.$transaction(async (tx) => {
+      await lockVehicle(tx, trip.vehicleId);
+      const refs: string[] = [];
+      for (const orderId of orderIds) {
+        const d = await dispatchOrderToTripTx(tx, { tripId, tripIsDemo: trip.isDemo, vehicleId: trip.vehicleId, driverId: trip.driverId, assistantId: trip.assistantId, secondAssistantId: trip.secondAssistantId, plannedDepartureAt: trip.plannedDepartureAt, orderId, actorId, crew: snapshot, lateEntry: true });
+        await tx.dispatchRecord.update({ where: { id: d.dispatchRecordId }, data: { status: "DEPARTED", departedAt, departedById: actorId } });
+        await tx.auditEvent.create({ data: { actorId, action: "DISPATCH_RECORD_DEPARTED", entityType: "DispatchRecord", entityId: d.dispatchRecordId, afterData: { tripId, departedAt: departedAt.toISOString(), enteredAfterTheFact: true } } });
+        refs.push(d.reference);
+      }
+      await tx.auditEvent.create({ data: { actorId, action: "TRIP_ORDERS_ADDED", entityType: "Trip", entityId: tripId, afterData: { orders: refs, enteredAfterTheFact: true } } });
       return refs.length;
     }, { ...TRANSACTION_OPTIONS, maxWait: 20000, timeout: 60000 });
     return { ok: true, added };
