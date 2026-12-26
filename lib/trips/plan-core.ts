@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { advanceLineSchema } from "@/lib/trips/validation";
-import { stopKeyForOrder } from "@/lib/trips/rules";
+import { HIRED_NO_DRIVER_ALLOWANCE, stopKeyForOrder } from "@/lib/trips/rules";
 import { litresText } from "@/lib/trips/despatch-core";
 
 /**
@@ -57,6 +57,7 @@ export const planTripSchema = z
   })
   .superRefine((v, ctx) => {
     if (new Set(v.orderIds).size !== v.orderIds.length) ctx.addIssue({ code: "custom", path: ["orderIds"], message: "An order can be ticked only once." });
+    if (v.vehicleHire && v.advances?.some((a) => a.purpose === "DRIVER_ALLOWANCE")) ctx.addIssue({ code: "custom", path: ["advances"], message: HIRED_NO_DRIVER_ALLOWANCE });
     for (const [i, a] of (v.advances ?? []).entries()) {
       if (a.purpose === "ACCOMMODATION" && a.standardRateId && Number(a.standardQuantity ?? "1") !== (v.nightsAway ?? 0)) ctx.addIssue({ code: "custom", path: ["advances", i, "standardQuantity"], message: "The accommodation standard must be for the nights away on this trip. Fill the standard cash again." });
       if (a.varianceReason && !a.standardRateId) ctx.addIssue({ code: "custom", path: ["advances", i, "varianceReason"], message: "A reason for a difference is kept only on a line filled from a standard." });

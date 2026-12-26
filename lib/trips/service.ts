@@ -16,6 +16,7 @@ import {
   parseOdometer,
   stopKeyForOrder,
   type TripAction,
+  HIRED_NO_DRIVER_ALLOWANCE,
 } from "@/lib/trips/rules";
 import type { TripStatusValue } from "@/lib/trips/constants";
 import { rateDateFor } from "@/lib/trips/rates-core";
@@ -247,12 +248,16 @@ type AdvanceTrip = { id: string; reference: string; driverId: string; assistantI
  * policies; when one fires, an M8 ApprovalRequest is raised and the new lines
  * count as cash only once it is approved.
  */
+const isHiredTrip = async (tx: PrismaTransactionClient, tripId: string) => (await tx.tripCostLine.count({ where: { tripId, category: "VEHICLE_HIRE", voidedAt: null } })) > 0;
+
 export async function recordAdvancesTx(tx: PrismaTransactionClient, trip: AdvanceTrip, input: RecordAdvanceInput, actorId: string, options: { standardsOn?: Date } = {}) {
   const crew = new Set(tripCrewIds(trip));
   for (const line of input.lines) {
     if (!crew.has(line.receivedById)) throw new TripRuleError(400, "Cash can only be handed to this trip's driver or assistants.");
     if (!normaliseCurrency(line.currency)) throw new TripRuleError(400, `"${line.currency}" is not a three-letter currency code.`);
   }
+
+  if (input.lines.some((l) => l.purpose === "DRIVER_ALLOWANCE") && (await isHiredTrip(tx, trip.id))) throw new TripRuleError(409, HIRED_NO_DRIVER_ALLOWANCE);
 
   // Milestone 32: a line filled from a standard rate is re-checked here, and its standard amount worked out from the stored rate.
   let standards;
@@ -555,6 +560,7 @@ export async function settleTrip(tripId: string, input: SettleTripInput, userId:
 
     const settlementId = await prisma.$transaction(async (tx) => {
       const trip = await lockTrip(tx, tripId, "SETTLE");
+      if (input.lines.some((l) => l.category === "DRIVER_ALLOWANCE" && Number(l.amount) > 0) && (await isHiredTrip(tx, tripId))) throw new TripRuleError(409, HIRED_NO_DRIVER_ALLOWANCE);
       const advances = await tx.tripCashAdvance.findMany({ where: { tripId, voidedAt: null }, select: { issuedById: true, currency: true, amount: true, approvalRequestId: true, voidedAt: true } });
       const reqIds = [...new Set(advances.map((a) => a.approvalRequestId).filter((id): id is string => id !== null))];
       const statuses = new Map((await tx.approvalRequest.findMany({ where: { id: { in: reqIds } }, select: { id: true, status: true } })).map((r) => [r.id, r.status as string]));
@@ -655,6 +661,10 @@ export async function addTripCostLine(tripId: string, input: CostLineInput, user
     const actor = await requireTripCashActor(userId);
     await prisma.$transaction(async (tx) => {
       const trip = await lockTrip(tx, tripId, "ADD_COST");
+      if (input.category === "VEHICLE_HIRE") {
+        const driverCash = await tx.tripCashAdvance.count({ where: { tripId, purpose: "DRIVER_ALLOWANCE", voidedAt: null } });
+        if (driverCash > 0) throw new TripRuleError(409, "A driver allowance is recorded on this trip. Void it first: a hired truck's driver gets no allowance.");
+      }
       const amount = input.basis === "STANDARD" ? D(input.quantity).times(D(input.rate)).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP) : D(input.amount);
       const line = await tx.tripCostLine.create({
         data: {

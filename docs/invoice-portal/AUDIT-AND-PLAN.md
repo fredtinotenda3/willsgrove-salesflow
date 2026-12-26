@@ -763,3 +763,13 @@ typed invoices (needs a decision on customer, products and VAT and would bypass 
 
 Open questions: Chipinge diesel (sheet says 80 L; Mutare on the way is 200 L); what the first "Returned"
 column on the paper means (signed invoice, or goods).
+
+## M61 — Restart comparisons, hired-truck allowances, diesel price
+
+- `npm run db:reset-for-recompare` (preview by default; `--apply --confirm <db-host>` to run). Removes trips, dispatches,
+  deliveries, uploaded invoices, comparisons, invoice claims and order lost sales; keeps orders, master data, rates and audit.
+  Orders that pass the Send checks are marked sent to invoicing. Writes `backups/recompare-*.json` first (gitignored; a record,
+  not an automatic restore: take a Neon branch for that). Stored invoice files are not deleted from R2. Logic: `lib/reset/recompare.ts`.
+- Hired truck: no driver allowance (refused in plan, advances, hire cost line and settlement). Assistant allowance and fuel unchanged.
+- Setting `trips.hiredTruckRateUsd` (default 200) fills the hire cost on Plan trip.
+- Plan trip: fuel cash = diesel litres x price (latest USD FuelPrice in force; editable per trip). No schema change.

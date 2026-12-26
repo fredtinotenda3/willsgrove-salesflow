@@ -30,6 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# data removed by db:reset-for-recompare: business data, never commit
+/backups/
+
 # env files (can opt-in for committing if needed)
 .env*
 # ...except the template: it must be committed so `Copy-Item .env.example

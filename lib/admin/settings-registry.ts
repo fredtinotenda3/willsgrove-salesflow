@@ -21,7 +21,7 @@ export type SettingDefinition = {
   label: string;
   description: string;
   /** "flag" settings take 0 (off) or 1 (on). */
-  unit: "count" | "days" | "percent" | "hours" | "flag";
+  unit: "count" | "days" | "percent" | "hours" | "flag" | "usd";
   min: number;
   max: number;
   defaultValue: number;
@@ -157,6 +157,17 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     max: 1,
     defaultValue: 0,
     effect: "Trip settlement.",
+  },
+  {
+    key: "trips.hiredTruckRateUsd",
+    group: "trips",
+    label: "Usual hire cost of a hired truck (USD)",
+    description: "Filled in on Plan trip when \"Hired truck\" is chosen. It can be changed for each trip.",
+    unit: "usd",
+    min: 0,
+    max: 100000,
+    defaultValue: 200,
+    effect: "Plan trip.",
   },
   {
     key: "trips.settlementDueHours",

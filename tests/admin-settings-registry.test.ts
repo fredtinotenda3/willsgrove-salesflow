@@ -46,7 +46,7 @@ describe("settings registry", () => {
     // age -- provider API keys stay in environment variables only) and
     // "director." (weekly targets; 0 = no target set).
     for (const d of SETTING_DEFINITIONS) expect(d.key).toMatch(/^(management|quotation|admin|invoicing|trips|routing|director)\./);
-    for (const d of SETTING_DEFINITIONS.filter((x) => x.key.startsWith("trips."))) expect(["flag", "hours"]).toContain(d.unit);
+    for (const d of SETTING_DEFINITIONS.filter((x) => x.key.startsWith("trips."))) expect(d.key === "trips.hiredTruckRateUsd" ? ["usd"] : ["flag", "hours"]).toContain(d.unit);
     for (const d of SETTING_DEFINITIONS) expect(d.key.toLowerCase()).not.toMatch(/key$|secret|token|password/);
     for (const d of SETTING_DEFINITIONS.filter((x) => x.key.startsWith("director."))) expect(d.defaultValue).toBe(0);
     expect(getSettingDefinition("auth.password")).toBeNull();

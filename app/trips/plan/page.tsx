@@ -10,6 +10,8 @@ import { MAX_ORDERS_PER_PLAN } from "@/lib/trips/plan-core";
 import Sidebar from "../../components/sidebar";
 import { loadPlanDefaults } from "@/lib/trips/defaults";
 import { loadPlanRates } from "@/lib/trips/rates";
+import { getSettingValues } from "@/lib/admin/settings-store";
+import { businessDate } from "@/lib/contribution/line-unit-cost";
 import { loadPriceActor } from "@/lib/pricing/guard";
 import { hasPricePermission } from "@/lib/pricing/access";
 import { PlanTripForm } from "./plan-trip-form";
@@ -29,7 +31,7 @@ export default async function PlanTripPage({ searchParams }: { searchParams: Pro
 
   const priceActor = await loadPriceActor(user.id);
   const canSeeCosts = priceActor ? hasPricePermission(priceActor) : false;
-  const [plannable, actor, vehicles, drivers, assistants, defaults, planRates] = await Promise.all([
+  const [plannable, actor, vehicles, drivers, assistants, defaults, planRates, settings, fuel] = await Promise.all([
     listPlannableOrders(false, canSeeCosts),
     loadTripCashActor(user.id),
     prisma.vehicle.findMany({ where: { status: "ACTIVE", isDemo: false }, orderBy: { registrationNumber: "asc" }, select: { id: true, registrationNumber: true, description: true } }),
@@ -37,6 +39,9 @@ export default async function PlanTripPage({ searchParams }: { searchParams: Pro
     prisma.personnel.findMany({ where: { status: "ACTIVE", role: "DRIVER_ASSISTANT", isDemo: false }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     loadPlanDefaults(),
     loadPlanRates(),
+    getSettingValues(),
+    // The diesel price in force today (Routes & costs -> Fuel prices).
+    prisma.fuelPrice.findFirst({ where: { currency: "USD", effectiveFrom: { lte: new Date(`${businessDate(new Date())}T00:00:00.000Z`) } }, orderBy: [{ effectiveFrom: "desc" }, { enteredAt: "desc" }], select: { pricePerLitre: true } }),
   ]);
 
   return (
@@ -65,6 +70,8 @@ export default async function PlanTripPage({ searchParams }: { searchParams: Pro
             placeDefaults={defaults.places}
             allowanceDefaults={defaults.allowances}
             planRates={planRates}
+            hiredTruckRate={settings["trips.hiredTruckRateUsd"] ?? 0}
+            fuelPrice={fuel ? fuel.pricePerLitre.toFixed(2) : ""}
           />
         </div>
       </main>

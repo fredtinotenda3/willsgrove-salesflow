@@ -22,7 +22,7 @@ import { OrderPicker } from "./order-picker";
 
 type Option = { id: string; label: string };
 /** Milestone 32: `standard` is set when the line was filled from an approved rate; the amount stays editable. */
-type CashLine = { purpose: TripExpenseCategoryValue; amount: string; receivedById: string; standard?: { rateId: string; quantity: number; amount: string; source: string }; reason?: string };
+type CashLine = { auto?: boolean; purpose: TripExpenseCategoryValue; amount: string; receivedById: string; standard?: { rateId: string; quantity: number; amount: string; source: string }; reason?: string };
 export type PlanRates = { routes: RouteView[]; rates: RateView[]; today: string };
 const STANDARD_PURPOSES: TripExpenseCategoryValue[] = ["TOLLS", "MEALS", "ACCOMMODATION"];
 const sameMoney = (a: string, b: string) => money.test(a.trim()) && Number(a) === Number(b);
@@ -31,7 +31,7 @@ const box = "rounded-xl border border-[#E8EBE6] bg-white p-5";
 const label = "text-[11px] text-gray-500";
 const money = /^\d{1,14}(\.\d{1,4})?$/;
 
-export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, canSeeCosts, initialSelected, truncated, placeDefaults, allowanceDefaults, planRates }: { orders: PlannableOrder[]; vehicles: Option[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; canSeeCosts: boolean; initialSelected: string[]; truncated: boolean; placeDefaults: PlaceDefault[]; allowanceDefaults: { purpose: AllowancePurpose; amount: string }[]; planRates: PlanRates }) {
+export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, canSeeCosts, initialSelected, truncated, placeDefaults, allowanceDefaults, planRates, hiredTruckRate, fuelPrice }: { orders: PlannableOrder[]; vehicles: Option[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; canSeeCosts: boolean; initialSelected: string[]; truncated: boolean; placeDefaults: PlaceDefault[]; allowanceDefaults: { purpose: AllowancePurpose; amount: string }[]; planRates: PlanRates; hiredTruckRate: number; fuelPrice: string }) {
   const router = useRouter();
   const [vehicleId, setVehicleId] = useState("");
   const [driverId, setDriverId] = useState("");
@@ -41,7 +41,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   const [departure, setDeparture] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set(initialSelected.filter((id) => orders.some((o) => o.orderId === id))));
   const [cash, setCash] = useState<CashLine[]>([
-    { purpose: "FUEL", amount: "", receivedById: "" },
+    { purpose: "FUEL", amount: "", receivedById: "", auto: true },
     { purpose: "TOLLS", amount: "", receivedById: "" },
     { purpose: "DRIVER_ALLOWANCE", amount: "", receivedById: "" },
   ]);
@@ -55,7 +55,9 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
   const [dieselChoice, setDieselChoice] = useState<string | null>(null);
   // Milestone 40: our own truck, or a truck hired for this trip (its hire is part of the trip cost).
   const [hired, setHired] = useState(false);
-  const [hireAmount, setHireAmount] = useState("");
+  const [hireAmount, setHireAmount] = useState(hiredTruckRate > 0 ? String(hiredTruckRate) : "");
+  // Milestone 61: diesel price for this trip; the standing price is kept under Routes & costs -> Fuel prices.
+  const [litrePrice, setLitrePrice] = useState(fuelPrice);
   const [hiredFrom, setHiredFrom] = useState("");
   const [hireNote, setHireNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -97,7 +99,11 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
     });
   }
 
-  const filledCash = cash.filter((c) => c.amount.trim() !== "");
+  const fuelCash = money.test(litrePrice.trim()) && Number(dieselLitres) > 0 && Number(litrePrice) > 0 ? (Math.round(Number(dieselLitres) * Number(litrePrice) * 100) / 100).toFixed(2) : "";
+  // A fuel line nobody has typed into follows litres x price. A hired truck's driver gets no allowance.
+  const amountOf = (c: CashLine) => (c.auto && c.purpose === "FUEL" ? fuelCash : c.amount);
+  const allowed = (c: CashLine) => !(hired && c.purpose === "DRIVER_ALLOWANCE");
+  const filledCash = cash.filter((c) => allowed(c) && amountOf(c).trim() !== "").map((c) => ({ ...c, amount: amountOf(c) }));
   const cashTotals = summariseCash(filledCash.map((c) => ({ currency: "USD", amount: c.amount.trim() })));
   const hireValid = money.test(hireAmount.trim()) && Number(hireAmount) > 0;
   const hireUsd = hired && canRecordCash && hireValid ? Number(hireAmount).toFixed(2) : null;
@@ -203,6 +209,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
           <label className={label}>Planned departure (optional)<Input type="datetime-local" value={departure} onChange={(e) => setDeparture(e.target.value)} className="mt-1 h-9 text-xs" /></label>
           <label className={label}>Loader/Checker (optional)<Input value={loaderChecker} onChange={(e) => setLoaderChecker(e.target.value)} maxLength={80} className="mt-1 h-9 text-xs" /></label>
           <label className={label}>Diesel budget, litres (optional)<Input value={dieselLitres} inputMode="decimal" onChange={(e) => setDieselChoice(e.target.value)} className="mt-1 h-9 text-xs" />{dieselChoice === null && diesel ? <span className="mt-0.5 block text-[10px]">From route {diesel.route}</span> : null}</label>
+          <label className={label}>Diesel price, USD per litre<Input value={litrePrice} inputMode="decimal" onChange={(e) => setLitrePrice(e.target.value)} className="mt-1 h-9 text-xs" placeholder="0.00" /><span className="mt-0.5 block text-[10px]">{fuelPrice ? `Standing price USD ${fuelPrice}; change it under Routes & costs, Fuel prices` : "Not set: add it under Routes & costs, Fuel prices"}</span></label>
         </div>
       </section>
 
@@ -246,16 +253,17 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
                       <Input value={hireNote} onChange={(e) => setHireNote(e.target.value)} className="mt-1 h-9 w-64 border-amber-300 bg-white text-xs" maxLength={500} placeholder="e.g. paid by transfer, includes driver" aria-label="Hire note" />
                     </label>
                   </div>
+                  <p className="mt-2 text-[11px] font-semibold text-amber-900">No driver allowance on a hired truck. Assistant allowances and fuel are recorded as usual.{mealKind === "TEAM_MEALS" ? " Meals is set to Team meals, which may include the driver: check the Meals choice below." : ""}</p>
                   {hireAmount.trim() !== "" && !hireValid && <p className="mt-1 text-[11px] font-semibold text-[#9B3B3B]">Hire cost must be a number above zero, e.g. 250 or 250.50.</p>}
                 </div>
               )}
             </fieldset>
 
             <div className="mt-3 space-y-2">
-              {cash.map((c, i) => (
+              {cash.map((c, i) => !allowed(c) ? null : (
                 <div key={i} className="flex flex-wrap items-end gap-2">
-                  <label className={label}>For<FormSelect value={c.purpose} onValueChange={(v) => setCash((p) => p.map((x, j) => (j === i ? { ...x, purpose: v as TripExpenseCategoryValue, standard: v === x.purpose ? x.standard : undefined, reason: v === x.purpose ? x.reason : "" } : x)))} options={TRIP_EXPENSE_CATEGORIES.map((k) => ({ value: k, label: TRIP_EXPENSE_LABELS[k] }))} className="mt-1 h-8 w-44 text-xs" aria-label="Cash purpose" /></label>
-                  <label className={label}>Amount (USD)<Input value={c.amount} inputMode="decimal" onChange={(e) => setCash((p) => p.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} className="mt-1 h-8 w-32 text-xs" placeholder="0.00" /></label>
+                  <label className={label}>For<FormSelect value={c.purpose} onValueChange={(v) => setCash((p) => p.map((x, j) => (j === i ? { ...x, amount: amountOf(x), auto: false, purpose: v as TripExpenseCategoryValue, standard: v === x.purpose ? x.standard : undefined, reason: v === x.purpose ? x.reason : "" } : x)))} options={TRIP_EXPENSE_CATEGORIES.map((k) => ({ value: k, label: TRIP_EXPENSE_LABELS[k] }))} className="mt-1 h-8 w-44 text-xs" aria-label="Cash purpose" /></label>
+                  <label className={label}>Amount (USD)<Input value={amountOf(c)} inputMode="decimal" onChange={(e) => setCash((p) => p.map((x, j) => (j === i ? { ...x, amount: e.target.value, auto: false } : x)))} className="mt-1 h-8 w-32 text-xs" placeholder="0.00" />{c.auto && c.purpose === "FUEL" && fuelCash ? <span className="mt-0.5 block text-[10px] font-normal">{dieselLitres} L x USD {litrePrice}</span> : null}</label>
                   <label className={label}>Received by<FormSelect value={c.receivedById} onValueChange={(v) => setCash((p) => p.map((x, j) => (j === i ? { ...x, receivedById: v } : x)))} options={[{ value: "", label: "Driver" }, ...crewOptions.map((o) => ({ value: o.id, label: o.label }))]} className="mt-1 h-8 w-44 text-xs" aria-label="Received by" /></label>
                   <Button type="button" size="sm" variant="outline" aria-label="Remove cash line" onClick={() => setCash((p) => p.filter((_, j) => j !== i))}><Trash2 size={13} /></Button>
                   {c.standard && (
@@ -300,7 +308,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
                   )}
                   {standard.missing.map((m) => <p key={m} className="mt-1 text-amber-800">{m}</p>)}
                   {standard.notes.map((m) => <p key={m} className="mt-1 text-gray-500">{m}</p>)}
-                  <p className="mt-1 text-gray-500">Fuel has no standard: enter it for this trip. Lines you typed by hand are kept.</p>
+                  <p className="mt-1 text-gray-500">Fuel is worked out from diesel litres x price. Lines you typed by hand are kept.</p>
                   <Button type="button" size="sm" variant="outline" className="mt-2" disabled={standard.lines.length === 0 || !nightsValid} onClick={applyStandard}>Fill standard cash</Button>
                   {staleStandard && <p className="mt-1 font-semibold text-[#9B3B3B]">The date, routes, meals or nights changed after the standard was filled. Press &quot;Fill standard cash&quot; again.</p>}
                 </div>
@@ -310,8 +318,8 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
                   <p className="font-semibold text-[#17251E]">{hasRates ? "Older per-place defaults (from Trip defaults). Prefer the standard cash above." : "Suggested from your defaults (you can still change every amount)"}</p>
                   <p className="mt-1">
                     Tolls {suggestion.tolls === null ? "not set for these places" : `USD ${suggestion.tolls}`}
-                    {suggestion.allowances.map((a) => a.purpose === "DRIVER_ALLOWANCE" ? ` · Driver allowance USD ${a.amount}` : ` · Assistant allowance USD ${a.amount} per assistant${assistantIds.length > 1 ? " (two lines, one each)" : ""}`).join("")}
-                    {suggestion.allowances.length === 0 ? " · no allowance default set" : ""}. Fuel is never suggested: enter it for this trip.
+                    {suggestion.allowances.filter((a) => !(hired && a.purpose === "DRIVER_ALLOWANCE")).map((a) => a.purpose === "DRIVER_ALLOWANCE" ? ` · Driver allowance USD ${a.amount}` : ` · Assistant allowance USD ${a.amount} per assistant${assistantIds.length > 1 ? " (two lines, one each)" : ""}`).join("")}
+                    {suggestion.allowances.length === 0 ? " · no allowance default set" : ""}. Fuel is worked out from diesel litres x price.
                   </p>
                   {suggestion.tollBreakdown.length > 0 && <p className="mt-1 text-gray-500">Tolls: {suggestion.tollBreakdown.map((t) => `${t.label} ${t.amount}`).join(" + ")}. Places on the same road are counted once each, so lower the total if they share tolls.</p>}
                   {suggestion.placesWithoutToll.length > 0 && <p className="mt-1 text-amber-800">No toll default for: {suggestion.placesWithoutToll.join("; ")}. Their tolls are not in the suggestion.</p>}

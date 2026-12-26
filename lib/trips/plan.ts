@@ -285,12 +285,6 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
         dispatched.push(d.reference);
       }
 
-      let approvalRequests: { currency: string; requestId: string }[] = [];
-      if (input.advances && input.advances.length > 0) {
-        // Standards are checked against the trip date: the planned departure, else today.
-        const advance = await recordAdvancesTx(tx, trip, { lines: input.advances, reason: input.advanceReason }, actorId, { standardsOn: plannedDepartureAt ?? new Date() });
-        approvalRequests = advance.approvalRequests;
-      }
       if (input.vehicleHire) {
         // Milestone 40: the hire is one ACTUAL cost line on the trip (USD), so it can be voided and re-entered on the
         // trip page like any other cost, and it is in the trip cost the contribution takes off.
@@ -301,6 +295,12 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
           select: { id: true },
         });
         await tx.auditEvent.create({ data: { actorId, action: "TRIP_COST_LINE_ADDED", entityType: "Trip", entityId: trip.id, afterData: { costLineId: line.id, category: "VEHICLE_HIRE", basis: "ACTUAL", currency: "USD", amount: new Prisma.Decimal(hire.amount).toFixed(4), description } } });
+      }
+      let approvalRequests: { currency: string; requestId: string }[] = [];
+      if (input.advances && input.advances.length > 0) {
+        // Standards are checked against the trip date: the planned departure, else today.
+        const advance = await recordAdvancesTx(tx, trip, { lines: input.advances, reason: input.advanceReason }, actorId, { standardsOn: plannedDepartureAt ?? new Date() });
+        approvalRequests = advance.approvalRequests;
       }
       await tx.auditEvent.create({ data: { actorId, action: "TRIP_PLANNED", entityType: "Trip", entityId: trip.id, afterData: { orders: dispatched, cashLines: input.advances?.length ?? 0, vehicleHire: input.vehicleHire ? { amount: input.vehicleHire.amount, hiredFrom: input.vehicleHire.hiredFrom } : null } } });
       return { tripId: trip.id, reference: trip.reference, dispatches: dispatched.length, approvalRequests };

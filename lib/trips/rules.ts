@@ -147,3 +147,6 @@ export function isSettlementOverdue(trip: { status: TripStatusValue; returnedAt:
   if (!from) return false;
   return now.getTime() - from.getTime() > dueHours * 3_600_000;
 }
+
+/** Milestone 61: the owner of a hired truck is paid the hire, so its driver gets no allowance from us. Fuel and assistants are unchanged. */
+export const HIRED_NO_DRIVER_ALLOWANCE = "This trip uses a hired truck: the driver gets no allowance (the hire covers it). Assistants and fuel are recorded as usual.";
