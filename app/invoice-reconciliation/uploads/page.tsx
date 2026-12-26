@@ -6,6 +6,9 @@ import { Trail } from "@/components/system/trail";
 import { PageHeader } from "@/components/system/page-header";
 import Sidebar from "../../components/sidebar";
 import { InvoiceUploadForm } from "./upload-form";
+import { BatchVerify } from "./batch-verify";
+import { buildBatchRows } from "@/lib/invoice-documents/batch";
+import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
 
 /**
  * Milestone 50 -- uploaded SAP invoices: upload a new one, and the list of documents waiting for verification,
@@ -33,6 +36,7 @@ export default async function InvoiceUploadsPage({ searchParams }: { searchParam
     prisma.invoiceDocument.findMany({ where: { status: { in: ["UPLOADED", "READ", "READ_FAILED"] } }, orderBy: { createdAt: "asc" }, take: 100, include: { uploadedBy: { select: { name: true } } } }),
     prisma.invoiceDocument.findMany({ where: { status: { in: ["VERIFIED", "REJECTED"] } }, orderBy: { updatedAt: "desc" }, take: 30, include: { uploadedBy: { select: { name: true } }, sapInvoice: { select: { id: true, sapDocNum: true } } } }),
   ]);
+  const batch = (await mayVerifyInvoices(user)) ? await buildBatchRows(open.filter((d) => d.status === "READ")) : [];
   const when = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Africa/Harare", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   const summary = (x: unknown) => {
     const r = ((x as { reading?: Reading } | null)?.reading ?? {}) as Reading;
@@ -63,7 +67,7 @@ export default async function InvoiceUploadsPage({ searchParams }: { searchParam
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Uploaded SAP invoices</h2>
           </div>
         </header>
-        <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
+        <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
           <PageHeader
             title="Upload an SAP invoice"
             purpose="Save the invoice from SAP as a PDF (a scan works too) and upload it. It is read, checked, and then verified by a person before it counts."
@@ -75,6 +79,7 @@ export default async function InvoiceUploadsPage({ searchParams }: { searchParam
             </p>
           ) : null}
           <InvoiceUploadForm orderId={order?.id ?? null} />
+          {batch.length > 1 ? <BatchVerify key={batch.map((b) => b.id).join()} rows={batch} /> : null}
 
           <section aria-labelledby="open-docs" className="rounded-xl border border-[#E8EBE6] bg-white">
             <h3 id="open-docs" className="border-b border-[#E8EBE6] px-4 py-2.5 text-sm font-semibold text-[#17251E]">

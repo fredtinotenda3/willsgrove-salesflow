@@ -9,9 +9,14 @@ import { sniffContentType } from "@/lib/storage/content-sniff";
 import { normalizeMatchText } from "@/lib/matching/normalize";
 import { recomputeInvoiceHeaderStatus, runAutoMatchForInvoice } from "@/lib/invoice-reconciliation/match-invoice";
 import { readInvoiceDocument } from "./read";
+import { extractPdfText } from "@/lib/po-parse/pdf-text";
+import { parseSapInvoicePages, type TextInvoice } from "./sap-text";
+import { splitPdf } from "./split";
 import { invoiceReadingSchema, emptyReading, type InvoiceReading } from "./reading";
 import { checkReading, computeMoney, parseInvoiceDate, toScaled, fromScaled, type InvoiceChecks } from "./checks";
 import { mayVerifyInvoices } from "./access";
+import { normRef } from "./reference";
+export { normRef };
 
 /**
  * Milestone 50 -- uploaded SAP invoices: upload, read, propose, verify, reject.
@@ -34,10 +39,9 @@ const ACTIVE_ORDER_STATUSES = ["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_AP
 type Actor = { id: string; role: string };
 export type Fail = { ok: false; status: number; message: string };
 
-const normRef = (v: string | null | undefined) => (v ?? "").replace(/\s+/g, "").toUpperCase();
-
 export type StoredExtraction = {
-  provider: "ANTHROPIC" | "NONE";
+  /** PDF_TEXT (M59): read from the PDF's own text layer, no AI provider. */
+  provider: "ANTHROPIC" | "NONE" | "PDF_TEXT";
   model: string | null;
   readAt: string;
   ms: number;
@@ -50,54 +54,99 @@ export type StoredExtraction = {
 // Upload and read
 // ---------------------------------------------------------------------------------------------------------------
 
-export async function uploadInvoiceDocument(
-  file: { buffer: Buffer; name: string },
-  actor: Actor,
-  orderHintId: string | null,
-): Promise<{ ok: true; id: string; duplicate: boolean } | Fail> {
+export type UploadResult = { ok: true; id: string; duplicate: boolean; /** M59: every invoice found in the file. */ ids: string[]; duplicates: number };
+
+export async function uploadInvoiceDocument(file: { buffer: Buffer; name: string }, actor: Actor, orderHintId: string | null): Promise<UploadResult | Fail> {
   if (file.buffer.length === 0) return { ok: false, status: 400, message: "The file is empty." };
   if (file.buffer.length > MAX_INVOICE_DOCUMENT_BYTES) return { ok: false, status: 413, message: "The file is larger than 15 MB." };
   const sniffed = sniffContentType(file.buffer);
   const mimeType = MIME[sniffed];
   if (!mimeType) return { ok: false, status: 400, message: "Upload the invoice as a PDF, JPEG or PNG." };
 
-  const checksum = createHash("sha256").update(file.buffer).digest("hex");
-  const existing = await prisma.invoiceDocument.findUnique({ where: { checksum }, select: { id: true } });
-  if (existing) return { ok: true, id: existing.id, duplicate: true };
-
   let hint: string | null = null;
   if (orderHintId) hint = (await prisma.customerOrder.findUnique({ where: { id: orderHintId }, select: { id: true } }))?.id ?? null;
 
-  const stored = await getStorageDriver().put(file.buffer, sniffed === "jpeg" ? "jpg" : sniffed);
-  let docId: string;
-  try {
-    docId = (
-      await prisma.invoiceDocument.create({
-        data: {
-          storageKey: stored.storageKey,
-          originalFileName: (file.name || "invoice").slice(0, 200),
-          mimeType,
-          fileSize: file.buffer.length,
-          checksum,
-          orderHintId: hint,
-          uploadedById: actor.id,
-        },
-        select: { id: true },
-      })
-    ).id;
-  } catch (error) {
-    // Two uploads of the same file at once: the unique checksum lets one win; the other returns it.
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      await getStorageDriver().delete(stored.storageKey);
-      const again = await prisma.invoiceDocument.findUniqueOrThrow({ where: { checksum }, select: { id: true } });
-      return { ok: true, id: again.id, duplicate: true };
+  const checksum = sha256(file.buffer);
+  const found = readSapText(file.buffer, mimeType);
+  const existing = await prisma.invoiceDocument.findUnique({ where: { checksum }, select: { id: true, status: true } });
+  // The same file again. A multi-invoice file kept whole by an earlier version (never verified) is split now.
+  if (existing && (!found || found.length === 1 || existing.status === "VERIFIED")) return { ok: true, id: existing.id, duplicate: true, ids: [existing.id], duplicates: 1 };
+
+  const baseName = (file.name || "invoice").slice(0, 160);
+  if (found && found.length > 1) {
+    // The earlier whole-file copy is closed so that it cannot be verified as though it were one invoice.
+    if (existing) {
+      await prisma.invoiceDocument.updateMany({
+        where: { id: existing.id, status: { in: ["UPLOADED", "READ", "READ_FAILED"] } },
+        data: { status: "REJECTED", rejectionReason: "Split into one document per invoice.", reviewedById: actor.id, reviewedAt: new Date() },
+      });
     }
-    await getStorageDriver().delete(stored.storageKey);
-    throw error;
+    const parts = await splitPdf(file.buffer, found.map((f) => f.pages));
+    const ids: string[] = [];
+    let duplicates = 0;
+    for (const [i, f] of found.entries()) {
+      const number = f.reading.invoiceNumber!;
+      // Keyed on the source file and the invoice number: saved PDFs carry timestamps, so their bytes are not stable.
+      const stored = await storeDocument({ buffer: parts[i]!, extension: "pdf", mimeType, name: `${baseName.replace(/\.pdf$/i, "")} - ${number}.pdf`, checksum: sha256(Buffer.from(`${checksum}:${number}`)), hint, actorId: actor.id });
+      if (stored.duplicate) duplicates += 1;
+      else await saveTextReading(stored.id, f.reading);
+      ids.push(stored.id);
+    }
+    return { ok: true, id: ids[0]!, duplicate: duplicates === ids.length, ids, duplicates };
   }
 
-  await readAndStore(docId, file.buffer, mimeType);
-  return { ok: true, id: docId, duplicate: false };
+  const stored = await storeDocument({ buffer: file.buffer, extension: sniffed === "jpeg" ? "jpg" : sniffed, mimeType, name: baseName, checksum, hint, actorId: actor.id });
+  if (!stored.duplicate) {
+    if (found) await saveTextReading(stored.id, found[0]!.reading);
+    else await readAndStore(stored.id, file.buffer, mimeType);
+  }
+  return { ok: true, id: stored.id, duplicate: stored.duplicate, ids: [stored.id], duplicates: stored.duplicate ? 1 : 0 };
+}
+
+const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+
+/** The invoices in a PDF's text layer, or null (a scan, a photo, or some other layout). */
+function readSapText(buffer: Buffer, mimeType: string): TextInvoice[] | null {
+  if (mimeType !== "application/pdf") return null;
+  try {
+    const text = extractPdfText(buffer);
+    return text.ok ? parseSapInvoicePages(text.pages) : null;
+  } catch (error) {
+    console.error("Reading the invoice's text layer failed:", error);
+    return null;
+  }
+}
+
+async function storeDocument(d: { buffer: Buffer; extension: string; mimeType: string; name: string; checksum: string; hint: string | null; actorId: string }): Promise<{ id: string; duplicate: boolean }> {
+  const before = await prisma.invoiceDocument.findUnique({ where: { checksum: d.checksum }, select: { id: true } });
+  if (before) return { id: before.id, duplicate: true };
+  const stored = await getStorageDriver().put(d.buffer, d.extension);
+  try {
+    const row = await prisma.invoiceDocument.create({
+      data: { storageKey: stored.storageKey, originalFileName: d.name.slice(0, 200), mimeType: d.mimeType, fileSize: d.buffer.length, checksum: d.checksum, orderHintId: d.hint, uploadedById: d.actorId },
+      select: { id: true },
+    });
+    return { id: row.id, duplicate: false };
+  } catch (error) {
+    await getStorageDriver().delete(stored.storageKey);
+    // Two uploads of the same file at once: the unique checksum lets one win; the other returns it.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const again = await prisma.invoiceDocument.findUniqueOrThrow({ where: { checksum: d.checksum }, select: { id: true } });
+      return { id: again.id, duplicate: true };
+    }
+    throw error;
+  }
+}
+
+async function saveTextReading(docId: string, reading: InvoiceReading): Promise<void> {
+  await readAndStoreOutcome(docId, { provider: "PDF_TEXT", model: null, readAt: new Date().toISOString(), ms: 0, reading, checks: checkReading(reading) }, null);
+}
+
+async function readAndStoreOutcome(docId: string, extraction: StoredExtraction, error: string | null): Promise<void> {
+  await prisma.invoiceDocument.updateMany({
+    where: { id: docId, status: { in: ["UPLOADED", "READ", "READ_FAILED"] } },
+    data: { status: extraction.reading ? "READ" : "READ_FAILED", extraction: extraction as unknown as Prisma.InputJsonValue, extractionError: error },
+  });
 }
 
 /** Reads (or re-reads) a stored document and records the outcome. Never touches a verified or rejected one. */
@@ -106,14 +155,7 @@ export async function readAndStore(docId: string, buffer: Buffer, mimeType: stri
   const extraction: StoredExtraction = outcome.ok
     ? { provider: outcome.provider, model: outcome.model, readAt: new Date().toISOString(), ms: outcome.ms, reading: outcome.reading, checks: checkReading(outcome.reading) }
     : { provider: outcome.provider, model: null, readAt: new Date().toISOString(), ms: outcome.ms, reading: null, checks: null };
-  await prisma.invoiceDocument.updateMany({
-    where: { id: docId, status: { in: ["UPLOADED", "READ", "READ_FAILED"] } },
-    data: {
-      status: outcome.ok ? "READ" : "READ_FAILED",
-      extraction: extraction as unknown as Prisma.InputJsonValue,
-      extractionError: outcome.ok ? null : outcome.error,
-    },
-  });
+  await readAndStoreOutcome(docId, extraction, outcome.ok ? null : outcome.error);
 }
 
 export async function rereadInvoiceDocument(docId: string): Promise<{ ok: true } | Fail> {
@@ -122,7 +164,9 @@ export async function rereadInvoiceDocument(docId: string): Promise<{ ok: true }
   if (doc.status === "VERIFIED" || doc.status === "REJECTED") return { ok: false, status: 409, message: "This document is already closed." };
   const bytes = await getStorageDriver().get(doc.storageKey);
   if (!bytes) return { ok: false, status: 500, message: "The stored file is missing." };
-  await readAndStore(docId, bytes, doc.mimeType);
+  const found = readSapText(bytes, doc.mimeType);
+  if (found?.length === 1) await saveTextReading(docId, found[0]!.reading);
+  else await readAndStore(docId, bytes, doc.mimeType);
   return { ok: true };
 }
 

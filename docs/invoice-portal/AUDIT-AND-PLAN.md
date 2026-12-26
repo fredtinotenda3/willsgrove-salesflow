@@ -716,3 +716,27 @@ No schema change and no data migration.
   non-cancelled SAP invoice lines; short = current shortage records; the rest is "not compared yet" or "neither
   invoiced nor short". Credit notes are not deducted.
 - Director and management reports keep their earlier "awaiting fulfilment" and picking definitions.
+
+## Milestone 59 -- invoice uploads, re-comparison, and Order vs invoice
+
+**Uploads.** One or several files. A PDF that is Willsgrove's own SAP layout is read from its text layer (no AI
+provider), and a print run of many invoices is split into one document per invoice. The reader is all-or-nothing: an
+unreadable row or page sends the whole file to the ordinary reader, so an invoice is never partly read. Files above
+3 MB are sent in signed parts (the host refuses request bodies above 4.5 MB). Several read documents can be verified
+from one table; only an order whose PO matches is preselected.
+
+**Reset comparison.** Removes the confirmation and the lost sales it created (snapshot kept in the audit event
+`ORDER_COMPARISON_REOPENED`). Invoices, line matches and reasons stay. Refused once the order has a dispatch or
+delivery, or a customer decision on one of those lost sales.
+
+**Order vs invoice (`/insights`, dashboard, trip page).** Basis: ordered quantity x order price against the SAP net,
+excl. VAT, one currency at a time. The bridge closes exactly. Before/after trip figures come from the existing
+contribution engine and are loaded only for users with price permission.
+
+**Settled history.** Nothing is copied or archived: "Settled (history)" is the same records filtered to orders whose
+trips are all settled, or delivered without a trip. One source of truth, no drift.
+
+**Odometer** readings are optional for now (Admin > Configuration turns the requirement back on).
+
+**Known limits.** 400 orders per view. CSV-imported invoice lines that match no order line and no assigned order are
+not listed. Next.js 16.4.4 has published advisories (fixed in 16.5.2); upgrade is a separate change.

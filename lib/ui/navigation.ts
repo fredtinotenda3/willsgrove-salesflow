@@ -96,6 +96,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Money",
     items: [
+      { name: "Order vs invoice", href: "/insights", icon: "BarChart3" },
       { name: "Invoice claims", href: "/invoice-claims", icon: "FileWarning" },
       { name: "Invoice reconciliation", href: "/invoice-reconciliation", icon: "Receipt" },
       { name: "Invoice ageing", href: "/invoice-reconciliation/ageing", icon: "Hourglass" },

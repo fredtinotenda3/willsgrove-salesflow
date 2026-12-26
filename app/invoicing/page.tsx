@@ -6,7 +6,10 @@ import { Trail } from "@/components/system/trail";
 import { XL } from "@/app/components/excel-table";
 import { listComparisonQueue, type QueueRow } from "@/lib/invoice-first/compare";
 import { formatCurrencyAmount } from "@/lib/format/currency";
+import { listComparedOrders, type ComparedOrder } from "@/lib/invoice-first/reopen";
+import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
 import Sidebar from "../components/sidebar";
+import { ComparedOrders, ConfirmReady } from "./bulk-actions";
 
 /**
  * M57/M58 -- every order not yet compared with its SAP invoice, in one sheet: ready to compare first, then waiting
@@ -46,6 +49,14 @@ export default async function InvoicingPage() {
   } catch (error) {
     console.error("Comparison queue failed:", error);
   }
+  let compared: ComparedOrder[] = [];
+  let canConfirm = false;
+  try {
+    [compared, canConfirm] = await Promise.all([listComparedOrders(), mayVerifyInvoices(user)]);
+  } catch (error) {
+    console.error("Compared orders failed:", error);
+  }
+  const ready = (data?.rows ?? []).filter((r) => r.stage === "READY_TO_COMPARE" && r.needsAttention === 0).map((r) => ({ orderId: r.orderId, reference: r.reference }));
   return (
     <div className="min-h-screen bg-[#F7F8F6]">
       <Sidebar />
@@ -58,6 +69,8 @@ export default async function InvoicingPage() {
           {data ? <p className="text-sm font-bold text-[#17251E]">{data.total} order{data.total === 1 ? "" : "s"}</p> : null}
         </header>
         <div className="space-y-3 p-4 sm:p-6">
+          <p className="text-xs"><Link href="/invoice-reconciliation/uploads" className="font-semibold text-[#173D2E] underline">Upload SAP invoices (one or many)</Link></p>
+          {canConfirm ? <ConfirmReady orders={ready} /> : null}
           {!data ? (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">This list could not be loaded. Try again.</p>
           ) : data.rows.length === 0 ? (
@@ -114,6 +127,7 @@ export default async function InvoicingPage() {
             </div>
           )}
           {data?.truncated ? <p className="text-xs text-[#5E6B63]">Only the first {data.rows.length} of {data.total} orders are listed, earliest delivery date first.</p> : null}
+          <ComparedOrders orders={compared} canReset={canConfirm} />
         </div>
       </main>
     </div>

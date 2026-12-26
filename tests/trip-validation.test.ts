@@ -51,7 +51,7 @@ describe("M8 approvals know about trips", () => {
 describe("trip settings and the user flag", () => {
   it("odometer is required by default; receipts are flagged, not required; overdue from 0 h", () => {
     const values = resolveSettingValues([]);
-    expect(values["trips.requireOdometer"]).toBe(1);
+    expect(values["trips.requireOdometer"]).toBe(0); // M59: optional for now
     expect(values["trips.requireReceipts"]).toBe(0);
     expect(values["trips.settlementDueHours"]).toBe(0);
     expect(getSettingDefinition("trips.requireOdometer")?.unit).toBe("flag");

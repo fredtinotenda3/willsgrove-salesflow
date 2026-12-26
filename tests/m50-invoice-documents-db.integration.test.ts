@@ -137,7 +137,7 @@ describe.skipIf(!RUN)("M50 uploaded SAP invoices on the database", () => {
     expect(first.duplicate).toBe(false);
     expect(first.doc.status).toBe("READ");
     const again = await uploadInvoiceDocument({ buffer: pdf("one"), name: "copy.pdf" }, { id: ids.sales, role: "SALESPERSON" }, null);
-    expect(again).toEqual({ ok: true, id: first.id, duplicate: true });
+    expect(again).toEqual({ ok: true, id: first.id, duplicate: true, ids: [first.id], duplicates: 1 });
     expect(await uploadInvoiceDocument({ buffer: Buffer.from("hello, not a pdf"), name: "x.pdf" }, { id: ids.sales, role: "SALESPERSON" }, null)).toMatchObject({ ok: false, status: 400 });
     expect(await prisma.sapInvoice.count({ where: { customerSapCode: `${TAG}-C` } })).toBe(0);
   });

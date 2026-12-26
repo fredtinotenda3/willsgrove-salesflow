@@ -86,7 +86,7 @@ export function TripLifecycleActions({ tripId, status, requireOdometer, plannedD
         <p className="mt-1 text-[11px] text-gray-500">All {plannedDispatches} planned dispatch(es) on this trip leave together.</p>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className={label}>
-            Odometer at departure (km){requireOdometer ? " *" : ""}
+            Odometer at departure (km){requireOdometer ? " *" : " (optional)"}
             <Input value={odometer} inputMode="decimal" onChange={(e) => setOdometer(e.target.value)} className="mt-1 h-8 w-40 text-xs" placeholder="e.g. 182345" />
           </label>
           <Button type="button" size="sm" disabled={busy || plannedDispatches === 0} onClick={() => void run(`/api/trips/${tripId}/depart`, "POST", { odometerStartKm: odometer.trim() || undefined }, "Trip departed")} className="bg-[#173D2E] hover:bg-[#122E23]">
@@ -140,7 +140,7 @@ export function TripLifecycleActions({ tripId, status, requireOdometer, plannedD
         )}
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className={label}>
-            Odometer on return (km){requireOdometer ? " *" : ""}
+            Odometer on return (km){requireOdometer ? " *" : " (optional)"}
             <Input value={odometer} inputMode="decimal" onChange={(e) => setOdometer(e.target.value)} className="mt-1 h-8 w-40 text-xs" />
           </label>
           <Button type="button" size="sm" disabled={busy || openDispatches.length > 0} onClick={() => void run(`/api/trips/${tripId}/return`, "POST", { odometerEndKm: odometer.trim() || undefined }, "Return recorded")} className="bg-[#173D2E] hover:bg-[#122E23]">

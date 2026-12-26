@@ -13,6 +13,10 @@ import { getEffectiveOrderStatus, formatOrderDate, formatOrderAmountWithEstimate
 import type { ReportFilters } from "@/lib/reporting/types";
 import Sidebar from "./components/sidebar";
 import SupplyShortfallTable from "./components/supply-shortfall-table";
+import { getInsight } from "@/lib/insights/queries";
+import { parseInsightFilters } from "@/lib/insights/filters";
+import { Headline } from "./insights/board";
+import { Bridge } from "./insights/charts";
 import PortalOrdersAlert from "./components/portal-orders-alert";
 import { getSupplyShortfall, harareWindow } from "@/lib/reporting/supply-shortfall";
 import { getOrderStageCounts } from "@/lib/order-queries";
@@ -223,13 +227,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const earnedPeriod: "day" | "week" | "month" = rawPeriod === "week" || rawPeriod === "month" ? rawPeriod : "day";
   const canSeeMoney = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
 
-  const [dashboard, recentOrders, earnedVsLost, supply, stageCounts] = await Promise.all([
+  const [dashboard, recentOrders, earnedVsLost, supply, stageCounts, insight] = await Promise.all([
     getDecisionDashboard(user.id, user.role, filters),
     listOrders({ search: "", status: null, includeDemo: false, page: 1, pageSize: 5 }),
     // Money figures follow the dashboard's existing rule: management roles only.
     canSeeMoney ? getEarnedVsLost({ ...earnedVsLostWindow(earnedPeriod), period: earnedPeriod }) : Promise.resolve(null),
     getSupplyShortfall(harareWindow(30)),
     getOrderStageCounts(),
+    // M59: last 30 days, USD, selling figures only. A failure here must not take the dashboard down.
+    canSeeMoney
+      ? getInsight(parseInsightFilters(() => null), { includeCosts: false }).catch((error) => {
+          console.error("Dashboard order-vs-invoice section failed:", error);
+          return null;
+        })
+      : Promise.resolve(null),
   ]);
 
   // Role-based access (spec section 3 / lib/reporting/access.ts's own
@@ -382,6 +393,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             </div>
             <SupplyShortfallTable rows={supply.rows.slice(0, 10)} totals={[]} showMoney={canSeeMoney} caption="Products with the most lost sales in the last 30 days" />
           </section>
+
+          {insight && insight.orders.length > 0 ? (
+            <section className="space-y-3">
+              <SectionHeading title="Order vs invoice" description="Orders invoiced in the last 30 days, USD: what was ordered, what SAP invoiced, and the products behind the difference" action="Full view" actionHref="/insights" />
+              <Headline data={insight} currency="USD" />
+              <div className="rounded-xl border border-[#E8EBE6] bg-white p-4 sm:p-5">
+                <Bridge summary={insight.summary} currency="USD" maxProducts={8} />
+              </div>
+            </section>
+          ) : null}
 
           {/* Pipeline and exceptions */}
           <section className="grid grid-cols-[1.4fr_1fr] gap-5">

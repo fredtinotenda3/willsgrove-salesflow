@@ -32,6 +32,7 @@ import { listPlannableOrders } from "@/lib/trips/plan";
 import { ContributionPanel } from "./contribution-panel";
 import { TripProfitVisual } from "./trip-profit-visual";
 import { AddInvoice } from "./add-invoice";
+import { TripProducts } from "./trip-products";
 import { TripRoutePanel, type RoutePanelData } from "./trip-route-panel";
 import { AddAdvance, AddCostLine, AllocationMethodPicker, ChangeCrew, ReceiptUpload, SettlementCorrection, SettleTrip, TripLifecycleActions, VoidButton } from "./trip-actions";
 
@@ -170,6 +171,8 @@ export default async function TripPage({ params }: Params) {
           {/* Trip profit graphs: waterfall, cost pot, result and one row per invoice */}
           {/* Milestone 49 (Stage 5): cost, goods cost and contribution only for users who hold the prices or
               management-report permission -- the same rule as the order page and the Director page. */}
+          <TripProducts tripId={trip.id} />
+
           {canSeeCosts ? (
             <>
               <TripProfitVisual trip={tripResult} orders={contribution.orders.filter((o) => o.tripId === trip.id)} invoices={contribution.invoices.get(trip.id)} canSeeCosts={canSeeCosts} />

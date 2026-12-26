@@ -144,7 +144,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     unit: "flag",
     min: 0,
     max: 1,
-    defaultValue: 1,
+    defaultValue: 0,
     effect: "Depart and Return on the trip page.",
   },
   {
