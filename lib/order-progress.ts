@@ -27,13 +27,15 @@ export type OrderProgress = {
   completed: boolean;
   invoicedQuantity: string;
   authorizedQuantity: string;
+  /** A live SAP invoice was verified against the order or has a line matched to it. */
+  hasInvoice: boolean;
   /** M57: sent to invoicing (invoice-first flow). */
   sentToInvoicing: boolean;
   /** M57: compared with its SAP invoice. */
   compared: boolean;
 };
 
-const NO_PROGRESS: OrderProgress = { invoiceState: "NONE", completed: false, invoicedQuantity: "0", authorizedQuantity: "0", sentToInvoicing: false, compared: false };
+const NO_PROGRESS: OrderProgress = { invoiceState: "NONE", completed: false, invoicedQuantity: "0", authorizedQuantity: "0", hasInvoice: false, sentToInvoicing: false, compared: false };
 
 export function deriveInvoiceState(invoiced: Prisma.Decimal, authorized: Prisma.Decimal): OrderInvoiceState {
   if (invoiced.lessThanOrEqualTo(0)) return "NONE";
@@ -63,7 +65,7 @@ export async function loadOrderProgress(orderIds: readonly string[]): Promise<Ma
       WHERE ps."status" = 'AUTHORIZED' AND ps."orderId" IN (${Prisma.join(ids)})
       GROUP BY ps."orderId"
     `),
-    prisma.customerOrder.findMany({ where: { id: { in: ids } }, select: { id: true, sentToInvoicingAt: true, comparedAt: true } }),
+    prisma.customerOrder.findMany({ where: { id: { in: ids } }, select: { id: true, sentToInvoicingAt: true, comparedAt: true, assignedSapInvoices: { where: { isCancelledOrReversed: false }, take: 1, select: { id: true } } } }),
   ]);
   const flagsById = new Map(flags.map((f) => [f.id, f]));
 
@@ -96,6 +98,7 @@ export async function loadOrderProgress(orderIds: readonly string[]): Promise<Ma
       completed: entry !== undefined && entry.total > 0 && entry.done === entry.total,
       invoicedQuantity: invoiced.toString(),
       authorizedQuantity: authorized.toString(),
+      hasInvoice: entry !== undefined || (flagsById.get(id)?.assignedSapInvoices.length ?? 0) > 0,
       sentToInvoicing: flagsById.get(id)?.sentToInvoicingAt != null,
       compared: flagsById.get(id)?.comparedAt != null,
     });

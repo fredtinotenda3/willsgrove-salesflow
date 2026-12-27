@@ -20,7 +20,7 @@ import {
   avatarColorFor,
 } from "@/lib/order-display";
 
-import { Search, Plus, FileText, MessageCircle, Mail, Clock3, Scale, Truck, ReceiptText, FileCheck2, ShoppingCart, ArrowUpRight, Eye, AlertCircle, Loader2, Globe } from "lucide-react";
+import { Search, Plus, FileText, MessageCircle, Mail, Clock3, Scale, Truck, ListChecks, PackageCheck, ShoppingCart, ArrowUpRight, Eye, AlertCircle, Loader2, Globe } from "lucide-react";
 
 function SourceIcon({ source }: { source: string }) {
   if (source === "EMAIL") return <Mail size={14} className="text-blue-500" />;
@@ -52,6 +52,7 @@ type ApiOrderSummary = {
   dispatchStatuses: string[];
   /** Invoice progress for READY_TO_INVOICE orders (lib/order-progress.ts). */
   invoiceState: "NONE" | "PARTIAL" | "FULL";
+  hasInvoice?: boolean;
   completed: boolean;
   /** Milestone 45: when the order entered its current stored status, and when dispatches still on the road left. */
   statusSince: string | null;
@@ -65,7 +66,7 @@ type OrderListResponse = {
   pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
 };
 
-type StageCounts = { total: number; received: number; awaitingComparison: number; awaitingAcceptance: number; dispatched: number; readyToInvoice: number; invoiced: number };
+type StageCounts = { total: number; received: number; awaitingComparison: number; readyToDispatch: number; dispatched: number; delivered: number; notAccepted: number; closed: number; awaitingAcceptance: number };
 
 async function fetchStageCounts(): Promise<StageCounts | null> {
   try {
@@ -169,7 +170,7 @@ export default function OrdersPage() {
   }, [activeView, debouncedSearch, page]);
 
   // Summary cards: one request, counted with exactly the same conditions
-  // as the pages each card opens (lib/order-stage-where.ts).
+  // as the pages each card opens (lib/order-stage-where.ts ORDER_STEP_WHERE).
   useEffect(() => {
     let ignore = false;
     fetchStageCounts().then((result) => {
@@ -192,6 +193,11 @@ export default function OrdersPage() {
     setPage(1);
   };
 
+  // Each order is in exactly one step, so the five steps plus what is outside them add up to the total.
+  const outside = [
+    counts?.notAccepted ? `${counts.notAccepted} not accepted yet` : "",
+    counts?.closed ? `${counts.closed} cancelled` : "",
+  ].filter(Boolean).join(", ") || "Each order is in one step";
   const summaryCards: Array<{
     title: string;
     value: number | null;
@@ -201,12 +207,12 @@ export default function OrdersPage() {
     href?: string;
     view?: OrderView;
   }> = [
-    { title: "Total Orders", value: counts?.total ?? null, icon: ShoppingCart, color: "bg-blue-50 text-blue-600", note: "Every recorded order", view: "OPEN" },
-    { title: "Received", value: counts?.received ?? null, icon: Clock3, color: "bg-amber-50 text-amber-600", note: "New, awaiting verification", view: "RECEIVED" },
-    { title: "To compare", value: counts?.awaitingComparison ?? null, icon: Scale, color: "bg-purple-50 text-purple-600", note: "Waiting for invoice comparison", href: "/invoicing" },
-    { title: "Ready to Invoice", value: counts?.readyToInvoice ?? null, icon: ReceiptText, color: "bg-green-50 text-green-600", note: "Sent for invoicing", view: "READY_TO_INVOICE" },
-    { title: "Invoiced", value: counts?.invoiced ?? null, icon: FileCheck2, color: "bg-teal-50 text-teal-600", note: "Invoiced, awaiting dispatch", view: "INVOICED" },
-    { title: "Dispatched", value: counts?.dispatched ?? null, icon: Truck, color: "bg-orange-50 text-orange-600", note: "Out for delivery", href: "/deliveries" },
+    { title: "Total orders", value: counts?.total ?? null, icon: ShoppingCart, color: "bg-blue-50 text-blue-600", note: outside, view: "ALL" },
+    { title: "1. Received", value: counts?.received ?? null, icon: Clock3, color: "bg-amber-50 text-amber-600", note: "Correct, print and send", view: "RECEIVED" },
+    { title: "2. To compare", value: counts?.awaitingComparison ?? null, icon: Scale, color: "bg-purple-50 text-purple-600", note: "Compare with the SAP invoice", href: "/invoicing" },
+    { title: "3. Ready to dispatch", value: counts?.readyToDispatch ?? null, icon: ListChecks, color: "bg-green-50 text-green-600", note: "Compared, not yet left", href: "/dispatch-list" },
+    { title: "4. Out for delivery", value: counts?.dispatched ?? null, icon: Truck, color: "bg-orange-50 text-orange-600", note: "On the road", href: "/deliveries" },
+    { title: "5. Delivered", value: counts?.delivered ?? null, icon: PackageCheck, color: "bg-teal-50 text-teal-600", note: "Delivery recorded", href: "/deliveries/history" },
   ];
 
   return (
@@ -295,8 +301,7 @@ export default function OrdersPage() {
               </p>
             </div>
 
-            {/* Stage tabs. Uncompared and Dispatched orders are not listed here --
-                they live on their own pages (links at the end). */}
+            {/* Step tabs, in sequence. Orders out for delivery and delivered are on their own pages (links at the end). */}
             <div className="flex items-center gap-6 overflow-x-auto border-b border-gray-100 px-6">
               {ORDER_TABS.map((view) => (
                 <button
@@ -313,11 +318,11 @@ export default function OrdersPage() {
                 </button>
               ))}
               <span className="h-5 w-px shrink-0 bg-gray-200" aria-hidden />
-              <Link href="/invoicing" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
-                Waiting for comparison <ArrowUpRight size={12} />
-              </Link>
               <Link href="/deliveries" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
-                Dispatched <ArrowUpRight size={12} />
+                Out for delivery <ArrowUpRight size={12} />
+              </Link>
+              <Link href="/deliveries/history" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
+                Delivered <ArrowUpRight size={12} />
               </Link>
             </div>
 
@@ -547,7 +552,7 @@ export default function OrdersPage() {
                           <p className="mt-3 text-sm font-semibold text-gray-600">No orders found</p>
                           <p className="mt-1 text-xs text-gray-500">
                             Try another tab or search. Orders not yet compared are on{" "}
-                            <Link href="/invoicing" className="font-semibold text-[#28583F] hover:underline">Waiting for comparison</Link>, dispatched ones on{" "}
+                            <Link href="/invoicing" className="font-semibold text-[#28583F] hover:underline">To compare</Link>, dispatched ones on{" "}
                             <Link href="/deliveries" className="font-semibold text-[#28583F] hover:underline">Dispatch</Link> and{" "}
                             <Link href="/deliveries/history" className="font-semibold text-[#28583F] hover:underline">Delivered</Link>.
                           </p>

@@ -40,4 +40,32 @@ describe.skipIf(!RUN)("M61 reset for recompare", () => {
     ).rejects.toBe(ROLLBACK);
     console.log("awaiting before", awaiting, JSON.stringify(report));
   }, 150_000);
+
+  it("M65: puts every live order back to Received, and the steps always add up to the total", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const { applyRecompare, countsOf, readRecompare } = await import("@/lib/reset/recompare");
+    const { ORDER_STEP_WHERE } = await import("@/lib/order-stage-where");
+    const admin = await prisma.user.findFirstOrThrow({ where: { role: "ADMINISTRATOR" }, select: { id: true } });
+    await expect(
+      prisma.$transaction(async (tx) => {
+        const steps = async () => {
+          const ids = await Promise.all(Object.values(ORDER_STEP_WHERE).map(async (where) => (await tx.customerOrder.findMany({ where, select: { id: true } })).map((o) => o.id)));
+          expect(new Set(ids.flat()).size).toBe(ids.flat().length); // no order in two steps
+          expect(ids.flat().length).toBe(await tx.customerOrder.count()); // none left out
+          return Object.fromEntries(Object.keys(ORDER_STEP_WHERE).map((k, i) => [k, ids[i]!.length]));
+        };
+        const before = await steps();
+        const lines = await tx.orderLine.findMany({ orderBy: { id: "asc" } });
+        const read = await readRecompare(tx, "RECEIVED");
+        await applyRecompare(tx, read, admin.id, "RECEIVED");
+        const after = await steps();
+        expect(after).toMatchObject({ RECEIVED: read.orders.filter((o) => o.comparable).length, TO_COMPARE: 0, READY_TO_DISPATCH: 0, DISPATCHED: 0, DELIVERED: 0, CLOSED: before.CLOSED, NOT_ACCEPTED: before.NOT_ACCEPTED });
+        expect(await tx.pickingSession.count({ where: { orderId: { in: read.orders.map((o) => o.id) } } })).toBe(0);
+        expect(await tx.orderLine.findMany({ orderBy: { id: "asc" } })).toEqual(lines); // no line changes
+        expect(Object.values(countsOf((await readRecompare(tx, "RECEIVED")).rows)).every((n) => n === 0)).toBe(true);
+        console.log("steps", JSON.stringify(before), JSON.stringify(after));
+        throw ROLLBACK;
+      }, { timeout: 120_000, maxWait: 20_000 })
+    ).rejects.toBe(ROLLBACK);
+  }, 150_000);
 });

@@ -112,15 +112,17 @@ describe.skipIf(!RUN)("M58 comparison replaces picking", () => {
     expect(await orderPriceBlockers(orderId)).toEqual([]);
   });
 
-  it("lists an order left in picking for comparison, and reports it as not compared yet", async () => {
+  it("keeps an order without an invoice out of the comparison queue (M65), and reports it as not compared yet", async () => {
     const { listComparisonQueue } = await import("@/lib/invoice-first/compare");
-    expect((await listComparisonQueue(false)).rows.find((r) => r.orderId === orderId)).toBeDefined();
+    expect((await listComparisonQueue(false)).rows.find((r) => r.orderId === orderId)).toBeUndefined();
     expect(await reportRow()).toMatchObject({ orderedQty: 20, orderedValue: 40, suppliedQty: 0, awaitingQty: 20, lostValue: 0 });
   });
 
   it("compares it: 10 of 20 supplied, the other 10 become lost sales at the unit price", async () => {
     const { prisma } = await import("@/lib/prisma");
     await invoice("1", [["APL", "10", "2.00"]]);
+    const { listComparisonQueue } = await import("@/lib/invoice-first/compare");
+    expect((await listComparisonQueue(false)).rows.find((r) => r.orderId === orderId)).toMatchObject({ stage: "READY_TO_COMPARE" }); // its invoice is in
     const { loadOrderComparison, recordDifferenceReason } = await import("@/lib/invoice-differences/service");
     const c = (await loadOrderComparison(orderId))!;
     expect(c.lines.map((l) => `${l.status}:${l.invoiceGap}`)).toEqual(["UNEXPLAINED:10"]);

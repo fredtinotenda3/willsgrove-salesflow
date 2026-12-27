@@ -54,7 +54,8 @@ async function main() {
     // Every plan is made before anything is written, so a wrong list name or file stops the whole run.
     const products = await s.planProducts(cat);
     const prices = wants("prices") ? await s.planPrices(cat, arg("list") ?? "WILLSGROVE-USD") : null;
-    const orders = wants("orders") ? await s.planOrders(cat) : [];
+    const ctx = wants("orders") ? await s.loadOrderContext(cat) : null;
+    const orders = ctx ? await s.planOrders(cat, ctx) : [];
 
     if (wants("products")) {
       console.log(`\n=== PRODUCTS: ${cat.products.length} on the invoices, ${products.length} to correct`);
@@ -81,6 +82,8 @@ async function main() {
         for (const f of o.fixes) console.log(`    fix   ${f.lineNumber}. ${f.wording}: ${[f.relinkFrom !== null ? `product ${f.relinkFrom} -> ${f.code}` : "", f.unit ? `unit ${f.oldUnit} -> ${f.unit}` : "", f.price ? `price ${f.oldPrice ? showPrice(f.oldPrice) : "none"} -> ${showPrice(f.price)}` : ""].filter(Boolean).join(", ")}  [${f.proof}]`);
         for (const a of o.ask) console.log(`    check ${a.lineNumber}. ${a.wording}: ${a.why}`);
       }
+      const kept = orders.reduce((n, o) => n + o.kept, 0);
+      if (kept) console.log(`  ${kept} line(s) of customers other than TM keep the price on the order, which differs from the price list.`);
     }
     console.log(`\nSUMMARY: ${wants("products") ? products.length : 0} product(s), ${prices?.changes.filter((c) => !c.problem).length ?? 0} price(s), ${lines} order line(s) to correct; ${asks} order line(s) for you to check.`);
     if (!apply) {
@@ -91,7 +94,7 @@ async function main() {
     if (wants("products")) { await s.applyProducts(products, actor.id); console.log(`Products saved: ${products.length}.`); }
     const failed: string[] = [];
     if (prices) { const r = await s.applyPrices(prices, actor.id); failed.push(...r.failed); console.log(`Prices saved: ${r.done}.`); }
-    if (wants("orders")) { const r = await s.applyOrders(orders, cat, actor.id); failed.push(...r.failed); console.log(`Orders saved: ${r.lines} line(s) on ${r.orders} order(s); ${r.matched} more invoice line(s) now match their order.`); }
+    if (wants("orders")) { const r = await s.applyOrders(orders, cat, await s.loadOrderContext(cat), actor.id); failed.push(...r.failed); console.log(`Orders saved: ${r.lines} line(s) on ${r.orders} order(s); ${r.matched} more invoice line(s) now match their order.`); }
     if (failed.length) { console.log(`\nNOT SAVED (${failed.length}):`); for (const f of failed) console.log(`  ${f}`); process.exitCode = 1; }
     console.log(`Done by ${actor.name}.`);
   } finally {

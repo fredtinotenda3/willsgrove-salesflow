@@ -830,3 +830,17 @@ Import pages (M63, second part):
   chosen or changed, or product changed: asked again. A typed price or one from the customer's PO is never replaced.
 - A customer with no assigned list uses the shared list while there is exactly one active list in their currency. This holds
   everywhere prices are resolved (orders, quotations, portal).
+
+## Milestone 65 -- one sequence of steps, reset to Received, and every order line on its SAP product
+
+- Steps: Received -> To compare -> Ready to dispatch -> Out for delivery -> Delivered. `ORDER_STEP_WHERE` (lib/order-stage-where.ts)
+  is the only definition; steps never overlap and, with "not accepted" and "cancelled", add up to the total. "Ready to Invoice" and
+  "Invoiced" cards and tabs are gone: they were the stored status and an older flow, and overlapped "To compare".
+- This replaces the M58 rule that every uncompared order is in the comparison queue. A received order joins it when it is sent to
+  invoicing or when its SAP invoice is verified against it. The stored status READY_TO_INVOICE is unchanged; it reads "Waiting for SAP invoice".
+- `npm run db:reset-to-received` (preview; `--apply --confirm <db-host>`): as the M61 reset, but orders go to Received and old picking
+  records go too. Order lines are not touched.
+- `npm run db:sap-catalogue -- --only orders` now covers every line, not only products on an invoice: product from the PO wording
+  (lib/sap-catalogue/line-match.ts), unit from the product, price from the customer's price list. Customers other than TM keep a price
+  that is already on the order. What is not certain is listed as "check" and left alone.
+- Order and comparison pages show the SAP description first; the PO wording stays stored and is shown under it on the order.

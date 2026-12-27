@@ -9,10 +9,15 @@ import { sendBlockers, toSendLine, SEND_LINE_SELECT } from "@/lib/invoice-first/
  *
  * Kept: orders and their lines, customers, products, prices, costs, rates, routes, crew, vehicles, users
  * and the audit log. Run only from scripts/reset-for-recompare.ts (never from the application).
+ *
+ * Milestone 65: with `to: "RECEIVED"` every live order goes back to the first step instead, its old picking record is
+ * removed too, and nothing is marked as sent. The orders are then corrected, sent and compared from the start.
  */
 
 /** Everything that will be removed, as read inside the same transaction: this is also the backup. */
-export async function readRecompare(tx: PrismaTransactionClient) {
+export type ResetTo = "COMPARE" | "RECEIVED";
+
+export async function readRecompare(tx: PrismaTransactionClient, to: ResetTo = "COMPARE") {
   const orders = await tx.customerOrder.findMany({
     where: { OR: [{ status: { in: [...COMPARABLE_STATUSES] } }, { comparedAt: { not: null } }] },
     select: { id: true, reference: true, status: true, customerPoReference: true, sentToInvoicingAt: true, sentToInvoicingById: true, comparedAt: true, comparedById: true, lines: { orderBy: { lineNumber: "asc" }, select: SEND_LINE_SELECT } },
@@ -23,6 +28,7 @@ export async function readRecompare(tx: PrismaTransactionClient) {
   const tripRequest = { approvalRequest: { tripId: { not: null } } };
   const linkedCredit = { OR: [{ sapInvoiceId: { not: null } }, { claimId: { not: null } }] };
 
+  const picking = to === "RECEIVED" ? { orderId: { in: orderIds } } : { id: { in: [] as string[] } };
   const rows = {
     approvalEvents: await tx.approvalEvent.findMany({ where: tripRequest }),
     approvalRequests: await tx.approvalRequest.findMany({ where: { tripId: { not: null } } }),
@@ -50,6 +56,8 @@ export async function readRecompare(tx: PrismaTransactionClient) {
     customerDecisionEvents: await tx.customerDecisionEvent.findMany({ where: { unfulfilledDemand: demandWhere } }),
     lostSaleRecords: await tx.lostSaleRecord.findMany({ where: { unfulfilledDemand: demandWhere } }),
     unfulfilledDemands: await tx.unfulfilledDemand.findMany({ where: demandWhere }),
+    pickingLines: await tx.pickingLine.findMany({ where: { pickingSession: picking } }),
+    pickingSessions: await tx.pickingSession.findMany({ where: picking }),
     invoiceDifferences: await tx.orderLineInvoiceDifference.findMany(),
     sapInvoiceLines: await tx.sapInvoiceLine.findMany(),
     sapInvoices: await tx.sapInvoice.findMany(),
@@ -69,7 +77,7 @@ export async function readRecompare(tx: PrismaTransactionClient) {
 
 export type RecompareRead = Awaited<ReturnType<typeof readRecompare>>;
 
-export async function applyRecompare(tx: PrismaTransactionClient, read: RecompareRead, actorId: string): Promise<void> {
+export async function applyRecompare(tx: PrismaTransactionClient, read: RecompareRead, actorId: string, to: ResetTo = "COMPARE"): Promise<void> {
   const { rows, orders } = read;
   const ids = (list: { id: string }[]) => ({ where: { id: { in: list.map((r) => r.id) } } });
 
@@ -105,6 +113,7 @@ export async function applyRecompare(tx: PrismaTransactionClient, read: Recompar
   await tx.lostSaleRecord.deleteMany(ids(rows.lostSaleRecords));
   await tx.unfulfilledDemand.deleteMany(ids(rows.unfulfilledDemands));
   await tx.orderLineInvoiceDifference.deleteMany();
+  await tx.pickingSession.deleteMany(ids(rows.pickingSessions)); // its lines go with it
 
   await tx.sapInvoiceLine.deleteMany();
   await tx.sapInvoice.deleteMany();
@@ -112,7 +121,11 @@ export async function applyRecompare(tx: PrismaTransactionClient, read: Recompar
   await tx.sapInvoiceImportBatch.deleteMany();
 
   const now = new Date();
-  for (const o of orders) {
+  if (to === "RECEIVED") {
+    const live = orders.filter((o) => o.comparable);
+    await tx.customerOrder.updateMany({ where: { id: { in: live.map((o) => o.id) } }, data: { status: "RECEIVED", sentToInvoicingAt: null, sentToInvoicingById: null, comparedAt: null, comparedById: null } });
+    await tx.orderStatusHistory.createMany({ data: live.filter((o) => o.status !== "RECEIVED").map((o) => ({ orderId: o.id, changedById: actorId, fromStatus: o.status, toStatus: "RECEIVED" as const, notes: "Reset to Received: to be corrected, sent and compared again." })) });
+  } else for (const o of orders) {
     const moved = o.markSent && o.status !== "READY_TO_INVOICE";
     await tx.customerOrder.update({
       where: { id: o.id },
@@ -128,7 +141,7 @@ export async function applyRecompare(tx: PrismaTransactionClient, read: Recompar
   await tx.auditEvent.create({
     data: {
       actorId,
-      action: "ORDERS_RESET_FOR_RECOMPARE",
+      action: to === "RECEIVED" ? "ORDERS_RESET_TO_RECEIVED" : "ORDERS_RESET_FOR_RECOMPARE",
       entityType: "System",
       entityId: "recompare-reset",
       afterData: { removed: countsOf(rows), orders: orders.length },

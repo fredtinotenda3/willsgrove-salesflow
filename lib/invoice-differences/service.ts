@@ -68,7 +68,7 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
           originalProductDescription: true,
           requestedQuantity: true,
           requestedUnitCode: true,
-          product: { select: { sapItemCode: true } },
+          product: { select: { sapItemCode: true, itemName: true } },
           unfulfilledDemands: {
             // The picking shortage only: a shortfall recorded at comparison (M57) is this comparison's own outcome.
             where: { supersededByDemandId: null, source: "PICKING" },
@@ -164,7 +164,8 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
     const input: LineInput = {
       orderLineId: l.id,
       lineNumber: l.lineNumber,
-      description: l.originalProductDescription,
+      // M65: the SAP description, so both sides of the comparison read alike; the customer's wording only without a product.
+      description: l.product?.itemName ?? l.originalProductDescription,
       sapItemCode: l.product?.sapItemCode ?? null,
       unit: l.requestedUnitCode,
       ordered: l.requestedQuantity.toString(),

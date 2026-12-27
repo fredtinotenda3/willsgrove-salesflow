@@ -57,8 +57,8 @@ describe("M63 order lines", () => {
     expect(plan({ customerName: "A Hotel", lines: [line({ unit: "PKT", price: "3.50" })] }).fixes).toEqual([]);
   });
 
-  it("turns KG into packs only when the invoice has the same quantity", () => {
-    expect(plan({ lines: [line({ unit: "KG" })] })).toMatchObject({ fixes: [], ask: [{ why: expect.stringContaining("check the quantity") }] });
+  it("turns KG into packs only when the PO counts packs or the invoice has the same quantity", () => {
+    expect(plan({ lines: [line({ unit: "KG", wording: "APPLES FUJI P/KG" })] })).toMatchObject({ fixes: [], ask: [{ why: expect.stringContaining("check the quantity") }] });
     expect(plan({ lines: [line({ unit: "KG" })], invoiceLines: [inv({ orderLineId: "l1" })] }).fixes).toMatchObject([{ unit: "PKT" }]);
     expect(plan({ lines: [line({ unit: "KG" })], invoiceLines: [inv({ orderLineId: "l1", quantity: "50" })] }).fixes).toEqual([]);
   });
@@ -76,6 +76,6 @@ describe("M63 order lines", () => {
   });
 
   it("leaves a dispatched order without an invoice alone", () => {
-    expect(plan({ dispatched: true, locked: true })).toEqual({ fixes: [], ask: [] });
+    expect(plan({ dispatched: true, locked: true })).toEqual({ fixes: [], kept: 0, ask: [] });
   });
 });

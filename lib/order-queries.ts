@@ -1,12 +1,11 @@
 import { loadOrderProgress, loadSingleOrderProgress } from "@/lib/order-progress";
-import { uncomparedWhere } from "@/lib/invoice-first/compare";
 import { Prisma, OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { computeOrderPricing, describePricingGaps, resolveVatRatePercent } from "@/lib/order-pricing";
 import { loadTaxRatesByCode, resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
 import { loadDispatchAssignmentHistory } from "@/lib/fulfilment/assignment-history-queries";
 import { isOrderView, type OrderView } from "@/lib/order-views";
-import { DISPATCHED_NOT_DELIVERED, orderViewWhere } from "@/lib/order-stage-where";
+import { ORDER_STEP_WHERE, orderViewWhere } from "@/lib/order-stage-where";
 
 export const ORDER_DEFAULT_PAGE_SIZE = 10;
 export const ORDER_MAX_PAGE_SIZE = 100;
@@ -206,16 +205,20 @@ const EXCLUDE_DELIVERED_ORDERS: Prisma.CustomerOrderWhereInput = {
 export async function getOrderStageCounts(includeDemo = false) {
   const demo: Prisma.CustomerOrderWhereInput = includeDemo ? {} : { isDemo: false };
   const count = (where: Prisma.CustomerOrderWhereInput) => prisma.customerOrder.count({ where: { AND: [demo, where] } });
-  const [total, received, awaitingComparison, awaitingAcceptance, dispatched, readyToInvoice, invoiced] = await Promise.all([
+  // The steps are exclusive and complete: received + awaitingComparison + readyToDispatch + dispatched + delivered
+  // + notAccepted + closed = total.
+  const [total, received, awaitingComparison, readyToDispatch, dispatched, delivered, notAccepted, closed, awaitingAcceptance] = await Promise.all([
     count({}),
-    count(orderViewWhere("RECEIVED")),
-    count(uncomparedWhere(includeDemo)),
+    count(ORDER_STEP_WHERE.RECEIVED),
+    count(ORDER_STEP_WHERE.TO_COMPARE),
+    count(ORDER_STEP_WHERE.READY_TO_DISPATCH),
+    count(ORDER_STEP_WHERE.DISPATCHED),
+    count(ORDER_STEP_WHERE.DELIVERED),
+    count(ORDER_STEP_WHERE.NOT_ACCEPTED),
+    count(ORDER_STEP_WHERE.CLOSED),
     count({ status: "AWAITING_ACCEPTANCE" }),
-    count(DISPATCHED_NOT_DELIVERED),
-    count(orderViewWhere("READY_TO_INVOICE")),
-    count(orderViewWhere("INVOICED")),
   ]);
-  return { total, received, awaitingComparison, awaitingAcceptance, dispatched, readyToInvoice, invoiced };
+  return { total, received, awaitingComparison, readyToDispatch, dispatched, delivered, notAccepted, closed, awaitingAcceptance };
 }
 
 /** For each order, the time of the latest status-history entry into its current status (absent when none recorded). */
@@ -270,8 +273,8 @@ export async function listOrders(query: OrderListQuery) {
   ]);
 
   const taxRates = await loadTaxRatesByCode(rows.flatMap((order) => order.lines.map((line) => line.product?.vatCode)));
-  // Invoice progress is only meaningful (and only loaded) for READY_TO_INVOICE orders -- one batched read, never per order.
-  const progress = await loadOrderProgress(rows.filter((order) => order.status === "READY_TO_INVOICE").map((order) => order.id));
+  // Invoice progress, in one batched read, never per order. M65: received orders too, because an invoice may already be in.
+  const progress = await loadOrderProgress(rows.filter((order) => order.status !== "CANCELLED" && order.status !== "REJECTED").map((order) => order.id));
   // Milestone 45: when each order entered its current stored status (Orders list "in stage" age). One batched read
   // for this page only; the newest matching history row wins.
   const statusSince = await loadStatusSince(rows.map((order) => ({ id: order.id, status: order.status })));
@@ -298,6 +301,7 @@ export async function listOrders(query: OrderListQuery) {
         dispatchStatuses: order.dispatchRecords.map((d) => d.status),
         invoiceState: progress.get(order.id)?.invoiceState ?? ("NONE" as const),
         completed: progress.get(order.id)?.completed ?? false,
+        hasInvoice: progress.get(order.id)?.hasInvoice ?? false,
         sentToInvoicing: progress.get(order.id)?.sentToInvoicing ?? false,
         compared: progress.get(order.id)?.compared ?? false,
         statusSince: statusSince.get(order.id) ?? null,
@@ -564,6 +568,7 @@ export async function getOrderById(id: string) {
     dispatchStatuses: order.dispatchRecords.map((d) => d.status),
     invoiceState: orderProgress.invoiceState,
     completed: orderProgress.completed,
+    hasInvoice: orderProgress.hasInvoice,
     sentToInvoicing: orderProgress.sentToInvoicing,
     compared: orderProgress.compared,
     sentToInvoicingAt: order.sentToInvoicingAt?.toISOString() ?? null,

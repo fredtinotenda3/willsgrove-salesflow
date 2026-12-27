@@ -77,7 +77,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Fulfil",
     items: [
       // M57/M58: comparison with the SAP invoice replaces picking; /fulfilment now redirects here.
-      { name: "Waiting for comparison", href: "/invoicing", icon: "Scale" },
+      { name: "To compare", href: "/invoicing", icon: "Scale" },
       { name: "Stock in hand", href: "/stock", icon: "Warehouse" },
       { name: "Products", href: "/products", icon: "Package" },
       { name: "Catalogue health", href: "/catalogue/health", icon: "Activity" },

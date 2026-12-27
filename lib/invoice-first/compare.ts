@@ -1,4 +1,5 @@
 import "server-only";
+import { ORDER_STEP_WHERE } from "@/lib/order-stage-where";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
@@ -22,7 +23,7 @@ import { BLOCKING_LINE_STATUSES, COMPARABLE_STATUSES, LOST_SALE_REASONS } from "
 type Actor = { id: string; role: string };
 type Fail = { ok: false; status: number; message: string };
 
-export type QueueStage = "READY_TO_COMPARE" | "WAITING_FOR_INVOICE" | "NOT_SENT";
+export type QueueStage = "READY_TO_COMPARE" | "WAITING_FOR_INVOICE";
 
 export type QueueRow = {
   orderId: string;
@@ -46,11 +47,14 @@ export type ComparisonQueue = { rows: QueueRow[]; total: number; truncated: bool
 
 const QUEUE_LIMIT = 300;
 const ATTENTION_LIMIT = 60;
-const STAGE_ORDER: Record<QueueStage, number> = { READY_TO_COMPARE: 0, WAITING_FOR_INVOICE: 1, NOT_SENT: 2 };
+const STAGE_ORDER: Record<QueueStage, number> = { READY_TO_COMPARE: 0, WAITING_FOR_INVOICE: 1 };
 
-/** M58: one definition of "waiting for comparison", used by the queue and every card that counts it. */
-export function uncomparedWhere(includeDemo = false) {
-  return { status: { in: [...COMPARABLE_STATUSES] }, comparedAt: null, ...(includeDemo ? {} : { isDemo: false }) };
+/**
+ * One definition of "to compare", used by the queue and every card that counts it. M65: an order joins it when it is
+ * sent to invoicing or when its SAP invoice comes in; until then it is Received, and only there.
+ */
+export function uncomparedWhere(includeDemo = false): Prisma.CustomerOrderWhereInput {
+  return { AND: [ORDER_STEP_WHERE.TO_COMPARE, ...(includeDemo ? [] : [{ isDemo: false }])] };
 }
 
 export async function countAwaitingComparison(includeDemo = false): Promise<number> {
@@ -69,8 +73,6 @@ export async function listComparisonQueue(includeDemo = false): Promise<Comparis
         reference: true,
         customerPoReference: true,
         requestedDeliveryDate: true,
-        sentToInvoicingAt: true,
-        status: true,
         currency: true,
         isDemo: true,
         customer: { select: { name: true } },
@@ -95,8 +97,6 @@ export async function listComparisonQueue(includeDemo = false): Promise<Comparis
       if (price === null) unpricedLines += 1;
       else value = value.plus(price.times(l.requestedQuantity));
     }
-    // "Sent" includes orders that reached invoicing through picking before M57.
-    const sent = o.sentToInvoicingAt !== null || o.status === "READY_TO_INVOICE";
     return {
       orderId: o.id,
       reference: o.reference,
@@ -109,7 +109,7 @@ export async function listComparisonQueue(includeDemo = false): Promise<Comparis
       orderedValue: value.toFixed(2),
       unpricedLines,
       invoiceNumbers,
-      stage: invoiceNumbers.length > 0 ? "READY_TO_COMPARE" : sent ? "WAITING_FOR_INVOICE" : "NOT_SENT",
+      stage: invoiceNumbers.length > 0 ? "READY_TO_COMPARE" : "WAITING_FOR_INVOICE",
       needsAttention: null,
     };
   });

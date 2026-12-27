@@ -5,7 +5,7 @@ import { getEffectiveOrderStatus, getOrderNextActions, type EffectiveOrderStatus
  * been in its CURRENT stage, and the one next step that moves it on. Pure and client-safe.
  *
  * Stage age is measured only from a timestamp that really marks the start of the displayed stage:
- *   Received / Picking / Ready to invoice  the latest status-history entry INTO that stored status
+ *   Received / Picking / Waiting for SAP invoice  the latest status-history entry INTO that stored status
  *                                          (Received falls back to the order's creation: every order starts there)
  *   Dispatched                             the latest departure of a dispatch still on the road
  *   Invoiced, Partially invoiced, Delivered, Completed, Cancelled, Rejected, Draft
@@ -27,7 +27,7 @@ export type OrderRowNextStep = { label: string; href: string };
 export type StageAge = { since: string; hours: number; text: string } | null;
 
 // "Waiting for SAP invoice" starts when the order entered READY_TO_INVOICE, which is the moment it was sent (M57).
-const TIMED_STAGES = new Set(["Received", "Picking", "Ready to Invoice", "Waiting for SAP invoice", "Dispatched"]);
+const TIMED_STAGES = new Set(["Received", "Picking", "Waiting for SAP invoice", "Dispatched"]);
 
 export function orderStageAge(input: OrderRowInput, now: Date): StageAge {
   const { label } = getEffectiveOrderStatus(input);
@@ -59,6 +59,7 @@ export function orderRowNextStep(input: OrderRowInput): OrderRowNextStep | null 
     case "PENDING_VERIFICATION":
     case "READY_FOR_APPROVAL":
     case "APPROVED":
+      if (getOrderNextActions(input)[0]?.key === "COMPARE") return { label: "Compare with invoice", href: `/invoicing/${input.id}` };
       // M57: picking is replaced by sending the order to invoicing (warehouse form + SAP handover), done on the order page.
       return { label: "Send to invoicing", href: `/orders/${input.id}` };
     case "PICKING":

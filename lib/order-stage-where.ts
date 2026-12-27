@@ -25,27 +25,55 @@ export const DISPATCHED_NOT_DELIVERED: Prisma.CustomerOrderWhereInput = {
   AND: [LEFT_WAREHOUSE, { NOT: FULLY_DELIVERED }],
 };
 
-/** Picking page. */
+/** Orders left in picking from before Milestone 58. */
 export const IN_PICKING: Prisma.CustomerOrderWhereInput = { status: "PICKING" };
 
-// Milestone 51: line-level (an invoice line matched to this order), like order progress and dispatch.
+// A live invoice belongs to the order it was verified against, and to every order one of its lines is matched to.
+const LIVE = { some: { isCancelledOrReversed: false } } as const;
 const HAS_LIVE_INVOICE: Prisma.CustomerOrderWhereInput = {
-  matchedSapInvoiceLines: { some: { sapInvoice: { isCancelledOrReversed: false } } },
+  OR: [{ assignedSapInvoices: LIVE }, { matchedSapInvoiceLines: { some: { sapInvoice: { isCancelledOrReversed: false } } } }],
 };
 
-const ORDERS_PAGE_STATUSES = ["AWAITING_ACCEPTANCE", "DRAFT", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "READY_TO_INVOICE"] as const;
+const CLOSED: Prisma.CustomerOrderWhereInput = { status: { in: ["CANCELLED", "REJECTED"] } };
+const NOT_ACCEPTED: Prisma.CustomerOrderWhereInput = { status: { in: ["AWAITING_ACCEPTANCE", "DRAFT"] } };
+const ACTIVE: Prisma.CustomerOrderWhereInput = { NOT: { OR: [CLOSED, NOT_ACCEPTED] } };
+const IN_WAREHOUSE: Prisma.CustomerOrderWhereInput = { NOT: LEFT_WAREHOUSE };
+const AT_INVOICING: Prisma.CustomerOrderWhereInput = { OR: [{ status: "READY_TO_INVOICE" }, HAS_LIVE_INVOICE] };
 
-/** Orders page views: intake -> approval -> picked/invoiced, until the order leaves the warehouse. */
+/**
+ * Milestone 65 -- the one sequence every accepted order follows. The steps never overlap and leave nothing out, so
+ * the cards add up to the total:
+ *   RECEIVED           recorded; correct it, print and send it to invoicing
+ *   TO_COMPARE         sent to invoicing (or its SAP invoice is already in), not compared yet
+ *   READY_TO_DISPATCH  compared with its SAP invoice, still here
+ *   DISPATCHED         out for delivery
+ *   DELIVERED          every dispatch delivered
+ * Outside the sequence: portal orders not accepted (NOT_ACCEPTED) and cancelled or rejected ones (CLOSED).
+ */
+export const ORDER_STEP_WHERE = {
+  RECEIVED: { AND: [ACTIVE, IN_WAREHOUSE, { comparedAt: null }, { NOT: AT_INVOICING }] },
+  TO_COMPARE: { AND: [ACTIVE, IN_WAREHOUSE, { comparedAt: null }, AT_INVOICING] },
+  READY_TO_DISPATCH: { AND: [ACTIVE, IN_WAREHOUSE, { comparedAt: { not: null } }] },
+  DISPATCHED: { AND: [ACTIVE, DISPATCHED_NOT_DELIVERED] },
+  DELIVERED: { AND: [ACTIVE, FULLY_DELIVERED] },
+  NOT_ACCEPTED,
+  CLOSED,
+} satisfies Record<string, Prisma.CustomerOrderWhereInput>;
+
+/** Orders page views. */
 export function orderViewWhere(view: OrderView): Prisma.CustomerOrderWhereInput {
-  const inWarehouse: Prisma.CustomerOrderWhereInput = { NOT: LEFT_WAREHOUSE };
   switch (view) {
+    case "ALL":
+      return {};
     case "OPEN":
-      return { AND: [inWarehouse, { status: { in: [...ORDERS_PAGE_STATUSES] } }] };
-    case "READY_TO_INVOICE":
-      return { AND: [inWarehouse, { status: "READY_TO_INVOICE" }, { NOT: HAS_LIVE_INVOICE }] };
-    case "INVOICED":
-      return { AND: [inWarehouse, { status: "READY_TO_INVOICE" }, HAS_LIVE_INVOICE] };
+      return { AND: [IN_WAREHOUSE, { NOT: CLOSED }] };
+    case "RECEIVED":
+      return ORDER_STEP_WHERE.RECEIVED;
+    case "TO_COMPARE":
+      return ORDER_STEP_WHERE.TO_COMPARE;
+    case "READY_TO_DISPATCH":
+      return ORDER_STEP_WHERE.READY_TO_DISPATCH;
     default:
-      return { AND: [inWarehouse, { status: view }] };
+      return { AND: [IN_WAREHOUSE, { status: view }] };
   }
 }

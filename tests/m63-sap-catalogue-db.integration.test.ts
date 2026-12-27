@@ -113,9 +113,10 @@ describe.skipIf(!RUN)("M63 SAP catalogue", () => {
     const cat = buildCatalogue((await s.loadInvoiceEvidence()).filter((e) => e.code.startsWith(TAG)));
     expect(cat.products.map((p) => [p.code, p.unit])).toEqual([[code("F"), "PKT"], [code("O"), "KG"], [code("P"), "PKT"]]);
     const before = await prisma.auditEvent.count({ where: { actorId: ids.admin } });
+    const ctx = await s.loadOrderContext(cat);
     const products = await s.planProducts(cat);
     const prices = await s.planPrices(cat, `${TAG}-USD`);
-    const orders = (await s.planOrders(cat)).filter((o) => o.id === ids.order);
+    const orders = (await s.planOrders(cat, ctx)).filter((o) => o.id === ids.order);
     expect(products.map((p) => [p.product.code, p.name, p.unit])).toEqual([[code("F"), null, "PKT"], [code("P"), "Pears Packman 1.5Kg Pkt", null]]);
     expect(prices.changes.map((c) => [c.row.code, c.old, c.unlinkFrom])).toEqual([[code("F"), "2.5", null], [code("O"), null, null], [code("P"), "2.5", "Apples Fuji 1.5Kg"]]);
     expect(orders[0]!.ask).toEqual([]);
@@ -123,7 +124,7 @@ describe.skipIf(!RUN)("M63 SAP catalogue", () => {
 
     await s.applyProducts(products, ids.admin);
     expect(await s.applyPrices(prices, ids.admin)).toEqual({ done: 3, failed: [] });
-    expect(await s.applyOrders(orders, cat, ids.admin)).toEqual({ orders: 1, lines: 2, matched: 1, failed: [] });
+    expect(await s.applyOrders(orders, cat, await s.loadOrderContext(cat), ids.admin)).toEqual({ orders: 1, lines: 2, matched: 1, failed: [] });
 
     const entries = await prisma.priceListEntry.findMany({ where: { priceListId: ids.list, productId: product.F }, orderBy: { validFrom: "asc" } });
     expect(entries.map((e) => [e.unitPrice.toFixed(2), e.validTo !== null])).toEqual([["2.50", true], ["2.75", false]]); // the old price stays on record
@@ -140,7 +141,7 @@ describe.skipIf(!RUN)("M63 SAP catalogue", () => {
     expect(await confirmComparison(ids.order, admin)).toMatchObject({ ok: true, lostSaleLines: 0 });
     expect(await s.planProducts(cat)).toEqual([]);
     expect((await s.planPrices(cat, `${TAG}-USD`)).changes).toEqual([]);
-    expect((await s.planOrders(cat)).find((o) => o.id === ids.order)!.fixes).toEqual([]);
+    expect((await s.planOrders(cat, ctx)).find((o) => o.id === ids.order)!.fixes).toEqual([]);
   });
 
   it("M64: prices resolve with no customer or no assigned list only while there is one active list", async () => {

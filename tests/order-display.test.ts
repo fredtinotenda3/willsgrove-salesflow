@@ -17,14 +17,14 @@ describe("getEffectiveOrderStatus", () => {
     }
   });
 
-  it("stays 'Ready to Invoice' when no dispatch has been created yet", () => {
+  it("stays 'Waiting for SAP invoice' when no dispatch has been created yet", () => {
     const result = getEffectiveOrderStatus({ status: "READY_TO_INVOICE", dispatchStatuses: [] });
-    expect(result.label).toBe("Ready to Invoice");
+    expect(result.label).toBe("Waiting for SAP invoice");
   });
 
-  it("stays 'Ready to Invoice' when every dispatch is still PLANNED (not yet departed)", () => {
+  it("stays 'Waiting for SAP invoice' when every dispatch is still PLANNED (not yet departed)", () => {
     const result = getEffectiveOrderStatus({ status: "READY_TO_INVOICE", dispatchStatuses: ["PLANNED", "PLANNED"] });
-    expect(result.label).toBe("Ready to Invoice");
+    expect(result.label).toBe("Waiting for SAP invoice");
   });
 
   it("becomes 'Delivered' once every non-cancelled dispatch is DELIVERED", () => {
@@ -173,7 +173,7 @@ describe("invoice-aware effective status and next actions", () => {
   const base = { status: "READY_TO_INVOICE" as const, dispatchStatuses: [] as string[] };
 
   it("walks Ready to Invoice > Partially Invoiced > Invoiced > Dispatched > Delivered > Completed", () => {
-    expect(getEffectiveOrderStatus({ ...base, invoiceState: "NONE" }).label).toBe("Ready to Invoice");
+    expect(getEffectiveOrderStatus({ ...base, invoiceState: "NONE" }).label).toBe("Waiting for SAP invoice");
     expect(getEffectiveOrderStatus({ ...base, invoiceState: "PARTIAL" }).label).toBe("Partially Invoiced");
     expect(getEffectiveOrderStatus({ ...base, invoiceState: "FULL" }).label).toBe("Invoiced");
     expect(getEffectiveOrderStatus({ ...base, invoiceState: "FULL", dispatchStatuses: ["DEPARTED"] }).label).toBe("Dispatched");

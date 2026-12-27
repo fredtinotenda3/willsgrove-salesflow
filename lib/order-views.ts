@@ -1,48 +1,43 @@
 /**
- * Where an order lives in the app, by stage (client-safe constants).
+ * Orders page views (client-safe constants). Milestone 65: the tabs are the steps an order passes through, in order,
+ * and each order is in exactly one step (lib/order-stage-where.ts ORDER_STEP_WHERE):
  *
- *   Orders page    intake -> approval -> picked/invoiced, until it leaves the warehouse
- *   Picking page   status PICKING only
- *   Dispatch page  out for delivery (a dispatch has DEPARTED, not yet all delivered)
- *   Delivered      every live dispatch delivered (Delivered Orders page)
+ *   Received -> To compare -> Ready to dispatch -> Out for delivery -> Delivered
  *
- * The Orders page tabs below are "views" over that first stage. "Dispatched"
- * and "Picking" are not tabs here -- those orders are on their own pages; the
- * summary cards link there.
+ * Orders out for delivery and delivered ones have their own pages; the cards link there.
  */
 export const ORDER_VIEWS = [
   "OPEN",
+  "ALL",
   "AWAITING_ACCEPTANCE",
   "RECEIVED",
+  "TO_COMPARE",
+  "READY_TO_DISPATCH",
   "PENDING_VERIFICATION",
   "READY_FOR_APPROVAL",
   "APPROVED",
-  "READY_TO_INVOICE",
-  "INVOICED",
   "REJECTED",
   "CANCELLED",
 ] as const;
 
 /**
- * The tabs the Orders page shows: only the stages orders actually pass through.
- * PENDING_VERIFICATION, READY_FOR_APPROVAL, APPROVED and REJECTED stay valid
- * views (links and the API still accept them) but nothing in the app moves an
- * order into those states today, so they are not offered as tabs.
+ * The tabs shown. PENDING_VERIFICATION, READY_FOR_APPROVAL, APPROVED and REJECTED stay valid views for links and the
+ * API, but nothing in the app moves an order into those states today.
  */
-// Milestone 54: portal orders waiting for staff get their own tab, right after "All open".
-export const ORDER_TABS = ["OPEN", "AWAITING_ACCEPTANCE", "RECEIVED", "READY_TO_INVOICE", "INVOICED", "CANCELLED"] as const satisfies readonly (typeof ORDER_VIEWS)[number][];
+export const ORDER_TABS = ["OPEN", "AWAITING_ACCEPTANCE", "RECEIVED", "TO_COMPARE", "READY_TO_DISPATCH", "CANCELLED", "ALL"] as const satisfies readonly (typeof ORDER_VIEWS)[number][];
 
 export type OrderView = (typeof ORDER_VIEWS)[number];
 
 export const ORDER_VIEW_LABELS: Record<OrderView, string> = {
   OPEN: "All open",
+  ALL: "Every order",
   AWAITING_ACCEPTANCE: "Awaiting acceptance (portal)",
   RECEIVED: "Received",
+  TO_COMPARE: "To compare",
+  READY_TO_DISPATCH: "Ready to dispatch",
   PENDING_VERIFICATION: "Pending Verification",
   READY_FOR_APPROVAL: "Ready for Approval",
   APPROVED: "Approved",
-  READY_TO_INVOICE: "Ready to Invoice",
-  INVOICED: "Invoiced – awaiting dispatch",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",
 };

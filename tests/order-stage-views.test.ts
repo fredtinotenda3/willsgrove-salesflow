@@ -2,23 +2,24 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 import { pageWindow } from "@/lib/pagination-window";
-import { DISPATCHED_NOT_DELIVERED, IN_PICKING, LEFT_WAREHOUSE, orderViewWhere } from "@/lib/order-stage-where";
+import { getEffectiveOrderStatus, getOrderNextActions } from "@/lib/order-display";
+import { DISPATCHED_NOT_DELIVERED, IN_PICKING, LEFT_WAREHOUSE, ORDER_STEP_WHERE, orderViewWhere } from "@/lib/order-stage-where";
 import { ORDER_VIEWS, ORDER_TABS, isOrderView } from "@/lib/order-views";
 import { parseOrderListQuery, ORDER_DEFAULT_PAGE_SIZE } from "@/lib/order-queries";
 
 describe("order stage views", () => {
-  it("keeps picking and dispatched orders off the Orders page", () => {
+  it("shows each step's orders with the condition its card counts", () => {
     expect(ORDER_VIEWS).not.toContain("PICKING");
-    for (const view of ORDER_VIEWS) {
-      const where = orderViewWhere(view);
-      expect(where.AND).toEqual(expect.arrayContaining([{ NOT: LEFT_WAREHOUSE }]));
-      expect(JSON.stringify(where)).not.toContain('"PICKING"');
-    }
+    for (const step of ["RECEIVED", "TO_COMPARE", "READY_TO_DISPATCH"] as const) expect(orderViewWhere(step)).toBe(ORDER_STEP_WHERE[step]);
+    expect(orderViewWhere("ALL")).toEqual({});
+    for (const view of ORDER_VIEWS) if (view !== "ALL") expect(JSON.stringify(orderViewWhere(view))).toContain(JSON.stringify({ NOT: LEFT_WAREHOUSE }));
   });
 
-  it("splits Ready to Invoice from Invoiced by a live invoice line matched to the order (M51: line-level)", () => {
-    expect(JSON.stringify(orderViewWhere("READY_TO_INVOICE"))).toContain('"NOT":{"matchedSapInvoiceLines":{"some":{"sapInvoice":{"isCancelledOrReversed":false}}}}');
-    expect(JSON.stringify(orderViewWhere("INVOICED"))).toContain('{"matchedSapInvoiceLines":{"some":{"sapInvoice":{"isCancelledOrReversed":false}}}}');
+  it("moves a received order to comparison as soon as its invoice is in, without being sent first", () => {
+    const base = { status: "RECEIVED", dispatchStatuses: [] };
+    expect(getEffectiveOrderStatus(base).label).toBe("Received");
+    expect(getEffectiveOrderStatus({ ...base, hasInvoice: true }).label).toBe("Waiting for comparison");
+    expect(getOrderNextActions({ ...base, hasInvoice: true }).map((a) => a.key)).toEqual(["COMPARE"]);
   });
 
   it("Picking page is PICKING status only; Dispatch page is left-warehouse and not fully delivered", () => {
@@ -48,7 +49,7 @@ describe("pageWindow", () => {
 
 describe("Orders page tabs", () => {
   it("offer only stages orders pass through, all of which are valid views", () => {
-    expect([...ORDER_TABS]).toEqual(["OPEN", "AWAITING_ACCEPTANCE", "RECEIVED", "READY_TO_INVOICE", "INVOICED", "CANCELLED"]);
+    expect([...ORDER_TABS]).toEqual(["OPEN", "AWAITING_ACCEPTANCE", "RECEIVED", "TO_COMPARE", "READY_TO_DISPATCH", "CANCELLED", "ALL"]);
     for (const tab of ORDER_TABS) expect(ORDER_VIEWS).toContain(tab);
   });
 });

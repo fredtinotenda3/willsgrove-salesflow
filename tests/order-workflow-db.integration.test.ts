@@ -132,7 +132,7 @@ describe.skipIf(!RUN)("Order workflow + claims + lost sales (PostgreSQL)", () =>
 
     const order = await makeReadyOrder(["10", "10"]);
     const [l1, l2] = order.lines;
-    expect(await statusOf(order.id)).toBe("Ready to Invoice");
+    expect(await statusOf(order.id)).toBe("Waiting for SAP invoice");
 
     // Nothing is dispatchable before it is invoiced.
     let fulfilment = await getOrderFulfilmentStatus(order.id);

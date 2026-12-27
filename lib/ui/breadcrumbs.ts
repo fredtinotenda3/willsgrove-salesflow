@@ -16,7 +16,7 @@ export const CRUMB_LINKS: Record<string, string> = {
   Customers: "/customers",
   Products: "/products",
   Picking: "/fulfilment",
-  "Waiting for comparison": "/invoicing",
+  "To compare": "/invoicing",
   "Dispatch and delivery": "/deliveries",
   Trips: "/trips",
   "Order vs invoice": "/insights",

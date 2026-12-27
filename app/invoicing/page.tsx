@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Clock, Send } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { Trail } from "@/components/system/trail";
 import { XL } from "@/app/components/excel-table";
@@ -12,8 +12,8 @@ import Sidebar from "../components/sidebar";
 import { ComparedOrders, ConfirmReady } from "./bulk-actions";
 
 /**
- * M57/M58 -- every order not yet compared with its SAP invoice, in one sheet: ready to compare first, then waiting
- * for the invoice, then not yet sent to invoicing; earliest delivery date first inside each. A confirmed order moves
+ * M57/M58/M65 -- every order sent to invoicing (or whose SAP invoice is already in) and not yet compared: ready to
+ * compare first, then waiting for the invoice; earliest delivery date first inside each. A confirmed order moves
  * to Ready to dispatch.
  */
 export const instant = false;
@@ -26,7 +26,6 @@ const primary = "inline-flex whitespace-nowrap rounded-lg bg-[#173D2E] px-3 py-1
 const secondary = "inline-flex whitespace-nowrap rounded-lg border border-[#C9D5C3] px-3 py-1.5 text-[11px] font-semibold text-[#173D2E] hover:bg-[#F7FAF4]";
 
 function Stage({ r }: { r: QueueRow }) {
-  if (r.stage === "NOT_SENT") return <span className="inline-flex items-center gap-1 font-semibold text-gray-700"><Send size={12} aria-hidden /> Not sent to invoicing</span>;
   if (r.stage === "WAITING_FOR_INVOICE") return <span className="inline-flex items-center gap-1 font-semibold text-sky-800"><Clock size={12} aria-hidden /> Waiting for SAP invoice</span>;
   return (
     <>
@@ -63,13 +62,13 @@ export default async function InvoicingPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-4 pl-20 sm:px-8 md:pl-8">
           <div>
-            <Trail parts={["Fulfil", "Waiting for comparison"]} />
-            <h2 className="mt-1 text-lg font-bold text-[#17251E]">Waiting for comparison</h2>
+            <Trail parts={["Fulfil", "To compare"]} />
+            <h2 className="mt-1 text-lg font-bold text-[#17251E]">To compare</h2>
           </div>
           {data ? <p className="text-sm font-bold text-[#17251E]">{data.total} order{data.total === 1 ? "" : "s"}</p> : null}
         </header>
         <div className="space-y-3 p-4 sm:p-6">
-          <p className="text-xs"><Link href="/invoice-reconciliation/uploads" className="font-semibold text-[#173D2E] underline">Upload SAP invoices (one or many)</Link></p>
+          <p className="text-xs"><Link href="/invoice-reconciliation/uploads" className="font-semibold text-[#173D2E] underline">Upload SAP invoices (one or many)</Link>. A received order moves here when it is sent to invoicing, or as soon as its invoice is verified. <Link href="/orders?view=RECEIVED" className="font-semibold text-[#173D2E] underline">See received orders</Link></p>
           {canConfirm ? <ConfirmReady orders={ready} /> : null}
           {!data ? (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">This list could not be loaded. Try again.</p>
@@ -111,13 +110,8 @@ export default async function InvoicingPage() {
                       <td className={`${cell} text-center`}>
                         {r.stage === "READY_TO_COMPARE" ? (
                           <Link href={`/invoicing/${r.orderId}`} className={primary}>Compare</Link>
-                        ) : r.stage === "WAITING_FOR_INVOICE" ? (
-                          <Link href={`/invoice-reconciliation/uploads?orderId=${r.orderId}`} className={secondary}>Upload SAP invoice</Link>
                         ) : (
-                          <span className="inline-flex flex-wrap justify-center gap-1">
-                            <Link href={`/orders/${r.orderId}`} className={secondary}>Send to invoicing</Link>
-                            <Link href={`/invoice-reconciliation/uploads?orderId=${r.orderId}`} className={secondary}>Upload invoice</Link>
-                          </span>
+                          <Link href={`/invoice-reconciliation/uploads?orderId=${r.orderId}`} className={secondary}>Upload SAP invoice</Link>
                         )}
                       </td>
                     </tr>

@@ -2,7 +2,7 @@ import { Trail } from "@/components/system/trail";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { type ActionQueueItem, type ActionQueueSeverity, type OperationalDashboard } from "@/lib/reporting/operational-dashboard";
+import { type ActionQueueItem, type ActionQueueSeverity } from "@/lib/reporting/operational-dashboard";
 import { getDecisionDashboard, type DashboardKpi } from "@/lib/reporting/decision-dashboard";
 import { EarnedVsLostChart } from "@/components/charts/earned-vs-lost";
 import { ChartInsight } from "@/components/charts/chart-insight";
@@ -120,13 +120,13 @@ function KpiCard({ kpi }: { kpi: DashboardKpi }) {
   );
 }
 
-const PIPELINE_STAGES: { key: keyof OperationalDashboard["snapshot"]; name: string; color: string }[] = [
-  { key: "ordersReceived", name: "Received", color: "bg-blue-500" },
-  { key: "ordersAwaitingApproval", name: "Awaiting Approval", color: "bg-amber-500" },
-  { key: "ordersApproved", name: "Approved", color: "bg-indigo-500" },
-  { key: "ordersAwaitingComparison", name: "Waiting for comparison", color: "bg-purple-500" },
-  { key: "ordersDispatched", name: "Dispatched", color: "bg-orange-500" },
-  { key: "ordersDelivered", name: "Delivered", color: "bg-green-500" },
+// M65: the same steps, counted the same way, as the cards on the Orders page. Each order is in exactly one.
+const PIPELINE_STAGES: { key: "received" | "awaitingComparison" | "readyToDispatch" | "dispatched" | "delivered"; name: string; color: string }[] = [
+  { key: "received", name: "1. Received", color: "bg-blue-500" },
+  { key: "awaitingComparison", name: "2. To compare", color: "bg-purple-500" },
+  { key: "readyToDispatch", name: "3. Ready to dispatch", color: "bg-emerald-500" },
+  { key: "dispatched", name: "4. Out for delivery", color: "bg-orange-500" },
+  { key: "delivered", name: "5. Delivered", color: "bg-green-600" },
 ];
 
 const SEVERITY_STYLES: Record<ActionQueueSeverity, { icon: typeof AlertTriangle; color: string }> = {
@@ -253,7 +253,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   // comment for why).
   const isManagement = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
   const visibleKpis: DashboardKpi[] = dashboard.kpis.filter((kpi) => (kpi.visibility === "all" || isManagement) && kpi.id !== "pickingAvailabilityRate");
-  const pipelineMax = Math.max(1, ...PIPELINE_STAGES.map((stage) => dashboard.snapshot[stage.key]));
+  const pipelineMax = Math.max(1, ...PIPELINE_STAGES.map((stage) => stageCounts[stage.key]));
 
   return (
     <div className="min-h-screen bg-[#F7F8F6]">
@@ -420,7 +420,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               <div className="mt-7 space-y-5">
 
                 {PIPELINE_STAGES.map((stage) => {
-                  const count = dashboard.snapshot[stage.key];
+                  const count = stageCounts[stage.key];
                   const width = `${Math.max(4, Math.round((count / pipelineMax) * 100))}%`;
 
                   return (

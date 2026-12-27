@@ -2,6 +2,7 @@ import { toCsv } from "@/lib/admin/csv";
 import { costUnitMatches } from "@/lib/costs/line-cost-math";
 import { parseCsvRecords, stripBom } from "@/lib/csv-parser";
 import { normalizePrice, pricesEqual, validateUnitPrice } from "@/lib/pricing/price-core";
+import { quantityIsInUnit, type LineMatch } from "./line-match";
 import { packSizesEqual, parsePackSize, sellingUnitFromName } from "@/lib/po-parse/units";
 
 /**
@@ -159,7 +160,7 @@ export function parseCatalogue(productsText: string, pricesText: string): Catalo
 // ---------------------------------------------------------------------------------------------------------------
 // Order lines
 
-export type FixLine = { id: string; lineNumber: number; wording: string; code: string | null; quantity: string; unit: string; price: string | null; customerPrice: string | null };
+export type FixLine = { id: string; lineNumber: number; wording: string; code: string | null; quantity: string; unit: string; price: string | null; customerPrice: string | null; /** What the PO wording says about the product (M65). */ match?: LineMatch; /** The code is on the line but the product itself is not linked. */ unlinked?: boolean };
 export type FixInvoiceLine = { id: string; invoice: string; orderLineId: string | null; settled: boolean; code: string; description: string; quantity: string; unit: string | null; price: string | null };
 export type FixOrder = {
   /** Compared, dispatched or delivered: the product on a line is no longer changed. */
@@ -172,7 +173,8 @@ export type FixOrder = {
   invoiceLines: FixInvoiceLine[];
 };
 export type LineFix = { lineId: string; lineNumber: number; wording: string; code: string; relinkFrom: string | null; unit: string | null; price: string | null; oldUnit: string; oldPrice: string | null; proof: string; invoiceLineId: string | null };
-export type OrderFix = { fixes: LineFix[]; ask: { lineNumber: number; wording: string; why: string }[] };
+/** kept: lines of a customer with their own prices, where the order's price differs from the shared list and stays. */
+export type OrderFix = { fixes: LineFix[]; kept: number; ask: { lineNumber: number; wording: string; why: string }[] };
 
 const NOISE = new Set(["PUNNET", "PACK", "PACKET", "POCKET", "LOOSE", "LOCAL", "FRESH", "GENERIC", "LARGE", "SMALL", "MEDIUM", "BABY", "GREEN", "YELLOW", "WHITE", "BLACK", "BROWN", "WASHED", "MIXED", "ECONO", "EACH", "SATCHET", "SACHET", "HEAD", "HEADS", "BUNCH", "TRAY", "IMPORTED", "SWEET", "BUTTON", "ENGLISH"]);
 const stems = (s: string) => new Set(s.toUpperCase().split(/[^A-Z]+/).filter((w) => w.length >= 4 && !NOISE.has(w)).map((w) => w.replace(/IES$/, "Y").replace(/(OES|ES|S)$/, "").slice(0, 6)));
@@ -185,13 +187,16 @@ function couldBeSame(wording: string, description: string): boolean {
 
 const eq = (a: string, b: string) => Number(a) === Number(b);
 
+/** The product list and this customer's price for every other product, as SalesFlow holds them now (M65). */
+export type SystemCatalogue = { product: (code: string) => { description: string; unit: string } | undefined; price: (code: string) => { price: string; own: boolean } | undefined };
+
 /**
  * What to correct on one order. An invoice line of this order is proof. Without one, only the unit's name and the
  * customer's SAP price are brought into line, and a price that is far off is listed: it usually means the line points
  * at the wrong product. The customer's own wording and quantity never change.
  */
-export function planOrderFix(order: FixOrder, cat: { products: ReadonlyMap<string, CatalogueProduct>; prices: ReadonlyMap<string, CataloguePrice> }): OrderFix {
-  const out: OrderFix = { fixes: [], ask: [] };
+export function planOrderFix(order: FixOrder, cat: { products: ReadonlyMap<string, CatalogueProduct>; prices: ReadonlyMap<string, CataloguePrice> }, system?: SystemCatalogue): OrderFix {
+  const out: OrderFix = { fixes: [], kept: 0, ask: [] };
   const proofBy = new Map<string, FixInvoiceLine[]>();
   for (const i of order.invoiceLines) if (i.orderLineId) proofBy.set(i.orderLineId, [...(proofBy.get(i.orderLineId) ?? []), i]);
 
@@ -214,13 +219,19 @@ export function planOrderFix(order: FixOrder, cat: { products: ReadonlyMap<strin
     const ask = (why: string) => void out.ask.push({ lineNumber: l.lineNumber, wording: l.wording, why });
     if (proof.length === 0 && order.invoiceLines.length > 0) {
       const near = order.locked ? [] : openInvoice.filter((i) => ![...paired.values()].includes(i) && couldBeSame(l.wording, i.description));
-      if (near.length) ask(`not matched to the invoice; it may be ${near.slice(0, 3).map((i) => `${i.code} ${i.description} (${Number(i.quantity)} at ${i.price ?? "?"})`).join(" or ")}: choose the product on the order`);
-      continue;
+      if (near.length || order.locked) {
+        if (near.length) ask(`not matched to the invoice; it may be ${near.slice(0, 3).map((i) => `${i.code} ${i.description} (${Number(i.quantity)} at ${i.price ?? "?"})`).join(" or ")}: choose the product on the order`);
+        continue;
+      }
     }
     if (proof.length === 0 && order.dispatched) continue;
-    const code = pair?.code ?? l.code;
+    const use = proof.length === 0 && !order.locked && l.match?.kind === "USE" ? l.match : null;
+    if (proof.length === 0 && !order.locked && l.match?.kind === "ASK") { ask(l.match.why); continue; }
+    const code = pair?.code ?? use?.code ?? l.code;
     if (!code) { ask("no SAP product on this line: choose it on the order"); continue; }
-    const product = cat.products.get(code);
+    const relink = pair !== null || code !== l.code || l.unlinked === true;
+    if (use && order.lines.some((x) => x.id !== l.id && (x.code === code || (x.match?.kind === "USE" && x.match.code === code)))) { ask(`it looks like ${code}, which is already on another line of this order: merge them or choose the product`); continue; }
+    const product = cat.products.get(code) ?? system?.product(code);
 
     // Unit
     const first = proof[0];
@@ -229,7 +240,8 @@ export function planOrderFix(order: FixOrder, cat: { products: ReadonlyMap<strin
     const invoicedInFull = proof.length === 1 && eq(first!.quantity, l.quantity);
     let unit: string | null = null;
     if (target && target !== oldUnit) {
-      if (costUnitMatches(oldUnit, target) || invoicedInFull) unit = target;
+      const sapPrice = cat.prices.get(`${ALL}|${code}`)?.price ?? system?.price(code)?.price ?? null;
+      if (costUnitMatches(oldUnit, target) || invoicedInFull || (proof.length === 0 && quantityIsInUnit(l.wording, target, l.price, sapPrice))) unit = target;
       else { ask(`ordered in ${oldUnit || "no unit"}, SAP sells ${code} in ${target}: check the quantity ${Number(l.quantity)}`); continue; }
     }
 
@@ -243,17 +255,23 @@ export function planOrderFix(order: FixOrder, cat: { products: ReadonlyMap<strin
       from = `invoice ${first!.invoice}`;
     } else {
       const own = order.customerCode ? cat.prices.get(`${order.customerCode}|${code}`) : undefined;
-      const p = own ?? (isStandardCustomer(order.customerName) ? cat.prices.get(`${ALL}|${code}`) : undefined);
+      const standard = isStandardCustomer(order.customerName);
+      const invoiced = own ?? (standard ? cat.prices.get(`${ALL}|${code}`) : undefined);
+      const list = invoiced ? undefined : system?.price(code);
+      const hasPrice = l.price !== null && Number(l.price) > 0;
+      // The shared list holds the TM price. Another customer's order keeps its own price; the list only fills a gap.
+      if (list && !list.own && !standard && hasPrice && !eq(list.price, l.price!)) out.kept++;
+      const p = invoiced ?? (list && (list.own || standard || !hasPrice) ? { price: list.price, description: product?.description ?? "" } : undefined);
       wanted = p?.price ?? null;
-      from = p ? `SAP price, invoice ${p.invoice}` : "SAP unit";
+      from = use ? use.why : invoiced ? `SAP price, invoice ${invoiced.invoice}` : p ? "price list" : "SAP unit";
       if (p && l.price !== null && Number(l.price) > 0) {
         const ratio = Number(p.price) / Number(l.price);
         if (ratio > 1.5 || ratio < 1 / 1.5) { ask(`order price ${Number(l.price)}, SAP price of ${code} ${p.description} is ${p.price}: is it the right product?`); continue; }
       }
     }
     const price = wanted !== null && (l.price === null || !eq(wanted, l.price)) ? wanted : null;
-    if (!pair && unit === null && price === null) continue;
-    out.fixes.push({ lineId: l.id, lineNumber: l.lineNumber, wording: l.wording, code, relinkFrom: pair ? (l.code ?? "none") : null, unit, price, oldUnit, oldPrice: l.price, proof: from, invoiceLineId: pair?.id ?? null });
+    if (!relink && unit === null && price === null) continue;
+    out.fixes.push({ lineId: l.id, lineNumber: l.lineNumber, wording: l.wording, code, relinkFrom: relink ? (l.code ?? "none") : null, unit, price, oldUnit, oldPrice: l.price, proof: from, invoiceLineId: pair?.id ?? null });
   }
   return out;
 }

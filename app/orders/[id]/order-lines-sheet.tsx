@@ -95,9 +95,10 @@ export default function OrderLinesSheet({
                 return (
                   <tr key={line.id} className="h-11 even:bg-[#F8FAF8] hover:bg-[#EDF5EE]">
                     <td className={`${XL.num} text-xs`} title={`Line ${line.lineNumber}`}>{index + 1}</td>
-                    <td className={`${td} whitespace-nowrap font-mono text-xs`}>{line.sapItemCodeSnapshot ?? <span className="font-sans font-semibold text-red-800">Not matched</span>}</td>
+                    <td className={`${td} whitespace-nowrap font-mono text-xs`}>{line.productSapItemCode ?? line.sapItemCodeSnapshot ?? <span className="font-sans font-semibold text-red-800">Not matched</span>}</td>
                     <td className={td}>
-                      <span className="font-semibold">{line.originalProductDescription}</span>
+                      <span className="font-semibold">{line.officialProductDescription ?? line.originalProductDescription}</span>
+                      {line.officialProductDescription && line.officialProductDescription.trim().toUpperCase() !== line.originalProductDescription.trim().toUpperCase() ? <span className="block text-[11px] text-gray-600">On the PO: {line.originalProductDescription}</span> : null}
                       {line.salesNotes && <span className="block text-[11px] italic text-gray-600">{line.salesNotes}</span>}
                     </td>
                     <td className={`${num} font-semibold`}>{line.requestedQuantity}</td>

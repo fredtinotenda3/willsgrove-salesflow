@@ -11,7 +11,11 @@ import { setCustomerPrice } from "@/lib/pricing/customer-prices";
 import { addSellingPrice, businessToday, changeSellingPrice } from "@/lib/pricing/price-admin";
 import { pickShownEntry, pricesEqual } from "@/lib/pricing/price-core";
 import { unlinkPrice } from "@/lib/pricing/price-links";
-import { ALL, planOrderFix, pricePaid, sameDescription, type Catalogue, type CataloguePrice, type CatalogueProduct, type InvoiceEvidence, type OrderFix } from "./core";
+import { indexCatalogue, type CatalogueIndex } from "@/lib/pricing/price-book-core";
+import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
+import { normalizeMatchText } from "@/lib/matching/normalize";
+import { matchLine } from "./line-match";
+import { ALL, isStandardCustomer, planOrderFix, pricePaid, sameDescription, type Catalogue, type CataloguePrice, type CatalogueProduct, type InvoiceEvidence, type OrderFix } from "./core";
 
 /**
  * Milestone 63 -- brings products, selling prices and existing orders into line with the SAP invoices. Each part has a
@@ -171,7 +175,47 @@ const ORDER_SELECT = {
   lines: { orderBy: { lineNumber: "asc" as const }, select: { id: true, lineNumber: true, originalProductDescription: true, sapItemCodeSnapshot: true, requestedQuantity: true, requestedUnitCode: true, customerUnitPrice: true, approvedUnitPrice: true, product: { select: { sapItemCode: true } } } },
 } satisfies Prisma.CustomerOrderSelect;
 
-async function planFor(db: PrismaTransactionClient | typeof prisma, where: Prisma.CustomerOrderWhereInput, cat: Catalogue): Promise<OrderPlan[]> {
+/** Everything the plan needs from the product and price lists, read once for all orders. */
+export type OrderContext = {
+  index: CatalogueIndex;
+  /** customer id -> product code -> price in force */
+  prices: Map<string, Map<string, { price: string; own: boolean }>>;
+  /** customer id -> normalised PO wording -> product code */
+  aliases: Map<string, Map<string, string>>;
+};
+
+export async function loadOrderContext(cat: Catalogue): Promise<OrderContext> {
+  const [products, customers, entries] = await Promise.all([
+    prisma.product.findMany({ where: { status: "ACTIVE", isDemo: false }, select: { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true } }),
+    prisma.customerOrder.findMany({ where: { isDemo: false, status: { notIn: ["CANCELLED", "REJECTED"] } }, distinct: ["customerId"], select: { customerId: true } }),
+    prisma.priceListEntry.findMany({ where: { productId: { not: null }, priceList: { status: "ACTIVE", isDemo: false } }, distinct: ["productId"], select: { productId: true } }),
+  ]);
+  const ids = customers.map((c) => c.customerId);
+  const [own, aliases] = await Promise.all([
+    prisma.customerProductPrice.findMany({ where: { customerId: { in: ids } }, select: { productId: true } }),
+    prisma.productAlias.findMany({ where: { customerId: { in: ids } }, select: { customerId: true, normalizedText: true, product: { select: { sapItemCode: true } } } }),
+  ]);
+  // Units and descriptions as they will be once the products file is applied, so the preview is exact.
+  const fromSap = new Map(cat.products.map((p) => [p.code, p]));
+  const codeOf = new Map(products.map((p) => [p.id, p.sapItemCode]));
+  const priced = [...new Set([...entries.map((e) => e.productId!), ...own.map((o) => o.productId)])].filter((id) => codeOf.has(id));
+  const prices: OrderContext["prices"] = new Map();
+  for (let i = 0; i < ids.length; i += 5) {
+    await Promise.all(ids.slice(i, i + 5).map(async (id) => {
+      const r = await resolveCustomerPriceListPrices(prisma, id, priced);
+      prices.set(id, new Map(r.currencyCode === "USD" ? [...r.priceByProductId].map(([pid, price]) => [codeOf.get(pid)!, { price, own: r.sourceByProductId.get(pid) === "CUSTOMER_OVERRIDE" }]) : []));
+    }));
+  }
+  const words: OrderContext["aliases"] = new Map();
+  for (const a of aliases) words.set(a.customerId!, (words.get(a.customerId!) ?? new Map<string, string>()).set(a.normalizedText, a.product.sapItemCode));
+  return {
+    index: indexCatalogue(products.map((p) => ({ id: p.id, code: p.sapItemCode, name: fromSap.get(p.sapItemCode)?.description ?? p.itemName, unit: fromSap.get(p.sapItemCode)?.unit || p.unitOfMeasure?.trim().toUpperCase() || null }))),
+    prices,
+    aliases: words,
+  };
+}
+
+async function planFor(db: PrismaTransactionClient | typeof prisma, where: Prisma.CustomerOrderWhereInput, cat: Catalogue, ctx: OrderContext): Promise<OrderPlan[]> {
   const orders = await db.customerOrder.findMany({ where: { ...where, isDemo: false, currency: "USD", status: { notIn: ["CANCELLED", "REJECTED"] } }, orderBy: { createdAt: "asc" }, select: ORDER_SELECT });
   const ids = orders.map((o) => o.id);
   const invoices = ids.length === 0 ? [] : await db.sapInvoice.findMany({
@@ -179,34 +223,46 @@ async function planFor(db: PrismaTransactionClient | typeof prisma, where: Prism
     select: { id: true, sapDocNum: true, assignedOrderId: true, lines: { select: { id: true, sapItemCode: true, sapItemDescription: true, quantityInvoiced: true, unitOfMeasure: true, unitPrice: true, discount: true, taxAmount: true, grossAmount: true, matchStatus: true, matchedOrderId: true, matchedOrderLineId: true } } },
   });
   const catalogue = { products: new Map(cat.products.map((p) => [p.code, p])), prices: new Map(cat.prices.map((p) => [`${p.priceFor}|${p.code}`, p])) };
+  const invoicedCodes = new Map<string, Set<string>>();
+  for (const p of cat.prices) invoicedCodes.set(p.priceFor, (invoicedCodes.get(p.priceFor) ?? new Set()).add(p.code));
+  const none: ReadonlySet<string> = new Set();
   return orders.map((o) => {
+    const invoiced = invoicedCodes.get(isStandardCustomer(o.customer.name) ? ALL : (o.customer.sapCustomerCode ?? "")) ?? none;
+    const mineByCode = ctx.prices.get(o.customerId);
+    const priceOf = (code: string) => catalogue.prices.get(`${o.customer.sapCustomerCode}|${code}`)?.price ?? (isStandardCustomer(o.customer.name) ? catalogue.prices.get(`${ALL}|${code}`)?.price : undefined) ?? mineByCode?.get(code)?.price ?? null;
     const mine = invoices.filter((i) => i.assignedOrderId === o.id || i.lines.some((l) => l.matchedOrderId === o.id));
     const plan = planOrderFix({
       locked: o.comparedAt !== null || o.dispatchRecords.length > 0,
       dispatched: o.dispatchRecords.length > 0,
       customerCode: o.customer.sapCustomerCode,
       customerName: o.customer.name,
-      lines: o.lines.map((l) => ({ id: l.id, lineNumber: l.lineNumber, wording: l.originalProductDescription, code: l.product?.sapItemCode ?? l.sapItemCodeSnapshot, quantity: l.requestedQuantity.toString(), unit: l.requestedUnitCode, price: str(l.approvedUnitPrice ?? l.customerUnitPrice), customerPrice: str(l.customerUnitPrice) })),
+      lines: o.lines.map((l) => {
+        // A code left on the line without its product counts only when it is a real one.
+        const code = l.product?.sapItemCode ?? (l.sapItemCodeSnapshot && ctx.index.byCode.has(l.sapItemCodeSnapshot) ? l.sapItemCodeSnapshot : null);
+        const price = str(l.approvedUnitPrice ?? l.customerUnitPrice);
+        const alias = ctx.aliases.get(o.customerId)?.get(normalizeMatchText(l.originalProductDescription)) ?? null;
+        return { id: l.id, lineNumber: l.lineNumber, wording: l.originalProductDescription, code, quantity: l.requestedQuantity.toString(), unit: l.requestedUnitCode, price, customerPrice: str(l.customerUnitPrice), unlinked: code !== null && !l.product, match: matchLine(l.originalProductDescription, code, price, { index: ctx.index, invoiced, priceOf, alias }) };
+      }),
       invoiceLines: mine.flatMap((i) => i.lines.filter((l) => l.matchedOrderId === o.id || (l.matchedOrderId === null && i.assignedOrderId === o.id)).map((l) => ({
         id: l.id, invoice: i.sapDocNum, orderLineId: l.matchedOrderLineId, settled: l.matchStatus === "CANNOT_LINK", code: l.sapItemCode ?? "", description: l.sapItemDescription ?? "", quantity: l.quantityInvoiced.toString(), unit: l.unitOfMeasure,
         price: pricePaid({ unitPrice: str(l.unitPrice), vat: str(l.taxAmount), discount: str(l.discount), gross: str(l.grossAmount), quantity: l.quantityInvoiced.toString() }),
       }))),
-    }, catalogue);
+    }, catalogue, { product: (code) => { const p = ctx.index.byCode.get(code); return p ? { description: p.name, unit: p.unit ?? "" } : undefined; }, price: (code) => mineByCode?.get(code) });
     return { id: o.id, reference: o.reference, customerId: o.customerId, customerName: o.customer.name, comparable: (COMPARABLE_STATUSES as readonly string[]).includes(o.status) && o.comparedAt === null, invoiceIds: mine.map((i) => i.id), ...plan };
   });
 }
 
-export const planOrders = (cat: Catalogue) => planFor(prisma, {}, cat);
+export const planOrders = (cat: Catalogue, ctx: OrderContext) => planFor(prisma, {}, cat, ctx);
 
 /** Saves each order in its own transaction, planned again under the order's lock so a change made meanwhile is never overwritten. */
-export async function applyOrders(plans: readonly OrderPlan[], cat: Catalogue, actorId: string): Promise<{ orders: number; lines: number; matched: number; failed: string[] }> {
+export async function applyOrders(plans: readonly OrderPlan[], cat: Catalogue, ctx: OrderContext, actorId: string): Promise<{ orders: number; lines: number; matched: number; failed: string[] }> {
   const out = { orders: 0, lines: 0, matched: 0, failed: [] as string[] };
   const products = new Map((await prisma.product.findMany({ where: { sapItemCode: { in: [...new Set(plans.flatMap((p) => p.fixes.map((f) => f.code)))] } }, select: { id: true, sapItemCode: true } })).map((p) => [p.sapItemCode, p.id]));
   for (const { id, reference } of plans.filter((p) => p.fixes.length > 0)) {
     try {
       const done = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "CustomerOrder" WHERE "id" = ${id} FOR UPDATE`;
-        const plan = (await planFor(tx, { id }, cat))[0];
+        const plan = (await planFor(tx, { id }, cat, ctx))[0];
         if (!plan) return { lines: 0, matched: 0 };
         const relinked = plan.fixes.filter((f) => f.relinkFrom !== null);
         for (const f of plan.fixes) {

@@ -55,7 +55,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatusValue, string> = {
   READY_FOR_APPROVAL: "Ready for Approval",
   APPROVED: "Approved",
   PICKING: "Picking",
-  READY_TO_INVOICE: "Ready to Invoice",
+  READY_TO_INVOICE: "Waiting for SAP invoice",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",
   DRAFT: "Draft",
@@ -96,6 +96,8 @@ export type EffectiveOrderStatusInput = {
   invoiceState?: OrderInvoiceState;
   /** True once every active invoice of the order has its delivery outcome recorded (the order's "Mark as Done" step). */
   completed?: boolean;
+  /** A live SAP invoice is on file for the order. */
+  hasInvoice?: boolean;
   /** M57: the order went the invoice-first way (sent to invoicing). Omitted = not known, treated as the older picking flow. */
   sentToInvoicing?: boolean;
   /** M57: the order was compared with its SAP invoice. */
@@ -103,6 +105,8 @@ export type EffectiveOrderStatusInput = {
 };
 
 export type EffectiveOrderStatus = { label: string; style: string };
+const WAITING_FOR_COMPARISON: EffectiveOrderStatus = { label: "Waiting for comparison", style: "bg-amber-50 text-amber-800" };
+const RECEIVED_STAGE: ReadonlySet<string> = new Set(["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED"]);
 
 /**
  * See this file's own module comment for the full rationale. A
@@ -113,13 +117,16 @@ export type EffectiveOrderStatus = { label: string; style: string };
  *   - at least one dispatch DEPARTED (or a DEPARTED/DELIVERED mix) -> "Dispatched"
  *   - everything picked has been invoiced -> "Invoiced"; some of it -> "Partially Invoiced"
  *   - otherwise (nothing invoiced; a dispatch can only be PLANNED if it was
- *     invoiced first) -> unchanged "Ready to Invoice".
+ *     invoiced first) -> "Waiting for SAP invoice".
+ * M65: a received order whose SAP invoice is already in shows "Waiting for comparison", the step it is really in.
  * Every other OrderStatus passes straight through unchanged.
  */
-export function getEffectiveOrderStatus({ status, dispatchStatuses, invoiceState = "NONE", completed = false, sentToInvoicing = false, compared = false }: EffectiveOrderStatusInput): EffectiveOrderStatus {
+export function getEffectiveOrderStatus({ status, dispatchStatuses, invoiceState = "NONE", completed = false, hasInvoice = false, sentToInvoicing = false, compared = false }: EffectiveOrderStatusInput): EffectiveOrderStatus {
   const baseLabel = (ORDER_STATUS_LABELS as Record<string, string>)[status] ?? status;
   const baseStyle = (ORDER_STATUS_STYLES as Record<string, string>)[status] ?? "bg-gray-100 text-gray-500";
 
+  const invoiceIn = hasInvoice || invoiceState !== "NONE";
+  if (invoiceIn && !compared && (RECEIVED_STAGE.has(String(status)) || status === "PICKING")) return WAITING_FOR_COMPARISON;
   if (status !== "READY_TO_INVOICE") {
     return { label: baseLabel, style: baseStyle };
   }
@@ -139,7 +146,7 @@ export function getEffectiveOrderStatus({ status, dispatchStatuses, invoiceState
   // M57: the invoice-first stages, in words (the badge never relies on colour alone).
   if (sentToInvoicing) {
     if (compared) return { label: "Ready to dispatch", style: "bg-emerald-50 text-emerald-700" };
-    if (invoiceState !== "NONE") return { label: "Waiting for comparison", style: "bg-amber-50 text-amber-800" };
+    if (invoiceIn) return WAITING_FOR_COMPARISON;
     return { label: "Waiting for SAP invoice", style: "bg-sky-50 text-sky-700" };
   }
 
@@ -151,8 +158,6 @@ export function getEffectiveOrderStatus({ status, dispatchStatuses, invoiceState
 
 export type OrderNextActionKey = "INVOICE" | "DISPATCH" | "RECORD_DELIVERY" | "MARK_DONE" | "SEND_TO_INVOICING" | "REPRINT" | "COMPARE" | "DELIVER_NO_TRIP";
 export type OrderNextAction = { key: OrderNextActionKey; label: string };
-
-const RECEIVED_STAGE: ReadonlySet<string> = new Set(["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED"]);
 
 /**
  * The button(s) that move a READY_TO_INVOICE order to its next stage, in the
@@ -170,7 +175,10 @@ const RECEIVED_STAGE: ReadonlySet<string> = new Set(["RECEIVED", "PENDING_VERIFI
  * invoiced quantity; completion requires delivered dispatches), so this only
  * decides which button to SHOW.
  */
-export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "NONE", completed = false, sentToInvoicing = false, compared = false }: EffectiveOrderStatusInput): OrderNextAction[] {
+export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "NONE", completed = false, hasInvoice = false, sentToInvoicing = false, compared = false }: EffectiveOrderStatusInput): OrderNextAction[] {
+  const invoiceIn = hasInvoice || invoiceState !== "NONE";
+  // M65: the invoice of a received order is already in: it goes straight to comparison.
+  if (RECEIVED_STAGE.has(String(status)) && invoiceIn && !compared) return [{ key: "COMPARE", label: "Compare with invoice" }];
   // M57: a received order goes to invoicing (warehouse form + SAP handover printed together). Picking is no longer offered.
   if (RECEIVED_STAGE.has(String(status))) return [{ key: "SEND_TO_INVOICING", label: "Send to invoicing" }];
   // M58: an order left in picking is finished by comparing it with its SAP invoice.
@@ -194,7 +202,7 @@ export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "
   if (sentToInvoicing) {
     if (departedNotDelivered) return [{ key: "RECORD_DELIVERY", label: "Record delivery" }];
     if (!compared) {
-      if (invoiceState === "NONE") return [{ key: "INVOICE", label: "Upload SAP invoice" }, { key: "REPRINT", label: "Reprint forms" }];
+      if (!invoiceIn) return [{ key: "INVOICE", label: "Upload SAP invoice" }, { key: "REPRINT", label: "Reprint forms" }];
       return [{ key: "COMPARE", label: "Compare with invoice" }];
     }
     return [
