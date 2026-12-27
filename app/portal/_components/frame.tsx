@@ -25,13 +25,15 @@ export function PortalFrameView({ principal, active, unread, children }: { princ
   );
   return (
     <div className="min-h-screen bg-[#F4F7F4]">
-      <header className="border-b border-[#E1E7E2] bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+      <header className="sticky top-0 z-40 border-b border-[#E1E7E2] bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2.5">
           <Link href="/portal" className="flex items-center gap-2 text-[#173D2E]">
-            <Leaf className="h-5 w-5" aria-hidden />
-            <span className="font-bold">Willsgrove</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#173D2E] text-white">
+              <Leaf className="h-5 w-5" aria-hidden />
+            </span>
+            <span className="text-lg font-bold tracking-tight">Willsgrove</span>
           </Link>
-          <nav aria-label="Portal" className="flex gap-1">
+          <nav aria-label="Portal" className="order-last flex w-full gap-1 sm:order-none sm:w-auto">
             {link("/portal", "Home", active === "home")}
             {link("/portal/orders", "My orders", active === "orders")}
             {link("/portal/lists", "Saved lists", active === "lists")}
@@ -41,12 +43,12 @@ export function PortalFrameView({ principal, active, unread, children }: { princ
               href="/portal/notifications"
               aria-current={active === "notices" ? "page" : undefined}
               aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-              className="relative flex min-h-10 items-center gap-1.5 rounded-lg border border-[#D9DED7] px-3 font-semibold text-[#3D4A42] hover:bg-[#F1F5F1]"
+              className={`relative flex h-11 w-11 items-center justify-center rounded-full ${active === "notices" ? "bg-[#E8F1EA] text-[#173D2E]" : "text-[#3D4A42] hover:bg-[#F1F5F1]"}`}
             >
-              <Bell className="h-4 w-4" aria-hidden />
-              {unread ? <span className="rounded-full bg-[#173D2E] px-1.5 text-xs text-white">{unread > 99 ? "99+" : unread}</span> : null}
+              <Bell className="h-5 w-5" aria-hidden />
+              {unread ? <span className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-[#C2410C] px-1 text-center text-xs font-bold leading-5 text-white">{unread > 99 ? "99+" : unread}</span> : null}
             </Link>
-            <span className="text-right leading-tight">
+            <span className="hidden text-right leading-tight md:block">
               <span className="block font-semibold text-[#17251E]">{principal.customerName}</span>
               <span className="block text-xs text-[#5E6B63]">{principal.accountName}</span>
             </span>
@@ -54,7 +56,7 @@ export function PortalFrameView({ principal, active, unread, children }: { princ
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-7">{children}</main>
     </div>
   );
 }

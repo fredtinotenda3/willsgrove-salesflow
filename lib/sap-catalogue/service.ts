@@ -172,7 +172,7 @@ const ORDER_SELECT = {
   id: true, reference: true, status: true, comparedAt: true, customerId: true,
   customer: { select: { name: true, sapCustomerCode: true } },
   dispatchRecords: { where: { status: { not: "CANCELLED" as const } }, select: { id: true } },
-  lines: { orderBy: { lineNumber: "asc" as const }, select: { id: true, lineNumber: true, originalProductDescription: true, sapItemCodeSnapshot: true, requestedQuantity: true, requestedUnitCode: true, customerUnitPrice: true, approvedUnitPrice: true, product: { select: { sapItemCode: true } } } },
+  lines: { orderBy: { lineNumber: "asc" as const }, select: { id: true, lineNumber: true, originalProductDescription: true, sapItemCodeSnapshot: true, requestedQuantity: true, requestedUnitCode: true, customerUnitPrice: true, approvedUnitPrice: true, priceCheck: true, product: { select: { sapItemCode: true } } } },
 } satisfies Prisma.CustomerOrderSelect;
 
 /** Everything the plan needs from the product and price lists, read once for all orders. */
@@ -216,7 +216,7 @@ export async function loadOrderContext(cat: Catalogue): Promise<OrderContext> {
 }
 
 async function planFor(db: PrismaTransactionClient | typeof prisma, where: Prisma.CustomerOrderWhereInput, cat: Catalogue, ctx: OrderContext): Promise<OrderPlan[]> {
-  const orders = await db.customerOrder.findMany({ where: { ...where, isDemo: false, currency: "USD", status: { notIn: ["CANCELLED", "REJECTED"] } }, orderBy: { createdAt: "asc" }, select: ORDER_SELECT });
+  const orders = await db.customerOrder.findMany({ where: { ...where, isDemo: false, currency: "USD", status: { notIn: ["CANCELLED", "REJECTED", "DRAFT", "AWAITING_ACCEPTANCE"] } }, orderBy: { createdAt: "asc" }, select: ORDER_SELECT });
   const ids = orders.map((o) => o.id);
   const invoices = ids.length === 0 ? [] : await db.sapInvoice.findMany({
     where: { isCancelledOrReversed: false, source: { not: "SALESFLOW_RECORD" }, OR: [{ assignedOrderId: { in: ids } }, { lines: { some: { matchedOrderId: { in: ids } } } }] },
@@ -241,7 +241,7 @@ async function planFor(db: PrismaTransactionClient | typeof prisma, where: Prism
         const code = l.product?.sapItemCode ?? (l.sapItemCodeSnapshot && ctx.index.byCode.has(l.sapItemCodeSnapshot) ? l.sapItemCodeSnapshot : null);
         const price = str(l.approvedUnitPrice ?? l.customerUnitPrice);
         const alias = ctx.aliases.get(o.customerId)?.get(normalizeMatchText(l.originalProductDescription)) ?? null;
-        return { id: l.id, lineNumber: l.lineNumber, wording: l.originalProductDescription, code, quantity: l.requestedQuantity.toString(), unit: l.requestedUnitCode, price, customerPrice: str(l.customerUnitPrice), unlinked: code !== null && !l.product, match: matchLine(l.originalProductDescription, code, price, { index: ctx.index, invoiced, priceOf, alias }) };
+        return { id: l.id, lineNumber: l.lineNumber, wording: l.originalProductDescription, code, quantity: l.requestedQuantity.toString(), unit: l.requestedUnitCode, price, customerPrice: str(l.customerUnitPrice), unlinked: code !== null && !l.product, agreed: l.priceCheck !== null, match: matchLine(l.originalProductDescription, code, price, { index: ctx.index, invoiced, priceOf, alias }) };
       }),
       invoiceLines: mine.flatMap((i) => i.lines.filter((l) => l.matchedOrderId === o.id || (l.matchedOrderId === null && i.assignedOrderId === o.id)).map((l) => ({
         id: l.id, invoice: i.sapDocNum, orderLineId: l.matchedOrderLineId, settled: l.matchStatus === "CANNOT_LINK", code: l.sapItemCode ?? "", description: l.sapItemDescription ?? "", quantity: l.quantityInvoiced.toString(), unit: l.unitOfMeasure,

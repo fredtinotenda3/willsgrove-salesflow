@@ -240,6 +240,18 @@ export async function changeSellingPrice(entryId: string, input: { unitPrice: st
   });
 }
 
+/** Milestone 66: the price of one product on a list from today: adds it, corrects one that started today, or replaces the older one. */
+export async function setListPrice(priceListId: string, productId: string, unitPrice: string, actorId: string): Promise<Result<{ id: string }>> {
+  const product = await prisma.product.findUnique({ where: { id: productId }, select: { sapItemCode: true } });
+  if (!product) return fail(404, "Product not found.");
+  const from = businessToday();
+  const open = await openEntryFor(prisma as unknown as TxClient, priceListId, productId, product.sapItemCode, dayStart(from));
+  if (!open) return addSellingPrice({ priceListId, productId, unitPrice }, actorId);
+  const startsLater = open.validFrom.getTime() > dayStart(from).getTime();
+  if (startsLater) return fail(409, `A price of ${open.unitPrice.toString()} is already entered from ${isoDay(open.validFrom)}. Change it on the Prices page.`);
+  return changeSellingPrice(open.id, { unitPrice, mode: open.validFrom.getTime() === dayStart(from).getTime() ? "fix" : "change" }, actorId);
+}
+
 /** Stops a price from `lastDay` (inclusive). The product then has no price on this list until a new one is added. */
 export async function endSellingPrice(entryId: string, lastDay: string, actorId: string): Promise<Result> {
   if (!isRealDate(lastDay)) return fail(400, "Use a date such as 2026-12-14.");

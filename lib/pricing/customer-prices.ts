@@ -55,7 +55,7 @@ export type SetPriceResult =
   | { ok: true; changed: boolean; changeType: "CREATED" | "UPDATED" | "UNCHANGED"; unitPrice: string; currencyCode: string }
   | CustomerPriceFailure;
 
-async function setPriceInTx(tx: PrismaTransactionClient, input: SetPriceInput, actorId: string, source: PriceChangeSource): Promise<SetPriceResult> {
+export async function setPriceInTx(tx: PrismaTransactionClient, input: SetPriceInput, actorId: string, source: PriceChangeSource): Promise<SetPriceResult> {
   const price = validateUnitPrice(input.unitPrice);
   if (!price.ok) return fail(400, price.message, { unitPrice: price.message });
   const newPrice = normalizePrice(price.value);

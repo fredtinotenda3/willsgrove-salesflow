@@ -844,3 +844,12 @@ Import pages (M63, second part):
   (lib/sap-catalogue/line-match.ts), unit from the product, price from the customer's price list. Customers other than TM keep a price
   that is already on the order. What is not certain is listed as "check" and left alone.
 - Order and comparison pages show the SAP description first; the PO wording stays stored and is shown under it on the order.
+
+## M66: prices the customer writes, pictures, the portal's New order and Notifications pages
+
+- `OrderLine.customerWrittenPrice` keeps what the customer wrote. `priceCheck` is `TO_CONFIRM` when it is not already our price for that customer; an order cannot be accepted until each one is settled (`lib/portal/price-check.ts`).
+- Settling saves the agreed price for that customer by default, so the next order fetches it. Any member of staff who can accept a portal order may do this, and it is audited. Only people who manage prices may change the price for everyone on the list.
+- A price written per another unit than the product's (a box, when we sell per kg) is kept for that order only.
+- `npm run db:fix-orders` leaves orders still waiting for acceptance alone, and does not change a price agreed with the customer unless an invoice shows another one.
+- Pictures are chosen from the product's name (`lib/insights/produce.ts`) and only illustrate; the name is always written.
+- The Orders table has fixed column widths and never scrolls sideways; narrower screens show fewer columns.

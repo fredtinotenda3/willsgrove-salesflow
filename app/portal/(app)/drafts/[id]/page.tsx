@@ -21,8 +21,8 @@ export default async function PortalDraftPage({ params }: { params: Promise<{ id
       <Link href="/portal" className="text-sm font-semibold text-[#1F7A4D] hover:underline">
         ← Home
       </Link>
-      <h1 className="mt-2 text-2xl font-bold text-[#17251E]">New order</h1>
-      <p className="text-sm text-[#5E6B63]">For {principal.customerName}. Willsgrove checks and accepts every order before it is picked.</p>
+      <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#17251E]">New order</h1>
+      <p className="mt-1 text-[#5E6B63]">For {principal.customerName}</p>
       {/* Keyed on the saved version, so a refresh after settling a line from the file shows the server's lines. */}
       <DraftEditor key={draft.updatedAt} draft={draft} pricesVisible={principal.pricesVisible} frequent={frequent} />
     </PortalFrame>

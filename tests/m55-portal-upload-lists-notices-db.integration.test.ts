@@ -105,6 +105,7 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
     await prisma.portalAccount.deleteMany({ where: { customerId: { in: [ids.custA, ids.custB] } } }); // lists, sessions cascade
     await prisma.portalAuthAttempt.deleteMany({ where: { key: { contains: tag } } });
     await prisma.portalAuthAttempt.deleteMany({ where: { key: { in: [`upload:${accounts.a}`, `upload:${accounts.b}`] } } });
+    await prisma.customerProductPrice.deleteMany({ where: { customerId: { in: [ids.custA, ids.custB] } } });
     await prisma.product.deleteMany({ where: { id: { in: [ids.butternut, ids.tomato, ids.onion, ids.gone] } } });
     await prisma.customer.deleteMany({ where: { id: { in: [ids.custA, ids.custB] } } });
     await prisma.user.deleteMany({ where: { id: ids.admin } });

@@ -20,7 +20,7 @@ import {
   avatarColorFor,
 } from "@/lib/order-display";
 
-import { Search, Plus, FileText, MessageCircle, Mail, Clock3, Scale, Truck, ListChecks, PackageCheck, ShoppingCart, ArrowUpRight, Eye, AlertCircle, Loader2, Globe } from "lucide-react";
+import { Search, Plus, FileText, MessageCircle, Mail, Clock3, Scale, Truck, ListChecks, PackageCheck, ShoppingCart, ArrowUpRight, AlertCircle, Loader2, Globe } from "lucide-react";
 
 function SourceIcon({ source }: { source: string }) {
   if (source === "EMAIL") return <Mail size={14} className="text-blue-500" />;
@@ -352,54 +352,25 @@ export default function OrdersPage() {
             )}
 
             {/* Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-center">
+            <div>
+              {/* Fixed column widths: the table always fits its card, and long text wraps instead of widening it. */}
+              <table className="w-full table-fixed text-left">
                 <thead>
-                  <tr className="border-b border-gray-100 bg-gray-50/70">
-                    <th scope="col" className="w-12 px-3 py-4 text-center text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      #
-                    </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Order Reference
-                    </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Customer
-                    </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Received
-                    </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Source
-                    </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Order Date
-                    </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Delivery
-                    </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Amount
-                    </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Status · in stage
-                    </th>
-                    <th className="px-6 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      Next step
-                    </th>
+                  <tr className="border-b border-gray-100 bg-gray-50/70 text-[10px] font-semibold uppercase tracking-wide text-gray-600">
+                    <th scope="col" className="hidden w-10 px-2 py-3 text-center sm:table-cell">#</th>
+                    <th scope="col" className="w-[36%] px-2 py-3 sm:w-[14%]">Order</th>
+                    <th scope="col" className="px-2 py-3">Customer</th>
+                    <th scope="col" className="hidden w-[7%] xl:table-cell px-2 py-3">Received</th>
+                    <th scope="col" className="hidden w-[6%] text-center xl:table-cell px-2 py-3">Source</th>
+                    <th scope="col" className="hidden w-[9%] lg:table-cell px-2 py-3">Order date</th>
+                    <th scope="col" className="hidden w-[10%] md:table-cell px-2 py-3">Delivery</th>
+                    <th scope="col" className="hidden w-[9%] text-right sm:table-cell px-2 py-3">Amount</th>
+                    <th scope="col" className="w-[32%] px-2 py-3 sm:w-[13%]">Status · in stage</th>
+                    <th scope="col" className="hidden w-[12%] px-2 py-3 sm:table-cell">Next step</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {loading && (
-                    <tr>
-                      <td colSpan={10} className="px-6 py-16 text-center">
-                        <div className="flex flex-col items-center gap-2 text-gray-500">
-                          <Loader2 size={22} className="animate-spin" />
-                          <p className="text-xs">Loading orders...</p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
 
                   {!loading &&
                     orders.map((order, index) => {
@@ -413,20 +384,24 @@ export default function OrdersPage() {
                         <Fragment key={order.id}>
                         {bucket !== previousBucket && (
                           <tr className="bg-[#F7F8F6]">
-                            <td colSpan={10} className="px-6 py-2 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                            <td colSpan={3} className="px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
                               {receivedGroupLabel(order.createdAt)}
                               <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[9px] font-semibold normal-case text-gray-500">{groupCount} on this page</span>
                             </td>
+                            {/* One empty cell per column that only wider screens show, so the band is full width. */}
+                            {["sm", "sm", "sm", "md", "lg", "xl", "xl"].map((at, i) => (
+                              <td key={i} className={{ sm: "hidden sm:table-cell", md: "hidden md:table-cell", lg: "hidden lg:table-cell", xl: "hidden xl:table-cell" }[at]} />
+                            ))}
                           </tr>
                         )}
                         <tr className="border-b border-gray-50 transition hover:bg-gray-50/70">
-                          <td className="w-12 px-3 py-4 text-center text-xs font-semibold tabular-nums text-gray-500">
+                          <td className="hidden px-2 py-3 text-center text-xs font-semibold tabular-nums sm:table-cell text-gray-500">
                             {rowNumber(pagination.page, pagination.pageSize, index)}
                           </td>
-                          <td className="whitespace-nowrap px-6 py-4">
+                          <td className="px-2 py-3">
                             <Link
                               href={`/orders/${order.id}`}
-                              className="text-xs font-semibold text-[#28583F] transition hover:text-[#6A8D43] hover:underline"
+                              className="break-words text-xs font-semibold text-[#28583F] transition hover:text-[#6A8D43] hover:underline"
                             >
                               {order.reference}
                             </Link>
@@ -436,40 +411,40 @@ export default function OrdersPage() {
                             </p>
                           </td>
 
-                          <td className="whitespace-nowrap px-6 py-4">
-                            <div className="flex items-center justify-center gap-3">
+                          <td className="px-2 py-3">
+                            <div className="flex items-center gap-2">
                               <div
-                                className={`flex h-8 w-8 items-center justify-center rounded-lg text-[10px] font-bold ${avatarColorFor(customerName)}`}
+                                className={`hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold 2xl:flex ${avatarColorFor(customerName)}`}
                               >
                                 {initialsFor(customerName)}
                               </div>
-                              <p className="text-xs font-medium text-gray-700">{customerName}</p>
+                              <p className="line-clamp-2 min-w-0 break-words text-xs font-medium text-gray-700" title={customerName}>{customerName}</p>
                             </div>
                           </td>
 
-                          <td className="whitespace-nowrap px-6 py-4 text-xs tabular-nums text-gray-500">
+                          <td className="hidden px-2 py-3 text-xs tabular-nums text-gray-600 xl:table-cell">
                             {receivedTime(order.createdAt)}
                           </td>
 
-                          <td className="whitespace-nowrap px-6 py-4">
-                            <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
+                          <td className="hidden px-2 py-3 text-center xl:table-cell">
+                            <span className="inline-flex" title={orderSourceLabel(order.source)}>
                               <SourceIcon source={order.source} />
-                              {orderSourceLabel(order.source)}
-                            </div>
+                              <span className="sr-only">{orderSourceLabel(order.source)}</span>
+                            </span>
                           </td>
 
-                          <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-500">
+                          <td className="hidden px-2 py-3 text-xs text-gray-600 lg:table-cell">
                             {formatDate(order.orderDate)}
                           </td>
 
-                          <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-500">
+                          <td className="hidden px-2 py-3 text-xs text-gray-600 md:table-cell">
                             {formatDate(order.requestedDeliveryDate)}
                             {delivery && (
-                              <span className={`ml-2 rounded-full px-2 py-0.5 text-[9px] font-semibold ${delivery.className}`}>{delivery.label}</span>
+                              <span className={`mt-0.5 block w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold ${delivery.className}`}>{delivery.label}</span>
                             )}
                           </td>
 
-                          <td className="whitespace-nowrap px-6 py-4 text-xs font-semibold text-gray-700">
+                          <td className="hidden px-2 py-3 text-right text-xs font-semibold tabular-nums text-gray-700 sm:table-cell">
                             {(() => {
                               const amount = formatOrderAmountWithEstimate(
                                 order.total,
@@ -494,13 +469,13 @@ export default function OrdersPage() {
                             })()}
                           </td>
 
-                          <td className="whitespace-nowrap px-6 py-4">
+                          <td className="px-2 py-3">
                             {(() => {
                               const effective = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed });
                               const age = loadedAt ? orderStageAge(order, loadedAt) : null;
                               return (
                                 <div className="flex flex-col items-start gap-1">
-                                  <span className={`rounded-full px-2.5 py-1.5 text-[10px] font-semibold ${effective.style}`}>
+                                  <span className={`rounded-lg px-2 py-1 text-[10px] font-semibold leading-tight ${effective.style}`}>
                                     {effective.label}
                                   </span>
                                   {age ? (
@@ -513,15 +488,15 @@ export default function OrdersPage() {
                             })()}
                           </td>
 
-                          <td className="px-6 py-4">
-                            <div className="flex items-center gap-3">
+                          <td className="hidden px-2 py-3 sm:table-cell">
+                            <div className="flex items-center gap-2">
                               {(() => {
                                 const next = orderRowNextStep(order);
                                 return next ? (
                                   <Link
                                     href={next.href}
                                     aria-label={`${next.label} for ${order.reference}`}
-                                    className="whitespace-nowrap rounded-md border border-[#D9E2D3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#28583F] transition hover:bg-[#F1F5EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]"
+                                    className="rounded-md border border-[#D9E2D3] bg-white px-2 py-1 text-[11px] leading-tight font-semibold text-[#28583F] transition hover:bg-[#F1F5EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]"
                                   >
                                     {next.label}
                                   </Link>
@@ -529,14 +504,6 @@ export default function OrdersPage() {
                                   <span className="text-[11px] text-[#5E6B63]">None</span>
                                 );
                               })()}
-                              <Link
-                                href={`/orders/${order.id}`}
-                                title={`View ${order.reference}`}
-                                aria-label={`View order ${order.reference}`}
-                                className="inline-flex text-gray-500 transition hover:text-[#28583F]"
-                              >
-                                <Eye size={17} />
-                              </Link>
                             </div>
                           </td>
                         </tr>
@@ -544,9 +511,18 @@ export default function OrdersPage() {
                       );
                     })}
 
+                </tbody>
+              </table>
+                  {loading && (
+                      <div className="px-6 py-16 text-center">
+                        <div className="flex flex-col items-center gap-2 text-gray-500">
+                          <Loader2 size={22} className="animate-spin" />
+                          <p className="text-xs">Loading orders...</p>
+                        </div>
+                      </div>
+                  )}
                   {!loading && !loadError && orders.length === 0 && (
-                    <tr>
-                      <td colSpan={10} className="px-6 py-16 text-center">
+                      <div className="px-6 py-16 text-center">
                         <div className="flex flex-col items-center">
                           <Search size={25} className="text-gray-300" />
                           <p className="mt-3 text-sm font-semibold text-gray-600">No orders found</p>
@@ -557,11 +533,8 @@ export default function OrdersPage() {
                             <Link href="/deliveries/history" className="font-semibold text-[#28583F] hover:underline">Delivered</Link>.
                           </p>
                         </div>
-                      </td>
-                    </tr>
+                      </div>
                   )}
-                </tbody>
-              </table>
             </div>
 
             <PaginationButtons info={pagination} onPage={setPage} noun="orders" disabled={loading} />

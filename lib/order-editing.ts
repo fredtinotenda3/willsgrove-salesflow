@@ -225,6 +225,11 @@ export async function updateOrderLine(orderId: string, lineId: string, patch: Li
     if (patch.requestedUnitCode !== undefined) data.requestedUnitCode = patch.requestedUnitCode;
     if (patch.customerUnitPrice !== undefined) data.customerUnitPrice = dec(patch.customerUnitPrice);
     if (patch.salesNotes !== undefined) data.salesNotes = patch.salesNotes;
+    // M66: typing a price here settles a price the customer wrote (it stays in customerWrittenPrice).
+    if (patch.customerUnitPrice && line.priceCheck === "TO_CONFIRM") {
+      data.priceCheck = line.customerWrittenPrice?.equals(patch.customerUnitPrice) ? "CONFIRMED" : "CHANGED";
+      data.priceCheckedAt = new Date();
+    }
     // The frozen buying cost belongs to one product in one unit: when either
     // changes it is looked up again (or cleared), never carried over.
     const newProductId = patch.productId !== undefined ? patch.productId : line.productId;

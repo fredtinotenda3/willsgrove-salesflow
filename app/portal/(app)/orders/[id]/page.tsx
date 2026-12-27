@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Circle, XCircle } from "lucide-react";
 import { isValidId } from "@/lib/http";
 import { requirePortalPage } from "@/lib/portal/guard";
 import { getOrder } from "@/lib/portal/ordering";
+import { ProductPicture } from "@/components/product-picture";
 import { portalDate, portalDateTime, portalMoney, portalQuantity } from "@/lib/portal/format";
 import { PortalFrame } from "../../../_components/frame";
 import { NewOrderButton } from "../../../_components/new-order-button";
@@ -61,7 +62,7 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
           </p>
         ) : null}
         <ol className="mt-4 space-y-2">
-          {o.tracking.steps.map((s) => (
+          {o.tracking.steps.filter((s) => s.done || (s.key !== "PICKING" && s.key !== "AWAITING_INVOICE")).map((s) => (
             <li key={s.key} className="flex items-center gap-2 text-sm">
               {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden /> : <Circle className="h-4 w-4 text-[#A3ADA6]" aria-hidden />}
               <span className={s.done ? "font-semibold text-[#17251E]" : "text-[#5E6B63]"}>{s.label}</span>
@@ -97,7 +98,19 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
           <tbody className="divide-y divide-[#EEF2EE]">
             {o.lines.map((l, i) => (
               <tr key={i}>
-                <td className="px-5 py-2">{l.name}</td>
+                <td className="px-5 py-2">
+                  <span className="flex items-center gap-3">
+                    <ProductPicture name={l.name} size={40} />
+                    <span className="font-medium text-[#17251E]">
+                      {l.name}
+                      {l.written ? (
+                        <span className={`mt-0.5 block w-fit rounded px-1.5 text-xs font-semibold ${l.written.state === "WAITING" ? "bg-amber-100 text-amber-950" : "bg-[#E8F1EA] text-[#173D2E]"}`}>
+                          Your price {portalMoney(l.written.price, o.currency, 4)}: {l.written.state === "WAITING" ? "waiting for Willsgrove to confirm" : l.written.state === "CONFIRMED" ? "confirmed" : "another price was agreed"}
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                </td>
                 <td className="whitespace-nowrap px-5 py-2 text-right tabular-nums">
                   {portalQuantity(l.quantity)} {l.unit}
                 </td>

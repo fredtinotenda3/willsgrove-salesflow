@@ -365,7 +365,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
             </section>
           ) : null}
 
-          {portalWaiting ? <PortalAcceptancePanel orderId={order.id} info={portalWaiting} /> : null}
+          {portalWaiting ? <PortalAcceptancePanel orderId={order.id} info={portalWaiting} currency={order.currency} canChangeList={canSeeCosts} /> : null}
           <OrderNextStep orderId={order.id} reference={order.reference} actions={nextActions} statusLabel={statusLabel} />
 
           <OrderLinesSheet order={order} editPolicy={editPolicy} canSeeCosts={canSeeCosts} lineCosts={lineCosts} />

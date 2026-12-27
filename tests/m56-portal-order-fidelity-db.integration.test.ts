@@ -154,6 +154,10 @@ describe.skipIf(!RUN)("M56 portal order fidelity on the database", () => {
     const { getDraft } = await import("@/lib/portal/ordering");
     const order = await prisma.customerOrder.findFirstOrThrow({ where: { customerId: ids.custA, status: "AWAITING_ACCEPTANCE" }, select: { id: true } });
     expect(await prisma.productAlias.count({ where: { customerId: ids.custA } })).toBe(0); // nothing learned before acceptance
+    // M66: the 2.00 on the customer's PO is not one of our prices, so it is confirmed before the order is accepted.
+    const { confirmCustomerPrice, linesToConfirm } = await import("@/lib/portal/price-check");
+    expect(await acceptPortalOrder(order.id, admin())).toMatchObject({ ok: false, status: 409 });
+    for (const l of await linesToConfirm(order.id)) expect(await confirmCustomerPrice(order.id, l.lineId, { price: l.written, save: "ORDER" }, admin())).toMatchObject({ ok: true });
     expect(await acceptPortalOrder(order.id, admin())).toMatchObject({ ok: true });
     expect(await prisma.productAlias.count({ where: { customerId: ids.custA, productId: ids.apples } })).toBe(1);
 

@@ -363,6 +363,8 @@ export async function getOrderById(id: string) {
           requestedUnitCode: true,
           customerUnitPrice: true,
           approvedUnitPrice: true,
+          customerWrittenPrice: true,
+          priceCheck: true,
           lineTotal: true,
           salesNotes: true,
           // Milestone 3 completion (Warehouse Assembly Form). The
@@ -670,6 +672,8 @@ export async function getOrderById(id: string) {
       requestedUnitCode: line.requestedUnitCode,
       customerUnitPrice: line.customerUnitPrice?.toString() ?? null,
       approvedUnitPrice: line.approvedUnitPrice?.toString() ?? null,
+      customerWrittenPrice: line.customerWrittenPrice?.toString() ?? null,
+      priceCheck: line.priceCheck,
       // SAP-reconciled total; null until invoice reconciliation sets it.
       lineTotal: line.lineTotal?.toString() ?? null,
       // Unit price actually used for the derived figures below, and where

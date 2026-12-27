@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import { XL } from "@/app/components/excel-table";
+import { ProductPicture } from "@/components/product-picture";
 import { formatLineAmountWithEstimate, formatOrderAmount } from "@/lib/order-display";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 import type { getOrderById } from "@/lib/order-queries";
@@ -71,16 +71,16 @@ export default function OrderLinesSheet({
         <p className="border-t border-[#D9DED9] px-4 py-8 text-center text-sm text-gray-600">No lines yet. Add them below.</p>
       ) : (
         <div className="max-h-[75vh] overflow-auto">
-          <table className="w-full min-w-[960px] border-collapse tabular-nums">
+          <table className="w-full min-w-[820px] border-collapse tabular-nums">
             <thead>
               <tr>
                 <th scope="col" className={`${th} w-12`}>#</th>
-                <th scope="col" className={`${th} w-36 text-left`}>SAP item</th>
+                <th scope="col" className={`${th} w-16`}>Picture</th>
+                <th scope="col" className={`${th} w-28 text-left`}>SAP item</th>
                 <th scope="col" className={`${th} text-left`}>Product</th>
                 <th scope="col" className={`${th} w-24 text-right`}>Qty</th>
                 <th scope="col" className={`${th} w-24`}>Unit</th>
                 <th scope="col" className={`${th} w-36 text-right`}>Unit price</th>
-                <th scope="col" className={`${th} w-28 text-right`}>Tax</th>
                 <th scope="col" className={`${th} w-36 text-right`}>Line total</th>
                 {canSeeCosts && <th scope="col" className={`${th} w-28 text-right`}>Unit cost</th>}
                 {canSeeCosts && <th scope="col" className={`${th} w-28 text-right`}>Total cost</th>}
@@ -94,7 +94,8 @@ export default function OrderLinesSheet({
                 const savedPrice = line.approvedUnitPrice ?? line.customerUnitPrice;
                 return (
                   <tr key={line.id} className="h-11 even:bg-[#F8FAF8] hover:bg-[#EDF5EE]">
-                    <td className={`${XL.num} text-xs`} title={`Line ${line.lineNumber}`}>{index + 1}</td>
+                    <td className={`${td} bg-[#F5F7F5] text-center text-xs font-semibold text-gray-600`} title={`Line ${line.lineNumber}`}>{index + 1}</td>
+                    <td className={`${td} py-1 text-center`}><ProductPicture name={line.officialProductDescription ?? line.originalProductDescription} size={40} /></td>
                     <td className={`${td} whitespace-nowrap font-mono text-xs`}>{line.productSapItemCode ?? line.sapItemCodeSnapshot ?? <span className="font-sans font-semibold text-red-800">Not matched</span>}</td>
                     <td className={td}>
                       <span className="font-semibold">{line.officialProductDescription ?? line.originalProductDescription}</span>
@@ -104,8 +105,13 @@ export default function OrderLinesSheet({
                     <td className={`${num} font-semibold`}>{line.requestedQuantity}</td>
                     {line.requestedUnitCode ? <td className={`${td} text-center`}>{line.requestedUnitCode}</td> : <td className={missing}><Missing what="unit" /></td>}
                     {savedPrice !== null && Number(savedPrice) > 0 ? (
-                      <td className={num}>
+                      <td className={line.priceCheck === "TO_CONFIRM" ? `${num} bg-amber-100 font-semibold text-amber-950` : num}>
                         {formatCurrencyAmount(order.currency, savedPrice)}
+                        {line.priceCheck === "TO_CONFIRM" ? (
+                          <span className="block text-[10px] font-bold">Customer&apos;s price: confirm</span>
+                        ) : line.priceCheck && line.customerWrittenPrice !== null ? (
+                          <span className="block text-[10px] font-semibold text-emerald-800">{line.priceCheck === "CONFIRMED" ? "customer's price, confirmed" : `agreed; customer wrote ${formatCurrencyAmount(order.currency, line.customerWrittenPrice)}`}</span>
+                        ) : null}
                         {line.approvedUnitPrice !== null && <span className="block text-[10px] font-semibold text-emerald-800">approved</span>}
                       </td>
                     ) : (
@@ -116,9 +122,6 @@ export default function OrderLinesSheet({
                         ) : null}
                       </td>
                     )}
-                    <td className={num}>
-                      {line.lineTax !== null ? formatCurrencyAmount(order.currency, line.lineTax) : <span className="text-gray-500">{line.lineSubtotal !== null ? "Not set" : "--"}</span>}
-                    </td>
                     <td className={`${num} font-bold`} title={lineAmount.isEstimate ? "Calculated from this line's price plus configured tax; not yet the SAP total." : undefined}>
                       {lineAmount.text}
                     </td>

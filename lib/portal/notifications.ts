@@ -74,7 +74,7 @@ export async function syncPortalNotifications(p: PortalPrincipal, opts: { force?
   return r.count;
 }
 
-export type PortalNotice = { id: string; orderId: string; reference: string; kind: PortalNotificationKind; title: string; tone: "good" | "info" | "bad"; eventAt: string; read: boolean };
+export type PortalNotice = { id: string; orderId: string; reference: string; kind: PortalNotificationKind; title: string; tone: "good" | "info" | "bad"; eventAt: string; read: boolean; poReference: string | null; lines: number; products: string[] };
 
 export async function unreadNoticeCount(p: PortalPrincipal): Promise<number> {
   await syncPortalNotifications(p);
@@ -87,9 +87,9 @@ export async function listNotices(p: PortalPrincipal, take = 50): Promise<Portal
     where: { accountId: p.accountId },
     orderBy: [{ eventAt: "desc" }, { createdAt: "desc" }],
     take: Math.min(Math.max(1, take), 200),
-    select: { id: true, orderId: true, kind: true, eventAt: true, readAt: true, order: { select: { reference: true } } },
+    select: { id: true, orderId: true, kind: true, eventAt: true, readAt: true, order: { select: { reference: true, customerPoReference: true, _count: { select: { lines: true } }, lines: { orderBy: { lineNumber: "asc" }, take: 4, select: { originalProductDescription: true, product: { select: { itemName: true } } } } } } },
   });
-  return rows.map((r) => ({ id: r.id, orderId: r.orderId, reference: r.order.reference, kind: r.kind, ...NOTICE_TEXT[r.kind], eventAt: r.eventAt.toISOString(), read: r.readAt !== null }));
+  return rows.map((r) => ({ id: r.id, orderId: r.orderId, reference: r.order.reference, kind: r.kind, ...NOTICE_TEXT[r.kind], eventAt: r.eventAt.toISOString(), read: r.readAt !== null, poReference: r.order.customerPoReference, lines: r.order._count.lines, products: r.order.lines.map((l) => l.product?.itemName ?? l.originalProductDescription) }));
 }
 
 /** Marks this login's notices read: all of them, or the ones given (ids of other logins are ignored). */
@@ -97,4 +97,17 @@ export async function markNoticesRead(p: PortalPrincipal, ids?: string[]): Promi
   const where: Prisma.PortalNotificationWhereInput = { accountId: p.accountId, readAt: null, ...(ids ? { id: { in: ids.slice(0, 200) } } : {}) };
   const r = await prisma.portalNotification.updateMany({ where, data: { readAt: new Date() } });
   return r.count;
+}
+
+const DAY_KEY = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Milestone 66: notices by Harare day, newest first. label is null for days before yesterday (the page writes the date). */
+export function groupNoticesByDay(notices: PortalNotice[], today: string): { day: string; label: "Today" | "Yesterday" | null; notices: PortalNotice[] }[] {
+  const yesterday = new Date(new Date(`${today}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
+  const days = new Map<string, PortalNotice[]>();
+  for (const n of notices) {
+    const day = DAY_KEY.format(new Date(n.eventAt));
+    days.set(day, [...(days.get(day) ?? []), n]);
+  }
+  return [...days].sort((a, b) => b[0].localeCompare(a[0])).map(([day, list]) => ({ day, label: day === today ? "Today" : day === yesterday ? "Yesterday" : null, notices: list }));
 }

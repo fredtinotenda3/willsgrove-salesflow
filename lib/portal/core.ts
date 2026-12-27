@@ -76,6 +76,16 @@ export function trackingFor(f: TrackingFacts): Tracking {
   return { current: last ? (last.key === "SUBMITTED" ? "Received" : last.label) : "Received", stopped: null, steps: shown };
 }
 
+/** M66: the five moments a customer follows, for a progress bar. A step before one that has happened counts as passed. */
+export type ProgressStep = { key: TrackingStepKey; label: string; done: boolean };
+const PROGRESS: [TrackingStepKey, string][] = [["SUBMITTED", "Received"], ["ACCEPTED", "Accepted"], ["INVOICED", "Invoiced"], ["DISPATCHED", "On its way"], ["DELIVERED", "Delivered"]];
+
+export function progressSteps(t: Tracking): ProgressStep[] {
+  const shown = PROGRESS.filter(([key]) => t.steps.some((s) => s.key === key));
+  const last = shown.reduce((n, [key], i) => (t.steps.some((s) => s.key === key && s.done) ? i : n), -1);
+  return shown.map(([key, label], i) => ({ key, label, done: i <= last }));
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Draft lines: quantities customers type.
 

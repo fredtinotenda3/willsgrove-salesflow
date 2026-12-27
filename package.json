@@ -23,6 +23,7 @@
     "db:despatch-sheets": "tsx --conditions=react-server scripts/apply-despatch-sheets.ts",
     "build:import-files": "tsx --conditions=react-server scripts/build-import-files.ts",
     "db:sap-catalogue": "tsx --conditions=react-server scripts/sap-catalogue.ts",
+    "db:fix-orders": "tsx --conditions=react-server scripts/sap-catalogue.ts --only orders",
     "db:seed-trip-cash-rates": "tsx --conditions=react-server scripts/seed-trip-cash-rates.ts",
     "db:audit-line-prices": "tsx --conditions=react-server scripts/audit-order-line-prices.ts",
     "db:fix-product-units": "tsx --conditions=react-server scripts/fix-product-units.ts",

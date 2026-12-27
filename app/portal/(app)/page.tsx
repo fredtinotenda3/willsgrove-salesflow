@@ -9,6 +9,7 @@ import { portalDate, portalDateTime, portalMoney } from "@/lib/portal/format";
 import { PortalFrame } from "../_components/frame";
 import { NewOrderButton } from "../_components/new-order-button";
 import { StatusPill } from "../_components/status-pill";
+import { ProductPicture } from "@/components/product-picture";
 
 /** Milestone 54 -- portal home: unfinished orders and the latest orders. */
 export const instant = false;
@@ -89,8 +90,9 @@ export default async function PortalHomePage() {
           <p className="text-xs text-[#5E6B63]">Last 6 months, by number of orders. Add them quickly on the order form.</p>
           <ul className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
             {frequent.map((f) => (
-              <li key={f.productId} className="flex justify-between gap-3">
-                <span className="text-[#17251E]">{f.name}</span>
+              <li key={f.productId} className="flex items-center gap-3 py-1">
+                <ProductPicture name={f.name} size={36} />
+                <span className="min-w-0 flex-1 text-[#17251E]">{f.name}</span>
                 <span className="whitespace-nowrap text-[#5E6B63]">
                   {f.orders} order{f.orders === 1 ? "" : "s"} · last {f.lastQuantity} {f.unit}
                 </span>

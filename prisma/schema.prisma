@@ -1110,6 +1110,11 @@ model OrderLine {
 
   customerUnitPrice Decimal? @db.Decimal(18, 4)
   approvedUnitPrice Decimal? @db.Decimal(18, 4)
+  /// M66: the price the customer wrote in the portal, kept as written whatever is agreed later.
+  customerWrittenPrice Decimal?  @db.Decimal(18, 4)
+  /// M66: null = nothing to confirm; TO_CONFIRM = staff must confirm it; CONFIRMED = agreed as written; CHANGED = another price agreed.
+  priceCheck           String?
+  priceCheckedAt       DateTime? @db.Timestamptz(6)
   lineTotal         Decimal? @db.Decimal(18, 4)
 
   /// Buying cost per line unit, in the order's currency, frozen when the

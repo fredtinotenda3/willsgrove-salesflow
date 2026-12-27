@@ -6,8 +6,9 @@ import { createOrderCore, generateOrderReference, isUniqueViolation, TRANSACTION
 import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
 import { hashPassword } from "@/lib/auth/password";
 import { classifyInvoice, type InvoiceSource } from "@/lib/invoiced-revenue/core";
-import { MAX_DRAFT_LINES, parsePortalQuantity, trackingFor, type Tracking, type UploadLineReason } from "./core";
+import { MAX_DRAFT_LINES, parsePortalQuantity, progressSteps, trackingFor, type ProgressStep, type Tracking, type UploadLineReason } from "./core";
 import { unitForProduct } from "@/lib/po-parse/units";
+import { markCustomerPrices } from "./price-check";
 import type { PortalPrincipal } from "./session";
 
 /**
@@ -38,9 +39,11 @@ export function harareToday(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
-const CATALOGUE_PAGE = 20;
+const CATALOGUE_PAGE = 24;
+/** Read more than a page so the best matches can be ranked first. */
+const CATALOGUE_READ = 120;
 
-export type CatalogueItem = { id: string; name: string; unit: string; price: string | null };
+export type CatalogueItem = { id: string; name: string; unit: string; price: string | null; /** M66: this customer has ordered it before. */ orderedBefore?: boolean };
 
 export async function pricesFor(p: PortalPrincipal, productIds: string[]): Promise<{ prices: Map<string, string>; currency: string | null }> {
   if (!p.pricesVisible || productIds.length === 0) return { prices: new Map(), currency: null };
@@ -59,7 +62,7 @@ export async function searchCatalogue(p: PortalPrincipal, q: string): Promise<{ 
   const all = await prisma.product.findMany({
     where: { ...ORDERABLE, AND: words.map((w) => ({ itemName: { contains: w, mode: "insensitive" as const } })) },
     orderBy: { itemName: "asc" },
-    take: CATALOGUE_PAGE,
+    take: CATALOGUE_READ,
     select,
   });
   const some =
@@ -71,9 +74,20 @@ export async function searchCatalogue(p: PortalPrincipal, q: string): Promise<{ 
           select,
         })
       : [];
-  const ranked = [...all, ...some];
+  // Within each group: what this customer has ordered before, then products we have a price for, then by name. Whether
+  // a price exists only sorts the list; the price itself is still returned only when prices are switched on.
+  const found = [...all, ...some];
+  const ids = found.map((x) => x.id);
+  const [resolved, before] = await Promise.all([
+    ids.length ? resolveCustomerPriceListPrices(prisma, p.customerId, ids) : null,
+    ids.length ? prisma.orderLine.findMany({ where: { productId: { in: ids }, order: { customerId: p.customerId, isDemo: false } }, distinct: ["productId"], select: { productId: true } }) : [],
+  ]);
+  const known = new Set(before.map((b) => b.productId));
+  const rank = (id: string) => (known.has(id) ? 0 : resolved?.priceByProductId.has(id) ? 1 : 2);
+  const sort = <T extends { id: string }>(rows: T[]) => [...rows].sort((a, b) => rank(a.id) - rank(b.id));
+  const ranked = [...sort(all), ...sort(some)].slice(0, CATALOGUE_PAGE);
   const { prices, currency } = await pricesFor(p, ranked.map((x) => x.id));
-  return { items: ranked.map((x) => ({ id: x.id, name: x.itemName, unit: sellUnit(x), price: prices.get(x.id) ?? null })), currency };
+  return { items: ranked.map((x) => ({ id: x.id, name: x.itemName, unit: sellUnit(x), price: prices.get(x.id) ?? null, orderedBefore: known.has(x.id) })), currency };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -362,6 +376,11 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
           false,
           { initialStatus: "AWAITING_ACCEPTANCE", portalAccountId: p.accountId, statusNote: `Submitted in the customer portal by ${p.accountName}; waiting for acceptance.` }
         );
+        // M66: a price the customer wrote that is not already our price for them must be confirmed by staff.
+        const toConfirm = await markCustomerPrices(tx, p.customerId, created.lines.map((l) => {
+          const from = draft.lines[l.lineNumber - 1]!;
+          return { lineId: l.id, productId: from.product.id, written: from.customerUnitPrice };
+        }));
         await tx.portalDraft.update({ where: { id: draftId }, data: { submittedOrderId: created.id, submittedAt: new Date() } });
         // Milestone 55: the customer's own file is kept with the order, as staff uploads are.
         if (draft.sourceDocument) await tx.orderDocument.update({ where: { id: draft.sourceDocument.id }, data: { orderId: created.id, status: "CONFIRMED" } });
@@ -377,7 +396,7 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
               userId: s.id,
               type: "PORTAL_ORDER_SUBMITTED" as const,
               title: `New portal order ${reference} from ${customer.name}`,
-              message: `${draft.lines.length} line(s)${draft.customerPoReference ? `, PO ${draft.customerPoReference}` : ""}. Check it and accept it before picking.`,
+              message: `${draft.lines.length} line(s)${draft.customerPoReference ? `, PO ${draft.customerPoReference}` : ""}. ${toConfirm > 0 ? `${toConfirm} price(s) written by the customer: confirm them. ` : ""}Check it and accept it.`,
               link: `/orders/${created.id}`,
             })),
           });
@@ -454,7 +473,7 @@ export async function invoicesFor(orderIds: string[]) {
 
 export const invoiceOrders = (inv: { assignedOrderId: string | null; lines: { matchedOrderId: string | null }[] }) => new Set([inv.assignedOrderId, ...inv.lines.map((l) => l.matchedOrderId)].filter((x): x is string => Boolean(x)));
 
-export type OrderListRow = { id: string; reference: string; customerPoReference: string | null; date: string; lines: number; status: string; stopped: boolean; value: string | null; currency: string; fromPortal: boolean };
+export type OrderListRow = { id: string; reference: string; customerPoReference: string | null; date: string; lines: number; status: string; stopped: boolean; value: string | null; currency: string; fromPortal: boolean; /** M66: for the progress bar and pictures. */ steps: ProgressStep[]; products: string[] };
 
 export const PORTAL_PAGE_SIZE = 20;
 
@@ -474,7 +493,7 @@ export async function listOrders(p: PortalPrincipal, opts: { q?: string; page?: 
     orderBy: { createdAt: "desc" },
     skip: (page - 1) * PORTAL_PAGE_SIZE,
     take: PORTAL_PAGE_SIZE,
-    select: { id: true, reference: true, customerPoReference: true, currency: true, ...TRACKING_SELECT, lines: { select: { requestedQuantity: true, approvedUnitPrice: true, customerUnitPrice: true } } },
+    select: { id: true, reference: true, customerPoReference: true, currency: true, ...TRACKING_SELECT, lines: { orderBy: { lineNumber: "asc" }, select: { requestedQuantity: true, approvedUnitPrice: true, customerUnitPrice: true, originalProductDescription: true, product: { select: { itemName: true } } } } },
   });
   const invoices = await invoicesFor(orders.map((o) => o.id));
   return {
@@ -495,6 +514,8 @@ export async function listOrders(p: PortalPrincipal, opts: { q?: string; page?: 
         value: p.pricesVisible ? orderValue(o.lines) : null,
         currency: o.currency,
         fromPortal: o.source === "CUSTOMER_PORTAL",
+        steps: progressSteps(t),
+        products: o.lines.slice(0, 5).map((l) => l.product?.itemName ?? l.originalProductDescription),
       };
     }),
   };
@@ -510,7 +531,7 @@ export type OrderDetail = {
   tracking: Tracking;
   rejectionReason: string | null;
   requestedDeliveryDate: string | null;
-  lines: { name: string; quantity: string; unit: string; unitPrice: string | null; value: string | null; reorderable: boolean }[];
+  lines: { name: string; quantity: string; unit: string; unitPrice: string | null; value: string | null; reorderable: boolean; /** M66: the price this customer wrote, and whether Willsgrove has confirmed it. */ written: { price: string; state: "WAITING" | "CONFIRMED" | "CHANGED" } | null }[];
   value: string | null;
   invoices: { number: string; date: string | null; net: string | null; currency: string | null }[];
   /** Milestone 55: the PO file the customer uploaded for this order, if any. */
@@ -522,7 +543,7 @@ export async function getOrder(p: PortalPrincipal, orderId: string): Promise<Ord
     where: { id: orderId, customerId: p.customerId, isDemo: false, status: { not: "DRAFT" } },
     select: {
       id: true, reference: true, customerPoReference: true, currency: true, requestedDeliveryDate: true, ...TRACKING_SELECT,
-      lines: { orderBy: { lineNumber: "asc" }, select: { originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, product: { select: { itemName: true, status: true, isDemo: true, unitOfMeasure: true } } } },
+      lines: { orderBy: { lineNumber: "asc" }, select: { originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, customerWrittenPrice: true, priceCheck: true, product: { select: { itemName: true, status: true, isDemo: true, unitOfMeasure: true } } } },
       statusHistory: { where: { toStatus: "REJECTED" }, orderBy: { createdAt: "desc" }, take: 1, select: { notes: true } },
       portalDraft: { select: { accountId: true, sourceDocument: { select: { id: true, originalFileName: true } } } },
     },
@@ -549,6 +570,7 @@ export async function getOrder(p: PortalPrincipal, orderId: string): Promise<Ord
         unitPrice: p.pricesVisible && price !== null ? D(price).toFixed(2) : null,
         value: p.pricesVisible && price !== null ? D(l.requestedQuantity).times(price).toFixed(2) : null,
         reorderable: Boolean(l.product && l.product.status === "ACTIVE" && !l.product.isDemo && l.product.unitOfMeasure),
+        written: l.customerWrittenPrice !== null && l.priceCheck ? { price: l.customerWrittenPrice.toString(), state: l.priceCheck === "TO_CONFIRM" ? "WAITING" as const : l.priceCheck === "CONFIRMED" ? "CONFIRMED" as const : "CHANGED" as const } : null,
       };
     }),
     value: p.pricesVisible ? orderValue(o.lines) : null,

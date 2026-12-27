@@ -160,7 +160,7 @@ export function parseCatalogue(productsText: string, pricesText: string): Catalo
 // ---------------------------------------------------------------------------------------------------------------
 // Order lines
 
-export type FixLine = { id: string; lineNumber: number; wording: string; code: string | null; quantity: string; unit: string; price: string | null; customerPrice: string | null; /** What the PO wording says about the product (M65). */ match?: LineMatch; /** The code is on the line but the product itself is not linked. */ unlinked?: boolean };
+export type FixLine = { id: string; lineNumber: number; wording: string; code: string | null; quantity: string; unit: string; price: string | null; customerPrice: string | null; /** What the PO wording says about the product (M65). */ match?: LineMatch; /** The code is on the line but the product itself is not linked. */ unlinked?: boolean; /** Staff agreed this price with the customer (M66): it stays. */ agreed?: boolean };
 export type FixInvoiceLine = { id: string; invoice: string; orderLineId: string | null; settled: boolean; code: string; description: string; quantity: string; unit: string | null; price: string | null };
 export type FixOrder = {
   /** Compared, dispatched or delivered: the product on a line is no longer changed. */
@@ -264,12 +264,12 @@ export function planOrderFix(order: FixOrder, cat: { products: ReadonlyMap<strin
       const p = invoiced ?? (list && (list.own || standard || !hasPrice) ? { price: list.price, description: product?.description ?? "" } : undefined);
       wanted = p?.price ?? null;
       from = use ? use.why : invoiced ? `SAP price, invoice ${invoiced.invoice}` : p ? "price list" : "SAP unit";
-      if (p && l.price !== null && Number(l.price) > 0) {
+      if (p && !l.agreed && l.price !== null && Number(l.price) > 0) {
         const ratio = Number(p.price) / Number(l.price);
         if (ratio > 1.5 || ratio < 1 / 1.5) { ask(`order price ${Number(l.price)}, SAP price of ${code} ${p.description} is ${p.price}: is it the right product?`); continue; }
       }
     }
-    const price = wanted !== null && (l.price === null || !eq(wanted, l.price)) ? wanted : null;
+    const price = wanted !== null && !(l.agreed && proof.length === 0) && (l.price === null || !eq(wanted, l.price)) ? wanted : null;
     if (!relink && unit === null && price === null) continue;
     out.fixes.push({ lineId: l.id, lineNumber: l.lineNumber, wording: l.wording, code, relinkFrom: relink ? (l.code ?? "none") : null, unit, price, oldUnit, oldPrice: l.price, proof: from, invoiceLineId: pair?.id ?? null });
   }

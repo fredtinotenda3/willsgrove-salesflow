@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { linesToConfirm, type PriceCheckLine } from "./price-check";
 import { recordProductAlias } from "@/lib/matching/aliases";
 
 /**
@@ -17,7 +18,7 @@ async function decide(orderId: string, actor: Actor, accept: boolean, reason: st
       where: { id: orderId },
       select: {
         status: true, reference: true, portalAccountId: true, customerId: true, salespersonId: true, isDemo: true,
-        lines: { select: { originalProductDescription: true, productId: true, customerUnitPrice: true, approvedUnitPrice: true, product: { select: { itemName: true } } } },
+        lines: { select: { originalProductDescription: true, productId: true, customerUnitPrice: true, approvedUnitPrice: true, priceCheck: true, product: { select: { itemName: true } } } },
       },
     });
     if (!order) return { ok: false as const, status: 404, message: "Order not found." };
@@ -27,6 +28,9 @@ async function decide(orderId: string, actor: Actor, accept: boolean, reason: st
       // M56: the same rules as creating a staff order -- every line priced, and a salesperson.
       const unpriced = order.lines.filter((l) => l.customerUnitPrice === null && l.approvedUnitPrice === null).length;
       if (unpriced) return { ok: false as const, status: 409, message: `${unpriced} line(s) have no unit price. Set the prices (edit the order) before accepting.` };
+      // M66: a price the customer wrote is never accepted by silence.
+      const unconfirmed = order.lines.filter((l) => l.priceCheck === "TO_CONFIRM").length;
+      if (unconfirmed) return { ok: false as const, status: 409, message: `The customer wrote ${unconfirmed} price(s) that nobody has confirmed. Confirm them before accepting.` };
       if (!order.salespersonId) {
         if (!salespersonIdIn) return { ok: false as const, status: 400, message: "This customer has no account manager. Choose the salesperson for this order." };
         const sp = await tx.user.findFirst({ where: { id: salespersonIdIn, status: "ACTIVE" }, select: { id: true } });
@@ -88,6 +92,8 @@ export type PortalAcceptanceInfo = {
   salespeople: { id: string; name: string }[];
   /** M56: lines with no unit price; staff price them before accepting. */
   unpricedLines: number;
+  /** M66: prices the customer wrote, waiting to be confirmed. */
+  toConfirm: PriceCheckLine[];
 };
 
 export async function portalOrderForAcceptance(orderId: string): Promise<PortalAcceptanceInfo | null> {
@@ -106,5 +112,6 @@ export async function portalOrderForAcceptance(orderId: string): Promise<PortalA
       ? await prisma.user.findMany({ where: { status: "ACTIVE", role: { in: ["SALESPERSON", "SALES_MANAGER", "ADMINISTRATOR"] }, email: { not: { endsWith: "@system.salesflow.invalid" } } }, orderBy: { name: "asc" }, select: { id: true, name: true } })
       : [],
     unpricedLines: o.lines.filter((l) => l.customerUnitPrice === null && l.approvedUnitPrice === null).length,
+    toConfirm: await linesToConfirm(orderId),
   };
 }

@@ -3,6 +3,7 @@
  *
  *   npm run db:sap-catalogue                                  (preview: changes nothing)
  *   npm run db:sap-catalogue -- --apply --confirm <db-host>   (saves products, then prices, then orders)
+ *   npm run db:fix-orders                                     (the orders only; add -- --apply --confirm <db-host>)
  *   npm run db:sap-catalogue -- --export                      (adds the invoices verified in SalesFlow to the two files)
  *   ... --only products|prices|orders   --list WILLSGROVE-USD   --actor admin@example.com
  *
@@ -16,6 +17,7 @@ const PRODUCTS = "data/sap-catalogue/products.csv";
 const PRICES = "data/sap-catalogue/selling-prices.csv";
 const PARTS = ["products", "prices", "orders"];
 
+const command = `npm run ${process.env.npm_lifecycle_event === "db:fix-orders" ? "db:fix-orders" : "db:sap-catalogue"}`;
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
@@ -42,7 +44,7 @@ async function main() {
     }
 
     const apply = process.argv.includes("--apply");
-    if (apply && arg("confirm") !== host) throw new Error(`Nothing changed. To go ahead run:\n  npm run db:sap-catalogue -- --apply --confirm ${host}`);
+    if (apply && arg("confirm") !== host) throw new Error(`Nothing changed. To go ahead run:\n  ${command} -- --apply --confirm ${host}`);
     const only = arg("only");
     if (process.argv.includes("--only") && !PARTS.includes(only ?? "")) throw new Error(`--only takes one of: ${PARTS.join(", ")}.`);
     const wants = (p: string) => !only || only === p;
@@ -87,7 +89,7 @@ async function main() {
     }
     console.log(`\nSUMMARY: ${wants("products") ? products.length : 0} product(s), ${prices?.changes.filter((c) => !c.problem).length ?? 0} price(s), ${lines} order line(s) to correct; ${asks} order line(s) for you to check.`);
     if (!apply) {
-      console.log(`\nPreview only: nothing changed. To save:\n  npm run db:sap-catalogue -- --apply --confirm ${host}`);
+      console.log(`\nPreview only: nothing changed. To save:\n  ${command} -- --apply --confirm ${host}`);
       return;
     }
 

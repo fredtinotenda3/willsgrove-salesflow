@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import type { PortalAcceptanceInfo } from "@/lib/portal/acceptance";
+import { CustomerPrices } from "./customer-prices";
 
 const DT = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Harare", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 const DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Harare", day: "numeric", month: "short", year: "numeric" });
 
 /** Milestone 54 -- a portal order waits here until a member of staff accepts it, or rejects it with a reason the customer sees. */
-export function PortalAcceptancePanel({ orderId, info }: { orderId: string; info: PortalAcceptanceInfo }) {
+export function PortalAcceptancePanel({ orderId, info, currency, canChangeList }: { orderId: string; info: PortalAcceptanceInfo; currency: string; canChangeList: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"accept" | "reject" | null>(null);
   const [rejecting, setRejecting] = useState(false);
@@ -53,6 +54,7 @@ export function PortalAcceptancePanel({ orderId, info }: { orderId: string; info
           {info.unpricedLines} line(s) have no unit price (no price on the customer&apos;s PO or price list). Set the prices before accepting.
         </p>
       ) : null}
+      {info.toConfirm.length > 0 ? <CustomerPrices orderId={orderId} currency={currency} lines={info.toConfirm} canChangeList={canChangeList} /> : null}
       {info.needsSalesperson && !rejecting ? (
         <label className="mt-3 block max-w-sm text-sm font-semibold text-amber-950">
           Salesperson (this customer has no account manager)
@@ -84,7 +86,7 @@ export function PortalAcceptancePanel({ orderId, info }: { orderId: string; info
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" disabled={busy !== null || info.unpricedLines > 0 || (info.needsSalesperson && !salespersonId)} onClick={() => decide("accept")} className="flex min-h-10 items-center gap-1.5 rounded-lg bg-[#173D2E] px-4 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" disabled={busy !== null || info.unpricedLines > 0 || info.toConfirm.length > 0 || (info.needsSalesperson && !salespersonId)} onClick={() => decide("accept")} className="flex min-h-10 items-center gap-1.5 rounded-lg bg-[#173D2E] px-4 text-sm font-semibold text-white disabled:opacity-60">
             {busy === "accept" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}
             Accept order
           </button>
