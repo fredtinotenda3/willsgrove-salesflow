@@ -142,4 +142,23 @@ describe.skipIf(!RUN)("M63 SAP catalogue", () => {
     expect((await s.planPrices(cat, `${TAG}-USD`)).changes).toEqual([]);
     expect((await s.planOrders(cat)).find((o) => o.id === ids.order)!.fixes).toEqual([]);
   });
+
+  it("M64: prices resolve with no customer or no assigned list only while there is one active list", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const { resolveCustomerPriceListPrices } = await import("@/lib/order-price-resolution");
+    const others = await prisma.priceList.findMany({ where: { status: "ACTIVE", isDemo: false, currencyCode: "USD", id: { not: ids.list } }, select: { id: true } });
+    const only = { id: { in: others.map((l) => l.id) } };
+    const loose = await prisma.customer.create({ data: { name: `${TAG} no list` }, select: { id: true } });
+    const price = async (customerId: string | null) => (await resolveCustomerPriceListPrices(prisma, customerId, [product.F!])).priceByProductId.get(product.F!) ?? null;
+    try {
+      await prisma.priceList.updateMany({ where: only, data: { status: "INACTIVE" } });
+      expect([await price(null), await price(loose.id), await price(ids.customer)]).toEqual(["2.75", "2.75", "2.75"]);
+      const second = await prisma.priceList.create({ data: { code: `${TAG}-2`, name: "second", currencyCode: "USD" }, select: { id: true } });
+      expect([await price(null), await price(loose.id), await price(ids.customer)]).toEqual([null, null, "2.75"]); // two lists: nothing is chosen for them
+      await prisma.priceList.delete({ where: { id: second.id } });
+    } finally {
+      await prisma.priceList.updateMany({ where: only, data: { status: "ACTIVE" } });
+      await prisma.customer.delete({ where: { id: loose.id } });
+    }
+  });
 });

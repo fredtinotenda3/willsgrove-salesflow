@@ -1,4 +1,7 @@
 import { NextRequest } from "next/server";
+import { verifyCsrfOrigin } from "@/lib/auth/csrf";
+import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
+import { prisma } from "@/lib/prisma";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { resolveCustomerPriceListUnitPrice } from "@/lib/price-list-queries";
 import { isValidId } from "@/lib/http";
@@ -34,5 +37,39 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("Price-list price lookup failed:", error);
     return Response.json({ success: false, message: "Unable to look up a price." }, { status: 500 });
+  }
+}
+
+const MAX_PRODUCTS = 300;
+
+/**
+ * M64: selling prices for many order lines in one request. Body: { customerId: string | null, productIds: string[] }.
+ * Without a customer it answers with the shared list's price, which the form asks again once the customer is chosen.
+ * A product with no price is absent from `prices`.
+ */
+export async function POST(request: NextRequest) {
+  const csrf = verifyCsrfOrigin(request);
+  if (!csrf.ok) return Response.json({ success: false, message: csrf.message }, { status: 403 });
+  const auth = await requireUserOrResponse();
+  if (!auth.ok) return auth.response;
+
+  let body: { customerId?: unknown; productIds?: unknown } | null;
+  try {
+    body = await request.json();
+  } catch {
+    body = null;
+  }
+  const customerId = body?.customerId ?? null;
+  const productIds = body?.productIds;
+  if ((customerId !== null && (typeof customerId !== "string" || !isValidId(customerId))) || !Array.isArray(productIds) || productIds.length === 0 || productIds.length > MAX_PRODUCTS || !productIds.every((id) => typeof id === "string" && isValidId(id))) {
+    return Response.json({ success: false, message: `Send a customerId (or null) and 1 to ${MAX_PRODUCTS} productIds.` }, { status: 400 });
+  }
+  try {
+    const r = await resolveCustomerPriceListPrices(prisma, customerId, productIds as string[]);
+    const prices = Object.fromEntries([...r.priceByProductId].map(([id, unitPrice]) => [id, { unitPrice, source: r.sourceByProductId.get(id) ?? "PRICE_LIST" }]));
+    return Response.json({ success: true, currencyCode: r.currencyCode, priceListCode: r.priceListCode, prices }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("Price lookup failed:", error);
+    return Response.json({ success: false, message: "Unable to look up prices." }, { status: 500 });
   }
 }

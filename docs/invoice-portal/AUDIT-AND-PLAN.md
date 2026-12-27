@@ -822,3 +822,11 @@ Import pages (M63, second part):
   `selling-prices-check.csv` with the book rows that match no single SAP product for certain. Units of products on no invoice
   change only where they contradict their own description.
 - TUB and BAG join the pack units for matching a buying cost to a line.
+
+## Milestone 64 -- the New order form always asks for the price
+
+- Before, a price was looked up only when a customer was already chosen; a product picked first stayed "Required" with no reason shown.
+- One request now prices every line with a product (POST /api/price-lists/lookup). No customer yet: the shared list. Customer
+  chosen or changed, or product changed: asked again. A typed price or one from the customer's PO is never replaced.
+- A customer with no assigned list uses the shared list while there is exactly one active list in their currency. This holds
+  everywhere prices are resolved (orders, quotations, portal).

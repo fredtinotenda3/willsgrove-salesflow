@@ -146,8 +146,11 @@ type LineDraft = {
   // never silently/invisibly applied) and this note is shown next to the
   // field so the operator knows WHY it's already filled in and can judge
   // whether to change it. Mirrors app/quotations/new/new-quotation-form.
-  // tsx's own identical priceListHint field + lookupPriceListPrice below.
+  // tsx's own priceListHint field.
   priceListHint: string | null;
+  // True while the Unit Price was filled by the system: choosing another product or customer then replaces it.
+  // Typing in the box clears it, and a typed (or PO) price is never replaced.
+  priceAutoFilled: boolean;
   // Auto-read from a pasted message / attached PO: what the reader wants the
   // operator to double-check on this line (never blocks submission).
   parseNote: string | null;
@@ -191,6 +194,7 @@ function newLine(key?: string): LineDraft {
     showSuggestions: false,
     error: null,
     priceListHint: null,
+    priceAutoFilled: false,
     parseNote: null,
     parsedFrom: null,
     unitAutoFilled: false,
@@ -553,6 +557,53 @@ export default function NewOrderPage() {
     };
   }, []);
 
+  // Selling prices for every line with a product: the customer's own price, else their price list. Asked in one request
+  // for all lines, before a customer is chosen too (shared list), and again when the product or the customer changes.
+  const priceAsked = useRef<Map<string, string>>(new Map());
+  const priceCustomerId = selectedCustomer?.id ?? null;
+  useEffect(() => {
+    const pending = lines.flatMap((line) => {
+      if (!line.productId || (line.customerUnitPrice.trim() !== "" && !line.priceAutoFilled)) return [];
+      const sig = `${priceCustomerId ?? ""}|${line.productId}`;
+      return priceAsked.current.get(line.key) === sig ? [] : [{ key: line.key, productId: line.productId, sig }];
+    });
+    for (let i = 0; i < pending.length; i += 200) {
+      const chunk = pending.slice(i, i + 200);
+      for (const l of chunk) priceAsked.current.set(l.key, l.sig);
+      const byKey = new Map(chunk.map((l) => [l.key, l]));
+      // An answer counts only while the line still has that product and customer, and nobody typed a price meanwhile.
+      const fill = (change: (line: LineDraft) => Partial<LineDraft>) =>
+        setLines((prev) => prev.map((line) => {
+          const l = byKey.get(line.key);
+          if (!l || line.productId !== l.productId || priceAsked.current.get(line.key) !== l.sig) return line;
+          if (line.customerUnitPrice.trim() !== "" && !line.priceAutoFilled) return line;
+          return { ...line, ...change(line) };
+        }));
+      fetch("/api/price-lists/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ customerId: priceCustomerId, productIds: [...new Set(chunk.map((l) => l.productId))] }),
+      })
+        .then((res) => res.json())
+        .then((data: { success?: boolean; currencyCode?: string | null; priceListCode?: string | null; prices?: Record<string, { unitPrice: string; source: "CUSTOMER_OVERRIDE" | "PRICE_LIST" }> }) => {
+          if (!data.success || !data.prices) throw new Error("lookup failed");
+          const { prices, currencyCode, priceListCode } = data;
+          if (currencyCode && Object.keys(prices).length > 0) setPriceListCurrency(currencyCode);
+          fill((line) => {
+            const found = prices[line.productId!];
+            if (!found) return { customerUnitPrice: "", priceAutoFilled: false, priceListHint: priceCustomerId ? "No price on file. Add it on the Prices page, or enter it here." : "No price on the shared list. Choose the customer, or enter it." };
+            return {
+              customerUnitPrice: found.unitPrice,
+              priceAutoFilled: true,
+              priceListHint: found.source === "CUSTOMER_OVERRIDE" ? `Customer's own price (${currencyCode})` : `From ${priceListCode} (${currencyCode})`,
+            };
+          });
+        })
+        .catch(() => fill(() => ({ customerUnitPrice: "", priceAutoFilled: false, priceListHint: "The price could not be loaded. Pick the product again, or enter it." })));
+    }
+  }, [lines, priceCustomerId]);
+
   // Buying costs for every line, in one request per batch. A line is looked up by its chosen product, else by its SAP
   // code (typed in the catalogue box), else by its description as written on the PO, and looked up again whenever
   // any of those change. A cost someone typed is never replaced.
@@ -867,6 +918,7 @@ export default function NewOrderPage() {
   }
 
   function selectProduct(key: string, product: ProductSuggestion) {
+    priceAsked.current.delete(key); // picking a product, even the same one, asks for its price again
     setLines((prev) =>
       prev.map((line) =>
         line.key === key
@@ -897,6 +949,7 @@ export default function NewOrderPage() {
               suggestions: [],
               showSuggestions: false,
               priceListHint: null,
+              ...(line.priceAutoFilled ? { customerUnitPrice: "", priceAutoFilled: false } : {}),
               parseNote: null,
               costOnFile: null,
               costNote: null,
@@ -904,47 +957,6 @@ export default function NewOrderPage() {
           : line
       )
     );
-
-    // Real-world fix: customer price should auto-fill from Willsgrove's
-    // own price list, not require the operator to type/guess it. Mirrors
-    // app/quotations/new/new-quotation-form.tsx's identical
-    // selectProduct + lookupPriceListPrice pair exactly.
-    if (selectedCustomer) {
-      lookupPriceListPrice(key, selectedCustomer.id, product.id);
-    }
-  }
-
-  // Only fills a BLANK price, so re-selecting a product (or picking a
-  // customer after lines are already started) never clobbers a value
-  // the operator already typed for this line. "No price found" is a
-  // routine, expected outcome (see app/api/price-lists/lookup/route.ts's
-  // own comment) -- the field is simply left for manual entry, same as
-  // before this lookup existed.
-  function lookupPriceListPrice(key: string, customerId: string, productId: string) {
-    fetch(`/api/price-lists/lookup?customerId=${encodeURIComponent(customerId)}&productId=${encodeURIComponent(productId)}`, {
-      cache: "no-store",
-    })
-      .then((res) => res.json())
-      .then((data: { success?: boolean; price?: { unitPrice: string; currencyCode: string; priceListCode: string; source?: "CUSTOMER_OVERRIDE" | "PRICE_LIST" } | null }) => {
-        if (!data.success) return;
-        if (!data.price) {
-          setLines((prev) => prev.map((line) => (line.key === key && line.productId === productId && line.customerUnitPrice.trim() === "" ? { ...line, priceListHint: "No price on file for this customer. Enter a price, or ask an administrator to set one (Admin > Customer pricing)." } : line)));
-          return;
-        }
-        setPriceListCurrency(data.price.currencyCode);
-        setLines((prev) =>
-          prev.map((line) =>
-            line.key === key && line.productId === productId && line.customerUnitPrice.trim() === ""
-              ? {
-                  ...line,
-                  customerUnitPrice: data.price!.unitPrice,
-                  priceListHint: data.price!.source === "CUSTOMER_OVERRIDE" ? `Customer-specific price (${data.price!.currencyCode})` : `Prefilled from ${data.price!.priceListCode} price list (${data.price!.currencyCode})`,
-                }
-              : line
-          )
-        );
-      })
-      .catch(() => {});
   }
 
   // Reads a pasted message or one attached file and pre-fills the customer,
@@ -968,11 +980,9 @@ export default function NewOrderPage() {
         return;
       }
 
-      let customerId: string | null = selectedCustomer?.id ?? null;
       if (!selectedCustomer && data.customer?.status === "matched") {
         const c = data.customer.customer;
         setSelectedCustomer({ id: c.id, name: c.name, sapCustomerCode: c.sapCustomerCode, primaryLocation: null });
-        customerId = c.id;
       }
 
       const header = data.header;
@@ -1031,13 +1041,6 @@ export default function NewOrderPage() {
         const kept = prev.filter((line) => !isLineBlank(line));
         return [...kept, ...created];
       });
-
-      if (customerId) {
-        for (let i = 0; i < created.length; i++) {
-          const line = created[i]!;
-          if (line.productId && line.customerUnitPrice.trim() === "") lookupPriceListPrice(line.key, customerId, line.productId);
-        }
-      }
 
       const matchedCount = data.lines.filter((l) => l.matched).length;
       const attentionCount = created.filter((l) => l.parseNote).length;
@@ -1100,17 +1103,11 @@ export default function NewOrderPage() {
   function chooseAnalysedCustomer(candidate: ParsePoCandidate) {
     setSelectedCustomer({ id: candidate.id, name: candidate.name, sapCustomerCode: candidate.sapCustomerCode, primaryLocation: null });
     setAnalysis((prev) => (prev ? { ...prev, customer: { status: "matched", customer: candidate, matchedOn: "", note: null, alternatives: [] } } : prev));
-    for (const line of lines) {
-      if (line.productId && line.customerUnitPrice.trim() === "") lookupPriceListPrice(line.key, candidate.id, line.productId);
-    }
   }
 
   function applyCreatedCustomer(customer: { id: string; name: string; sapCustomerCode: string | null }) {
     setSelectedCustomer({ id: customer.id, name: customer.name, sapCustomerCode: customer.sapCustomerCode, primaryLocation: null });
     toast.success("Customer created", { description: customer.name });
-    for (const line of lines) {
-      if (line.productId && line.customerUnitPrice.trim() === "") lookupPriceListPrice(line.key, customer.id, line.productId);
-    }
   }
 
   function applyCreatedProduct(lineKey: string, product: { id: string; sapItemCode: string; itemName: string; unitOfMeasure: string | null }) {
@@ -1726,17 +1723,6 @@ export default function NewOrderPage() {
                           onClick={() => {
                             setSelectedCustomer(customer);
                             setShowCustomerResults(false);
-                            // Real-world fix: a line can be started (a
-                            // product already picked) before a customer
-                            // is -- once the customer IS picked, look up
-                            // its price-list price for every such line
-                            // that doesn't already have one. Mirrors
-                            // new-quotation-form.tsx's identical handler.
-                            for (const line of lines) {
-                              if (line.productId && line.customerUnitPrice.trim() === "") {
-                                lookupPriceListPrice(line.key, customer.id, line.productId);
-                              }
-                            }
                           }}
 className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-left text-xs font-normal"
                         >
@@ -2058,7 +2044,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               price)... remove this column: Customer
                               Price"): renamed from "Customer's Price" now
                               that it's prefilled from Willsgrove's own
-                              price list (lookupPriceListPrice above)
+                              price list (the price lookup above)
                               rather than always requiring the operator to
                               type a figure copied from the customer's PO
                               -- still fully editable, and still submitted
@@ -2069,7 +2055,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             inputMode="decimal"
                             value={line.customerUnitPrice}
                             onChange={(event) =>
-                              updateLine(line.key, { customerUnitPrice: event.target.value, priceListHint: null })
+                              updateLine(line.key, { customerUnitPrice: event.target.value, priceAutoFilled: false, priceListHint: null })
                             }
                             placeholder="Required"
                             required
@@ -2077,7 +2063,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             className={CELL_INPUT}
                           />
                           {line.priceListHint && (
-                            <p className="truncate px-2 pb-1 text-[9px] text-green-600">{line.priceListHint}</p>
+                            <p title={line.priceListHint} className={`px-2 pb-1 text-[9px] ${line.priceAutoFilled ? "truncate text-green-600" : "text-amber-700"}`}>{line.priceListHint}</p>
                           )}
                         </TableCell>
                         <TableCell className="border-r border-gray-100 bg-gray-50 px-2 py-2 text-gray-600">

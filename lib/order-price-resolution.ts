@@ -18,7 +18,10 @@ import { chooseApplicablePrice, isSupportedCurrency, type PriceSource } from "@/
  * Rules (each one deliberate):
  *  - Precedence: the customer's own override (CustomerProductPrice) first,
  *    then the customer's ASSIGNED price list (Customer.priceListId) -- never
- *    another customer's price, never a "default" list, never a guessed price.
+ *    another customer's price, never a guessed price.
+ *  - M64: a customer with no assigned list (a new one, say) uses the shared
+ *    list, but only when the company has exactly ONE active list in their
+ *    currency. With several, nothing is chosen for them.
  *  - "Price in effect on `asOf`": validFrom <= asOf and (validTo is null or
  *    validTo >= asOf); newest validFrom wins. Same rule, same product-id-
  *    then-SAP-code matching as resolveCustomerPriceListUnitPrice
@@ -46,16 +49,23 @@ export type ResolvedPriceListPrices = {
   currencyMismatchProductIds: Set<string>;
 };
 
-type PriceResolutionClient = Pick<PrismaTransactionClient, "customer" | "product" | "priceListEntry" | "customerProductPrice">;
+type PriceResolutionClient = Pick<PrismaTransactionClient, "customer" | "priceList" | "product" | "priceListEntry" | "customerProductPrice">;
+
+/** The company's one active list in a currency, or null when there is none or more than one. */
+async function sharedPriceList(client: PriceResolutionClient, currencyCode: string) {
+  const lists = await client.priceList.findMany({ where: { status: "ACTIVE", isDemo: false, currencyCode }, take: 2, select: { id: true, code: true, name: true, currencyCode: true } });
+  return lists.length === 1 ? lists[0]! : null;
+}
 
 /**
  * Applicable-price resolution (precedence documented in lib/pricing/price-core.ts):
  * customer override -> assigned price list -> nothing. Batched: four queries
- * for any number of products.
+ * for any number of products. customerId null: no customer chosen yet, so the
+ * shared list's USD price.
  */
 export async function resolveCustomerPriceListPrices(
   client: PriceResolutionClient,
-  customerId: string,
+  customerId: string | null,
   productIds: readonly string[],
   asOf: Date = new Date()
 ): Promise<ResolvedPriceListPrices> {
@@ -70,15 +80,17 @@ export async function resolveCustomerPriceListPrices(
     currencyMismatchProductIds: new Set(),
   };
 
-  const customer = await client.customer.findUnique({
-    where: { id: customerId },
-    select: { currencyCode: true, priceList: { select: { id: true, code: true, name: true, currencyCode: true } } },
-  });
+  const customer = customerId === null
+    ? { currencyCode: null, priceList: null }
+    : await client.customer.findUnique({
+        where: { id: customerId },
+        select: { currencyCode: true, priceList: { select: { id: true, code: true, name: true, currencyCode: true } } },
+      });
   if (!customer) return result;
-  const priceList = customer.priceList;
+  const priceList = customer.priceList ?? (await sharedPriceList(client, isSupportedCurrency(customer.currencyCode) ? customer.currencyCode : "USD"));
 
   const overrides =
-    uniqueProductIds.length > 0
+    customerId !== null && uniqueProductIds.length > 0
       ? await client.customerProductPrice.findMany({
           where: { customerId, productId: { in: uniqueProductIds } },
           select: { id: true, productId: true, currencyCode: true, unitPrice: true },
