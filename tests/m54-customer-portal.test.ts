@@ -9,7 +9,7 @@ import { proxy } from "@/proxy";
 
 /** Milestone 54 -- the portal's pure rules: links, quantities, tracking, money display and the proxy's routing. */
 
-const base: TrackingFacts = { status: "RECEIVED", fromPortal: true, receivedAt: null, acceptedAt: null, pickingStartedAt: null, pickedAt: null, invoicedAt: null, dispatchedAt: null, deliveredAt: null };
+const base: TrackingFacts = { status: "RECEIVED", fromPortal: true, receivedAt: null, acceptedAt: null, invoicedAt: null, dispatchedAt: null, deliveredAt: null };
 const t = (h: number) => new Date(Date.UTC(2026, 11, 20, h));
 
 describe("portal links", () => {
@@ -45,20 +45,18 @@ describe("tracking", () => {
     expect(r.steps.map((s) => [s.key, s.done])).toEqual([
       ["SUBMITTED", true],
       ["ACCEPTED", false],
-      ["PICKING", false],
-      ["AWAITING_INVOICE", false],
       ["INVOICED", false],
       ["DISPATCHED", false],
       ["DELIVERED", false],
     ]);
   });
   it("a step is done only when its event happened, whatever the status claims", () => {
-    const r = trackingFor({ ...base, status: "READY_TO_INVOICE", receivedAt: t(8), acceptedAt: t(9), pickingStartedAt: t(10) });
-    expect(r.current).toBe("Being picked");
-    expect(r.steps.find((s) => s.key === "AWAITING_INVOICE")!.done).toBe(false);
+    const r = trackingFor({ ...base, status: "READY_TO_INVOICE", receivedAt: t(8), acceptedAt: t(9) });
+    expect(r.current).toBe("Accepted");
+    expect(r.steps.find((s) => s.key === "INVOICED")!.done).toBe(false);
   });
   it("a delivered order reads Delivered", () => {
-    const r = trackingFor({ ...base, receivedAt: t(8), acceptedAt: t(9), pickingStartedAt: t(10), pickedAt: t(11), invoicedAt: t(12), dispatchedAt: t(13), deliveredAt: t(15) });
+    const r = trackingFor({ ...base, receivedAt: t(8), acceptedAt: t(9), invoicedAt: t(12), dispatchedAt: t(13), deliveredAt: t(15) });
     expect(r.current).toBe("Delivered");
     expect(r.steps.every((s) => s.done)).toBe(true);
   });
@@ -66,7 +64,7 @@ describe("tracking", () => {
     const rej = trackingFor({ ...base, status: "REJECTED", receivedAt: t(8) });
     expect(rej).toMatchObject({ stopped: "REJECTED", current: "Not accepted" });
     expect(rej.steps.map((s) => s.key)).toEqual(["SUBMITTED"]);
-    const can = trackingFor({ ...base, status: "CANCELLED", receivedAt: t(8), acceptedAt: t(9), pickingStartedAt: t(10) });
+    const can = trackingFor({ ...base, status: "CANCELLED", receivedAt: t(8), acceptedAt: t(9) });
     expect(can).toMatchObject({ stopped: "CANCELLED", current: "Cancelled" });
     expect(can.steps.every((s) => s.done)).toBe(true);
   });

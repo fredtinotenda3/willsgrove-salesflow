@@ -80,6 +80,9 @@ export const MANAGEMENT_REPORT_CATALOGUE: { id: ManagementReportId; name: string
   { id: "communication-failures", name: "Communication failures", description: "Outbound messages that failed to send, with retry counts.", kind: "list" },
 ];
 
+/** M67: the reports on offer. Picking is no longer recorded; its report stays known only so that actions already recorded on it still open. */
+export const LISTED_REPORTS = MANAGEMENT_REPORT_CATALOGUE.filter((r) => r.id !== "picking-shortages");
+
 export type OperationalSummaryPeriod = "daily" | "weekly" | "monthly";
 
 function periodToDateRange(period: OperationalSummaryPeriod): { dateFrom: string; dateTo: string } {

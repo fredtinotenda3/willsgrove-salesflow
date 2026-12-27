@@ -119,7 +119,14 @@ describe.skipIf(!RUN)("M57 invoice-first flow on the database", () => {
     expect((await prisma.customerOrder.findUniqueOrThrow({ where: { id: orderId } })).status).toBe("RECEIVED");
 
     await prisma.customerOrder.update({ where: { id: orderId }, data: { customerPoReference: `PO-${TAG}` } });
-    const sent = await sendToInvoicing(orderId, { id: ids.sales }, { includeCost: false });
+    // M67: the preview shows the total; another total than the order's is refused and nothing is sent.
+    const { invoicingPreview } = await import("@/lib/invoice-first/send");
+    const p = await invoicingPreview(orderId);
+    if (!p.ok) throw new Error(p.message);
+    expect(p.preview.problems).toEqual([]);
+    expect(p.preview.fileTotal).toBe(p.preview.orderTotal);
+    expect(await sendToInvoicing(orderId, { id: ids.sales }, { includeCost: false, agreedTotal: "0.01" })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/changed/) });
+    const sent = await sendToInvoicing(orderId, { id: ids.sales }, { includeCost: false, agreedTotal: p.preview.fileTotal! });
     expect(sent).toMatchObject({ ok: true, alreadySent: false, handoverError: null });
     const order = await prisma.customerOrder.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, sentToInvoicingAt: true, sentToInvoicingById: true, comparedAt: true } });
     expect(order).toMatchObject({ status: "READY_TO_INVOICE", sentToInvoicingById: ids.sales, comparedAt: null });
@@ -127,6 +134,7 @@ describe.skipIf(!RUN)("M57 invoice-first flow on the database", () => {
     const history = await prisma.orderStatusHistory.findMany({ where: { orderId }, select: { fromStatus: true, toStatus: true } });
     expect(history).toEqual([{ fromStatus: "RECEIVED", toStatus: "READY_TO_INVOICE" }]);
 
+    expect((await prisma.orderHandover.findFirstOrThrow({ where: { orderId } })).totalAmount?.toFixed(2)).toBe(p.preview.fileTotal);
     const { buildHandoverRows } = await import("@/lib/handover/build-handover-rows");
     const rows = await buildHandoverRows(orderId);
     expect(rows.ok).toBe(true);

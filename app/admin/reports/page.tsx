@@ -14,7 +14,7 @@ const REPORTS: { group: string; items: { href: string; label: string; descriptio
   ] },
   { group: "Finance & fulfilment", items: [
     { href: "/reports/financial-exposure", label: "Financial exposure", description: "Claim and credit exposure, kept separate by currency." },
-    { href: "/reports/fulfilment", label: "Fulfilment", description: "Picking, dispatch and delivery performance." },
+    { href: "/reports/fulfilment", label: "Fulfilment", description: "Dispatch and delivery performance." },
     { href: "/invoice-claims/dashboard", label: "Claims dashboard", description: "Claim volumes, resolution and credit exposure." },
     { href: "/lost-sales", label: "Lost sales", description: "Demand that could not be served." },
   ] },

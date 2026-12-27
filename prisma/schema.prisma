@@ -225,7 +225,7 @@ model User {
   // Milestone 20: may add, change and end selling prices and buying costs
   // without the SALES_MANAGER/ADMINISTRATOR role (the procurement desk).
   // Granted only by an administrator, audited. Everyone can read prices.
-  canManagePrices Boolean @default(false)
+  canManagePrices      Boolean @default(false)
   // Milestone 50: may verify uploaded SAP invoices (read, check and accept them so they count). Sales managers and
   // administrators always may; this flag extends it to named users such as the invoicing clerk. Like
   // canManagePrices it is a capability, not a role, and it grants no cost visibility.
@@ -297,17 +297,17 @@ model User {
   // ADMINISTRATOR, since it overrides the matcher's own conservative
   // "do not silently guess" safety net -- enforced at the API route, see
   // app/api/invoice-reconciliation/*.
-  uploadedInvoiceImportBatches SapInvoiceImportBatch[] @relation("InvoiceImportUploader")
-  matchedInvoiceLines          SapInvoiceLine[]        @relation("InvoiceLineMatcher")
-  uploadedInvoiceDocuments     InvoiceDocument[]       @relation("InvoiceDocumentUploader")
-  reviewedInvoiceDocuments     InvoiceDocument[]       @relation("InvoiceDocumentReviewer")
-  verifiedSapInvoices          SapInvoice[]            @relation("SapInvoiceVerifier")
-  cancelledSapInvoices         SapInvoice[]            @relation("SapInvoiceCanceller")
-  sentToInvoicingOrders CustomerOrder[] @relation("OrderSentToInvoicing")
-  comparedOrders        CustomerOrder[] @relation("OrderCompared")
-  acceptedOrders               CustomerOrder[]         @relation("OrderAcceptor")
-  invitedPortalAccounts        PortalAccount[]         @relation("PortalAccountInviter")
-  createdPortalTokens          PortalToken[]           @relation("PortalTokenCreator")
+  uploadedInvoiceImportBatches SapInvoiceImportBatch[]      @relation("InvoiceImportUploader")
+  matchedInvoiceLines          SapInvoiceLine[]             @relation("InvoiceLineMatcher")
+  uploadedInvoiceDocuments     InvoiceDocument[]            @relation("InvoiceDocumentUploader")
+  reviewedInvoiceDocuments     InvoiceDocument[]            @relation("InvoiceDocumentReviewer")
+  verifiedSapInvoices          SapInvoice[]                 @relation("SapInvoiceVerifier")
+  cancelledSapInvoices         SapInvoice[]                 @relation("SapInvoiceCanceller")
+  sentToInvoicingOrders        CustomerOrder[]              @relation("OrderSentToInvoicing")
+  comparedOrders               CustomerOrder[]              @relation("OrderCompared")
+  acceptedOrders               CustomerOrder[]              @relation("OrderAcceptor")
+  invitedPortalAccounts        PortalAccount[]              @relation("PortalAccountInviter")
+  createdPortalTokens          PortalToken[]                @relation("PortalTokenCreator")
   invoiceDifferenceNotes       OrderLineInvoiceDifference[]
 
   // Milestone 6A (Invoice Claims Management). Same "no dedicated role"
@@ -503,8 +503,8 @@ model Customer {
   // Administration module: the salesperson / account manager responsible
   // for this customer. Nullable -- existing customers have none until an
   // administrator assigns one; nothing is backfilled or guessed.
-  accountManagerId String?
-  accountManager   User?   @relation("CustomerAccountManager", fields: [accountManagerId], references: [id], onDelete: SetNull)
+  accountManagerId    String?
+  accountManager      User?          @relation("CustomerAccountManager", fields: [accountManagerId], references: [id], onDelete: SetNull)
   // Milestone 54: customer portal. Prices are hidden in the portal unless switched on here.
   portalPricesVisible Boolean        @default(false)
   portalAccount       PortalAccount?
@@ -698,9 +698,10 @@ model Product {
   // Milestone 15 (Decision Intelligence).
   decisionRecommendations DecisionRecommendation[]
 
-  portalDraftLines PortalDraftLine[]
+  portalDraftLines  PortalDraftLine[]
   portalListLines   PortalSavedListLine[]
   portalUploadLines PortalUploadLine[]
+
   @@index([itemName])
   // Trigram GIN indexes: catalogue search is case-insensitive substring
   // (ILIKE '%lemon%'), which a btree cannot serve. Needs pg_trgm (created in
@@ -1005,25 +1006,29 @@ model CustomerOrder {
   matchedSapInvoices     SapInvoice[]
   matchedSapInvoiceLines SapInvoiceLine[]
   // Milestone 51: invoices a person assigned to this order when verifying them (even if no line matched).
-  assignedSapInvoices    SapInvoice[]             @relation("SapInvoiceAssignedOrder")
+  assignedSapInvoices    SapInvoice[]                 @relation("SapInvoiceAssignedOrder")
   invoiceDifferences     OrderLineInvoiceDifference[]
   invoiceAgeingAlerts    InvoiceAgeingAlert[]
   // Milestone 54: the portal login that placed the order, and who accepted it (portal orders only).
-  portalAccountId String?
-  portalAccount   PortalAccount? @relation(fields: [portalAccountId], references: [id], onDelete: Restrict)
-  acceptedById    String?
-  acceptedBy      User?          @relation("OrderAcceptor", fields: [acceptedById], references: [id], onDelete: Restrict)
-  acceptedAt      DateTime?      @db.Timestamptz(6)
+  portalAccountId        String?
+  portalAccount          PortalAccount?               @relation(fields: [portalAccountId], references: [id], onDelete: Restrict)
+  acceptedById           String?
+  acceptedBy             User?                        @relation("OrderAcceptor", fields: [acceptedById], references: [id], onDelete: Restrict)
+  acceptedAt             DateTime?                    @db.Timestamptz(6)
   /// M57 (invoice-first flow): sent to the invoicing team -- warehouse form and SAP handover printed together.
-  sentToInvoicingAt   DateTime? @db.Timestamptz(6)
-  sentToInvoicingById String?
-  sentToInvoicingBy   User?     @relation("OrderSentToInvoicing", fields: [sentToInvoicingById], references: [id], onDelete: Restrict)
+  sentToInvoicingAt      DateTime?                    @db.Timestamptz(6)
+  sentToInvoicingById    String?
+  sentToInvoicingBy      User?                        @relation("OrderSentToInvoicing", fields: [sentToInvoicingById], references: [id], onDelete: Restrict)
   /// M57: the order was compared with its SAP invoice and confirmed; from then on it is dispatched by invoiced quantity.
-  comparedAt          DateTime? @db.Timestamptz(6)
-  comparedById        String?
-  comparedBy          User?     @relation("OrderCompared", fields: [comparedById], references: [id], onDelete: Restrict)
-  portalDraft     PortalDraft?
-  portalNotifications PortalNotification[]
+  comparedAt             DateTime?                    @db.Timestamptz(6)
+  comparedById           String?
+  comparedBy             User?                        @relation("OrderCompared", fields: [comparedById], references: [id], onDelete: Restrict)
+  portalDraft            PortalDraft?                 @relation("SubmittedDraft")
+  /// M67: drafts the customer opened to correct this order after it was not accepted.
+  correctionDrafts       PortalDraft[]                @relation("CorrectsOrder")
+  /// M67: the lines staff asked the customer to correct.
+  returnedLineNumbers    Int[]                        @default([])
+  portalNotifications    PortalNotification[]
 
   // Milestone 6A (Invoice Claims Management). Nullable on InvoiceClaim
   // itself ("where possible, the original SalesFlow order") -- see that
@@ -1108,14 +1113,14 @@ model OrderLine {
   requestedQuantity Decimal @db.Decimal(18, 4)
   requestedUnitCode String
 
-  customerUnitPrice Decimal? @db.Decimal(18, 4)
-  approvedUnitPrice Decimal? @db.Decimal(18, 4)
+  customerUnitPrice    Decimal?  @db.Decimal(18, 4)
+  approvedUnitPrice    Decimal?  @db.Decimal(18, 4)
   /// M66: the price the customer wrote in the portal, kept as written whatever is agreed later.
   customerWrittenPrice Decimal?  @db.Decimal(18, 4)
   /// M66: null = nothing to confirm; TO_CONFIRM = staff must confirm it; CONFIRMED = agreed as written; CHANGED = another price agreed.
   priceCheck           String?
   priceCheckedAt       DateTime? @db.Timestamptz(6)
-  lineTotal         Decimal? @db.Decimal(18, 4)
+  lineTotal            Decimal?  @db.Decimal(18, 4)
 
   /// Buying cost per line unit, in the order's currency, frozen when the
   /// order is created (read from Buying costs, or typed by someone allowed
@@ -1760,6 +1765,13 @@ model OrderHandover {
   generatedBy    User            @relation("HandoverGenerator", fields: [generatedById], references: [id], onDelete: Restrict)
   pickingSession PickingSession? @relation(fields: [pickingSessionId], references: [id], onDelete: SetNull)
 
+  /// M67: value of the file before VAT, in currencyCode; null for files made before M67.
+  totalAmount  Decimal?  @db.Decimal(18, 2)
+  currencyCode String?
+  /// M67: where and when it was last emailed.
+  emailedTo    String?
+  emailedAt    DateTime? @db.Timestamptz(6)
+
   @@index([orderId])
   @@index([isDemo])
   @@index([pickingSessionId])
@@ -1969,16 +1981,16 @@ model UnfulfilledDemand {
 
   // Full traceability chain -- spec 4.1's required link list, all
   // denormalized at creation time from already-authorized picking data.
-  orderId          String
-  orderLineId      String
-  customerId       String
+  orderId             String
+  orderLineId         String
+  customerId          String
   // M57: null when the shortfall was found by comparing the order with its SAP invoice (no picking in SalesFlow).
-  pickingSessionId String?
-  pickingLineId    String?
+  pickingSessionId    String?
+  pickingLineId       String?
   /// M57: where the shortfall was found -- warehouse picking (before M57) or the order-vs-invoice comparison.
-  source           UnfulfilledDemandSource @default(PICKING)
+  source              UnfulfilledDemandSource @default(PICKING)
   /// M57: the comparison decision (reason row) this shortfall came from.
-  invoiceDifferenceId String? @unique
+  invoiceDifferenceId String?                 @unique
 
   productId                  String?
   sapItemCodeSnapshot        String? // from OrderLine.sapItemCodeSnapshot at creation time; null if the order line never resolved one
@@ -2061,13 +2073,13 @@ model UnfulfilledDemand {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  order          CustomerOrder  @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  orderLine      OrderLine      @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
-  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  order             CustomerOrder               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderLine         OrderLine                   @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  customer          Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
   pickingSession    PickingSession?             @relation(fields: [pickingSessionId], references: [id], onDelete: Restrict)
   pickingLine       PickingLine?                @relation(fields: [pickingLineId], references: [id], onDelete: Restrict)
   invoiceDifference OrderLineInvoiceDifference? @relation(fields: [invoiceDifferenceId], references: [id], onDelete: Restrict)
-  product        Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
+  product           Product?                    @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   // Real Business Data Onboarding round (spec PART A): kept, not dropped
   // -- see CustomerDecisionType's own comment above. No surviving code
@@ -2283,9 +2295,9 @@ model OrderLineInvoiceDifference {
   createdById      String
   createdAt        DateTime                @default(now()) @db.Timestamptz(6)
 
-  order     CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  orderLine OrderLine     @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
-  createdBy User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  order             CustomerOrder      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderLine         OrderLine          @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  createdBy         User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
   unfulfilledDemand UnfulfilledDemand?
 
   @@index([orderId])
@@ -2374,31 +2386,31 @@ model SapInvoice {
   // seenCodes/duplicateCodes planning step, so a genuine duplicate is
   // surfaced to the operator during preview rather than crashing on
   // insert or silently double-counting invoiced quantity.
-  sapDocEntry String? @unique
-  sapDocNum   String
+  sapDocEntry            String?          @unique
+  sapDocNum              String
   // Milestone 50: see SapInvoiceSource. Existing rows were backfilled from rawSourceData in the migration.
-  source SapInvoiceSource @default(CSV_IMPORT)
+  source                 SapInvoiceSource @default(CSV_IMPORT)
   // Milestone 50: the ZIMRA fiscal verification code printed on a fiscal tax invoice -- unique per invoice, so the
   // same invoice uploaded twice (even as two different scans) is refused.
-  fiscalVerificationCode String? @unique
+  fiscalVerificationCode String?          @unique
   // Milestone 50: the bill-to address as printed (it can contradict the customer name; shown, never used alone).
-  customerAddressRaw String?
+  customerAddressRaw     String?
   // Milestone 50: the document discount as printed.
-  discountTotal Decimal? @db.Decimal(18, 4)
+  discountTotal          Decimal?         @db.Decimal(18, 4)
   // Milestone 50: the uploaded document this invoice was verified from, who verified it and when.
-  invoiceDocumentId String?          @unique
-  invoiceDocument   InvoiceDocument? @relation(fields: [invoiceDocumentId], references: [id], onDelete: Restrict)
-  verifiedById      String?
-  verifiedBy        User?            @relation("SapInvoiceVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
-  verifiedAt        DateTime?        @db.Timestamptz(6)
+  invoiceDocumentId      String?          @unique
+  invoiceDocument        InvoiceDocument? @relation(fields: [invoiceDocumentId], references: [id], onDelete: Restrict)
+  verifiedById           String?
+  verifiedBy             User?            @relation("SapInvoiceVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
+  verifiedAt             DateTime?        @db.Timestamptz(6)
   // Milestone 51: the order a person chose when verifying this invoice. Lines still match one by one; this keeps
   // the link even for an invoice whose lines did not match (extra products, an order not yet picked).
-  assignedOrderId   String?
-  assignedOrder     CustomerOrder?   @relation("SapInvoiceAssignedOrder", fields: [assignedOrderId], references: [id], onDelete: Restrict)
+  assignedOrderId        String?
+  assignedOrder          CustomerOrder?   @relation("SapInvoiceAssignedOrder", fields: [assignedOrderId], references: [id], onDelete: Restrict)
   // Milestone 51: set when a person records that SAP cancelled this invoice (a corrected one replaces it).
-  cancelledById     String?
-  cancelledBy       User?            @relation("SapInvoiceCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
-  cancelledAt       DateTime?        @db.Timestamptz(6)
+  cancelledById          String?
+  cancelledBy            User?            @relation("SapInvoiceCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+  cancelledAt            DateTime?        @db.Timestamptz(6)
 
   customerSapCode   String?
   customerName      String?
@@ -5420,7 +5432,7 @@ model Trip {
   settlement       TripSettlement?
   costLines        TripCostLine[]
   attachments      TripAttachment[]
-  approvalRequests ApprovalRequest[] @relation("TripApprovalRequests")
+  approvalRequests ApprovalRequest[]   @relation("TripApprovalRequests")
   despatchLines    DespatchSheetLine[]
 
   // "One open (PLANNED) trip per vehicle and driver" is enforced in
@@ -5832,16 +5844,16 @@ model TripCashDefault {
 /// Honde). Match terms are words looked for in a delivery place's name and
 /// address to suggest the route on Plan trip; the person can change it.
 model TripRoute {
-  id          String   @id @default(cuid())
-  name        String   @unique @db.VarChar(80)
-  matchTerms  String[] @default([])
-  isActive    Boolean  @default(true)
+  id           String   @id @default(cuid())
+  name         String   @unique @db.VarChar(80)
+  matchTerms   String[] @default([])
+  isActive     Boolean  @default(true)
   /// Milestone 60: diesel budget for a run on this route, in litres.
   dieselLitres Decimal? @db.Decimal(10, 1)
-  createdById String
-  updatedById String
-  createdAt   DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+  createdById  String
+  updatedById  String
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
 
   rates TripCashRate[]
 }
@@ -5983,27 +5995,27 @@ enum PortalAccountStatus {
 }
 
 model PortalAccount {
-  id           String              @id @default(cuid())
-  customerId   String              @unique
-  email        String              @unique
-  name         String
+  id                    String              @id @default(cuid())
+  customerId            String              @unique
+  email                 String              @unique
+  name                  String
   /// Null until the invitation is accepted and a password chosen.
-  passwordHash String?
-  status       PortalAccountStatus @default(INVITED)
-  invitedById  String
-  lastLoginAt  DateTime?           @db.Timestamptz(6)
-  disabledAt   DateTime?           @db.Timestamptz(6)
+  passwordHash          String?
+  status                PortalAccountStatus @default(INVITED)
+  invitedById           String
+  lastLoginAt           DateTime?           @db.Timestamptz(6)
+  disabledAt            DateTime?           @db.Timestamptz(6)
   /// Milestone 55: when this login's notifications were last worked out from its orders' recorded events.
-  notificationsSyncedAt DateTime?  @db.Timestamptz(6)
-  createdAt    DateTime            @default(now()) @db.Timestamptz(6)
-  updatedAt    DateTime            @updatedAt @db.Timestamptz(6)
+  notificationsSyncedAt DateTime?           @db.Timestamptz(6)
+  createdAt             DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime            @updatedAt @db.Timestamptz(6)
 
-  customer  Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  invitedBy User            @relation("PortalAccountInviter", fields: [invitedById], references: [id], onDelete: Restrict)
-  sessions  PortalSession[]
-  tokens    PortalToken[]
-  drafts    PortalDraft[]
-  orders    CustomerOrder[]
+  customer      Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invitedBy     User                 @relation("PortalAccountInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+  sessions      PortalSession[]
+  tokens        PortalToken[]
+  drafts        PortalDraft[]
+  orders        CustomerOrder[]
   savedLists    PortalSavedList[]
   notifications PortalNotification[]
 }
@@ -6070,27 +6082,33 @@ model PortalDraft {
   createdAt             DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt             DateTime  @updatedAt @db.Timestamptz(6)
 
-  account        PortalAccount     @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  submittedOrder CustomerOrder?    @relation(fields: [submittedOrderId], references: [id], onDelete: Restrict)
-  sourceDocument OrderDocument?    @relation(fields: [sourceDocumentId], references: [id], onDelete: Restrict)
-  lines          PortalDraftLine[]
-  uploadLines    PortalUploadLine[]
+  account         PortalAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// M67: the order not accepted that this draft corrects.
+  correctsOrderId String?
+  correctsOrder   CustomerOrder?     @relation("CorrectsOrder", fields: [correctsOrderId], references: [id], onDelete: SetNull)
+  submittedOrder  CustomerOrder?     @relation("SubmittedDraft", fields: [submittedOrderId], references: [id], onDelete: Restrict)
+  sourceDocument  OrderDocument?     @relation(fields: [sourceDocumentId], references: [id], onDelete: Restrict)
+  lines           PortalDraftLine[]
+  uploadLines     PortalUploadLine[]
 
   @@index([accountId, submittedAt])
+  @@index([correctsOrderId])
 }
 
 model PortalDraftLine {
-  id        String  @id @default(cuid())
-  draftId   String
-  productId String
-  quantity  Decimal @db.Decimal(18, 4)
-  position  Int
+  id                  String   @id @default(cuid())
+  draftId             String
+  productId           String
+  quantity            Decimal  @db.Decimal(18, 4)
+  position            Int
   /// M56: the customer's own wording for the line (from their PO); null = the SAP product name.
   customerDescription String?
   /// M56: the unit ordered (the PO's unit, else the product's selling unit).
   unitCode            String?
   /// M56: the price the customer wrote on their PO (never our selling price).
   customerUnitPrice   Decimal? @db.Decimal(18, 4)
+  /// M67: Willsgrove asked the customer to correct this line.
+  toFix               Boolean  @default(false)
 
   draft   PortalDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
   product Product     @relation(fields: [productId], references: [id], onDelete: Restrict)

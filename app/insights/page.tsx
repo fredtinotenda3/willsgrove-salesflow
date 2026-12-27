@@ -43,7 +43,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
       <Sidebar />
       <main className="min-h-screen md:pl-[260px]">
         <header className="bg-gradient-to-r from-[#0F2A20] to-[#1F5E3D] px-4 py-4 pl-20 text-white sm:px-8 md:pl-8">
-          <div className="[&_*]:!text-[#CFE9D9]"><Trail parts={["Money", "Order vs invoice"]} /></div>
+          <div className="[&_*]:!text-[#CFE9D9]"><Trail parts={["Results", "Order vs invoice"]} /></div>
           <h2 className="mt-1 text-xl font-bold">Order vs invoice reconciliation</h2>
           <p className="text-xs text-[#CFE9D9]">From customer demand to invoiced sales, and what is left after delivery</p>
         </header>

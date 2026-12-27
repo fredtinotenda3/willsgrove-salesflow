@@ -110,7 +110,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Sell", "Customers", customer.name]} />
+            <Trail parts={["Set up", "Customers", customer.name]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{customer.name}</h2>
           </div>
         </header>
@@ -157,7 +157,7 @@ export default async function CustomerProfilePage({ params, searchParams }: Rout
           </SectionCard>
 
           {portal ? (
-            <SectionCard title="Customer portal" icon={<Globe size={18} />} description="One login for this customer. Portal orders wait for staff to accept them before picking.">
+            <SectionCard title="Customer portal" icon={<Globe size={18} />} description="One login for this customer. Portal orders wait for staff to accept them.">
               <CustomerPortalPanel customerId={id} customerActive={customer.status === "ACTIVE"} account={portal.account} pricesVisible={portal.pricesVisible} portalAddress={`${(process.env.APP_BASE_URL ?? "").replace(/\/$/, "")}/portal/login`} />
             </SectionCard>
           ) : null}

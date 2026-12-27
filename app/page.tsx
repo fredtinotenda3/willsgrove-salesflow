@@ -21,6 +21,10 @@ import PortalOrdersAlert from "./components/portal-orders-alert";
 import { getSupplyShortfall, harareWindow } from "@/lib/reporting/supply-shortfall";
 import { getOrderStageCounts } from "@/lib/order-queries";
 import { Button } from "@/components/ui/button";
+import { OrdersByDayChart, TopProductsChart } from "@/components/charts/demand-charts";
+import { getOrdersByDay } from "@/lib/reporting/orders-by-day";
+import { ordersToFix } from "@/lib/orders-to-fix";
+import { OrdersToFix } from "./components/orders-to-fix";
 
 import { Search, Plus, ShoppingCart, Clock3, Truck, MoreHorizontal, ChevronDown, ArrowRight, AlertTriangle, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Minus, Receipt, Wallet } from "lucide-react";
 import { formatCurrencyAmount } from "@/lib/format/currency";
@@ -50,14 +54,14 @@ export const instant = false;
  * decision-dashboard.ts's own module comment for why those two are never
  * blended into one fabricated delta.
  */
-const KPI_ICONS: Record<string, { icon: typeof ShoppingCart; bg: string; color: string }> = {
-  ordersReceived: { icon: ShoppingCart, bg: "bg-blue-50", color: "text-blue-600" },
-  orderApprovalRate: { icon: CheckCircle2, bg: "bg-indigo-50", color: "text-indigo-600" },
-  ordersAwaitingComparison: { icon: Clock3, bg: "bg-amber-50", color: "text-amber-600" },
-  deliveryAcceptanceRate: { icon: Truck, bg: "bg-green-50", color: "text-green-600" },
-  openInvoiceClaims: { icon: Receipt, bg: "bg-rose-50", color: "text-rose-600" },
-  claimsFinancialExposure: { icon: Wallet, bg: "bg-orange-50", color: "text-orange-600" },
-  estimatedLostSalesValue: { icon: TrendingDown, bg: "bg-red-50", color: "text-red-600" },
+const KPI_ICONS: Record<string, { icon: typeof ShoppingCart; color: string }> = {
+  ordersReceived: { icon: ShoppingCart, color: "text-blue-600" },
+  orderApprovalRate: { icon: CheckCircle2, color: "text-indigo-600" },
+  ordersAwaitingComparison: { icon: Clock3, color: "text-amber-600" },
+  deliveryAcceptanceRate: { icon: Truck, color: "text-green-600" },
+  openInvoiceClaims: { icon: Receipt, color: "text-rose-600" },
+  claimsFinancialExposure: { icon: Wallet, color: "text-orange-600" },
+  estimatedLostSalesValue: { icon: TrendingDown, color: "text-red-600" },
 };
 
 function ComparisonLine({ comparison }: { comparison: DashboardKpi["comparison"] }) {
@@ -85,37 +89,25 @@ function ComparisonLine({ comparison }: { comparison: DashboardKpi["comparison"]
 }
 
 function KpiCard({ kpi }: { kpi: DashboardKpi }) {
-  const config = KPI_ICONS[kpi.id] ?? { icon: ShoppingCart, bg: "bg-gray-50", color: "text-gray-500" };
+  const config = KPI_ICONS[kpi.id] ?? { icon: ShoppingCart, color: "text-gray-500" };
   const Icon = config.icon;
-  const sampleSize = kpi.comparison.kind === "period" ? kpi.comparison.sampleSize : undefined;
 
   return (
     <Link
       href={kpi.drillDown.href}
       title={kpi.definition}
-      className="rounded-xl border border-[#E8EBE6] bg-white p-5 transition hover:shadow-sm"
+      className="flex min-w-0 flex-col gap-0.5 bg-white px-4 py-2 transition hover:bg-[#F7FAF4]"
     >
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-gray-500">{kpi.label}</p>
-        <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${config.bg} ${config.color}`}>
-          <Icon size={18} />
-        </div>
-      </div>
-
-      <div className="mt-4 flex items-end justify-between">
-        <h3 className="text-3xl font-bold tracking-tight text-[#17251E]">{kpi.value}</h3>
-      </div>
-
+      <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#5E6B63]">
+        <Icon size={13} className={`shrink-0 ${config.color}`} aria-hidden /> {kpi.label}
+      </span>
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-xl font-bold tabular-nums text-[#17251E]">{kpi.value}</span>
+        <span className="text-[10px]"><ComparisonLine comparison={kpi.comparison} /></span>
+      </span>
       {kpi.currencyBreakdown && kpi.currencyBreakdown.length > 1 && (
-        <p className="mt-1 text-[10px] text-gray-500">
-          {kpi.currencyBreakdown.map((b) => formatCurrencyAmount(b.currencyCode, b.amount)).join(" · ")}
-        </p>
+        <span className="text-[10px] text-gray-500">{kpi.currencyBreakdown.map((b) => formatCurrencyAmount(b.currencyCode, b.amount)).join(" · ")}</span>
       )}
-
-      <div className="mt-3 flex items-center justify-between text-[11px]">
-        <ComparisonLine comparison={kpi.comparison} />
-        {sampleSize !== undefined && <span className="text-gray-500">n={sampleSize}</span>}
-      </div>
     </Link>
   );
 }
@@ -153,7 +145,7 @@ function SectionHeading({
   actionHref?: string;
 }) {
   return (
-    <div className="mb-5 flex items-center justify-between gap-4">
+    <div className="mb-3 flex items-center justify-between gap-4">
       <div>
         <h2 className="text-[15px] font-bold text-[#17251E]">
           {title}
@@ -227,13 +219,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const earnedPeriod: "day" | "week" | "month" = rawPeriod === "week" || rawPeriod === "month" ? rawPeriod : "day";
   const canSeeMoney = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
 
-  const [dashboard, recentOrders, earnedVsLost, supply, stageCounts, insight] = await Promise.all([
+  const [dashboard, recentOrders, earnedVsLost, supply, stageCounts, ordersByDay, toFix, insight] = await Promise.all([
     getDecisionDashboard(user.id, user.role, filters),
     listOrders({ search: "", status: null, includeDemo: false, page: 1, pageSize: 5 }),
     // Money figures follow the dashboard's existing rule: management roles only.
     canSeeMoney ? getEarnedVsLost({ ...earnedVsLostWindow(earnedPeriod), period: earnedPeriod }) : Promise.resolve(null),
     getSupplyShortfall(harareWindow(30)),
     getOrderStageCounts(),
+    canSeeMoney ? getOrdersByDay(14) : Promise.resolve([]),
+    ordersToFix().catch((error) => {
+      console.error("Orders to fix failed:", error);
+      return null;
+    }),
     // M59: last 30 days, USD, selling figures only. A failure here must not take the dashboard down.
     canSeeMoney
       ? getInsight(parseInsightFilters(() => null), { includeCosts: false }).catch((error) => {
@@ -253,6 +250,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   // comment for why).
   const isManagement = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
   const visibleKpis: DashboardKpi[] = dashboard.kpis.filter((kpi) => (kpi.visibility === "all" || isManagement) && kpi.id !== "pickingAvailabilityRate");
+  // M67: only products that really were short. Before, every ordered product was listed, with zeros, after a reset.
+  const lost = supply.rows.filter((row) => row.shortQty > 0);
+  const demand = supply.rows
+    .filter((row) => row.currency === "USD" && row.orderedValue > 0)
+    .sort((a, b) => b.orderedValue - a.orderedValue)
+    .slice(0, 8)
+    .map((row) => ({ key: row.key, name: row.description, unit: row.unit, quantity: row.orderedQty, value: row.orderedValue }));
   const pipelineMax = Math.max(1, ...PIPELINE_STAGES.map((stage) => stageCounts[stage.key]));
 
   return (
@@ -265,7 +269,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
 
           <div>
-            <Trail parts={["Today", "Dashboard"]} />
+            <Trail parts={["Overview", "Dashboard"]} />
 
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">
               Sales Dashboard
@@ -303,26 +307,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </header>
 
         {/* Dashboard content */}
-        <div className="space-y-7 p-8">
+        <div className="space-y-4 p-4 lg:p-6">
 
           <PortalOrdersAlert count={stageCounts.awaitingAcceptance} />
 
           {/* Welcome section */}
           <section className="flex items-center justify-between gap-5">
 
-            <div>
-              <p className="text-sm text-gray-500">
-                Live snapshot · updated {formatAsOf(dashboard.asOf)}
-              </p>
-
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#17251E]">
-                Good to see you!
-              </h1>
-
-              <p className="mt-1 text-sm text-gray-500">
-                Here&apos;s what&apos;s happening across your sales operations today.
-              </p>
-            </div>
+            <h1 className="text-lg font-bold text-[#17251E]">
+              Today&apos;s operations <span className="ml-2 text-xs font-normal text-gray-500">updated {formatAsOf(dashboard.asOf)}</span>
+            </h1>
 
             {/* Real-world bug fix: a plain <a>, not next/link's <Link>,
                 so this always forces a full browser navigation -- see
@@ -333,7 +327,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- deliberate: a full navigation is the fix, see the comment above */}
             <a
               href="/orders/new"
-              className="flex items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-3 text-xs font-semibold text-white shadow-sm transition hover:bg-[#24543F]"
+              className="flex items-center gap-2 rounded-lg bg-[#173D2E] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#24543F]"
             >
               <Plus size={16} />
               Create New Order
@@ -344,21 +338,32 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           {/* KPI cards: real, period-compared or point-in-time figures only --
               no fabricated targets, no metric shown merely because it exists. */}
           <section>
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-xs text-gray-500">
-                {visibleKpis.length} key metrics · period {dashboard.dateFrom} to {dashboard.dateTo}
-              </p>
-            </div>
-            <div className="grid grid-cols-4 gap-5">
+            <div title={`${dashboard.dateFrom} to ${dashboard.dateTo}`} className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E8EBE6] bg-[#E8EBE6] sm:grid-cols-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
               {visibleKpis.map((kpi) => (
                 <KpiCard key={kpi.id} kpi={kpi} />
               ))}
             </div>
           </section>
 
+          {toFix && toFix.total > 0 ? <OrdersToFix total={toFix.total} orders={toFix.orders} /> : null}
+
+          {/* M67: what customers are asking for. Both read orders as taken, so they work before anything is invoiced. */}
+          <section className="grid gap-4 xl:grid-cols-2">
+            {canSeeMoney ? (
+              <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
+                <h2 className="mb-3 text-sm font-bold text-[#17251E]">Orders taken each day <span className="font-normal text-[#5E6B63]">value before VAT, USD, last 14 days</span></h2>
+                <OrdersByDayChart days={ordersByDay} />
+              </div>
+            ) : null}
+            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
+              <h2 className="mb-3 text-sm font-bold text-[#17251E]">Most ordered products <span className="font-normal text-[#5E6B63]">by value, last 30 days: what to have in stock</span></h2>
+              <TopProductsChart rows={demand} showMoney={canSeeMoney} />
+            </div>
+          </section>
+
           {/* M58: what we supplied, against what we failed to supply. */}
-            {earnedVsLost ? (
-              <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
+            {earnedVsLost && earnedVsLost.series.length > 0 ? (
+              <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
                 <SectionHeading
                   title="Sales we got vs. sales we lost"
                   description={`Invoiced in SAP against what was ordered but not supplied, ${earnedPeriod === "day" ? "daily, last 30 days" : earnedPeriod === "week" ? "weekly, last 12 weeks" : "monthly, last 6 months"}`}
@@ -377,22 +382,25 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                     </Link>
                   ))}
                 </div>
-                <EarnedVsLostChart series={earnedVsLost.series} height={260} />
+                <EarnedVsLostChart series={earnedVsLost.series} height={200} />
                 <ChartInsight insight={earnedVsLostInsight(earnedVsLost.series.map((s) => s.totals))} />
               </div>
             ) : null}
 
-          <section className="rounded-xl border border-[#E8EBE6] bg-white">
-            <div className="px-6 pt-5">
-              <SectionHeading
-                title="Supplied vs. short, by product"
-                description={`Orders from the last 30 days: the ${Math.min(10, supply.rows.length)} products losing the most sales`}
-                action="All products"
-                actionHref="/lost-sales"
-              />
-            </div>
-            <SupplyShortfallTable rows={supply.rows.slice(0, 10)} totals={[]} showMoney={canSeeMoney} caption="Products with the most lost sales in the last 30 days" />
-          </section>
+          {lost.length > 0 ? (
+            <section className="rounded-xl border border-[#E8EBE6] bg-white">
+              <div className="flex items-center justify-between px-4 py-2.5">
+                <h2 className="text-sm font-bold text-[#17251E]">Products with the most lost sales <span className="font-normal text-[#5E6B63]">last 30 days</span></h2>
+                <Link href="/lost-sales?short=1" className="text-xs font-semibold text-[#28583F] hover:underline">All lost sales</Link>
+              </div>
+              <SupplyShortfallTable rows={lost.slice(0, 10)} totals={[]} showMoney={canSeeMoney} caption="Products with the most lost sales in the last 30 days" />
+            </section>
+          ) : (
+            <p className="rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5 text-xs text-[#5E6B63]">
+              <span className="font-semibold text-[#17251E]">No lost sales in the last 30 days.</span> A lost sale is counted only when an order is compared with its SAP invoice.
+              {stageCounts.received + stageCounts.awaitingComparison > 0 ? <> {stageCounts.received + stageCounts.awaitingComparison} orders are not compared yet: <Link href={stageCounts.awaitingComparison > 0 ? "/invoicing" : "/orders?view=RECEIVED"} className="font-semibold text-[#28583F] hover:underline">open them</Link>.</> : null}
+            </p>
+          )}
 
           {insight && insight.orders.length > 0 ? (
             <section className="space-y-3">
@@ -405,10 +413,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           ) : null}
 
           {/* Pipeline and exceptions */}
-          <section className="grid grid-cols-[1.4fr_1fr] gap-5">
+          <section className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
 
             {/* Order pipeline */}
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
+            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
 
               <SectionHeading
                 title="Order Pipeline"
@@ -417,16 +425,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 actionHref="/orders"
               />
 
-              <div className="mt-7 space-y-5">
+              <div className="space-y-2.5">
 
                 {PIPELINE_STAGES.map((stage) => {
                   const count = stageCounts[stage.key];
-                  const width = `${Math.max(4, Math.round((count / pipelineMax) * 100))}%`;
+                  const width = count === 0 ? "0" : `${Math.max(2, Math.round((count / pipelineMax) * 100))}%`;
 
                   return (
                     <div key={stage.name}>
 
-                      <div className="mb-2 flex items-center justify-between">
+                      <div className="mb-1 flex items-center justify-between">
 
                         <p className="text-xs font-medium text-gray-600">
                           {stage.name}
@@ -453,11 +461,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
               </div>
 
-              <div className="mt-7 flex items-center justify-between border-t border-gray-100 pt-5">
+              <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
 
-                <p className="text-xs text-gray-500">
-                  Figures are independent per-stage counts, not a funnel total -- an order can count in more than one stage.
-                </p>
+                <p className="text-xs text-gray-500">Each order is in one step only.</p>
 
                 <Link href="/reports/pipeline" className="text-xs font-semibold text-[#173D2E] hover:text-[#28583F]">
                   Full pipeline report →
@@ -468,7 +474,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             </div>
 
             {/* Exceptions & priorities */}
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-6">
+            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
 
               <SectionHeading
                 title="Exceptions & Priorities"
@@ -477,7 +483,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 actionHref="/reports"
               />
 
-              <div className="mt-6 space-y-5">
+              <div className="space-y-1.5">
 
                 {dashboard.exceptions.map((item: ActionQueueItem) => {
                   const { icon: Icon, color } = SEVERITY_STYLES[item.severity];
@@ -489,7 +495,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                       className="flex gap-3 rounded-lg -mx-2 px-2 py-1 transition hover:bg-gray-50"
                     >
 
-                      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${color}`}>
+                      <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${color}`}>
                         <Icon size={17} />
                       </div>
 
@@ -505,7 +511,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                           </p>
                         </div>
 
-                        <p className="mt-1 text-[11px] leading-5 text-gray-500">
+                        <p className="text-[11px] text-gray-500">
                           {item.drillDown.label}
                         </p>
 
@@ -524,7 +530,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           {/* Recent orders */}
           <section className="rounded-xl border border-[#E8EBE6] bg-white">
 
-            <div className="flex items-center justify-between p-6">
+            <div className="flex items-center justify-between px-4 py-2.5">
 
               <div>
                 <h2 className="text-[15px] font-bold text-[#17251E]">

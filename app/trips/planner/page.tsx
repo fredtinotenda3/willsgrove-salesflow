@@ -34,7 +34,7 @@ export default async function RoutePlannerPage({ searchParams }: { searchParams:
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Deliver", "Route planner"]} />
+            <Trail parts={["Other pages", "Route planner"]} />
             <h1 className="mt-1 text-lg font-bold text-[#17251E]">Route planner</h1>
           </div>
         </header>

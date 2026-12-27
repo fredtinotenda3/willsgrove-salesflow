@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { Trail } from "@/components/system/trail";
-import { XL } from "@/app/components/excel-table";
+import { XL } from "@/app/components/xl";
 import { listComparisonQueue, type QueueRow } from "@/lib/invoice-first/compare";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 import { listComparedOrders, type ComparedOrder } from "@/lib/invoice-first/reopen";
@@ -62,7 +62,7 @@ export default async function InvoicingPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-4 pl-20 sm:px-8 md:pl-8">
           <div>
-            <Trail parts={["Fulfil", "To compare"]} />
+            <Trail parts={["Invoice and compare", "To compare"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">To compare</h2>
           </div>
           {data ? <p className="text-sm font-bold text-[#17251E]">{data.total} order{data.total === 1 ? "" : "s"}</p> : null}

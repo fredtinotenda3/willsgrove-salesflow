@@ -44,7 +44,7 @@ const ICONS: Record<ReportEntry["icon"], typeof TrendingUp> = {
 };
 
 /** KPIs surfaced in the executive overview, in display order. Anything else stays on the main dashboard. */
-const OVERVIEW_KPI_IDS = ["ordersReceived", "pickingAvailabilityRate", "estimatedLostSalesValue", "openInvoiceClaims"];
+const OVERVIEW_KPI_IDS = ["ordersReceived", "ordersAwaitingComparison", "estimatedLostSalesValue", "openInvoiceClaims"];
 
 // Reads the session and live report data directly, same reason as
 // app/page.tsx.
@@ -117,7 +117,7 @@ export default async function ReportsHubPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Insights", "Reports"]} />
+            <Trail parts={["Results", "Reports"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Reports &amp; Analytics</h2>
           </div>
           <p className="text-xs text-gray-500">{dashboard.periodLabel} · updated {formatAsOf(dashboard.asOf)}</p>

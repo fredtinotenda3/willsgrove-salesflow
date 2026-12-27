@@ -295,7 +295,7 @@ function Lost({ r }: { r: InvoicedRevenueReport }) {
             . They are not counted above until someone records why.
           </>
         ) : (
-          "No unexplained difference between picked and invoiced quantities on recently invoiced orders."
+          "No unexplained difference between ordered and invoiced quantities on recently invoiced orders."
         )}
         {l.reasonsWithoutQuantity ? ` ${n(l.reasonsWithoutQuantity)} reason(s) recorded without a picked quantity are not valued.` : ""}
       </p>
@@ -351,7 +351,7 @@ export default async function InvoicedRevenuePage({ searchParams }: { searchPara
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Reports", "Invoiced revenue"]} />
+            <Trail parts={["Results", "Invoiced revenue"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Invoiced revenue</h2>
           </div>
         </header>

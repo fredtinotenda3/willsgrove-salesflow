@@ -83,7 +83,7 @@ describe.skipIf(!RUN)("M54 customer portal on the database", () => {
     const allOrders = await prisma.customerOrder.findMany({ where: { customerId: { in: [ids.custA, ids.custB] } }, select: { id: true } });
     const oIds = allOrders.map((o) => o.id);
     await prisma.portalDraft.deleteMany({ where: { customerId: { in: [ids.custA, ids.custB] } } }); // lines cascade
-    await prisma.notification.deleteMany({ where: { link: { in: oIds.map((id) => `/orders/${id}`) } } });
+    await prisma.notification.deleteMany({ where: { OR: oIds.map((id) => ({ link: { startsWith: `/orders/${id}` } })) } });
     const sessions = await prisma.pickingSession.findMany({ where: { orderId: { in: oIds } }, select: { id: true } });
     await prisma.pickingLine.deleteMany({ where: { pickingSessionId: { in: sessions.map((s) => s.id) } } });
     await prisma.pickingSession.deleteMany({ where: { orderId: { in: oIds } } });
@@ -290,7 +290,7 @@ describe.skipIf(!RUN)("M54 customer portal on the database", () => {
       expect(o.originalSourceText).toContain("Back gate");
       expect(o.lines).toHaveLength(2);
 
-      const notified = await prisma.notification.findMany({ where: { link: `/orders/${r.orderId}`, type: "PORTAL_ORDER_SUBMITTED" }, select: { userId: true } });
+      const notified = await prisma.notification.findMany({ where: { link: `/orders/${r.orderId}#accept-order`, type: "PORTAL_ORDER_SUBMITTED" }, select: { userId: true } });
       const who = new Set(notified.map((n) => n.userId));
       expect(who.has(ids.admin) && who.has(ids.manager) && who.has(ids.accountManager)).toBe(true);
       expect(who.has(ids.sales)).toBe(false);
@@ -320,6 +320,31 @@ describe.skipIf(!RUN)("M54 customer portal on the database", () => {
       expect(view!.tracking).toMatchObject({ stopped: "REJECTED", current: "Not accepted" });
       expect(view!.rejectionReason).toContain("no apples until Monday");
       expect(view!.tracking.steps.every((s) => s.done)).toBe(true);
+    });
+
+    it("M67: an order sent back opens as a correction with its details and the marked lines, once", async () => {
+      const { getDraft, getOrder, reorder, saveDraft } = await import("@/lib/portal/ordering");
+      const { rejectPortalOrder } = await import("@/lib/portal/acceptance");
+      const { listNotices } = await import("@/lib/portal/notifications");
+      const { prisma } = await import("@/lib/prisma");
+      const { principal } = await principalFor(accounts.a);
+      const r = await submittedOrder(principal, [{ productId: ids.prodApple, quantity: "7" }]);
+      const reason = "Please check the apples quantity.";
+      expect(await rejectPortalOrder(r.orderId, reason, admin(), [9])).toMatchObject({ ok: false, status: 400 });
+      expect(await rejectPortalOrder(r.orderId, reason, admin(), [1])).toMatchObject({ ok: true });
+      expect(await getOrder(principal, r.orderId)).toMatchObject({ rejectionReason: reason, returnedLines: [1] });
+      await prisma.portalAccount.update({ where: { id: principal.accountId }, data: { notificationsSyncedAt: null } });
+      expect((await listNotices(principal)).find((n) => n.orderId === r.orderId)).toMatchObject({ kind: "REJECTED", reason });
+      const c = await reorder(principal, r.orderId);
+      if (!c.ok) throw new Error(c.message);
+      const original = await prisma.customerOrder.findUniqueOrThrow({ where: { id: r.orderId }, select: { reference: true, customerPoReference: true, deliveryAddress: true } });
+      const d = await getDraft(principal, c.draftId);
+      expect(d).toMatchObject({ customerPoReference: original.customerPoReference, deliveryAddress: original.deliveryAddress, corrects: { reference: original.reference, reason } });
+      expect(d!.lines.map((l) => [l.quantity, l.toFix])).toEqual([["7", true]]);
+      // The mark stays while the customer works on it, and pressing the button again opens the same correction.
+      await saveDraft(principal, c.draftId, { lines: [{ productId: ids.prodApple, quantity: "5" }] });
+      expect((await getDraft(principal, c.draftId))!.lines[0]).toMatchObject({ quantity: "5", toFix: true });
+      expect(await reorder(principal, r.orderId)).toMatchObject({ ok: true, draftId: c.draftId });
     });
 
     it("prices on an order are hidden from the customer unless switched on", async () => {

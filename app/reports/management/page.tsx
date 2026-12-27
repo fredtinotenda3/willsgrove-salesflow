@@ -2,7 +2,7 @@ import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { MANAGEMENT_REPORT_CATALOGUE } from "@/lib/reporting/management-reports";
+import { LISTED_REPORTS } from "@/lib/reporting/management-reports";
 import Sidebar from "../../components/sidebar";
 import { PageHeader, SectionCard } from "../_components/ui";
 import { ArrowRight, FileText, List } from "lucide-react";
@@ -35,7 +35,7 @@ export default async function ManagementReportsCataloguePage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Insights", "Reports", "Management Reports"]} />
+            <Trail parts={["Results", "Reports", "Management Reports"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Management Reports</h2>
           </div>
         </header>
@@ -58,9 +58,9 @@ export default async function ManagementReportsCataloguePage() {
             </div>
           </SectionCard>
 
-          <SectionCard title="All reports" description={`${MANAGEMENT_REPORT_CATALOGUE.length} named reports`}>
+          <SectionCard title="All reports" description={`${LISTED_REPORTS.length} named reports`}>
             <div className="divide-y divide-[#EEF1ED]">
-              {MANAGEMENT_REPORT_CATALOGUE.map((report) => (
+              {LISTED_REPORTS.map((report) => (
                 <Link
                   key={report.id}
                   href={`/reports/management/${report.id}`}

@@ -1,16 +1,12 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { isValidId, readJsonObject } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
-import { getStorageDriver } from "@/lib/storage";
-import { canUseLiveEmailAdapter } from "@/lib/channels/config";
-import { getChannelAdapter } from "@/lib/channels/get-adapter";
+import { emailHandover } from "@/lib/handover/email";
 
 type RouteContext = { params: Promise<{ id: string; handoverId: string }> };
 
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_RECIPIENTS = 5;
 
 const bodySchema = z.object({
@@ -67,83 +63,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return Response.json({ success: false, message: `"${invalid}" is not a valid email address.` }, { status: 400 });
   }
 
-  if (!canUseLiveEmailAdapter()) {
-    return Response.json(
-      {
-        success: false,
-        message: "Email delivery is not configured on this server. Download the file and send it yourself, or ask an administrator to configure the email provider.",
-      },
-      { status: 503 }
-    );
-  }
-
-  const handover = await prisma.orderHandover.findUnique({
-    where: { id: handoverId },
-    select: {
-      orderId: true,
-      includesCost: true,
-      reference: true,
-      storageKey: true,
-      originalFileName: true,
-      mimeType: true,
-      fileSize: true,
-      order: { select: { reference: true, customer: { select: { name: true } } } },
-    },
-  });
-
-  if (!handover || handover.orderId !== orderId) {
-    return Response.json({ success: false, message: "Handover not found." }, { status: 404 });
-  }
-  if (handover.includesCost) {
-    return Response.json({ success: false, message: "This handover contains buying costs and is never emailed. Generate it without the Unit Cost column to email it." }, { status: 409 });
-  }
-  if (!handover.storageKey || !handover.originalFileName || !handover.mimeType) {
-    return Response.json({ success: false, message: "This handover has no file to email." }, { status: 404 });
-  }
-  if (handover.fileSize !== null && Number(handover.fileSize) > MAX_ATTACHMENT_BYTES) {
-    return Response.json({ success: false, message: "This file is too large to email. Download it instead." }, { status: 413 });
-  }
-
-  let bytes: Buffer | null;
-  try {
-    bytes = await getStorageDriver().get(handover.storageKey);
-  } catch (error) {
-    console.error("Handover email: storage read failed:", error);
-    return Response.json({ success: false, message: "The stored file could not be read." }, { status: 503 });
-  }
-  if (!bytes) {
-    return Response.json({ success: false, message: "The stored file could not be found." }, { status: 404 });
-  }
-
-  const subject = `SAP invoice handover ${handover.reference ?? ""} - ${handover.order.reference}`.replace(/\s+/g, " ").trim();
-  const lines = [
-    `Please find attached the SAP invoice handover for order ${handover.order.reference} (${handover.order.customer.name}).`,
-    handover.reference ? `Handover reference: ${handover.reference}` : null,
-    parsed.data.note ? `\nNote from ${user.name}:\n${parsed.data.note}` : `\nSent by ${user.name}.`,
-  ].filter((line): line is string => line !== null);
-
-  const result = await getChannelAdapter("EMAIL").send({
-    to: recipients.join(","),
-    subject,
-    bodyText: lines.join("\n"),
-    attachments: [{ name: handover.originalFileName, contentType: handover.mimeType.split(";")[0], content: bytes }],
-  });
-
-  if (!result.ok) {
-    return Response.json({ success: false, message: result.message }, { status: 502 });
-  }
-
-  await prisma.auditEvent
-    .create({
-      data: {
-        actorId: user.id,
-        action: "ORDER_HANDOVER_EMAILED",
-        entityType: "OrderHandover",
-        entityId: handoverId,
-        afterData: { orderId, recipients, providerMessageId: result.providerMessageId },
-      },
-    })
-    .catch((error) => console.error("Handover email: audit write failed:", error));
-
+  const sent = await emailHandover({ orderId, handoverId, recipients, note: parsed.data.note, actor: user });
+  if (!sent.ok) return Response.json({ success: false, message: sent.message }, { status: sent.status });
   return Response.json({ success: true, sentTo: recipients }, { headers: { "Cache-Control": "no-store" } });
 }

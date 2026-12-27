@@ -8,9 +8,9 @@ describe("SAP invoice handover workbook", () => {
   it("keeps every row and quantity, totals per unit, and lists flagged lines", async () => {
     const { buildExcelBuffer } = await import("@/lib/handover/generate-handover");
     const rows = [
-      { lineNumber: 1, originalDescription: "apples", sapItemCode: "8104", officialDescription: "APPLE FUJI 1.5KG", quantity: "32", unit: "PNT", unitCost: null, matched: true, note: null },
-      { lineNumber: 2, originalDescription: "bananas", sapItemCode: "8200", officialDescription: "BANANAS P/KG", quantity: "12.5", unit: "KG", unitCost: null, matched: true, note: null },
-      { lineNumber: 3, originalDescription: "mystery veg", sapItemCode: null, officialDescription: null, quantity: "3", unit: "PNT", unitCost: null, matched: false, note: "No SAP item matched" },
+      { lineNumber: 1, originalDescription: "apples", sapItemCode: "8104", officialDescription: "APPLE FUJI 1.5KG", quantity: "32", unit: "PNT", unitPrice: "2.7500", lineTotal: "88.00", unitCost: null, matched: true, note: null },
+      { lineNumber: 2, originalDescription: "bananas", sapItemCode: "8200", officialDescription: "BANANAS P/KG", quantity: "12.5", unit: "KG", unitPrice: "1.1000", lineTotal: "13.75", unitCost: null, matched: true, note: null },
+      { lineNumber: 3, originalDescription: "mystery veg", sapItemCode: null, officialDescription: null, quantity: "3", unit: "PNT", unitPrice: "1.0000", lineTotal: "3.00", unitCost: null, matched: false, note: "No SAP item matched" },
     ];
     const order = {
       orderId: "o1", reference: "ORD-1", customerName: "TM Supermarkets - Bindura", customerSapCode: "HREC670", customerPoReference: "180506", currency: "USD",
@@ -35,6 +35,9 @@ describe("SAP invoice handover workbook", () => {
       ["8200", "BANANAS P/KG", "12.5", "KG"],
       ["", "mystery veg", "3", "PNT"],
     ]);
+    // M67: price, line total and the total staff agree to.
+    expect(data.map((r) => [r[5], r[6]])).toEqual([["2.75", "88"], ["1.1", "13.75"], ["1", "3"]]);
+    expect(values.find((r) => r[2] === "Total before VAT (USD)")![6]).toBe("104.75");
     const flat = values.map((r) => r.join("|"));
     expect(flat.some((r) => r.includes("Total quantity (PNT)|35|PNT"))).toBe(true);
     expect(flat.some((r) => r.includes("Total quantity (KG)|12.5|KG"))).toBe(true);
@@ -59,8 +62,8 @@ describe("handover workbook with the Unit Cost column", () => {
     };
     const withCost = await read(true);
     const head = withCost.find((r) => r[1] === "SAP Item Code")!;
-    expect(head[6]).toBe("Unit Cost (USD)");
-    expect(withCost.find((r) => r[1] === "8104")![6]).toBe(1.35);
+    expect(head[8]).toBe("Unit Cost (USD)");
+    expect(withCost.find((r) => r[1] === "8104")![8]).toBe(1.35);
     const without = await read(false);
     expect(JSON.stringify(without)).not.toContain("Unit Cost");
     expect(JSON.stringify(without)).not.toContain("1.35");

@@ -45,24 +45,28 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
           <a href={`/api/portal/orders/${o.id}/pdf`} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D9DED7] bg-white px-4 py-2.5 font-semibold text-[#3D4A42] hover:bg-[#F1F5F1]">
             Download PDF
           </a>
-          {canReorder ? <NewOrderButton fromOrderId={o.id} /> : null}
+          {canReorder && o.tracking.stopped !== "REJECTED" ? <NewOrderButton fromOrderId={o.id} /> : null}
         </div>
       </div>
 
-      <section aria-labelledby="where" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
+      <section id="correct" aria-labelledby="where" className="mt-4 rounded-2xl border border-[#E1E7E2] bg-white p-5">
         <h2 id="where" className="font-bold text-[#17251E]">
           Where it is: <span className="font-semibold">{o.tracking.current}</span>
         </h2>
         {o.tracking.stopped === "REJECTED" ? (
           <p role="note" className="mt-3 flex gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>
-              Willsgrove did not accept this order{o.rejectionReason ? `: ${o.rejectionReason}` : "."}
+            <span className="flex flex-1 flex-wrap items-center gap-3">
+              <span>
+                Willsgrove did not accept this order{o.rejectionReason ? `: ${o.rejectionReason}` : "."}
+                {o.returnedLines.length > 0 ? ` Lines to correct: ${o.returnedLines.join(", ")}.` : ""}
+              </span>
+              {canReorder ? <NewOrderButton fromOrderId={o.id} label="Correct and send again" /> : null}
             </span>
           </p>
         ) : null}
         <ol className="mt-4 space-y-2">
-          {o.tracking.steps.filter((s) => s.done || (s.key !== "PICKING" && s.key !== "AWAITING_INVOICE")).map((s) => (
+          {o.tracking.steps.map((s) => (
             <li key={s.key} className="flex items-center gap-2 text-sm">
               {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden /> : <Circle className="h-4 w-4 text-[#A3ADA6]" aria-hidden />}
               <span className={s.done ? "font-semibold text-[#17251E]" : "text-[#5E6B63]"}>{s.label}</span>
@@ -85,6 +89,7 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
         <table className="mt-2 w-full text-sm">
           <thead className="bg-[#F8FAF8] text-left text-xs uppercase tracking-wide text-[#5E6B63]">
             <tr>
+              <th scope="col" className="w-10 text-center">#</th>
               <th scope="col" className="px-5 py-2">Product</th>
               <th scope="col" className="px-5 py-2 text-right">Quantity</th>
               {principal.pricesVisible ? (
@@ -97,14 +102,15 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
           </thead>
           <tbody className="divide-y divide-[#EEF2EE]">
             {o.lines.map((l, i) => (
-              <tr key={i}>
+              <tr key={i} id={`line-${l.lineNumber}`} className={o.returnedLines.includes(l.lineNumber) ? "bg-amber-100" : undefined}>
+                <td className="text-center text-[#5E6B63]">{i + 1}</td>
                 <td className="px-5 py-2">
                   <span className="flex items-center gap-3">
-                    <ProductPicture name={l.name} size={40} />
+                    <ProductPicture name={l.name} size={26} className="rounded-md" />
                     <span className="font-medium text-[#17251E]">
                       {l.name}
                       {l.written ? (
-                        <span className={`mt-0.5 block w-fit rounded px-1.5 text-xs font-semibold ${l.written.state === "WAITING" ? "bg-amber-100 text-amber-950" : "bg-[#E8F1EA] text-[#173D2E]"}`}>
+                        <span className={`ml-2 inline-block w-fit rounded px-1.5 text-xs font-semibold ${l.written.state === "WAITING" ? "bg-amber-100 text-amber-950" : "bg-[#E8F1EA] text-[#173D2E]"}`}>
                           Your price {portalMoney(l.written.price, o.currency, 4)}: {l.written.state === "WAITING" ? "waiting for Willsgrove to confirm" : l.written.state === "CONFIRMED" ? "confirmed" : "another price was agreed"}
                         </span>
                       ) : null}
@@ -126,7 +132,7 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
           {principal.pricesVisible ? (
             <tfoot>
               <tr className="border-t border-[#E1E7E2] font-semibold">
-                <td className="px-5 py-2" colSpan={3}>
+                <td className="px-5 py-2" colSpan={4}>
                   Ordered value excl. VAT (not an invoice)
                 </td>
                 <td className="whitespace-nowrap px-5 py-2 text-right tabular-nums">{o.value === null ? <span className="font-normal text-[#5E6B63]">not shown: a line has no price yet</span> : portalMoney(o.value, o.currency)}</td>

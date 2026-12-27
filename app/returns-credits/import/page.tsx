@@ -233,7 +233,7 @@ export default function CreditNoteImportPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <Trail parts={["Money", "Returns and credits", "Import"]} />
+            <Trail parts={["After delivery", "Returns and credits", "Import"]} />
             <h1 className="mt-1 text-lg font-semibold">Import SAP credit notes</h1>
           </div>
         </header>

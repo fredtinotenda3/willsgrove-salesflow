@@ -141,7 +141,7 @@ export default async function QuotationPrintPage({ params }: RouteParams) {
 
           {/* Lines */}
           <section className="mt-6">
-            <table className="w-full border-collapse text-xs">
+            <table data-roomy className="w-full border-collapse text-xs">
               <thead>
                 <tr className="bg-gray-50">
                   <th className="border border-gray-300 px-2 py-2 text-left font-semibold text-gray-600">#</th>

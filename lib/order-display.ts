@@ -202,7 +202,7 @@ export function getOrderNextActions({ status, dispatchStatuses, invoiceState = "
   if (sentToInvoicing) {
     if (departedNotDelivered) return [{ key: "RECORD_DELIVERY", label: "Record delivery" }];
     if (!compared) {
-      if (!invoiceIn) return [{ key: "INVOICE", label: "Upload SAP invoice" }, { key: "REPRINT", label: "Reprint forms" }];
+      if (!invoiceIn) return [{ key: "INVOICE", label: "Upload SAP invoice" }, { key: "REPRINT", label: "Send again" }];
       return [{ key: "COMPARE", label: "Compare with invoice" }];
     }
     return [

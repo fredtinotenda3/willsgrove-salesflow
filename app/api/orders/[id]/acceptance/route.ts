@@ -10,7 +10,7 @@ import { fail, ok } from "@/lib/portal/http";
 type RouteContext = { params: Promise<{ id: string }> };
 const schema = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("accept"), salespersonId: z.string().max(64).optional() }).strict(),
-  z.object({ decision: z.literal("reject"), reason: z.string().max(500) }).strict(),
+  z.object({ decision: z.literal("reject"), reason: z.string().max(500), lines: z.array(z.number().int().positive()).max(200).optional() }).strict(),
 ]);
 
 export async function POST(request: NextRequest, context: RouteContext) {
@@ -24,6 +24,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (!body.ok) return fail({ status: 400, message: body.message });
   const parsed = schema.safeParse(body.body);
   if (!parsed.success) return fail({ status: 400, message: "Invalid request." });
-  const r = parsed.data.decision === "accept" ? await acceptPortalOrder(id, auth.user, { salespersonId: parsed.data.salespersonId }) : await rejectPortalOrder(id, parsed.data.reason, auth.user);
+  const r = parsed.data.decision === "accept" ? await acceptPortalOrder(id, auth.user, { salespersonId: parsed.data.salespersonId }) : await rejectPortalOrder(id, parsed.data.reason, auth.user, parsed.data.lines ?? []);
   return r.ok ? ok() : fail(r);
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { PagedRowsTable, XL } from "@/app/components/excel-table";
+import { PagedRowsTable } from "@/app/components/excel-table";
+import { XL } from "@/app/components/xl";
 import type { OrderContribution, TripContribution } from "@/lib/contribution/core";
 import type { InvoiceBundle } from "@/lib/contribution/queries";
 import { buildInvoiceRows, buildTripVisual, waterfallBars, type TripVisual } from "@/lib/contribution/trip-visual";

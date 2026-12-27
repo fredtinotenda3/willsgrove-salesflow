@@ -14,13 +14,20 @@ import {
   getEffectiveOrderStatus,
   type OrderStatusValue,
   orderSourceLabel,
-  formatOrderDate as formatDate,
   formatOrderAmountWithEstimate,
   initialsFor,
   avatarColorFor,
 } from "@/lib/order-display";
 
 import { Search, Plus, FileText, MessageCircle, Mail, Clock3, Scale, Truck, ListChecks, PackageCheck, ShoppingCart, ArrowUpRight, AlertCircle, Loader2, Globe } from "lucide-react";
+
+/** Day and month; the year only when it is not this one. */
+function shortDate(value: string | null): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC", ...(d.getUTCFullYear() === new Date().getUTCFullYear() ? {} : { year: "2-digit" }) });
+}
 
 function SourceIcon({ source }: { source: string }) {
   if (source === "EMAIL") return <Mail size={14} className="text-blue-500" />;
@@ -209,7 +216,7 @@ export default function OrdersPage() {
   }> = [
     { title: "Total orders", value: counts?.total ?? null, icon: ShoppingCart, color: "bg-blue-50 text-blue-600", note: outside, view: "ALL" },
     { title: "1. Received", value: counts?.received ?? null, icon: Clock3, color: "bg-amber-50 text-amber-600", note: "Correct, print and send", view: "RECEIVED" },
-    { title: "2. To compare", value: counts?.awaitingComparison ?? null, icon: Scale, color: "bg-purple-50 text-purple-600", note: "Compare with the SAP invoice", href: "/invoicing" },
+    { title: "2. To compare", value: counts?.awaitingComparison ?? null, icon: Scale, color: "bg-purple-50 text-purple-600", note: "Against the SAP invoice", href: "/invoicing" },
     { title: "3. Ready to dispatch", value: counts?.readyToDispatch ?? null, icon: ListChecks, color: "bg-green-50 text-green-600", note: "Compared, not yet left", href: "/dispatch-list" },
     { title: "4. Out for delivery", value: counts?.dispatched ?? null, icon: Truck, color: "bg-orange-50 text-orange-600", note: "On the road", href: "/deliveries" },
     { title: "5. Delivered", value: counts?.delivered ?? null, icon: PackageCheck, color: "bg-teal-50 text-teal-600", note: "Delivery recorded", href: "/deliveries/history" },
@@ -223,7 +230,7 @@ export default function OrdersPage() {
         {/* Header */}
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Sell", "Orders"]} />
+            <Trail parts={["Receive", "Orders"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Orders</h2>
           </div>
 
@@ -235,7 +242,7 @@ export default function OrdersPage() {
         </header>
 
         {/* Page content */}
-        <div className="space-y-7 p-8">
+        <div className="space-y-4 p-4 lg:p-6">
           <PortalOrdersAlert count={counts?.awaitingAcceptance ?? 0} />
 
           {/* Page heading */}
@@ -259,7 +266,7 @@ export default function OrdersPage() {
           </section>
 
           {/* Summary cards -- each opens the page/tab its orders live on */}
-          <section className="grid grid-cols-2 gap-5 lg:grid-cols-6">
+          <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             {summaryCards.map((card) => {
               const Icon = card.icon;
               const active = card.view !== undefined && card.view === activeView;
@@ -267,18 +274,18 @@ export default function OrdersPage() {
                 <>
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-medium text-gray-500">{card.title}</p>
-                    <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${card.color}`}>
-                      <Icon size={18} />
+                    <div className={`flex h-6 w-6 items-center justify-center rounded-md ${card.color}`}>
+                      <Icon size={14} />
                     </div>
                   </div>
-                  <h3 className="mt-4 text-3xl font-bold text-[#17251E]">{card.value === null ? "—" : card.value}</h3>
-                  <p className="mt-2 flex items-center gap-1 text-[11px] text-gray-500">
+                  <h3 className="text-xl font-bold tabular-nums text-[#17251E]">{card.value === null ? "—" : card.value}</h3>
+                  <p className="flex items-center gap-1 text-[11px] text-gray-500">
                     {card.note}
                     {card.href && <ArrowUpRight size={12} />}
                   </p>
                 </>
               );
-              const className = `block rounded-xl border bg-white p-5 text-left transition hover:border-[#28583F]/40 hover:shadow-sm ${active ? "border-[#28583F]" : "border-[#E8EBE6]"}`;
+              const className = `block rounded-xl border bg-white px-3 py-2 text-left transition hover:border-[#28583F]/40 hover:shadow-sm ${active ? "border-[#28583F]" : "border-[#E8EBE6]"}`;
               return card.href ? (
                 <Link key={card.title} href={card.href} className={className}>
                   {body}
@@ -294,7 +301,7 @@ export default function OrdersPage() {
           {/* Orders table */}
           <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
             {/* Table heading */}
-            <div className="p-6">
+            <div className="px-4 pt-3">
               <h2 className="text-[15px] font-bold text-[#17251E]">Customer Orders</h2>
               <p className="mt-1 text-xs text-gray-500">
                 View and manage incoming customer purchase orders.
@@ -302,13 +309,13 @@ export default function OrdersPage() {
             </div>
 
             {/* Step tabs, in sequence. Orders out for delivery and delivered are on their own pages (links at the end). */}
-            <div className="flex items-center gap-6 overflow-x-auto border-b border-gray-100 px-6">
+            <div className="flex items-center gap-6 overflow-x-auto border-b border-gray-100 px-4">
               {ORDER_TABS.map((view) => (
                 <button
                   key={view}
                   type="button"
                   onClick={() => selectView(view)}
-                  className={`shrink-0 border-b-2 py-4 text-xs font-medium transition ${
+                  className={`shrink-0 border-b-2 py-2.5 text-xs font-medium transition ${
                     activeView === view
                       ? "border-[#28583F] text-[#28583F]"
                       : "border-transparent text-gray-500 hover:text-gray-700"
@@ -318,16 +325,16 @@ export default function OrdersPage() {
                 </button>
               ))}
               <span className="h-5 w-px shrink-0 bg-gray-200" aria-hidden />
-              <Link href="/deliveries" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
+              <Link href="/deliveries" className="flex shrink-0 items-center gap-1 py-2.5 text-xs font-medium text-gray-500 hover:text-gray-700">
                 Out for delivery <ArrowUpRight size={12} />
               </Link>
-              <Link href="/deliveries/history" className="flex shrink-0 items-center gap-1 py-4 text-xs font-medium text-gray-500 hover:text-gray-700">
+              <Link href="/deliveries/history" className="flex shrink-0 items-center gap-1 py-2.5 text-xs font-medium text-gray-500 hover:text-gray-700">
                 Delivered <ArrowUpRight size={12} />
               </Link>
             </div>
 
             {/* Search bar */}
-            <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-6 py-4">
+            <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-4 py-2">
               <div className="relative w-full max-w-md">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
                 <input
@@ -358,15 +365,15 @@ export default function OrdersPage() {
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/70 text-[10px] font-semibold uppercase tracking-wide text-gray-600">
                     <th scope="col" className="hidden w-10 px-2 py-3 text-center sm:table-cell">#</th>
-                    <th scope="col" className="w-[36%] px-2 py-3 sm:w-[14%]">Order</th>
+                    <th scope="col" className="w-[36%] px-2 py-3 sm:w-[15.5%]">Order</th>
                     <th scope="col" className="px-2 py-3">Customer</th>
-                    <th scope="col" className="hidden w-[7%] xl:table-cell px-2 py-3">Received</th>
+                    <th scope="col" className="hidden w-[5%] xl:table-cell px-2 py-3">Time</th>
                     <th scope="col" className="hidden w-[6%] text-center xl:table-cell px-2 py-3">Source</th>
-                    <th scope="col" className="hidden w-[9%] lg:table-cell px-2 py-3">Order date</th>
-                    <th scope="col" className="hidden w-[10%] md:table-cell px-2 py-3">Delivery</th>
+                    <th scope="col" className="hidden w-[6.5%] lg:table-cell px-2 py-3">Ordered</th>
+                    <th scope="col" className="hidden w-[12%] md:table-cell px-2 py-3">Delivery</th>
                     <th scope="col" className="hidden w-[9%] text-right sm:table-cell px-2 py-3">Amount</th>
                     <th scope="col" className="w-[32%] px-2 py-3 sm:w-[13%]">Status · in stage</th>
-                    <th scope="col" className="hidden w-[12%] px-2 py-3 sm:table-cell">Next step</th>
+                    <th scope="col" className="hidden w-[13%] px-2 py-3 sm:table-cell">Next step</th>
                   </tr>
                 </thead>
 
@@ -401,14 +408,12 @@ export default function OrdersPage() {
                           <td className="px-2 py-3">
                             <Link
                               href={`/orders/${order.id}`}
-                              className="break-words text-xs font-semibold text-[#28583F] transition hover:text-[#6A8D43] hover:underline"
+                              title={`${order.reference}, ${order.lineCount} line${order.lineCount === 1 ? "" : "s"}`}
+                              className="break-words text-[11px] font-semibold tracking-tight text-[#28583F] transition sm:whitespace-nowrap hover:text-[#6A8D43] hover:underline"
                             >
                               {order.reference}
                             </Link>
-                            <p className="mt-1 text-[10px] text-gray-500">
-                              {order.lineCount} line item{order.lineCount === 1 ? "" : "s"}
-                              {order.isDemo && " · Demo"}
-                            </p>
+                            {order.isDemo ? <span className="ml-1 text-[10px] text-gray-500">Demo</span> : null}
                           </td>
 
                           <td className="px-2 py-3">
@@ -418,7 +423,7 @@ export default function OrdersPage() {
                               >
                                 {initialsFor(customerName)}
                               </div>
-                              <p className="line-clamp-2 min-w-0 break-words text-xs font-medium text-gray-700" title={customerName}>{customerName}</p>
+                              <p className="line-clamp-1 min-w-0 break-all text-xs font-medium text-gray-700" title={customerName}>{customerName}</p>
                             </div>
                           </td>
 
@@ -434,13 +439,13 @@ export default function OrdersPage() {
                           </td>
 
                           <td className="hidden px-2 py-3 text-xs text-gray-600 lg:table-cell">
-                            {formatDate(order.orderDate)}
+                            {shortDate(order.orderDate)}
                           </td>
 
                           <td className="hidden px-2 py-3 text-xs text-gray-600 md:table-cell">
-                            {formatDate(order.requestedDeliveryDate)}
+                            {shortDate(order.requestedDeliveryDate)}
                             {delivery && (
-                              <span className={`mt-0.5 block w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold ${delivery.className}`}>{delivery.label}</span>
+                              <span className={`ml-1.5 inline-block w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold ${delivery.className}`}>{delivery.label}</span>
                             )}
                           </td>
 
@@ -474,7 +479,7 @@ export default function OrdersPage() {
                               const effective = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed });
                               const age = loadedAt ? orderStageAge(order, loadedAt) : null;
                               return (
-                                <div className="flex flex-col items-start gap-1">
+                                <div className="flex flex-wrap items-center gap-x-1.5">
                                   <span className={`rounded-lg px-2 py-1 text-[10px] font-semibold leading-tight ${effective.style}`}>
                                     {effective.label}
                                   </span>
@@ -496,7 +501,7 @@ export default function OrdersPage() {
                                   <Link
                                     href={next.href}
                                     aria-label={`${next.label} for ${order.reference}`}
-                                    className="rounded-md border border-[#D9E2D3] bg-white px-2 py-1 text-[11px] leading-tight font-semibold text-[#28583F] transition hover:bg-[#F1F5EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]"
+                                    className="whitespace-nowrap rounded-md border border-[#D9E2D3] bg-white px-1.5 py-1 text-[11px] leading-tight tracking-tight font-semibold text-[#28583F] transition hover:bg-[#F1F5EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]"
                                   >
                                     {next.label}
                                   </Link>

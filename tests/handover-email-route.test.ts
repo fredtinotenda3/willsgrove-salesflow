@@ -11,7 +11,7 @@ const { send, live, findUnique, auditCreate } = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/csrf", () => ({ verifyCsrfOrigin: () => ({ ok: true }) }));
 vi.mock("@/lib/auth/current-user", () => ({ requireUserOrResponse: async () => ({ ok: true, user: { id: "u1", name: "Stan" } }) }));
-vi.mock("@/lib/prisma", () => ({ prisma: { orderHandover: { findUnique }, auditEvent: { create: auditCreate } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { orderHandover: { findUnique, update: vi.fn(async () => ({})) }, auditEvent: { create: auditCreate } } }));
 vi.mock("@/lib/storage", () => ({ getStorageDriver: () => ({ get: async () => Buffer.from("a,b\r\n") }) }));
 vi.mock("@/lib/channels/config", () => ({ canUseLiveEmailAdapter: () => live() }));
 vi.mock("@/lib/channels/get-adapter", () => ({ getChannelAdapter: () => ({ send }) }));

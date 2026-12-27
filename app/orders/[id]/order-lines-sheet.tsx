@@ -14,7 +14,7 @@ import { OrderLineActions } from "./order-editing";
  */
 type Order = NonNullable<Awaited<ReturnType<typeof getOrderById>>>;
 
-const th = "sticky top-0 z-10 border border-[#C9D2C9] bg-[#E6EEE6] px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-[#17251E] whitespace-nowrap";
+const th = "sticky top-0 z-10 border border-[#C9D2C9] bg-[#E6EEE6] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#17251E] whitespace-nowrap";
 const td = "border border-[#D9DED9] px-3 py-2 align-middle text-[13px] text-[#17251E]";
 const num = `${td} whitespace-nowrap text-right`;
 const missing = `${td} bg-red-50 text-center font-semibold text-red-800`;
@@ -70,12 +70,12 @@ export default function OrderLinesSheet({
       {order.lines.length === 0 ? (
         <p className="border-t border-[#D9DED9] px-4 py-8 text-center text-sm text-gray-600">No lines yet. Add them below.</p>
       ) : (
-        <div className="max-h-[75vh] overflow-auto">
+        <div className="max-h-[80vh] overflow-auto">
           <table className="w-full min-w-[820px] border-collapse tabular-nums">
             <thead>
               <tr>
                 <th scope="col" className={`${th} w-12`}>#</th>
-                <th scope="col" className={`${th} w-16`}>Picture</th>
+                <th scope="col" className={`${th} w-12`}><span className="sr-only">Picture</span></th>
                 <th scope="col" className={`${th} w-28 text-left`}>SAP item</th>
                 <th scope="col" className={`${th} text-left`}>Product</th>
                 <th scope="col" className={`${th} w-24 text-right`}>Qty</th>
@@ -93,14 +93,14 @@ export default function OrderLinesSheet({
                 const lineAmount = formatLineAmountWithEstimate(line.lineTotal, line.estimatedLineTotal, order.currency);
                 const savedPrice = line.approvedUnitPrice ?? line.customerUnitPrice;
                 return (
-                  <tr key={line.id} className="h-11 even:bg-[#F8FAF8] hover:bg-[#EDF5EE]">
+                  <tr key={line.id} id={`line-${line.lineNumber}`} className="even:bg-[#F8FAF8] hover:bg-[#EDF5EE]">
                     <td className={`${td} bg-[#F5F7F5] text-center text-xs font-semibold text-gray-600`} title={`Line ${line.lineNumber}`}>{index + 1}</td>
-                    <td className={`${td} py-1 text-center`}><ProductPicture name={line.officialProductDescription ?? line.originalProductDescription} size={40} /></td>
+                    <td className={`${td} py-1 text-center`}><ProductPicture name={line.officialProductDescription ?? line.originalProductDescription} size={26} className="rounded-md" /></td>
                     <td className={`${td} whitespace-nowrap font-mono text-xs`}>{line.productSapItemCode ?? line.sapItemCodeSnapshot ?? <span className="font-sans font-semibold text-red-800">Not matched</span>}</td>
                     <td className={td}>
                       <span className="font-semibold">{line.officialProductDescription ?? line.originalProductDescription}</span>
-                      {line.officialProductDescription && line.officialProductDescription.trim().toUpperCase() !== line.originalProductDescription.trim().toUpperCase() ? <span className="block text-[11px] text-gray-600">On the PO: {line.originalProductDescription}</span> : null}
-                      {line.salesNotes && <span className="block text-[11px] italic text-gray-600">{line.salesNotes}</span>}
+                      {line.officialProductDescription && line.officialProductDescription.trim().toUpperCase() !== line.originalProductDescription.trim().toUpperCase() ? <span className="ml-2 text-[11px] text-gray-600">On the PO: {line.originalProductDescription}</span> : null}
+                      {line.salesNotes && <span className="ml-2 text-[11px] italic text-gray-600">{line.salesNotes}</span>}
                     </td>
                     <td className={`${num} font-semibold`}>{line.requestedQuantity}</td>
                     {line.requestedUnitCode ? <td className={`${td} text-center`}>{line.requestedUnitCode}</td> : <td className={missing}><Missing what="unit" /></td>}
@@ -108,17 +108,17 @@ export default function OrderLinesSheet({
                       <td className={line.priceCheck === "TO_CONFIRM" ? `${num} bg-amber-100 font-semibold text-amber-950` : num}>
                         {formatCurrencyAmount(order.currency, savedPrice)}
                         {line.priceCheck === "TO_CONFIRM" ? (
-                          <span className="block text-[10px] font-bold">Customer&apos;s price: confirm</span>
+                          <span className="ml-1.5 text-[10px] font-bold">Customer&apos;s price: confirm</span>
                         ) : line.priceCheck && line.customerWrittenPrice !== null ? (
-                          <span className="block text-[10px] font-semibold text-emerald-800">{line.priceCheck === "CONFIRMED" ? "customer's price, confirmed" : `agreed; customer wrote ${formatCurrencyAmount(order.currency, line.customerWrittenPrice)}`}</span>
+                          <span className="ml-1.5 text-[10px] font-semibold text-emerald-800">{line.priceCheck === "CONFIRMED" ? "customer's price, confirmed" : `agreed; customer wrote ${formatCurrencyAmount(order.currency, line.customerWrittenPrice)}`}</span>
                         ) : null}
-                        {line.approvedUnitPrice !== null && <span className="block text-[10px] font-semibold text-emerald-800">approved</span>}
+                        {line.approvedUnitPrice !== null && <span className="ml-1.5 text-[10px] font-semibold text-emerald-800">approved</span>}
                       </td>
                     ) : (
                       <td className={missing}>
                         <Missing what="price" />
                         {line.priceSource === "PRICE_LIST_CURRENT" && line.unitPrice !== null ? (
-                          <span className="block text-[10px] font-normal">Price list today: {formatCurrencyAmount(order.currency, line.unitPrice)}</span>
+                          <span className="ml-1.5 text-[10px] font-normal">Price list today: {formatCurrencyAmount(order.currency, line.unitPrice)}</span>
                         ) : null}
                       </td>
                     )}

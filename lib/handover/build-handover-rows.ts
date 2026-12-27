@@ -26,13 +26,13 @@
  *    in `omittedLineCount` so it's never a *silent* omission even though
  *    it never becomes a row.
  *
- * Per the rule this project follows (SAP Business One owns pricing;
- * SalesFlow's job is product/quantity identification), no SELLING price
- * appears in a handover row. The only money figure is the order line's
- * BUYING cost, and only when the caller asks for it and holds the prices
+ * M67: each row carries the order's selling price and line total, before
+ * VAT, because staff agree the file's total before it is sent. SAP still
+ * makes the invoice. The order line's BUYING cost appears only when the caller asks for it and holds the prices
  * permission (checked in the route); `unitCost` is null otherwise.
  */
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export type HandoverRow = {
@@ -44,6 +44,9 @@ export type HandoverRow = {
   unit: string;
   /** The order line's buying cost per unit (management data). Null unless the caller asked for costs AND the line has one; never read otherwise. */
   unitCost: string | null;
+  /** M67: the order line's selling price before VAT, and quantity x price to the cent. Null when the line has no price. */
+  unitPrice?: string | null;
+  lineTotal?: string | null;
   /** True whenever there's at least a SAP item code to act on (a live product match, or a snapshot from a since-removed product) -- false only when there is nothing at all to look up in SAP. Never used to silently drop a row; see `note` below. */
   matched: boolean;
   /** Non-null whenever this line needs a human's attention before (or instead of) being processed as-is in SAP -- no match, a stale snapshot with no official description, or a product that's since been deactivated. Carried into every rendered format so an unresolved line is never silently invisible to the invoice team. */
@@ -75,7 +78,7 @@ export type BuildHandoverRowsResult =
   | { ok: true; order: HandoverOrderInfo; rows: HandoverRow[]; omittedLineCount: number }
   | { ok: false; status: number; message: string };
 
-export async function buildHandoverRows(orderId: string, options?: { includeCost?: boolean }): Promise<BuildHandoverRowsResult> {
+export async function buildHandoverRows(orderId: string, options?: { includeCost?: boolean; /** M67: the same rows before the order is sent, to be agreed first. */ preview?: boolean }): Promise<BuildHandoverRowsResult> {
   const includeCost = options?.includeCost === true;
   const order = await prisma.customerOrder.findUnique({
     where: { id: orderId },
@@ -101,7 +104,7 @@ export async function buildHandoverRows(orderId: string, options?: { includeCost
   // (authorize-picking.ts) and nowhere else, so this single check stands
   // in for both halves of the spec's requirement ("has not completed
   // picking verification, or the quantities have not been authorized").
-  if (order.status !== "READY_TO_INVOICE") {
+  if (order.status !== "READY_TO_INVOICE" && !options?.preview) {
     return {
       ok: false,
       status: 409,
@@ -112,7 +115,7 @@ export async function buildHandoverRows(orderId: string, options?: { includeCost
 
   // M57: an invoice-first order hands over what was ORDERED -- the warehouse records what it actually had on the
   // paper form, and the invoicing team invoices from both documents. Every line is a row.
-  if (order.sentToInvoicingAt) {
+  if (order.sentToInvoicingAt || options?.preview) {
     const orderLines = await prisma.orderLine.findMany({
       where: { orderId },
       orderBy: { lineNumber: "asc" },
@@ -122,6 +125,8 @@ export async function buildHandoverRows(orderId: string, options?: { includeCost
         sapItemCodeSnapshot: true,
         requestedUnitCode: true,
         requestedQuantity: true,
+        customerUnitPrice: true,
+        approvedUnitPrice: true,
         unitCost: includeCost,
         product: { select: { sapItemCode: true, itemName: true, status: true } },
       },
@@ -141,7 +146,7 @@ export async function buildHandoverRows(orderId: string, options?: { includeCost
         pickingSessionId: null,
         quantitiesFrom: "ORDER",
         authorizedByName: order.sentToInvoicingBy?.name ?? "Unknown",
-        authorizedAt: order.sentToInvoicingAt.toISOString(),
+        authorizedAt: order.sentToInvoicingAt?.toISOString() ?? "",
       },
       rows: orderLines.map((orderLine) => handoverRow(orderLine, orderLine.requestedQuantity.toString(), includeCost)),
       omittedLineCount: 0,
@@ -164,6 +169,8 @@ export async function buildHandoverRows(orderId: string, options?: { includeCost
               originalProductDescription: true,
               sapItemCodeSnapshot: true,
               requestedUnitCode: true,
+              customerUnitPrice: true,
+              approvedUnitPrice: true,
               unitCost: includeCost,
               product: { select: { sapItemCode: true, itemName: true, status: true } },
             },
@@ -228,11 +235,29 @@ type HandoverSourceLine = {
   sapItemCodeSnapshot: string | null;
   requestedUnitCode: string;
   unitCost?: { toFixed(dp: number): string } | null;
+  customerUnitPrice: Prisma.Decimal | null;
+  approvedUnitPrice: Prisma.Decimal | null;
   product: { sapItemCode: string; itemName: string; status: string } | null;
 };
 
+/** Quantity x unit price, to the cent, as an invoice line is. */
+export function moneyOf(quantity: string, unitPrice: Prisma.Decimal | string | null): string | null {
+  return unitPrice === null ? null : new Prisma.Decimal(quantity).times(unitPrice).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toFixed(2);
+}
+
+/** The value of the file before VAT; null while any row has no price, so a part is never shown as the whole. */
+export function handoverTotal(rows: readonly Pick<HandoverRow, "lineTotal">[]): string | null {
+  if (rows.length === 0 || rows.some((r) => r.lineTotal == null)) return null;
+  return rows.reduce((sum, r) => sum.plus(r.lineTotal!), new Prisma.Decimal(0)).toFixed(2);
+}
+
 /** One handover row for an order line and the quantity being handed over (picked, or ordered for M57 orders). */
 function handoverRow(orderLine: HandoverSourceLine, quantity: string, includeCost: boolean): HandoverRow {
+  const price = orderLine.approvedUnitPrice ?? orderLine.customerUnitPrice;
+  return { ...identifiedRow(orderLine, quantity, includeCost), unitPrice: price?.toFixed(4) ?? null, lineTotal: moneyOf(quantity, price) };
+}
+
+function identifiedRow(orderLine: HandoverSourceLine, quantity: string, includeCost: boolean): HandoverRow {
 
       if (orderLine.product) {
         return {

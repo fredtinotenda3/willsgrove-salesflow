@@ -853,3 +853,13 @@ Import pages (M63, second part):
 - `npm run db:fix-orders` leaves orders still waiting for acceptance alone, and does not change a price agreed with the customer unless an invoice shows another one.
 - Pictures are chosen from the product's name (`lib/insights/produce.ts`) and only illustrate; the name is always written.
 - The Orders table has fixed column widths and never scrolls sideways; narrower screens show fewer columns.
+
+## M67: agree the total, corrections that link to the place, compact tables, one menu in order
+
+- "Send to invoicing" first shows the order total and the file total (before VAT) with every line. The server refuses to send if the total changed since. The Excel file now carries unit price, line total and total; it is emailed when email is set up and always listed on the order page.
+- The file total rounds each line to the cent, as an invoice does.
+- `lib/orders-to-fix.ts` works out live which orders need a correction and links to the exact line or field (`/orders/<id>#line-3`). It feeds the bell and the dashboard.
+- A portal order that is not accepted can name the lines to correct. The customer's notification opens it, and "Correct and send again" copies its details into a draft with those lines marked (`PortalDraft.correctsOrderId`, `PortalDraftLine.toFix`).
+- Picking screens, routes and reports are gone. The picking tables and `lib/picking` stay, because old orders and reports refer to them.
+- Table size is set once in `app/globals.css`. Use `data-roomy` on a table meant for printing.
+- The menu follows the order's steps. Pages taken off it are on `/more`; add new ones in `lib/ui/navigation.ts`.

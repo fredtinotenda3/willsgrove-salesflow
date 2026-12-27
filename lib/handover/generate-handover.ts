@@ -23,7 +23,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getStorageDriver } from "@/lib/storage";
 import { isUniqueViolation, TRANSACTION_OPTIONS } from "@/lib/orders";
-import { buildHandoverRows, type HandoverOrderInfo, type HandoverRow } from "@/lib/handover/build-handover-rows";
+import { buildHandoverRows, handoverTotal, type HandoverOrderInfo, type HandoverRow } from "@/lib/handover/build-handover-rows";
 import { rowsToCsvText, rowsToClipboardText } from "@/lib/handover/format-rows";
 
 export type HandoverFormatValue = "EXCEL" | "CSV" | "CLIPBOARD";
@@ -42,6 +42,7 @@ export type GenerateHandoverResult =
         omittedLineCount: number;
         includesCost: boolean;
         createdAt: string;
+        totalAmount: string | null;
         originalFileName?: string;
         downloadUrl?: string;
         /** Only set for CLIPBOARD -- nothing is ever stored as a file for that format, so this is the one place its content is returned at all. */
@@ -104,9 +105,9 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
     pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
     headerFooter: { oddFooter: `&L${handoverReference}&RPage &P of &N` },
   });
-  sheet.columns = [{ width: 6 }, { width: 16 }, { width: 46 }, { width: 12 }, { width: 9 }, { width: 18 }, ...(includeCost ? [{ width: 14 }] : [])];
-  const lastCol = includeCost ? "G" : "F";
-  const tableCols = includeCost ? 7 : 6;
+  sheet.columns = [{ width: 6 }, { width: 16 }, { width: 46 }, { width: 12 }, { width: 9 }, { width: 13 }, { width: 15 }, { width: 16 }, ...(includeCost ? [{ width: 14 }] : [])];
+  const lastCol = includeCost ? "I" : "H";
+  const tableCols = includeCost ? 9 : 8;
 
   // Title band
   sheet.mergeCells(`A1:${lastCol}1`);
@@ -118,7 +119,7 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
   sheet.getRow(1).height = 30;
   sheet.mergeCells(`A2:${lastCol}2`);
   const subtitle = sheet.getCell("A2");
-  subtitle.value = "SAP Invoice Handover";
+  subtitle.value = "For invoicing in SAP";
   subtitle.font = { size: 12, bold: true, color: { argb: XL_GREEN } };
   subtitle.fill = { type: "pattern", pattern: "solid", fgColor: { argb: XL_SAGE } };
   subtitle.alignment = { vertical: "middle", indent: 1 };
@@ -127,7 +128,7 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
 
   // Order summary: label/value pairs in two columns (A-B-C | D-E-F).
   const pairs: Array<[string, string, string, string]> = [
-    ["Handover Reference", handoverReference, "Order Reference", order.reference],
+    ["File Reference", handoverReference, "Order Reference", order.reference],
     ["Customer", order.customerName, "Customer SAP Code", order.customerSapCode ?? "-"],
     ["Customer PO Reference", order.customerPoReference ?? "-", "Order Date", order.orderDate ?? "-"],
     // M57: an invoice-first order hands over the ORDERED quantities; say so, and who sent it, instead of picking.
@@ -139,6 +140,7 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
     const r = sheet.addRow([l1, "", v1, l2, "", v2]);
     sheet.mergeCells(`A${r.number}:B${r.number}`);
     sheet.mergeCells(`D${r.number}:E${r.number}`);
+    sheet.mergeCells(`F${r.number}:H${r.number}`);
     for (const c of ["A", "D"]) {
       const cell = sheet.getCell(`${c}${r.number}`);
       cell.font = { size: 9, bold: true, color: { argb: XL_MUTED } };
@@ -149,7 +151,7 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
   sheet.addRow([]);
 
   // Product table
-  const header = sheet.addRow(["#", "SAP Item Code", "Description", "Quantity", "Unit", "Status", ...(includeCost ? [`Unit Cost (${order.currency})`] : [])]);
+  const header = sheet.addRow(["#", "SAP Item Code", "Description", "Quantity", "Unit", `Unit Price (${order.currency})`, `Line Total (${order.currency})`, "Status", ...(includeCost ? [`Unit Cost (${order.currency})`] : [])]);
   const headerRowNumber = header.number;
   header.height = 20;
   header.eachCell((cell) => {
@@ -166,6 +168,8 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
       row.officialDescription ?? row.originalDescription,
       quantityCell(row.quantity),
       row.unit,
+      row.unitPrice == null ? "" : Number(row.unitPrice),
+      row.lineTotal == null ? "" : Number(row.lineTotal),
       row.note ? "Needs attention" : "Ready",
       ...(includeCost ? [row.unitCost === null ? "" : Number(row.unitCost)] : []),
     ]);
@@ -173,9 +177,11 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
     r.eachCell({ includeEmpty: true }, (cell, col) => {
       cell.border = thinBorder();
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fill } };
-      cell.font = { size: 10, color: col === 6 && row.note ? { argb: "FF9A5B00" } : undefined, bold: col === 6 && Boolean(row.note) };
-      if (col === 7) cell.numFmt = "#,##0.0000";
-      cell.alignment = { vertical: "middle", horizontal: col === 1 || col === 5 || col === 6 ? "center" : col === 4 || col === 7 ? "right" : "left", wrapText: col === 3 };
+      cell.font = { size: 10, color: col === 8 && row.note ? { argb: "FF9A5B00" } : undefined, bold: col === 8 && Boolean(row.note) };
+      if (col === 6) cell.numFmt = "#,##0.00##";
+      if (col === 7) cell.numFmt = "#,##0.00";
+      if (col === 9) cell.numFmt = "#,##0.0000";
+      cell.alignment = { vertical: "middle", horizontal: col === 1 || col === 5 || col === 8 ? "center" : col === 4 || col === 6 || col === 7 || col === 9 ? "right" : "left", wrapText: col === 3 };
     });
   });
   const lastDataRow = sheet.lastRow?.number ?? headerRowNumber;
@@ -190,6 +196,15 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
     if (Number.isFinite(n)) perUnit.set(row.unit, (perUnit.get(row.unit) ?? 0) + n);
   }
   sheet.addRow([]);
+  const value = handoverTotal(rows);
+  if (value !== null) {
+    const r = sheet.addRow(["", "", `Total before VAT (${order.currency})`, "", "", "", Number(value), ""]);
+    r.getCell(3).font = { bold: true, size: 11 };
+    r.getCell(3).alignment = { horizontal: "right" };
+    r.getCell(7).font = { bold: true, size: 11 };
+    r.getCell(7).numFmt = "#,##0.00";
+    r.getCell(7).border = { top: { style: "thin", color: { argb: XL_GREEN } }, bottom: { style: "double", color: { argb: XL_GREEN } } };
+  }
   for (const [unit, total] of [...perUnit.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const r = sheet.addRow(["", "", `Total quantity (${unit})`, Number(total.toFixed(4)), unit, ""]);
     r.getCell(3).font = { bold: true, size: 10 };
@@ -223,7 +238,7 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
   }
 
   const footer = sheet.addRow([]);
-  const note = sheet.addRow([`Generated ${new Date().toLocaleString("en-GB")} by Willsgrove SalesFlow. Quantities are the authorized picked quantities.`]);
+  const note = sheet.addRow([`Generated ${new Date().toLocaleString("en-GB")} by Willsgrove SalesFlow. ${order.quantitiesFrom === "ORDER" ? "Quantities are as ordered." : ""}`.trim()]);
   sheet.mergeCells(`A${note.number}:${lastCol}${note.number}`);
   note.getCell(1).font = { italic: true, size: 8, color: { argb: XL_MUTED } };
   void footer;
@@ -276,7 +291,7 @@ export async function generateHandover(
       const buffer = await buildExcelBuffer(orderInfo, rows, reference, { includeCost });
       const stored = await storage.put(buffer, "xlsx");
       storageKey = stored.storageKey;
-      originalFileName = `${orderInfo.reference}-handover${includeCost ? "-with-cost" : ""}.xlsx`;
+      originalFileName = `${orderInfo.reference}-invoicing${includeCost ? "-with-cost" : ""}.xlsx`;
       mimeType = EXCEL_MIME_TYPE;
       fileSize = stored.fileSize;
     } else if (format === "CSV") {
@@ -307,6 +322,8 @@ export async function generateHandover(
             mimeType,
             fileSize: fileSize != null ? BigInt(fileSize) : null,
             isDemo,
+            totalAmount: handoverTotal(rows),
+            currencyCode: orderInfo.currency,
             includesCost: includeCost,
           },
           select: { id: true, reference: true, createdAt: true },
@@ -355,6 +372,7 @@ export async function generateHandover(
           omittedLineCount,
           includesCost: includeCost,
           createdAt: handover.createdAt.toISOString(),
+          totalAmount: handoverTotal(rows),
           originalFileName: originalFileName ?? undefined,
           downloadUrl: storageKey ? `/api/orders/${orderId}/handover/${handover.id}/download` : undefined,
           clipboardText,

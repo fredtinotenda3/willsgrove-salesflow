@@ -104,6 +104,10 @@ describe.skipIf(!RUN)("M58 comparison replaces picking", () => {
     const { prisma } = await import("@/lib/prisma");
     const { sendToInvoicing, orderPriceBlockers } = await import("@/lib/invoice-first/send");
     expect(await orderPriceBlockers(orderId)).toEqual(["Enter the unit price on line #1."]);
+    // M67: the same order is on the list to correct, with a link to its first wrong line.
+    const { ordersToFix } = await import("@/lib/orders-to-fix");
+    const fix = (await ordersToFix(500)).orders.find((o) => o.orderId === orderId);
+    expect(fix?.href).toMatch(new RegExp(`^/orders/${orderId}#line-\\d+$`));
     const refused = await sendToInvoicing(orderId, { id: ids.sales }, { includeCost: false });
     expect(refused).toMatchObject({ ok: false });
     expect(refused.ok ? "" : refused.message).toMatch(/unit price/);

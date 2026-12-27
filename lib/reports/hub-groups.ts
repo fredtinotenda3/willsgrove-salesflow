@@ -36,7 +36,7 @@ export const REPORT_GROUPS: ReportGroup[] = [
     title: "Fulfilment & supply",
     description: "What we could and could not supply, and what it cost us.",
     entries: [
-      { href: "/reports/fulfilment", title: "Picking & Fulfilment", description: "Picking availability, dispatch and delivery performance, never blending picked with delivered.", access: "all", icon: "truck" },
+      { href: "/reports/fulfilment", title: "Dispatch & Delivery", description: "What left, what was delivered, and what customers accepted or rejected.", access: "all", icon: "truck" },
       { href: "/lost-sales/analytics", title: "Lost Sales Analytics", description: "Requested vs unavailable quantity and value, shortage rankings and an order-level drilldown.", access: "all", icon: "trending-down" },
     ],
   },

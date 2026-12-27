@@ -84,7 +84,7 @@ export default async function ManagementActionCentrePage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Insights", "Reports", "Management Reports", "Action Centre"]} />
+            <Trail parts={["Results", "Reports", "Management Reports", "Action Centre"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Management Action Centre</h2>
           </div>
         </header>
@@ -122,7 +122,7 @@ export default async function ManagementActionCentrePage() {
           <Group title="Critical actions" description="Act today." findings={critical} tracked={tracked} assignees={assignees} empty="No critical findings." />
           <Group title="High-priority operational problems" description="Warehouse, purchasing and operations issues that need action within three working days." findings={operationalHigh} tracked={tracked} assignees={assignees} empty="No high-priority operational findings." />
           <Group title="Financial exposure" description="Money tied up in claims, credits and unpriced records." findings={financial} tracked={tracked} assignees={assignees} empty="No financial findings." />
-          <Group title="Repeated shortages" description="Products that keep running short at picking or supply." findings={shortages} tracked={tracked} assignees={assignees} empty="No repeated shortages." />
+          <Group title="Repeated shortages" description="Products that keep running short." findings={shortages} tracked={tracked} assignees={assignees} empty="No repeated shortages." />
           <Group title="Recurring product rejection" description="Rejections and claim reasons that repeat." findings={rejections} tracked={tracked} assignees={assignees} empty="No recurring rejection patterns." />
           <Group title="Recurring customer failures" description="Customers who keep being short-supplied, rejecting deliveries, claiming or not being told." findings={customers} tracked={tracked} assignees={assignees} empty="No customer-level patterns." />
           {remaining.length > 0 && <Group title="Other findings" description="Commercial and process findings." findings={remaining} tracked={tracked} assignees={assignees} empty="" />}

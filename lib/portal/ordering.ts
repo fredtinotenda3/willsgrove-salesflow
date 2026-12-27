@@ -103,7 +103,7 @@ export type DraftView = {
    * name: the SAP product; description: the customer's own wording (null = the SAP name); unit: the unit ordered;
    * customerPrice: the price the customer wrote; price: our price-list price (only when prices are switched on).
    */
-  lines: { productId: string; name: string; description: string | null; unit: string; productUnit: string; quantity: string; customerPrice: string | null; price: string | null; orderable: boolean }[];
+  lines: { productId: string; name: string; description: string | null; unit: string; productUnit: string; quantity: string; customerPrice: string | null; price: string | null; orderable: boolean; /** M67: Willsgrove asked for this line to be corrected. */ toFix: boolean }[];
   currency: string | null;
   /** M56: where to deliver (required to submit); suggestion = the address of this customer's latest order, if any. */
   deliveryAddress: string | null;
@@ -112,6 +112,8 @@ export type DraftView = {
   upload: { documentId: string; fileName: string } | null;
   /** Milestone 55: lines from that file still waiting for the customer to choose a product (or leave them out). */
   pending: PendingUploadLine[];
+  /** M67: this draft corrects an order Willsgrove did not accept, and why. */
+  corrects: { reference: string; reason: string | null } | null;
 };
 
 export type PendingUploadLine = {
@@ -136,16 +138,17 @@ export async function listDrafts(p: PortalPrincipal) {
   return drafts.map((d) => ({ id: d.id, customerPoReference: d.customerPoReference, updatedAt: d.updatedAt.toISOString(), lines: d._count.lines }));
 }
 
-export type NewDraftLine = { productId: string; quantity: string; unitCode?: string | null; customerDescription?: string | null; customerUnitPrice?: string | null };
+export type NewDraftLine = { productId: string; quantity: string; unitCode?: string | null; customerDescription?: string | null; customerUnitPrice?: string | null; toFix?: boolean };
 
-export async function createDraft(p: PortalPrincipal, lines: NewDraftLine[] = []): Promise<{ ok: true; id: string } | Fail> {
+export async function createDraft(p: PortalPrincipal, lines: NewDraftLine[] = [], details: Pick<Prisma.PortalDraftUncheckedCreateInput, "customerPoReference" | "requestedDeliveryDate" | "deliveryAddress" | "correctsOrderId"> = {}): Promise<{ ok: true; id: string } | Fail> {
   const open = await prisma.portalDraft.count({ where: { accountId: p.accountId, submittedAt: null } });
   if (open >= MAX_OPEN_DRAFTS) return { ok: false, status: 409, message: `You have ${MAX_OPEN_DRAFTS} unfinished orders. Submit or delete one first.` };
   const d = await prisma.portalDraft.create({
     data: {
+      ...details,
       accountId: p.accountId,
       customerId: p.customerId,
-      lines: { create: lines.map((l, i) => ({ productId: l.productId, quantity: l.quantity, position: i, unitCode: l.unitCode ?? null, customerDescription: l.customerDescription ?? null, customerUnitPrice: l.customerUnitPrice ?? null })) },
+      lines: { create: lines.map((l, i) => ({ productId: l.productId, quantity: l.quantity, position: i, unitCode: l.unitCode ?? null, customerDescription: l.customerDescription ?? null, customerUnitPrice: l.customerUnitPrice ?? null, toFix: l.toFix ?? false })) },
     },
     select: { id: true },
   });
@@ -158,7 +161,8 @@ export async function getDraft(p: PortalPrincipal, draftId: string): Promise<Dra
     select: {
       id: true, customerPoReference: true, deliveryInstructions: true, requestedDeliveryDate: true, updatedAt: true,
       deliveryAddress: true,
-      lines: { orderBy: { position: "asc" }, select: { quantity: true, unitCode: true, customerDescription: true, customerUnitPrice: true, product: { select: { id: true, status: true, isDemo: true, ...PRODUCT_UNIT_SELECT } } } },
+      correctsOrder: { select: { reference: true, statusHistory: { where: { toStatus: "REJECTED" }, orderBy: { createdAt: "desc" }, take: 1, select: { notes: true } } } },
+      lines: { orderBy: { position: "asc" }, select: { toFix: true, quantity: true, unitCode: true, customerDescription: true, customerUnitPrice: true, product: { select: { id: true, status: true, isDemo: true, ...PRODUCT_UNIT_SELECT } } } },
       sourceDocument: { select: { id: true, originalFileName: true } },
       uploadLines: { where: { resolvedAt: null }, orderBy: { lineNumber: "asc" }, select: { id: true, lineNumber: true, originalDescription: true, extractedQuantity: true, extractedUnit: true, customerUnitPrice: true, reason: true, suggestedProductId: true, candidates: true } },
     },
@@ -184,6 +188,7 @@ export async function getDraft(p: PortalPrincipal, draftId: string): Promise<Dra
       suggestedProductId: u.suggestedProductId,
       candidates: Array.isArray(u.candidates) ? (u.candidates as PendingUploadLine["candidates"]) : [],
     })),
+    corrects: d.correctsOrder ? { reference: d.correctsOrder.reference, reason: rejectionText(d.correctsOrder.statusHistory[0]?.notes) } : null,
     deliveryAddress: d.deliveryAddress,
     deliveryAddressSuggestion: d.deliveryAddress ? null : await latestDeliveryAddress(p.customerId),
     lines: d.lines.map((l) => ({
@@ -196,6 +201,7 @@ export async function getDraft(p: PortalPrincipal, draftId: string): Promise<Dra
       customerPrice: l.customerUnitPrice === null ? null : D(l.customerUnitPrice).toString(),
       price: prices.get(l.product.id) ?? null,
       orderable: isOrderableProduct(l.product),
+      toFix: l.toFix,
     })),
   };
 }
@@ -253,10 +259,11 @@ export async function saveDraft(p: PortalPrincipal, draftId: string, input: Draf
     const d = await lockOwnDraft(tx, p, draftId);
     if (!d) return notFound;
     if (d.submittedAt) return { ok: false as const, status: 409, message: "This order has already been submitted." };
+    const marked = new Set((await tx.portalDraftLine.findMany({ where: { draftId, toFix: true }, select: { productId: true } })).map((l) => l.productId));
     await tx.portalDraftLine.deleteMany({ where: { draftId } });
     if (lines.length)
       await tx.portalDraftLine.createMany({
-        data: lines.map((l, i) => ({ draftId, productId: l.productId, quantity: l.quantity, position: i, unitCode: l.unitCode ?? null, customerDescription: l.customerDescription ?? null, customerUnitPrice: l.customerUnitPrice ?? null })),
+        data: lines.map((l, i) => ({ draftId, productId: l.productId, quantity: l.quantity, position: i, unitCode: l.unitCode ?? null, customerDescription: l.customerDescription ?? null, customerUnitPrice: l.customerUnitPrice ?? null, toFix: marked.has(l.productId) })),
       });
     await tx.portalDraft.update({
       where: { id: draftId },
@@ -397,7 +404,7 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
               type: "PORTAL_ORDER_SUBMITTED" as const,
               title: `New portal order ${reference} from ${customer.name}`,
               message: `${draft.lines.length} line(s)${draft.customerPoReference ? `, PO ${draft.customerPoReference}` : ""}. ${toConfirm > 0 ? `${toConfirm} price(s) written by the customer: confirm them. ` : ""}Check it and accept it.`,
-              link: `/orders/${created.id}`,
+              link: `/orders/${created.id}#${toConfirm > 0 ? "customer-prices" : "accept-order"}`,
             })),
           });
         }
@@ -432,7 +439,6 @@ export const TRACKING_SELECT = {
   receivedAt: true,
   createdAt: true,
   acceptedAt: true,
-  pickingSessions: { orderBy: { createdAt: "asc" as const }, select: { createdAt: true, status: true, authorizedAt: true } },
   dispatchRecords: { where: { status: { not: "CANCELLED" as const } }, select: { departedAt: true, deliveryRecord: { select: { recordedAt: true } } } },
 } satisfies Prisma.CustomerOrderSelect;
 
@@ -449,8 +455,6 @@ export function tracking(o: TrackingRow, invoicedAt: Date | null): Tracking {
     fromPortal: o.source === "CUSTOMER_PORTAL",
     receivedAt: o.receivedAt ?? o.createdAt,
     acceptedAt: o.acceptedAt,
-    pickingStartedAt: minDate(o.pickingSessions.map((s) => s.createdAt)),
-    pickedAt: minDate(o.pickingSessions.filter((s) => s.status === "AUTHORIZED").map((s) => s.authorizedAt)),
     invoicedAt,
     dispatchedAt: minDate(o.dispatchRecords.map((d) => d.departedAt)),
     deliveredAt: minDate(o.dispatchRecords.map((d) => d.deliveryRecord?.recordedAt)),
@@ -530,8 +534,10 @@ export type OrderDetail = {
   fromPortal: boolean;
   tracking: Tracking;
   rejectionReason: string | null;
+  /** M67: the lines Willsgrove asked this customer to correct. */
+  returnedLines: number[];
   requestedDeliveryDate: string | null;
-  lines: { name: string; quantity: string; unit: string; unitPrice: string | null; value: string | null; reorderable: boolean; /** M66: the price this customer wrote, and whether Willsgrove has confirmed it. */ written: { price: string; state: "WAITING" | "CONFIRMED" | "CHANGED" } | null }[];
+  lines: { lineNumber: number; name: string; quantity: string; unit: string; unitPrice: string | null; value: string | null; reorderable: boolean; /** M66: the price this customer wrote, and whether Willsgrove has confirmed it. */ written: { price: string; state: "WAITING" | "CONFIRMED" | "CHANGED" } | null }[];
   value: string | null;
   invoices: { number: string; date: string | null; net: string | null; currency: string | null }[];
   /** Milestone 55: the PO file the customer uploaded for this order, if any. */
@@ -542,8 +548,8 @@ export async function getOrder(p: PortalPrincipal, orderId: string): Promise<Ord
   const o = await prisma.customerOrder.findFirst({
     where: { id: orderId, customerId: p.customerId, isDemo: false, status: { not: "DRAFT" } },
     select: {
-      id: true, reference: true, customerPoReference: true, currency: true, requestedDeliveryDate: true, ...TRACKING_SELECT,
-      lines: { orderBy: { lineNumber: "asc" }, select: { originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, customerWrittenPrice: true, priceCheck: true, product: { select: { itemName: true, status: true, isDemo: true, unitOfMeasure: true } } } },
+      id: true, reference: true, customerPoReference: true, currency: true, requestedDeliveryDate: true, returnedLineNumbers: true, ...TRACKING_SELECT,
+      lines: { orderBy: { lineNumber: "asc" }, select: { originalProductDescription: true, requestedQuantity: true, lineNumber: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, customerWrittenPrice: true, priceCheck: true, product: { select: { itemName: true, status: true, isDemo: true, unitOfMeasure: true } } } },
       statusHistory: { where: { toStatus: "REJECTED" }, orderBy: { createdAt: "desc" }, take: 1, select: { notes: true } },
       portalDraft: { select: { accountId: true, sourceDocument: { select: { id: true, originalFileName: true } } } },
     },
@@ -559,17 +565,19 @@ export async function getOrder(p: PortalPrincipal, orderId: string): Promise<Ord
     currency: o.currency,
     fromPortal: o.source === "CUSTOMER_PORTAL",
     tracking: tracking(o, first ? first.invoiceDate ?? first.createdAt : null),
-    rejectionReason: o.status === "REJECTED" ? o.statusHistory[0]?.notes ?? null : null,
+    rejectionReason: o.status === "REJECTED" ? rejectionText(o.statusHistory[0]?.notes) : null,
+    returnedLines: o.status === "REJECTED" ? o.returnedLineNumbers : [],
     requestedDeliveryDate: o.requestedDeliveryDate ? o.requestedDeliveryDate.toISOString().slice(0, 10) : null,
     lines: o.lines.map((l) => {
       const price = unitPrice(l);
       return {
+        lineNumber: l.lineNumber,
         name: l.product?.itemName ?? l.originalProductDescription,
         quantity: D(l.requestedQuantity).toString(),
         unit: l.requestedUnitCode,
         unitPrice: p.pricesVisible && price !== null ? D(price).toFixed(2) : null,
         value: p.pricesVisible && price !== null ? D(l.requestedQuantity).times(price).toFixed(2) : null,
-        reorderable: Boolean(l.product && l.product.status === "ACTIVE" && !l.product.isDemo && l.product.unitOfMeasure),
+        reorderable: Boolean(l.product && l.product.status === "ACTIVE" && !l.product.isDemo),
         written: l.customerWrittenPrice !== null && l.priceCheck ? { price: l.customerWrittenPrice.toString(), state: l.priceCheck === "TO_CONFIRM" ? "WAITING" as const : l.priceCheck === "CONFIRMED" ? "CONFIRMED" as const : "CHANGED" as const } : null,
       };
     }),
@@ -582,13 +590,25 @@ export async function getOrder(p: PortalPrincipal, orderId: string): Promise<Ord
   };
 }
 
+/** The reason as staff wrote it, without the history note's opening words. */
+const rejectionText = (notes: string | null | undefined) => notes?.replace(/^Not accepted: /, "") ?? null;
+
 /** "Order again": the order's still-orderable products, at the same quantities, in a new draft. The order is untouched. */
 export async function reorder(p: PortalPrincipal, orderId: string): Promise<{ ok: true; draftId: string; copied: number; skipped: number } | Fail> {
   const o = await prisma.customerOrder.findFirst({
     where: { id: orderId, customerId: p.customerId, isDemo: false },
-    select: { lines: { orderBy: { lineNumber: "asc" }, select: { originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, product: { select: { id: true, status: true, isDemo: true, itemName: true } } } } },
+    select: {
+      id: true, status: true, returnedLineNumbers: true, customerPoReference: true, requestedDeliveryDate: true, deliveryAddress: true,
+      correctionDrafts: { where: { accountId: p.accountId, submittedAt: null }, take: 1, select: { id: true } },
+      lines: { orderBy: { lineNumber: "asc" }, select: { lineNumber: true, originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, customerWrittenPrice: true, product: { select: { id: true, status: true, isDemo: true, itemName: true } } } },
+    },
   });
   if (!o) return notFound;
+  // M67: an order that was not accepted is corrected, not started afresh: its PO number, address, date and the prices the
+  // customer wrote come along, and the lines Willsgrove asked about are marked. One open correction per order.
+  const correcting = o.status === "REJECTED";
+  if (correcting && o.correctionDrafts[0]) return { ok: true, draftId: o.correctionDrafts[0].id, copied: o.lines.length, skipped: 0 };
+  const stillAhead = o.requestedDeliveryDate && o.requestedDeliveryDate.toISOString().slice(0, 10) >= harareToday();
   // Lines with a SAP product that can still be ordered, with the customer's wording and unit as before. Old prices
   // are not copied: the new order is priced afresh.
   const copy = o.lines.filter((l) => l.product && isOrderableProduct(l.product));
@@ -599,7 +619,9 @@ export async function reorder(p: PortalPrincipal, orderId: string): Promise<{ ok
       quantity: D(l.requestedQuantity).toString(),
       unitCode: l.requestedUnitCode.toUpperCase(),
       customerDescription: l.originalProductDescription !== l.product!.itemName ? l.originalProductDescription : null,
+      ...(correcting ? { customerUnitPrice: l.customerWrittenPrice?.toString() ?? null, toFix: o.returnedLineNumbers.includes(l.lineNumber) } : {}),
     })),
+    correcting ? { correctsOrderId: o.id, customerPoReference: o.customerPoReference, deliveryAddress: o.deliveryAddress, requestedDeliveryDate: stillAhead ? o.requestedDeliveryDate : null } : {},
   );
   if (!d.ok) return d;
   return { ok: true, draftId: d.id, copied: copy.length, skipped: o.lines.length - copy.length };

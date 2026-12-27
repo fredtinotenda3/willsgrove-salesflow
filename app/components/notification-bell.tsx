@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, CheckCheck } from "lucide-react";
+import { AlertTriangle, Bell, CheckCheck } from "lucide-react";
+import type { OrderToFix } from "@/lib/orders-to-fix";
 
 /**
  * Milestone 8. The internal notification mechanism's one visible surface
@@ -31,6 +32,8 @@ export default function NotificationBell({ placement = "up" }: { placement?: "up
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [loading, setLoading] = useState(false);
+  // M67: orders waiting for a correction, worked out live, so they leave the list once fixed.
+  const [toFix, setToFix] = useState<{ total: number; orders: OrderToFix[] }>({ total: 0, orders: [] });
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -70,6 +73,12 @@ export default function NotificationBell({ placement = "up" }: { placement?: "up
 
   function loadNotifications() {
     setLoading(true);
+    fetch("/api/orders/to-fix", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data.orders)) setToFix({ total: Number(data.total) || 0, orders: data.orders });
+      })
+      .catch(() => {});
     fetch("/api/notifications?take=15", { cache: "no-store" })
       .then((r) => r.json())
       .then((data) => {
@@ -90,7 +99,7 @@ export default function NotificationBell({ placement = "up" }: { placement?: "up
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)));
     setUnreadCount((count) => Math.max(0, count - 1));
     try {
-      await fetch(`/api/notifications/${id}/read`, { method: "POST" });
+      await fetch(`/api/notifications/${id}/read`, { method: "POST", keepalive: true });
     } catch {
       // Best-effort -- a failed mark-as-read just means it shows unread
       // again next time the list is reloaded; it is not worth surfacing
@@ -139,7 +148,20 @@ export default function NotificationBell({ placement = "up" }: { placement?: "up
               </button>
             )}
           </div>
-          <div className="max-h-96 overflow-y-auto">
+          <div className="max-h-[70vh] overflow-y-auto">
+            {toFix.orders.length > 0 && (
+              <div className="border-b border-white/10 bg-amber-400/10">
+                <p className="flex items-center gap-1.5 px-4 pt-2.5 text-[11px] font-bold text-amber-200">
+                  <AlertTriangle size={12} aria-hidden /> {toFix.total} order{toFix.total === 1 ? "" : "s"} to correct
+                </p>
+                {toFix.orders.map((o) => (
+                  <a key={o.orderId} href={o.href} className="block px-4 py-2 text-xs hover:bg-white/[0.05]">
+                    <span className="font-semibold text-white">{o.problem}</span>
+                    <span className="block text-white/60">{o.customer}, {o.reference}</span>
+                  </a>
+                ))}
+              </div>
+            )}
             {loading && <p className="px-4 py-6 text-center text-[11px] text-white/40">Loading…</p>}
             {!loading && notifications.length === 0 && <p className="px-4 py-6 text-center text-[11px] text-white/40">No notifications yet.</p>}
             {!loading &&
@@ -155,7 +177,12 @@ export default function NotificationBell({ placement = "up" }: { placement?: "up
                     <p className="mt-1 text-[10px] text-white/30">{new Date(notification.createdAt).toLocaleString()}</p>
                   </div>
                 );
-                return notification.link ? (
+                // A link to a place inside a page is a plain link, so the browser scrolls to it and marks it.
+                return notification.link?.includes("#") ? (
+                  <a key={notification.id} href={notification.link} onClick={() => unread && markRead(notification.id)}>
+                    {content}
+                  </a>
+                ) : notification.link ? (
                   <Link key={notification.id} href={notification.link} onClick={() => unread && markRead(notification.id)}>
                     {content}
                   </Link>

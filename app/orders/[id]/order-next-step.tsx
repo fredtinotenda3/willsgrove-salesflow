@@ -29,8 +29,8 @@ import { Scale } from "lucide-react";
  *   Record delivery      opens the dispatch screen where delivery is recorded
  *   Mark as Done         POST /api/orders/[id]/complete
  *   M57 (invoice-first):
- *   Send to invoicing    POST /api/orders/[id]/send-to-invoicing, then print the warehouse form + SAP handover
- *   Reprint forms        the same call once sent: a fresh handover, the order unchanged
+ *   Send to invoicing    shows the file and its total to agree, then POST /api/orders/[id]/send-to-invoicing
+ *   Send again           the same once sent: a fresh file, the order unchanged
  *   Compare with invoice /invoicing/[id]
  *   Delivered w/o trip   POST /api/orders/[id]/deliver-without-trip (customer collected / own transport)
  */
@@ -75,7 +75,7 @@ export default function OrderNextStep({ orderId, reference, actions, statusLabel
   const secondaryClass = "inline-flex items-center gap-1.5 rounded-lg border border-[#D9E2D3] bg-white px-4 py-2 text-xs font-semibold text-[#173D2E] transition hover:bg-[#F7FAF4]";
 
   return (
-    <section className="flex flex-wrap items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white px-5 py-4" aria-label="Next step">
+    <section id="next-step" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#E8EBE6] bg-white px-4 py-2" aria-label="Next step">
       <div>
         <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Current stage</p>
         <p className="text-sm font-bold text-[#17251E]">{statusLabel}</p>

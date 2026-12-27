@@ -70,7 +70,7 @@ describe.skipIf(!RUN)("M56 portal order fidelity on the database", () => {
     const orders = (await prisma.customerOrder.findMany({ where: { customerId: { in: customers } }, select: { id: true } })).map((o) => o.id);
     const docs = (await prisma.portalDraft.findMany({ where: { customerId: { in: customers } }, select: { sourceDocumentId: true } })).map((d) => d.sourceDocumentId).filter((x): x is string => Boolean(x));
     await prisma.portalDraft.deleteMany({ where: { customerId: { in: customers } } });
-    await prisma.notification.deleteMany({ where: { link: { in: orders.map((id) => `/orders/${id}`) } } });
+    await prisma.notification.deleteMany({ where: { OR: orders.map((id) => ({ link: { startsWith: `/orders/${id}` } })) } });
     await prisma.auditEvent.deleteMany({ where: { OR: [{ entityId: { in: [...orders, ...docs, ...customers] } }, { actorId: { in: [ids.admin, ids.sales] } }] } });
     await prisma.orderDocument.deleteMany({ where: { OR: [{ id: { in: docs } }, { orderId: { in: orders } }] } });
     await prisma.orderStatusHistory.deleteMany({ where: { orderId: { in: orders } } });

@@ -14,8 +14,8 @@ const plain = (v: string) => String(Number(v));
 /** Milestone 66 -- every price the customer wrote, next to ours. Each must be settled before the order can be accepted. */
 export function CustomerPrices({ orderId, currency, lines, canChangeList }: { orderId: string; currency: string; lines: PriceCheckLine[]; canChangeList: boolean }) {
   return (
-    <section aria-labelledby="customer-prices" className="mt-4 rounded-xl border-2 border-amber-400 bg-white p-4">
-      <h3 id="customer-prices" className="flex items-center gap-2 text-sm font-bold text-amber-950">
+    <section id="customer-prices" aria-labelledby="customer-prices-h" className="mt-3 rounded-xl border-2 border-amber-400 bg-white p-4">
+      <h3 id="customer-prices-h" className="flex items-center gap-2 text-sm font-bold text-amber-950">
         <AlertTriangle className="h-4 w-4" aria-hidden />
         The customer wrote {lines.length === 1 ? "this price" : `these ${lines.length} prices`}. Is {lines.length === 1 ? "it" : "each one"} right, and agreed?
       </h3>
@@ -54,9 +54,9 @@ function Row({ orderId, currency, line, canChangeList }: { orderId: string; curr
 
   const field = "mt-1 block min-h-10 rounded-lg border border-[#C9D2C9] bg-white px-2 text-sm font-normal";
   return (
-    <li className="flex flex-wrap items-end gap-x-4 gap-y-3 py-3">
+    <li className="flex flex-wrap items-end gap-x-4 gap-y-2 py-2">
       <div className="flex min-w-60 flex-1 items-center gap-3">
-        <ProductPicture name={line.product} size={44} />
+        <ProductPicture name={line.product} size={30} />
         <div className="text-sm">
           <p className="font-semibold text-[#17251E]">
             {line.lineNumber}. {line.product}

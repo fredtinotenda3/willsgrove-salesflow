@@ -50,6 +50,17 @@ export const SENDABLE_STATUSES: ReadonlySet<string> = new Set(["RECEIVED", "PEND
  */
 export const COMPARABLE_STATUSES = ["RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING", "READY_TO_INVOICE"] as const;
 
+/** M67: the same problems line by line, so a page or a notification can point at the exact line. */
+export function lineProblems(l: { productId: string | null; sapItemCodeSnapshot: string | null; unit: string | null; quantity: string | null; unitPrice: string | null }): string[] {
+  const positive = (v: string | null) => v !== null && Number(v) > 0;
+  const out: string[] = [];
+  if (!l.productId && !l.sapItemCodeSnapshot) out.push("choose the SAP product");
+  if (!positive(l.quantity)) out.push("enter the quantity");
+  if (!l.unit || l.unit.trim() === "") out.push("enter the unit");
+  if (!positive(l.unitPrice)) out.push("enter the price");
+  return out;
+}
+
 /** Problems with the prices and units of an order's lines, in words. Nothing may be sent or printed until none remain. */
 export function priceAndUnitBlockers(lines: readonly { lineNumber: number; unit: string | null; quantity: string | null; unitPrice: string | null }[]): string[] {
   const numbers = (list: number[]) => `line${list.length === 1 ? "" : "s"} ${list.map((n) => `#${n}`).join(", ")}`;

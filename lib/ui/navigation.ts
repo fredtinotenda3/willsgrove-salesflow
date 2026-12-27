@@ -3,8 +3,7 @@
  * Milestone 45 (redesign Stage 3) -- ONE navigation model for the sidebar. Pure data (icons are keys the sidebar maps
  * to components, as in lib/admin/nav.ts), so it is unit-tested and importable from server and client code.
  *
- * Grouped by the order lifecycle: Today -> Sell -> Fulfil -> Deliver -> Money -> Insights -> Admin. Every URL that
- * existed before still exists; only the grouping and labels changed. `roles` hides a link from roles whose page
+ * Grouped by the order lifecycle. Every URL that existed before still exists; only the grouping and labels changed. `roles` hides a link from roles whose page
  * refuses them anyway -- link visibility only; every page and API still checks the role on the server.
  *
  * Notes kept from the previous sidebar:
@@ -53,76 +52,100 @@ export type NavSection = { title: string; items: NavItem[] };
 
 const MANAGERS = ["SALES_MANAGER", "ADMINISTRATOR"] as const;
 
+/**
+ * Milestone 67: the menu follows an order from start to finish, one link per job. A page that repeats another, or is
+ * opened only now and then, is not on it: those are listed on /more (OTHER_PAGES), so none is lost.
+ */
 export const NAV_SECTIONS: NavSection[] = [
   {
-    title: "Today",
+    title: "Overview",
     items: [
       { name: "Dashboard", href: "/", icon: "LayoutDashboard" },
       { name: "Director's brief", href: "/reports/director", icon: "Gauge", roles: MANAGERS },
-      { name: "Approvals", href: "/approvals", icon: "ShieldCheck" },
     ],
   },
   {
-    title: "Sell",
+    title: "1. Receive",
     items: [
-      { name: "Orders", href: "/orders", icon: "ShoppingCart" },
       { name: "New order", href: "/orders/new", icon: "Plus" },
       { name: "PO intake", href: "/orders/intake", icon: "Inbox" },
       { name: "Message inbox", href: "/communications/inbox", icon: "MessageSquare" },
-      { name: "Quotations", href: "/quotations", icon: "FileText" },
-      { name: "Customers", href: "/customers", icon: "Users" },
+      { name: "Orders", href: "/orders", icon: "ShoppingCart" },
     ],
   },
   {
-    title: "Fulfil",
+    title: "2. Invoice and compare",
     items: [
-      // M57/M58: comparison with the SAP invoice replaces picking; /fulfilment now redirects here.
+      { name: "Upload SAP invoices", href: "/invoice-reconciliation/uploads", icon: "Receipt" },
       { name: "To compare", href: "/invoicing", icon: "Scale" },
-      { name: "Stock in hand", href: "/stock", icon: "Warehouse" },
-      { name: "Products", href: "/products", icon: "Package" },
-      { name: "Catalogue health", href: "/catalogue/health", icon: "Activity" },
     ],
   },
   {
-    title: "Deliver",
+    title: "3. Deliver",
     items: [
       { name: "Ready to dispatch", href: "/dispatch-list", icon: "ListChecks" },
-      { name: "Dispatch and delivery", href: "/deliveries", icon: "Truck" },
       { name: "Trips and trip cash", href: "/trips", icon: "Route" },
-      { name: "Route planner", href: "/trips/planner", icon: "Navigation", roles: MANAGERS },
+      { name: "Out for delivery", href: "/deliveries", icon: "Truck" },
       { name: "Delivered orders", href: "/deliveries/history", icon: "PackageCheck" },
     ],
   },
   {
-    title: "Money",
+    title: "4. After delivery",
     items: [
-      { name: "Order vs invoice", href: "/insights", icon: "BarChart3" },
       { name: "Invoice claims", href: "/invoice-claims", icon: "FileWarning" },
-      { name: "Invoice reconciliation", href: "/invoice-reconciliation", icon: "Receipt" },
-      { name: "Invoice ageing", href: "/invoice-reconciliation/ageing", icon: "Hourglass" },
       { name: "Returns and credits", href: "/returns-credits", icon: "Undo2" },
+    ],
+  },
+  {
+    title: "Results",
+    items: [
+      { name: "Order vs invoice", href: "/insights", icon: "PieChart" },
       { name: "Lost sales", href: "/lost-sales", icon: "TrendingDown" },
-      { name: "Prices", href: "/prices", icon: "DollarSign" },
-      { name: "Price lists", href: "/price-lists", icon: "BadgeDollarSign" },
-    ],
-  },
-  {
-    title: "Insights",
-    items: [
       { name: "Reports", href: "/reports", icon: "BarChart3" },
-      { name: "Profitability", href: "/reports/profitability", icon: "PieChart", roles: MANAGERS },
-      { name: "Routes and costs", href: "/routes-costs", icon: "MapPinned", roles: MANAGERS },
-      { name: "Sent messages", href: "/communications", icon: "Send" },
     ],
   },
   {
-    title: "Admin",
+    title: "Set up",
     items: [
-      { name: "Customer master import", href: "/customers/master-import", icon: "Building2", roles: MANAGERS },
-      { name: "Item master import", href: "/item-master/import", icon: "Boxes" },
-      { name: "Tax codes import", href: "/tax-codes/import", icon: "Percent" },
-      { name: "SAP integration", href: "/integrations/sap", icon: "Plug", roles: MANAGERS },
+      { name: "Customers", href: "/customers", icon: "Users" },
+      { name: "Products", href: "/products", icon: "Package" },
+      { name: "Prices", href: "/prices", icon: "DollarSign" },
       { name: "Administration", href: "/admin", icon: "ShieldCheck", roles: ["ADMINISTRATOR"] },
+      { name: "Other pages", href: "/more", icon: "Boxes" },
+    ],
+  },
+];
+
+/** Pages taken off the menu in Milestone 67, with what each is for. Links in the app still open them. */
+export const OTHER_PAGES: { title: string; items: (NavItem & { note: string })[] }[] = [
+  {
+    title: "Orders and delivery",
+    items: [
+      { name: "Quotations", href: "/quotations", icon: "FileText", note: "Price offers made before an order" },
+      { name: "Approvals", href: "/approvals", icon: "ShieldCheck", note: "Requests waiting for a manager" },
+      { name: "Route planner", href: "/trips/planner", icon: "Navigation", roles: MANAGERS, note: "Suggests how to group orders into trips" },
+      { name: "Sent messages", href: "/communications", icon: "Send", note: "Messages sent to customers" },
+    ],
+  },
+  {
+    title: "Invoices and costs",
+    items: [
+      { name: "Invoice reconciliation", href: "/invoice-reconciliation", icon: "Receipt", note: "Every SAP invoice and what it is matched to" },
+      { name: "Invoice ageing", href: "/invoice-reconciliation/ageing", icon: "Hourglass", note: "Orders waiting too long for an invoice" },
+      { name: "Profitability", href: "/reports/profitability", icon: "PieChart", roles: MANAGERS, note: "Contribution by order, customer and product" },
+      { name: "Routes and costs", href: "/routes-costs", icon: "MapPinned", roles: MANAGERS, note: "Distances and standard trip costs" },
+    ],
+  },
+  {
+    title: "Products and prices",
+    items: [
+      { name: "Price lists", href: "/price-lists", icon: "BadgeDollarSign", note: "Lists and the customers on them" },
+      { name: "Stock in hand", href: "/stock", icon: "Warehouse", note: "Stock levels, where they are recorded" },
+      { name: "Catalogue health", href: "/catalogue/health", icon: "Activity", note: "Duplicate or incomplete products" },
+      { name: "Item master import", href: "/item-master/import", icon: "Boxes", note: "Load item details from SAP" },
+      { name: "Tax codes import", href: "/tax-codes/import", icon: "Percent", note: "Load VAT codes from SAP" },
+      { name: "Customer master import", href: "/customers/master-import", icon: "Building2", roles: MANAGERS, note: "Load customers from SAP" },
+      { name: "SAP integration", href: "/integrations/sap", icon: "Plug", roles: MANAGERS, note: "Connection settings" },
     ],
   },
 ];
@@ -134,25 +157,28 @@ export function isActivePath(pathname: string, href: string): boolean {
 }
 
 /** The nav item and section a page belongs to: the item with the longest href that the path falls under. */
+const OTHER_SECTION: NavSection = { title: "Other pages", items: OTHER_PAGES.flatMap((g) => g.items) };
+
 export function navLocation(pathname: string): { section: NavSection; item: NavItem } | null {
   let best: { section: NavSection; item: NavItem } | null = null;
-  for (const section of NAV_SECTIONS)
+  for (const section of [...NAV_SECTIONS, OTHER_SECTION])
     for (const item of section.items)
       if (isActivePath(pathname, item.href) && (!best || item.href.length > best.item.href.length)) best = { section, item };
   return best;
 }
 
-/** Only the most specific item is highlighted (so /trips/planner lights "Route planner", not also "Trips"). */
+/** Only the most specific item is highlighted (so /deliveries/history does not also light "Out for delivery"); a page off the menu lights "Other pages". */
 export function activeHref(pathname: string): string | null {
-  return navLocation(pathname)?.item.href ?? null;
+  const at = navLocation(pathname);
+  return at === null ? null : at.section === OTHER_SECTION ? "/more" : at.item.href;
 }
 
-export function visibleItems(section: NavSection, role: string | null): NavItem[] {
+export function visibleItems<T extends NavItem>(section: { items: T[] }, role: string | null): T[] {
   return section.items.filter((i) => !i.roles || (role !== null && i.roles.includes(role)));
 }
 
 /**
- * Milestone 47 -- pricing is one place: these four pages share a tab bar, and only "Prices" and "Price lists" stay
+ * Milestone 47 -- pricing is one place: these four pages share a tab bar, and only "Prices" stays
  * in the sidebar. Every URL is unchanged; each page still checks its own permission on the server.
  */
 export const PRICING_TABS = [

@@ -56,7 +56,7 @@ export function PortalFrameView({ principal, active, unread, children }: { princ
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-7">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-4">{children}</main>
     </div>
   );
 }

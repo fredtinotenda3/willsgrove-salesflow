@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, BookmarkPlus, CalendarDays, Check, CircleDashed, FileDown, FileText, Loader2, Minus, Pencil, Plus, Save, Search, Send, Trash2, X } from "lucide-react";
+import { AlertTriangle, BookmarkPlus, CalendarDays, FileDown, FileText, Loader2, Save, Search, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { CatalogueItem, DraftView } from "@/lib/portal/ordering";
 import type { FrequentProduct } from "@/lib/portal/lists";
@@ -11,7 +11,7 @@ import { portalDate, portalMoney } from "@/lib/portal/format";
 import { ProductPicture } from "@/components/product-picture";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
-type Line = { productId: string; name: string; description: string | null; unit: string; productUnit: string; quantity: string; customerPrice: string | null; price: string | null; orderable: boolean };
+type Line = { productId: string; name: string; description: string | null; unit: string; productUnit: string; quantity: string; customerPrice: string | null; price: string | null; orderable: boolean; toFix: boolean };
 
 const UNIT = /^[A-Za-z][A-Za-z/. -]{0,19}$/;
 const PRICE = /^\d{1,10}(\.\d{1,4})?$/;
@@ -68,8 +68,6 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
   const [busy, setBusy] = useState<"save" | "submit" | "delete" | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [wording, setWording] = useState<string | null>(null); // the line whose PO wording is being edited
-  const [pricing, setPricing] = useState<string[]>([]); // lines where the customer chose to write a price over ours
   // Results for a term under 2 characters are never shown (the effect does not fetch for those).
   const shown = term.trim().length >= 2 ? results : [];
   const searchRef = useRef<HTMLInputElement>(null);
@@ -99,6 +97,11 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
     };
   }, [term]);
 
+  // The matches open under the last row: bring them into view once, when they arrive.
+  useEffect(() => {
+    if (results.length > 0) document.getElementById("product-results")?.scrollIntoView({ block: "nearest" });
+  }, [results]);
+
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -115,7 +118,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
   }
 
   function add(item: CatalogueItem, quantity = "", focus = true) {
-    setLines((prev) => (prev.some((l) => l.productId === item.id) ? prev : [...prev, { productId: item.id, name: item.name, description: null, unit: item.unit, productUnit: item.unit, quantity, customerPrice: null, price: item.price, orderable: true }]));
+    setLines((prev) => (prev.some((l) => l.productId === item.id) ? prev : [...prev, { productId: item.id, name: item.name, description: null, unit: item.unit, productUnit: item.unit, quantity, customerPrice: null, price: item.price, orderable: true, toFix: false }]));
     setTerm("");
     setResults([]);
     setDirty(true);
@@ -123,26 +126,31 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
     if (focus) requestAnimationFrame(() => qtyRefs.current.get(item.id)?.focus());
   }
 
+  // Each problem names the cell to correct, so pressing it goes there.
   const problems = useMemo(() => {
-    const out: string[] = [];
-    lines.forEach((l) => {
-      if (!l.orderable) out.push(`${l.name} can no longer be ordered. Remove it.`);
-      else if (!QTY.test(l.quantity.trim()) || Number(l.quantity) <= 0) out.push(`${l.name}: enter a quantity.`);
-      else if (!UNIT.test(l.unit.trim())) out.push(`${l.name}: enter the unit (for example KG, PNT, EA).`);
-      else if (written(l) !== null && !(PRICE.test(written(l)!) && Number(written(l)) > 0)) out.push(`${l.name}: your price must be a number above zero.`);
+    const out: { text: string; field: string }[] = [];
+    if (!po.trim()) out.push({ text: "PO number", field: "po" });
+    if (!date) out.push({ text: "Delivery date", field: "date" });
+    if (!address.trim()) out.push({ text: "Delivery address", field: "address" });
+    if (draft.pending.length > 0) out.push({ text: `${draft.pending.length} line${draft.pending.length === 1 ? "" : "s"} from your file`, field: "pending" });
+    if (lines.length === 0) out.push({ text: "Products", field: "product-search" });
+    lines.forEach((l, i) => {
+      const w = written(l);
+      if (!l.orderable) out.push({ text: `Line ${i + 1}: no longer sold, remove it`, field: `qty-${l.productId}` });
+      else if (!QTY.test(l.quantity.trim()) || Number(l.quantity) <= 0) out.push({ text: `Line ${i + 1}: quantity`, field: `qty-${l.productId}` });
+      else if (!UNIT.test(l.unit.trim())) out.push({ text: `Line ${i + 1}: unit`, field: `unit-${l.productId}` });
+      else if (w !== null && !(PRICE.test(w) && Number(w) > 0)) out.push({ text: `Line ${i + 1}: price must be a number`, field: `price-${l.productId}` });
     });
     return out;
-  }, [lines]);
+  }, [lines, po, date, address, draft.pending.length]);
 
-  // The same required fields as a staff order.
-  const steps: { label: string; done: boolean }[] = [
-    { label: "PO number", done: po.trim() !== "" },
-    { label: "Delivery date", done: date !== "" },
-    { label: "Delivery address", done: address.trim() !== "" },
-    ...(draft.pending.length > 0 ? [{ label: `Settle ${draft.pending.length} line${draft.pending.length === 1 ? "" : "s"} from your file`, done: false }] : []),
-    { label: "Products and quantities", done: lines.length > 0 && problems.length === 0 },
-  ];
-  const ready = steps.every((s) => s.done);
+  function goTo(field: string) {
+    const el = document.getElementById(field);
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
+  }
+
+  const ready = problems.length === 0;
   const toConfirm = lines.filter(needsConfirming).length;
   const usual = frequent.filter((f) => !lines.some((l) => l.productId === f.productId));
 
@@ -244,427 +252,373 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
     }
   }
 
-  const card = "rounded-3xl border border-[#E1E7E2] bg-white p-5 shadow-[0_1px_2px_rgba(23,61,46,0.04)] sm:p-6";
-  const field = "mt-1.5 block min-h-12 w-full rounded-xl border border-[#CBD5CC] bg-white px-3.5 py-2.5 font-normal outline-none transition focus:border-[#1F7A4D] focus:ring-4 focus:ring-[#1F7A4D]/10";
-  const small = "flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-[#3D4A42] hover:bg-[#F1F5F1] disabled:opacity-50";
+  const label = "block text-xs font-semibold text-[#3D4A42]";
+  const field = "mt-1 block h-9 w-full rounded-md border border-[#CBD5CC] bg-white px-2.5 text-sm font-normal text-[#17251E] outline-none focus:border-[#1F7A4D] focus:ring-2 focus:ring-[#1F7A4D]/20";
+  const cell = "h-full w-full bg-transparent px-1.5 text-[13px] outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#1F7A4D]";
+  const th = "sticky top-[6.25rem] z-10 border border-[#C9D2C9] bg-[#E6EEE6] px-1.5 py-1 text-left text-[11px] font-bold text-[#17251E] sm:top-[4.0625rem]";
+  const td = "h-[2.125rem] border border-[#DDE3DD] p-0";
+  const tool = "flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-[#3D4A42] hover:bg-[#F1F5F1] disabled:opacity-50 sm:px-2.5";
   const star = (
     <span aria-hidden className="text-red-700">
       *
     </span>
   );
+  const marked = lines.map((l, i) => (l.toFix ? i + 1 : 0)).filter(Boolean);
 
   return (
-    <div className="mt-6 space-y-5 pb-24 lg:pb-0">
-      <section aria-labelledby="details" className={card}>
-        <h2 id="details" className="text-lg font-bold text-[#17251E]">
+    <div className="mt-3 space-y-3">
+      {draft.corrects ? (
+        <section aria-labelledby="corrects" className="flex gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+          <div>
+            <h2 id="corrects" className="font-bold">Correct this order and send it again</h2>
+            {draft.corrects.reason ? <p>Willsgrove wrote: {draft.corrects.reason}</p> : null}
+            {marked.length > 0 ? (
+              <p>
+                Look at{" "}
+                {marked.map((n, i) => (
+                  <span key={n}>
+                    {i > 0 ? ", " : ""}
+                    <button type="button" onClick={() => goTo(`qty-${lines[n - 1]!.productId}`)} className="font-semibold underline underline-offset-2">
+                      line {n}
+                    </button>
+                  </span>
+                ))}
+                .
+              </p>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="details" className="rounded-xl border border-[#DDE3DD] bg-white px-4 py-3">
+        <h2 id="details" className="text-sm font-bold text-[#17251E]">
           Order details
         </h2>
-        <div className="mt-4 grid gap-x-6 gap-y-5 md:grid-cols-2">
-          <label className="block text-sm font-semibold text-[#17251E]">
+        <div className="mt-2 grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[10rem_10rem_minmax(0,1fr)_minmax(0,1fr)]">
+          <label className={label}>
             Your PO number {star}
-            <input required aria-required maxLength={100} value={po} onChange={(e) => change(setPo)(e.target.value)} className={field} />
+            <input id="po" required aria-required maxLength={100} value={po} onChange={(e) => change(setPo)(e.target.value)} className={field} />
           </label>
-          <div>
-            <label className="block text-sm font-semibold text-[#17251E]">
-              Delivery date {star}
-              <input required aria-required type="date" min={today()} value={date} onChange={(e) => change(setDate)(e.target.value)} className={field} />
-            </label>
-            <div role="group" aria-label="Quick delivery dates" className="mt-2 flex flex-wrap gap-1.5">
-              {nextDays(4).map((d) => (
-                <button key={d.value} type="button" aria-pressed={date === d.value} onClick={() => change(setDate)(d.value)} className={`min-h-9 rounded-full px-3 text-xs font-semibold transition ${date === d.value ? "bg-[#173D2E] text-white" : "bg-[#EEF5EF] text-[#24543F] hover:bg-[#DDEBE0]"}`}>
-                  {d.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-[#17251E]">
-              Delivery address {star}
-              <textarea required aria-required maxLength={500} rows={2} value={address} onChange={(e) => change(setAddress)(e.target.value)} className={field} />
-            </label>
+          <label className={label}>
+            Delivery date {star}
+            <input id="date" required aria-required type="date" min={today()} value={date} onChange={(e) => change(setDate)(e.target.value)} className={field} />
+          </label>
+          <label className={label}>
+            Delivery address {star}
+            <input id="address" required aria-required maxLength={500} value={address} onChange={(e) => change(setAddress)(e.target.value)} className={field} />
+          </label>
+          <label className={label}>
+            Delivery instructions <span className="font-normal text-[#5E6B63]">(optional)</span>
+            <input maxLength={1000} value={notes} onChange={(e) => change(setNotes)(e.target.value)} className={field} />
+          </label>
+        </div>
+        {!date || (!address.trim() && draft.deliveryAddressSuggestion) ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {!date
+              ? nextDays(3).map((d) => (
+                  <button key={d.value} type="button" onClick={() => change(setDate)(d.value)} className="h-7 rounded-full bg-[#EEF5EF] px-3 text-xs font-semibold text-[#24543F] hover:bg-[#DDEBE0]">
+                    {d.label}
+                  </button>
+                ))
+              : null}
             {!address.trim() && draft.deliveryAddressSuggestion ? (
-              <button type="button" onClick={() => change(setAddress)(draft.deliveryAddressSuggestion!)} className="mt-2 min-h-9 rounded-2xl bg-[#EEF5EF] px-3 py-1.5 text-left text-xs font-semibold text-[#24543F] hover:bg-[#DDEBE0]">
-                Same as your last order: {draft.deliveryAddressSuggestion}
+              <button type="button" onClick={() => change(setAddress)(draft.deliveryAddressSuggestion!)} className="min-h-7 rounded-2xl bg-[#EEF5EF] px-3 text-left text-xs font-semibold text-[#24543F] hover:bg-[#DDEBE0]">
+                Deliver to {draft.deliveryAddressSuggestion}
               </button>
             ) : null}
           </div>
-          <label className="block text-sm font-semibold text-[#17251E]">
-            Delivery instructions <span className="font-normal text-[#5E6B63]">(optional)</span>
-            <textarea maxLength={1000} rows={2} value={notes} onChange={(e) => change(setNotes)(e.target.value)} className={field} />
-          </label>
-        </div>
+        ) : null}
       </section>
 
       {draft.upload ? (
-        <p className="flex flex-wrap items-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm text-[#3D4A42] ring-1 ring-[#E1E7E2]">
+        <p className="flex flex-wrap items-center gap-1.5 text-sm text-[#3D4A42]">
           <FileText className="h-4 w-4" aria-hidden />
-          Read from your file
+          Read from
           <a href={`/api/portal/documents/${draft.upload.documentId}`} className="font-semibold text-[#1F7A4D] hover:underline">
             {draft.upload.fileName}
           </a>
-          Check every line before you submit.
+          . Check every line before you submit.
         </p>
       ) : null}
       {draft.pending.length > 0 ? (
-        <PendingLines
-          draftId={draft.id}
-          pending={draft.pending}
-          beforeAction={async () => (dirty ? save() : true)}
-          afterAction={() => {
-            setDirty(false);
-            router.refresh();
-          }}
-        />
+        <div id="pending" tabIndex={-1}>
+          <PendingLines
+            draftId={draft.id}
+            pending={draft.pending}
+            beforeAction={async () => (dirty ? save() : true)}
+            afterAction={() => {
+              setDirty(false);
+              router.refresh();
+            }}
+          />
+        </div>
       ) : null}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        <section aria-labelledby="add" className={`${card} min-w-0`}>
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 id="add" className="text-lg font-bold text-[#17251E]">
-              Products
-            </h2>
-            {lines.length > 0 ? <p className="text-sm text-[#5E6B63]">{lines.length} on this order</p> : null}
-          </div>
-
-          <div className="relative mt-4">
-            <label htmlFor="product-search" className="sr-only">
-              Search products
-            </label>
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#5E6B63]" aria-hidden />
-            <input
-              id="product-search"
-              ref={searchRef}
-              role="combobox"
-              aria-expanded={shown.length > 0}
-              aria-controls="product-results"
-              aria-autocomplete="list"
-              aria-activedescendant={shown[highlight] ? `opt-${shown[highlight].id}` : undefined}
-              autoComplete="off"
-              value={term}
-              onChange={(e) => setTerm(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  setHighlight((h) => Math.min(h + 1, shown.length - 1));
-                } else if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setHighlight((h) => Math.max(h - 1, 0));
-                } else if (e.key === "Enter") {
-                  e.preventDefault();
-                  if (shown[highlight]) add(shown[highlight]);
-                } else if (e.key === "Escape") setTerm("");
-              }}
-              placeholder="What do you need? Try butternut"
-              className="min-h-14 w-full rounded-2xl border-2 border-[#CBD5CC] bg-[#F9FBF9] pl-12 pr-12 text-base outline-none transition placeholder:text-[#5E6B63] focus:border-[#1F7A4D] focus:bg-white focus:ring-4 focus:ring-[#1F7A4D]/10"
-            />
-            {searching ? (
-              <Loader2 className="absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 animate-spin text-[#5E6B63]" aria-hidden />
-            ) : term ? (
-              <button
-                type="button"
-                aria-label="Clear the search"
-                onClick={() => {
-                  setTerm("");
-                  searchRef.current?.focus();
-                }}
-                className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#5E6B63] hover:bg-[#EEF2EE]"
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-            ) : null}
-          </div>
-
-          {shown.length > 0 ? (
-            <ul id="product-results" role="listbox" aria-label="Matching products" className="mt-3 grid max-h-[26rem] gap-1 overflow-y-auto rounded-2xl border border-[#E1E7E2] bg-[#F9FBF9] p-2">
-              {shown.map((r, i) => {
-                const added = lines.some((l) => l.productId === r.id);
-                return (
-                  <li
-                    key={r.id}
-                    id={`opt-${r.id}`}
-                    role="option"
-                    aria-selected={i === highlight}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      add(r);
-                    }}
-                    onMouseEnter={() => setHighlight(i)}
-                    className={`flex cursor-pointer items-center gap-3 rounded-xl p-2 pr-3 transition ${i === highlight ? "bg-white shadow-sm ring-1 ring-[#1F7A4D]/40" : ""}`}
-                  >
-                    <ProductPicture name={r.name} size={48} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-semibold leading-snug text-[#17251E]">{r.name}</span>
-                      <span className="block text-xs text-[#5E6B63]">
-                        {r.unit ? `Sold per ${r.unit}` : "You choose the unit"}
-                        {r.orderedBefore ? <span className="font-semibold text-[#1F7A4D]"> · ordered before</span> : null}
-                      </span>
-                    </span>
-                    {pricesVisible ? (
-                      <span className="text-right text-sm tabular-nums">
-                        {r.price === null ? <span className="text-xs font-semibold text-amber-800">Write your price</span> : <span className="font-semibold text-[#17251E]">{portalMoney(r.price, currency, 4)}</span>}
-                      </span>
-                    ) : null}
-                    <span aria-hidden className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${added ? "bg-[#DDEBE0] text-[#173D2E]" : "bg-[#173D2E] text-white"}`}>
-                      {added ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                    </span>
-                    {added ? <span className="sr-only">Already on this order</span> : null}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : term.trim().length >= 2 && !searching ? (
-            <p role="status" className="mt-3 text-sm text-[#5E6B63]">
-              Nothing matches &ldquo;{term.trim()}&rdquo;. Try one word, such as potato.
-            </p>
-          ) : usual.length > 0 ? (
-            <div className="mt-5">
-              <h3 className="text-sm font-semibold text-[#17251E]">Your usual products</h3>
-              <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {usual.slice(0, 6).map((f) => (
-                  <li key={f.productId}>
-                    <button
-                      type="button"
-                      onClick={() => add({ id: f.productId, name: f.name, unit: f.unit, price: f.price }, f.lastQuantity, false)}
-                      aria-label={`Add ${f.lastQuantity} ${f.unit} of ${f.name}`}
-                      className="group flex h-full w-full items-center gap-2.5 rounded-2xl border border-[#E1E7E2] p-2 pr-3 text-left transition hover:border-[#1F7A4D]/50 hover:bg-[#F6FAF7]"
-                    >
-                      <ProductPicture name={f.name} size={44} />
-                      <span className="min-w-0 flex-1">
-                        <span className="line-clamp-2 text-xs font-semibold leading-snug text-[#17251E]">{f.name}</span>
-                        <span className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[#1F7A4D]">
-                          <Plus className="h-3 w-3" aria-hidden />
-                          {f.lastQuantity} {f.unit}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : lines.length === 0 ? (
-            <div role="group" aria-label="Start with" className="mt-4 flex flex-wrap gap-2">
-              {BROWSE.map((b) => (
+      <section aria-labelledby="add" className="rounded-xl border border-[#DDE3DD] bg-white">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
+          <h2 id="add" className="text-sm font-bold text-[#17251E]">
+            Products {lines.length > 0 ? <span className="font-normal text-[#5E6B63]">({lines.length})</span> : null}
+          </h2>
+          {usual.length > 0 ? (
+            <div role="group" aria-label="Your usual products" className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:thin]">
+              {usual.map((f) => (
                 <button
-                  key={b}
+                  key={f.productId}
                   type="button"
-                  onClick={() => {
-                    setTerm(b.replace(/(oes|s)$/, (e) => (e === "oes" ? "o" : "")));
-                    searchRef.current?.focus();
-                  }}
-                  className="flex min-h-11 items-center gap-2 rounded-full border border-[#E1E7E2] py-1 pl-1.5 pr-4 text-sm font-semibold text-[#17251E] transition hover:border-[#1F7A4D]/50 hover:bg-[#F6FAF7]"
+                  onClick={() => add({ id: f.productId, name: f.name, unit: f.unit, price: f.price }, f.lastQuantity, false)}
+                  aria-label={`Add ${f.lastQuantity} ${f.unit} of ${f.name}`}
+                  className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#DDE3DD] pl-1 pr-3 text-xs font-semibold text-[#17251E] hover:border-[#1F7A4D] hover:bg-[#F6FAF7]"
                 >
-                  <ProductPicture name={b} size={34} className="rounded-full" />
-                  {b}
+                  <ProductPicture name={f.name} size={24} className="rounded-full" />
+                  {f.name}
+                  <span className="text-[#1F7A4D]">+{f.lastQuantity}</span>
                 </button>
               ))}
             </div>
           ) : null}
+        </div>
 
-          {lines.length > 0 ? (
-            <ul aria-label="Products on this order" className="mt-6 divide-y divide-[#E9EFEA] border-t border-[#E9EFEA]">
-              {lines.map((l, i) => {
-                const set = (patch: Partial<Line>) => change(setLines)(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-                const qty = l.quantity.trim();
-                const goodQty = QTY.test(qty);
-                const step = (by: number) => set({ quantity: String(Math.max(0, Math.round(((goodQty ? Number(qty) : 0) + by) * 10_000) / 10_000)) });
-                const badUnit = !UNIT.test(l.unit.trim());
-                const w = written(l);
-                const badPrice = w !== null && !(PRICE.test(w) && Number(w) > 0);
-                const ours = ourPrice(l);
-                const asks = needsConfirming(l);
-                const typing = ours === null || w !== null || pricing.includes(l.productId);
-                const price = linePrice(l);
-                return (
-                  <li key={l.productId} className="grid grid-cols-[3.5rem_minmax(0,1fr)_2.5rem] gap-x-3 gap-y-3 py-4">
-                    <ProductPicture name={l.name} size={56} />
-                    <div className="min-w-0 self-center">
-                      <p className="font-semibold leading-snug text-[#17251E]">{l.name}</p>
-                      {wording === l.productId ? (
-                        <label className="mt-1 block text-xs text-[#5E6B63]">
-                          As written on your PO
-                          <input
-                            autoFocus
-                            value={l.description ?? l.name}
-                            maxLength={500}
-                            onChange={(e) => set({ description: e.target.value })}
-                            onBlur={() => setWording(null)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === "Escape") {
-                                e.preventDefault();
-                                setWording(null);
-                              }
-                            }}
-                            className="mt-1 block min-h-10 w-full rounded-lg border border-[#CBD5CC] px-2.5 text-sm text-[#17251E]"
-                          />
-                        </label>
-                      ) : (
-                        <button type="button" onClick={() => setWording(l.productId)} className="mt-0.5 inline-flex items-center gap-1 text-left text-xs text-[#5E6B63] hover:text-[#1F7A4D] hover:underline">
-                          {l.description && l.description.trim() && l.description.trim() !== l.name ? `On your PO: ${l.description.trim()}` : "Different name on your PO?"}
-                          <Pencil className="h-3 w-3 shrink-0" aria-hidden />
-                        </button>
-                      )}
-                      {!l.orderable ? <p className="mt-1 text-xs font-semibold text-red-800">No longer available. Remove it to go on.</p> : null}
-                    </div>
-                    <button type="button" aria-label={`Remove ${l.name}`} onClick={() => change(setLines)(lines.filter((_, j) => j !== i))} className="flex h-10 w-10 items-center justify-center rounded-full text-[#5E6B63] hover:bg-red-50 hover:text-red-800">
-                      <X className="h-4 w-4" aria-hidden />
+        <table data-roomy className="w-full table-fixed border-separate border-spacing-0 tabular-nums">
+          <caption className="sr-only">Products on this order</caption>
+          <colgroup>
+            <col className="w-8" />
+            <col className="hidden w-10 sm:table-column" />
+            <col />
+            <col className="hidden w-[24%] md:table-column" />
+            <col className="w-14 sm:w-20" />
+            <col className="w-12 sm:w-16" />
+            <col className="w-[4.75rem] sm:w-28" />
+            <col className="hidden w-28 sm:table-column" />
+            <col className="w-8" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" className={`${th} text-center`}>#</th>
+              <th scope="col" className={`${th} hidden sm:table-cell`}><span className="sr-only">Picture</span></th>
+              <th scope="col" className={th}>Product</th>
+              <th scope="col" className={`${th} hidden md:table-cell`}>Name on your PO</th>
+              <th scope="col" className={`${th} text-right`}>Qty</th>
+              <th scope="col" className={th}>Unit</th>
+              <th scope="col" className={`${th} text-right`}>Your price</th>
+              <th scope="col" className={`${th} hidden text-right sm:table-cell`}>Total</th>
+              <th scope="col" className={th}><span className="sr-only">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l, i) => {
+              const set = (patch: Partial<Line>) => change(setLines)(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+              const qty = l.quantity.trim();
+              const goodQty = QTY.test(qty) && Number(qty) > 0;
+              const badUnit = !UNIT.test(l.unit.trim());
+              const w = written(l);
+              const badPrice = w !== null && !(PRICE.test(w) && Number(w) > 0);
+              const ours = ourPrice(l);
+              const asks = needsConfirming(l);
+              const price = linePrice(l);
+              const next = (id: string) => (e: React.KeyboardEvent) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                goTo(id);
+              };
+              return (
+                <tr key={l.productId} className={l.toFix ? "bg-amber-50" : i % 2 === 1 ? "bg-[#F8FAF8]" : ""}>
+                  <td className={`${td} bg-[#F3F6F3] text-center text-xs font-semibold text-[#5E6B63]`}>{i + 1}</td>
+                  <td className={`${td} hidden text-center sm:table-cell`}><ProductPicture name={l.name} size={28} className="rounded-md align-middle" /></td>
+                  <td className={`${td} px-1.5 text-[13px] font-semibold leading-tight text-[#17251E]`}>
+                    <span className="line-clamp-2 sm:line-clamp-1" title={l.name}>{l.name}</span>
+                    {!l.orderable ? <span className="block text-xs text-red-800">No longer sold: remove it</span> : null}
+                  </td>
+                  <td className={`${td} hidden md:table-cell`}>
+                    <input aria-label={`Name of line ${i + 1} on your PO`} value={l.description ?? ""} placeholder="Same" maxLength={500} onChange={(e) => set({ description: e.target.value || null })} className={cell} />
+                  </td>
+                  <td className={`${td} ${l.quantity !== "" && !goodQty ? "bg-red-50" : ""}`}>
+                    <input
+                      id={`qty-${l.productId}`}
+                      ref={(el) => {
+                        if (el) qtyRefs.current.set(l.productId, el);
+                        else qtyRefs.current.delete(l.productId);
+                      }}
+                      inputMode="decimal"
+                      aria-label={`Quantity of ${l.name}`}
+                      aria-invalid={l.quantity !== "" && !goodQty}
+                      placeholder="0"
+                      value={l.quantity}
+                      onChange={(e) => set({ quantity: e.target.value })}
+                      onFocus={(e) => e.target.select()}
+                      onKeyDown={next("product-search")}
+                      className={`${cell} text-right font-semibold`}
+                    />
+                  </td>
+                  <td className={`${td} ${badUnit ? "bg-red-50" : ""}`} title={l.productUnit && !badUnit && l.unit.trim().toUpperCase() !== l.productUnit.toUpperCase() ? `We sell it per ${l.productUnit}` : undefined}>
+                    <input id={`unit-${l.productId}`} aria-label={`Unit of ${l.name}`} aria-invalid={badUnit} value={l.unit} maxLength={20} placeholder="Unit" onChange={(e) => set({ unit: e.target.value.toUpperCase() })} onKeyDown={next(`price-${l.productId}`)} className={`${cell} uppercase`} />
+                  </td>
+                  <td className={`${td} ${badPrice ? "bg-red-50" : asks ? "bg-amber-200" : ""}`}>
+                    <input
+                      id={`price-${l.productId}`}
+                      inputMode="decimal"
+                      aria-label={`Your price for ${l.name}${asks ? ", Willsgrove will confirm it" : ""}`}
+                      aria-invalid={badPrice}
+                      value={l.customerPrice ?? ""}
+                      placeholder={ours !== null ? Number(ours).toFixed(2) : pricesVisible ? "On request" : "Optional"}
+                      onChange={(e) => set({ customerPrice: e.target.value })}
+                      onKeyDown={next("product-search")}
+                      className={`${cell} text-right placeholder:text-[#5E6B63] ${asks ? "font-bold text-amber-950" : ""}`}
+                    />
+                  </td>
+                  <td className={`${td} hidden px-1.5 text-right text-[13px] font-semibold text-[#17251E] sm:table-cell`}>{price !== null && goodQty ? (Number(price) * Number(qty)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ""}</td>
+                  <td className={td}>
+                    <button type="button" aria-label={`Remove ${l.name}`} onClick={() => change(setLines)(lines.filter((_, j) => j !== i))} className="flex h-8 w-full items-center justify-center text-[#5E6B63] hover:bg-red-50 hover:text-red-800">
+                      <X className="h-3.5 w-3.5" aria-hidden />
                     </button>
+                  </td>
+                </tr>
+              );
+            })}
+            <tr>
+              <td className={`${td} bg-[#F3F6F3] text-center text-xs font-semibold text-[#5E6B63]`}>{lines.length + 1}</td>
+              <td colSpan={2} className={`${td} relative !border-r-0`}>
+                <label htmlFor="product-search" className="sr-only">Add a product</label>
+                <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-[#1F7A4D]" aria-hidden />
+                <input
+                  id="product-search"
+                  ref={searchRef}
+                  role="combobox"
+                  aria-expanded={shown.length > 0}
+                  aria-controls="product-results"
+                  aria-autocomplete="list"
+                  aria-activedescendant={shown[highlight] ? `opt-${shown[highlight].id}` : undefined}
+                  autoComplete="off"
+                  value={term}
+                  onChange={(e) => setTerm(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setHighlight((h) => Math.min(h + 1, shown.length - 1));
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setHighlight((h) => Math.max(h - 1, 0));
+                    } else if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (shown[highlight]) add(shown[highlight]);
+                    } else if (e.key === "Escape") setTerm("");
+                  }}
+                  placeholder="Type a product to add it"
+                  className={`${cell} pl-8 placeholder:text-[#5E6B63]`}
+                />
+              </td>
+              {/* Empty cells for the columns wider screens show. */}
+              {["hidden md:table-cell", "hidden sm:table-cell", "", "", "hidden sm:table-cell", ""].map((c, i) => (
+                <td key={i} className={`${td} !border-l-0 ${i < 5 ? "!border-r-0" : ""} ${c}`} />
+              ))}
+            </tr>
+          </tbody>
+        </table>
 
-                    <div className="col-span-3 flex flex-wrap items-start gap-x-5 gap-y-3 sm:pl-[4.25rem]">
-                      <div>
-                        <div className={`flex h-11 items-center rounded-xl border bg-white ${l.quantity !== "" && (!goodQty || Number(qty) <= 0) ? "border-red-600" : "border-[#CBD5CC]"}`}>
-                          <button type="button" aria-label={`Less ${l.name}`} disabled={!goodQty || Number(qty) <= 0} onClick={() => step(-1)} className="flex h-full w-10 items-center justify-center rounded-l-xl text-[#24543F] hover:bg-[#EEF5EF] disabled:opacity-30">
-                            <Minus className="h-4 w-4" aria-hidden />
-                          </button>
-                          <input
-                            ref={(el) => {
-                              if (el) qtyRefs.current.set(l.productId, el);
-                              else qtyRefs.current.delete(l.productId);
-                            }}
-                            inputMode="decimal"
-                            aria-label={`Quantity of ${l.name}`}
-                            aria-invalid={l.quantity !== "" && !goodQty}
-                            placeholder="0"
-                            value={l.quantity}
-                            onChange={(e) => set({ quantity: e.target.value })}
-                            onFocus={(e) => e.target.select()}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                searchRef.current?.focus();
-                              }
-                            }}
-                            className="h-full w-16 bg-transparent text-center font-semibold tabular-nums outline-none focus:bg-[#F6FAF7]"
-                          />
-                          <button type="button" aria-label={`More ${l.name}`} onClick={() => step(1)} className="flex h-full w-10 items-center justify-center text-[#24543F] hover:bg-[#EEF5EF]">
-                            <Plus className="h-4 w-4" aria-hidden />
-                          </button>
-                          <input
-                            aria-label={`Unit of ${l.name}`}
-                            aria-invalid={badUnit}
-                            value={l.unit}
-                            maxLength={20}
-                            placeholder="Unit"
-                            onChange={(e) => set({ unit: e.target.value.toUpperCase() })}
-                            className={`h-full w-16 rounded-r-xl border-l text-center text-sm font-semibold uppercase outline-none focus:bg-[#F6FAF7] ${badUnit ? "border-red-600 bg-red-50" : "border-[#E1E7E2] text-[#3D4A42]"}`}
-                          />
-                        </div>
-                        {l.productUnit && !badUnit && l.unit.trim().toUpperCase() !== l.productUnit.toUpperCase() ? <p className="mt-1 text-xs text-[#5E6B63]">We sell it per {l.productUnit}</p> : null}
-                      </div>
+        {shown.length > 0 ? (
+          <ul id="product-results" role="listbox" aria-label="Matching products" className="max-h-72 scroll-mb-24 overflow-y-auto border-t border-[#DDE3DD] bg-white">
+            {shown.map((r, i) => {
+              const added = lines.some((l) => l.productId === r.id);
+              return (
+                <li
+                  key={r.id}
+                  id={`opt-${r.id}`}
+                  role="option"
+                  aria-selected={i === highlight}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    add(r);
+                  }}
+                  onMouseEnter={() => setHighlight(i)}
+                  className={`flex h-9 cursor-pointer items-center gap-2 px-2 text-[13px] sm:px-10 ${i === highlight ? "bg-[#E8F1EA]" : ""}`}
+                >
+                  <ProductPicture name={r.name} size={26} className="rounded-md" />
+                  <span className="min-w-0 truncate font-semibold text-[#17251E]">{r.name}</span>
+                  <span className="shrink-0 text-xs text-[#5E6B63]">{r.unit}</span>
+                  {r.orderedBefore ? <span className="hidden shrink-0 text-xs font-semibold text-[#1F7A4D] sm:inline">Ordered before</span> : null}
+                  <span className="ml-auto shrink-0 text-xs font-semibold tabular-nums">
+                    {added ? <span className="text-[#1F7A4D]">On this order</span> : pricesVisible ? r.price === null ? <span className="text-amber-800">Write your price</span> : portalMoney(r.price, currency, 4) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : term.trim().length >= 2 && !searching ? (
+          <p role="status" className="px-10 py-2 text-sm text-[#5E6B63]">
+            Nothing matches &ldquo;{term.trim()}&rdquo;. Try one word, such as potato.
+          </p>
+        ) : lines.length === 0 ? (
+          <div role="group" aria-label="Start with" className="flex flex-wrap gap-1.5 px-4 py-3">
+            {BROWSE.map((b) => (
+              <button
+                key={b}
+                type="button"
+                onClick={() => {
+                  setTerm(b.replace(/(oes|s)$/, (e) => (e === "oes" ? "o" : "")));
+                  searchRef.current?.focus();
+                }}
+                className="flex h-8 items-center gap-1.5 rounded-full border border-[#DDE3DD] pl-1 pr-3 text-xs font-semibold text-[#17251E] hover:border-[#1F7A4D] hover:bg-[#F6FAF7]"
+              >
+                <ProductPicture name={b} size={24} className="rounded-full" />
+                {b}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </section>
 
-                      {typing ? (
-                        <div>
-                          <label className={`flex h-11 items-center gap-2 rounded-xl border-2 px-3 text-sm ${badPrice ? "border-red-600" : asks ? "border-amber-400 bg-amber-50" : "border-dashed border-[#CBD5CC]"}`}>
-                            <span className="font-semibold text-[#3D4A42]">Your price</span>
-                            <input
-                              inputMode="decimal"
-                              aria-label={`Your price for ${l.name}`}
-                              aria-invalid={badPrice}
-                              value={l.customerPrice ?? ""}
-                              placeholder="0.00"
-                              onChange={(e) => set({ customerPrice: e.target.value })}
-                              className="h-full w-16 bg-transparent text-right font-semibold tabular-nums outline-none"
-                            />
-                            {l.unit ? <span className="text-xs text-[#5E6B63]">/ {l.unit}</span> : null}
-                          </label>
-                          <p className={`mt-1 text-xs ${asks ? "font-semibold text-amber-900" : "text-[#5E6B63]"}`}>
-                            {asks ? "Willsgrove will confirm this price" : pricesVisible && ours === null ? "Price on request, or write yours" : ours !== null ? `Our price is ${portalMoney(ours, currency, 4)}` : "Optional"}
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="self-center text-sm">
-                          <p className="font-semibold tabular-nums text-[#17251E]">
-                            {portalMoney(ours, currency, 4)} <span className="font-normal text-[#5E6B63]">/ {l.unit}</span>
-                          </p>
-                          <button type="button" onClick={() => setPricing((p) => [...p, l.productId])} className="text-xs font-semibold text-[#1F7A4D] hover:underline">
-                            Write your own price
-                          </button>
-                        </div>
-                      )}
-
-                      {price !== null && goodQty && Number(qty) > 0 ? <p className="ml-auto flex h-11 items-center font-bold tabular-nums text-[#17251E]">{portalMoney((Number(price) * Number(qty)).toFixed(2), currency)}</p> : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-        </section>
-
-        <aside aria-label="Your order" className="overflow-hidden rounded-3xl bg-[#173D2E] text-white lg:sticky lg:top-24">
-          <div className="p-5">
-            <h2 className="text-lg font-bold">Your order</h2>
+      {/* Always on screen, so a long order never has to be scrolled to its end to be sent. */}
+      <section aria-label="Your order" className="sticky bottom-0 z-20 -mx-4 border-t border-[#C9D2C9] bg-white px-4 py-2 shadow-[0_-4px_12px_rgba(23,61,46,0.08)] sm:mx-0 sm:rounded-t-xl sm:border-x">
+        {problems.length > 0 && (lines.length > 0 || dirty) ? (
+          <p className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#3D4A42]">
+            <span className="font-semibold">Still needed:</span>
+            {problems.slice(0, 4).map((p) => (
+              <button key={p.field + p.text} type="button" onClick={() => goTo(p.field)} className="min-h-6 font-semibold text-[#A33B12] underline underline-offset-2">
+                {p.text}
+              </button>
+            ))}
+            {problems.length > 4 ? <span>and {problems.length - 4} more</span> : null}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-y-2 sm:gap-x-1">
+          <p className="mr-auto text-sm text-[#5E6B63]">
             {total !== null && lines.length > 0 ? (
               <>
-                <p className="mt-3 text-3xl font-bold tabular-nums tracking-tight">{portalMoney(total, currency)}</p>
-                <p className="mt-1 text-xs text-[#C5DACD]">Estimate, excluding VAT. Not an invoice.</p>
+                <span className="text-lg font-bold tabular-nums text-[#17251E]">{portalMoney(total, currency)}</span> <span className="hidden sm:inline">estimate, before VAT</span>
               </>
             ) : (
-              <p className="mt-2 text-sm text-[#C5DACD]">{lines.length === 0 ? "Add products and they are totalled here." : "The total appears once every product has a quantity and a price. You can still send the order without prices."}</p>
+              `${lines.length} product${lines.length === 1 ? "" : "s"}`
             )}
-            {toConfirm > 0 ? (
-              <p className="mt-4 flex gap-2 rounded-xl bg-amber-300 px-3 py-2 text-xs font-semibold text-amber-950">
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-                {toConfirm} price{toConfirm === 1 ? "" : "s"} you wrote {toConfirm === 1 ? "is" : "are"} for Willsgrove to confirm.
-              </p>
-            ) : null}
-            <ul className="mt-4 space-y-2 border-t border-white/15 pt-4 text-sm">
-              {steps.map((s) => (
-                <li key={s.label} className={`flex items-center gap-2 ${s.done ? "text-[#C5DACD]" : "font-semibold"}`}>
-                  {s.done ? <Check className="h-4 w-4 text-[#9BE0B4]" aria-hidden /> : <CircleDashed className="h-4 w-4" aria-hidden />}
-                  {s.label}
-                  <span className="sr-only">{s.done ? " (done)" : " (still needed)"}</span>
-                </li>
-              ))}
-            </ul>
-            {problems.length > 0 ? (
-              <ul role="status" className="mt-3 space-y-1 text-xs text-[#FFE3A3]">
-                {problems.slice(0, 4).map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-                {problems.length > 4 ? <li>and {problems.length - 4} more</li> : null}
-              </ul>
-            ) : null}
-            <button type="button" disabled={busy !== null || !ready} onClick={() => setReviewing(true)} className="mt-5 hidden min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-white font-bold text-[#173D2E] transition hover:bg-[#E8F1EA] disabled:bg-white/25 disabled:text-white/80 lg:flex">
-              Review and submit
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-1 bg-white p-2 ring-1 ring-inset ring-[#E1E7E2] lg:rounded-b-3xl">
-            <button type="button" disabled={busy !== null} onClick={() => run("save")} className={small}>
-              {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Save className="h-4 w-4" aria-hidden />}
-              Save
-            </button>
-            <button type="button" disabled={busy !== null || lines.length === 0} onClick={previewPdf} className={small}>
-              <FileDown className="h-4 w-4" aria-hidden />
-              PDF
-            </button>
-            <button type="button" disabled={busy !== null || lines.length === 0} onClick={saveAsList} className={small}>
-              <BookmarkPlus className="h-4 w-4" aria-hidden />
-              Save as list
-            </button>
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => {
-                if (window.confirm("Delete this unfinished order? This cannot be undone.")) void run("delete");
-              }}
-              className={`${small} text-red-800 hover:bg-red-50`}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden />
-              Delete
-            </button>
-          </div>
-        </aside>
-      </div>
-
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-[#E1E7E2] bg-white px-4 py-3 shadow-[0_-4px_16px_rgba(23,61,46,0.08)] lg:hidden">
-        <p className="min-w-0 flex-1 text-sm text-[#5E6B63]">
-          {lines.length} product{lines.length === 1 ? "" : "s"}
-          {total !== null && lines.length > 0 ? <span className="block text-lg font-bold tabular-nums text-[#17251E]">{portalMoney(total, currency)}</span> : null}
-        </p>
-        <button type="button" disabled={busy !== null || !ready} onClick={() => setReviewing(true)} className="min-h-12 rounded-xl bg-[#173D2E] px-5 font-bold text-white disabled:opacity-40">
-          Review and submit
-        </button>
-      </div>
+            {toConfirm > 0 ? <span className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-xs font-semibold text-amber-950">{toConfirm} price{toConfirm === 1 ? "" : "s"} to confirm</span> : null}
+          </p>
+          <button type="button" disabled={busy !== null} onClick={() => run("save")} className={tool}>
+            {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Save className="h-4 w-4" aria-hidden />}
+            <span className="sr-only sm:not-sr-only">Save</span>
+          </button>
+          <button type="button" disabled={busy !== null || lines.length === 0} onClick={previewPdf} className={tool}>
+            <FileDown className="h-4 w-4" aria-hidden />
+            <span className="sr-only sm:not-sr-only">PDF</span>
+          </button>
+          <button type="button" disabled={busy !== null || lines.length === 0} onClick={saveAsList} className={tool} aria-label="Save as a list">
+            <BookmarkPlus className="h-4 w-4" aria-hidden />
+            <span className="hidden sm:inline">Save as list</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Delete this order"
+            disabled={busy !== null}
+            onClick={() => {
+              if (window.confirm("Delete this unfinished order? This cannot be undone.")) void run("delete");
+            }}
+            className={`${tool} text-red-800 hover:bg-red-50`}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden />
+          </button>
+          <button type="button" disabled={busy !== null || !ready} onClick={() => setReviewing(true)} className="h-10 w-full rounded-lg bg-[#173D2E] px-5 text-sm font-bold text-white hover:bg-[#1F4D3A] disabled:opacity-40 sm:w-auto">
+            Review and submit
+          </button>
+        </div>
+      </section>
 
       <Dialog open={reviewing} onOpenChange={(o) => (busy === null ? setReviewing(o) : null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-3xl sm:max-w-lg">
@@ -688,9 +642,10 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
             </div>
           </dl>
           <ul className="divide-y divide-[#E9EFEA]">
-            {lines.map((l) => (
-              <li key={l.productId} className="flex items-center gap-3 py-2 text-sm">
-                <ProductPicture name={l.name} size={36} />
+            {lines.map((l, i) => (
+              <li key={l.productId} className="flex items-center gap-2 py-1 text-sm">
+                <span className="w-6 shrink-0 text-right text-xs text-[#5E6B63]">{i + 1}</span>
+                <ProductPicture name={l.name} size={26} className="rounded-md" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold text-[#17251E]">{l.name}</span>
                   <span className="text-xs text-[#5E6B63]">

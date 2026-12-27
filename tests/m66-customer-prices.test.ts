@@ -20,7 +20,7 @@ describe("product pictures", () => {
 
 describe("progress a customer sees", () => {
   const at = new Date("2026-12-20T08:00:00Z");
-  const none = { fromPortal: true, receivedAt: at, acceptedAt: null, pickingStartedAt: null, pickedAt: null, invoicedAt: null, dispatchedAt: null, deliveredAt: null };
+  const none = { fromPortal: true, receivedAt: at, acceptedAt: null, invoicedAt: null, dispatchedAt: null, deliveredAt: null };
   it("counts a step before one that happened as passed, and leaves the picking steps out", () => {
     const steps = progressSteps(trackingFor({ ...none, status: "RECEIVED", acceptedAt: at, dispatchedAt: at }));
     expect(steps.map((s) => [s.key, s.done])).toEqual([["SUBMITTED", true], ["ACCEPTED", true], ["INVOICED", true], ["DISPATCHED", true], ["DELIVERED", false]]);
@@ -31,7 +31,7 @@ describe("progress a customer sees", () => {
 });
 
 describe("notifications by day", () => {
-  const notice = (id: string, eventAt: string): PortalNotice => ({ id, orderId: "o", reference: "ORD-1", kind: "ACCEPTED", title: "", tone: "good", eventAt, read: false, poReference: null, lines: 1, products: [] });
+  const notice = (id: string, eventAt: string): PortalNotice => ({ id, orderId: "o", reference: "ORD-1", kind: "ACCEPTED", title: "", tone: "good", eventAt, read: false, poReference: null, lines: 1, products: [], reason: null });
   it("uses Harare days", () => {
     // 22:30 UTC on the 26th is 00:30 on the 27th in Harare.
     const days = groupNoticesByDay([notice("a", "2026-12-26T22:30:00Z"), notice("b", "2026-12-26T10:00:00Z"), notice("c", "2026-12-20T10:00:00Z")], "2026-12-27");

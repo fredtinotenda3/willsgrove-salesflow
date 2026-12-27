@@ -534,7 +534,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
         {awaitingInvoiceLines.length > 0 && (
           <div className="mx-6 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
             <span>
-              {awaitingInvoiceLines.length} line{awaitingInvoiceLines.length === 1 ? " is" : "s are"} picked but not invoiced yet
+              {awaitingInvoiceLines.length} line{awaitingInvoiceLines.length === 1 ? " is" : "s are"} not invoiced yet
               ({awaitingInvoiceLines.map((line) => `#${line.lineNumber}: ${line.awaitingInvoiceQuantity}`).join(", ")}). Goods must be invoiced before they are dispatched.
             </span>
             <a href={`/invoice-reconciliation/uploads?orderId=${orderId}`} className="rounded-md bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700">

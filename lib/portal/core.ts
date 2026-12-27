@@ -30,14 +30,12 @@ export type TrackingFacts = {
   fromPortal: boolean;
   receivedAt: Date | null;
   acceptedAt: Date | null;
-  pickingStartedAt: Date | null;
-  pickedAt: Date | null;
   invoicedAt: Date | null;
   dispatchedAt: Date | null;
   deliveredAt: Date | null;
 };
 
-export type TrackingStepKey = "SUBMITTED" | "ACCEPTED" | "PICKING" | "AWAITING_INVOICE" | "INVOICED" | "DISPATCHED" | "DELIVERED";
+export type TrackingStepKey = "SUBMITTED" | "ACCEPTED" | "INVOICED" | "DISPATCHED" | "DELIVERED";
 
 export type Tracking = {
   current: string;
@@ -49,8 +47,6 @@ export type Tracking = {
 export const TRACKING_LABELS: Record<TrackingStepKey, string> = {
   SUBMITTED: "Submitted",
   ACCEPTED: "Accepted",
-  PICKING: "Being picked",
-  AWAITING_INVOICE: "Picked, awaiting invoice",
   INVOICED: "Invoiced",
   DISPATCHED: "Dispatched",
   DELIVERED: "Delivered",
@@ -61,8 +57,6 @@ export function trackingFor(f: TrackingFacts): Tracking {
   const steps: Tracking["steps"] = [
     { key: "SUBMITTED", label: f.fromPortal ? "Submitted" : "Received", at: f.receivedAt, done: f.receivedAt !== null },
     { key: "ACCEPTED", label: "Accepted", at: accepted, done: accepted !== null && f.status !== "AWAITING_ACCEPTANCE" && f.status !== "REJECTED" },
-    { key: "PICKING", label: TRACKING_LABELS.PICKING, at: f.pickingStartedAt, done: f.pickingStartedAt !== null },
-    { key: "AWAITING_INVOICE", label: TRACKING_LABELS.AWAITING_INVOICE, at: f.pickedAt, done: f.pickedAt !== null },
     { key: "INVOICED", label: TRACKING_LABELS.INVOICED, at: f.invoicedAt, done: f.invoicedAt !== null },
     { key: "DISPATCHED", label: TRACKING_LABELS.DISPATCHED, at: f.dispatchedAt, done: f.dispatchedAt !== null },
     { key: "DELIVERED", label: TRACKING_LABELS.DELIVERED, at: f.deliveredAt, done: f.deliveredAt !== null },

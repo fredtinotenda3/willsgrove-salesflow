@@ -32,14 +32,14 @@ export default async function InvoiceDifferencesPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Money", "Invoice reconciliation", "Ordered vs invoiced"]} />
+            <Trail parts={["Other pages", "Invoice reconciliation", "Ordered vs invoiced"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Ordered vs invoiced</h2>
           </div>
         </header>
         <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
           <PageHeader
             title="Differences to explain"
-            purpose="Order lines where the SAP invoice does not match what was picked, and no reason has been recorded yet. Open the order to record why. A difference is never assumed to be a stock shortage."
+            purpose="Order lines where the SAP invoice does not match what was ordered, and no reason has been recorded yet. Open the order to record why. A difference is never assumed to be a stock shortage."
           />
           {!data ? (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">This list could not be loaded. Try again.</p>
@@ -62,7 +62,7 @@ export default async function InvoiceDifferencesPage() {
                           <th className="px-4 py-2">Order</th>
                           <th className="px-3 py-2">Line</th>
                           <th className="px-3 py-2 text-right">Ordered</th>
-                          <th className="px-3 py-2 text-right">Picked</th>
+                          <th className="px-3 py-2 text-right">Supplied on paper</th>
                           <th className="px-3 py-2 text-right">Invoiced</th>
                           <th className="px-4 py-2">Status</th>
                         </tr>

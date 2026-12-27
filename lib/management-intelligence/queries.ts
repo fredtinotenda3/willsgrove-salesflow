@@ -2,7 +2,7 @@ import "server-only";
 import { getUnifiedLostSalesReport } from "@/lib/lost-sales/unified-queries";
 import { parseReportFilters } from "@/lib/reporting/filters";
 import {
-  MANAGEMENT_REPORT_CATALOGUE,
+  LISTED_REPORTS,
   getInvoiceClaimsExposureManagementReport,
   getLostSalesManagementReport,
   getOperationalSummaryReport,
@@ -139,7 +139,7 @@ export type AllIntelligence = {
 export async function getAllIntelligence(filters: ReportFilters = defaultManagementFilters(), thresholds?: IntelligenceThresholds): Promise<AllIntelligence> {
   const T = thresholds ?? (await getManagementThresholds());
   const unified = await loadUnified(filters);
-  const byReport = await Promise.all(MANAGEMENT_REPORT_CATALOGUE.map((r) => getReportIntelligence(r.id, filters, { period: "monthly", unified, thresholds: T })));
+  const byReport = await Promise.all(LISTED_REPORTS.map((r) => getReportIntelligence(r.id, filters, { period: "monthly", unified, thresholds: T })));
 
   const byTopic = new Map<string, AggregatedFinding>();
   for (const intel of byReport) {

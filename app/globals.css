@@ -197,3 +197,52 @@ main {
     transition: none;
   }
 }
+
+/*
+   Milestone 67 -- every table reads like a spreadsheet: one row height, small padding, gridlines. Written once here
+   (outside the layers, so it wins over each page's own padding classes) instead of in 160 tables. Left alone: cells
+   that hold a full-size input (p-0), lists that open inside a cell, the calendar, and documents made for printing
+   (data-roomy).
+*/
+@media screen {
+  main table:not([data-roomy], .rdp-month_grid) > :is(thead, tbody, tfoot) > tr {
+    height: 2.125rem;
+  }
+  main table:not([data-roomy], .rdp-month_grid) > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+    height: auto;
+    border: 1px solid #dde3dd;
+    font-size: 0.75rem;
+    line-height: 1.3;
+  }
+  main table:not([data-roomy], .rdp-month_grid) > :is(thead, tbody, tfoot) > tr > :is(th, td):not(.p-0, [colspan]) {
+    padding: 0.125rem 0.5rem;
+  }
+  main table:not([data-roomy], .rdp-month_grid) > thead > tr > th {
+    background-color: #eef2ee;
+    font-size: 0.6875rem;
+    letter-spacing: 0.01em;
+    color: #26352d;
+  }
+  main table:not([data-roomy], .rdp-month_grid) td:not(.p-0) :is(a, button):not([role="listbox"] *, [data-tall]) {
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+  }
+  main table:not([data-roomy], .rdp-month_grid) td > div :is(.h-7.w-7, .h-8.w-8, .h-9.w-9):not(button) {
+    width: 1.375rem;
+    height: 1.375rem;
+    font-size: 0.5625rem;
+  }
+}
+
+/* A notification or a "fix this" link opens the page at the exact place; it is marked so the eye finds it. */
+:target {
+  scroll-margin-top: 8rem;
+}
+tr:target > :is(th, td) {
+  background-color: #fef3c7 !important;
+  box-shadow: inset 0 2px 0 #f59e0b, inset 0 -2px 0 #f59e0b;
+}
+section:target {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}

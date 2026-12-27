@@ -59,7 +59,7 @@ export default async function RoutesCostsPage({ searchParams }: { searchParams: 
       <main className="min-h-screen md:pl-65">
         <header className="sticky top-0 z-30 flex h-19 items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Insights", "Routes and costs"]} />
+            <Trail parts={["Other pages", "Routes and costs"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Routes &amp; costs</h2>
           </div>
         </header>

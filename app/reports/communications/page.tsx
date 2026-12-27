@@ -66,7 +66,7 @@ export default async function CommunicationsReportPage({ searchParams }: RoutePa
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Insights", "Reports", "Communications"]} />
+            <Trail parts={["Results", "Reports", "Communications"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Communications &amp; Exception Monitoring</h2>
           </div>
         </header>

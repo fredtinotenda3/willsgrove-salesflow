@@ -13,20 +13,20 @@ describe("M47 pricing in one place", () => {
       expect(src).toContain(`<SectionTabs tabs={PRICING_TABS} current="${t.href}"`);
     }
   });
-  it("keeps only Prices and Price lists in the sidebar; the tabbed pages light Price lists", () => {
+  it("keeps only Prices in the sidebar; the other pricing pages are its tabs", () => {
     const hrefs = NAV_SECTIONS.flatMap((s) => s.items.map((i) => i.href));
     expect(hrefs).toContain("/prices");
-    expect(hrefs).toContain("/price-lists");
+    expect(hrefs).not.toContain("/price-lists");
     expect(hrefs).not.toContain("/price-lists/customers");
     expect(hrefs).not.toContain("/price-lists/import");
-    expect(activeHref("/price-lists/import")).toBe("/price-lists");
+    expect(activeHref("/price-lists/import")).toBe("/more");
   });
 });
 
 describe("M47 wording", () => {
   it("names the new-order page as the sidebar does", () => {
     const src = readFileSync(join(app, "orders", "new", "page.tsx"), "utf8");
-    expect(src).toContain('<Trail parts={["Sell", "Orders", "New order"]} />');
+    expect(src).toContain('<Trail parts={["Receive", "Orders", "New order"]} />');
     expect(src).not.toContain("Receive New Order");
   });
   it("labels each claim exposure by its basis", () => {
@@ -35,9 +35,8 @@ describe("M47 wording", () => {
     expect(src).toContain("Approved (not yet credited)");
     expect(src).toContain("Credited in SAP (actual)");
   });
-  it("gives picking controls a 44px touch target on coarse pointers", () => {
-    const src = readFileSync(join(app, "fulfilment", "[id]", "picking-panel.tsx"), "utf8");
-    expect(src).toMatch(/const XL_INPUT = "h-8 pointer-coarse:h-11/);
-    expect((src.match(/pointer-coarse:min-h-11/g) ?? []).length).toBeGreaterThanOrEqual(5);
+  it("M67: has no picking screen or picking API left", () => {
+    expect(existsSync(join(app, "fulfilment", "[id]", "picking-panel.tsx"))).toBe(false);
+    expect(existsSync(join(app, "api", "orders", "[id]", "picking"))).toBe(false);
   });
 });

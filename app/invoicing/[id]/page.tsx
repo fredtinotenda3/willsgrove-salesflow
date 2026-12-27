@@ -49,7 +49,7 @@ export default async function CompareOrderPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Fulfil", "To compare", order.reference]} />
+            <Trail parts={["Invoice and compare", "To compare", order.reference]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Compare {order.reference} with its SAP invoice</h2>
           </div>
         </header>

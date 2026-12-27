@@ -41,7 +41,7 @@ describe.skipIf(!RUN)("M66 customer-written prices on the database", () => {
     const orders = (await prisma.customerOrder.findMany({ where: { customerId: { in: customers } }, select: { id: true } })).map((o) => o.id);
     const products = [ids.listed, ids.unlisted, ids.boxed];
     await prisma.portalDraft.deleteMany({ where: { customerId: { in: customers } } });
-    await prisma.notification.deleteMany({ where: { link: { in: orders.map((id) => `/orders/${id}`) } } });
+    await prisma.notification.deleteMany({ where: { OR: orders.map((id) => ({ link: { startsWith: `/orders/${id}` } })) } });
     await prisma.auditEvent.deleteMany({ where: { OR: [{ entityId: { in: orders } }, { actorId: { in: [ids.admin, ids.sales] } }] } });
     await prisma.orderStatusHistory.deleteMany({ where: { orderId: { in: orders } } });
     await prisma.orderLine.deleteMany({ where: { orderId: { in: orders } } });
@@ -87,7 +87,7 @@ describe.skipIf(!RUN)("M66 customer-written prices on the database", () => {
     expect(b).toMatchObject({ written: "5.0000", ours: null, canSave: true });
     expect(c).toMatchObject({ canSave: false, unit: "BOX", productUnit: "KG" });
     expect(await acceptPortalOrder(id, sales())).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/3 price/) });
-    expect((await prisma.notification.findFirst({ where: { link: `/orders/${id}`, userId: ids.sales } }))!.message).toMatch(/3 price\(s\) written by the customer/);
+    expect((await prisma.notification.findFirst({ where: { link: `/orders/${id}#customer-prices`, userId: ids.sales } }))!.message).toMatch(/3 price\(s\) written by the customer/);
 
     // Another price agreed, saved for this customer only.
     expect(await confirmCustomerPrice(id, a!.lineId, { price: "1.90", save: "CUSTOMER" }, sales())).toMatchObject({ ok: true });

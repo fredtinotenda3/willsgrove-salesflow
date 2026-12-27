@@ -74,7 +74,7 @@ export async function syncPortalNotifications(p: PortalPrincipal, opts: { force?
   return r.count;
 }
 
-export type PortalNotice = { id: string; orderId: string; reference: string; kind: PortalNotificationKind; title: string; tone: "good" | "info" | "bad"; eventAt: string; read: boolean; poReference: string | null; lines: number; products: string[] };
+export type PortalNotice = { id: string; orderId: string; reference: string; kind: PortalNotificationKind; title: string; tone: "good" | "info" | "bad"; eventAt: string; read: boolean; poReference: string | null; lines: number; products: string[]; /** M67: why an order was not accepted, for the correction link. */ reason: string | null };
 
 export async function unreadNoticeCount(p: PortalPrincipal): Promise<number> {
   await syncPortalNotifications(p);
@@ -87,9 +87,9 @@ export async function listNotices(p: PortalPrincipal, take = 50): Promise<Portal
     where: { accountId: p.accountId },
     orderBy: [{ eventAt: "desc" }, { createdAt: "desc" }],
     take: Math.min(Math.max(1, take), 200),
-    select: { id: true, orderId: true, kind: true, eventAt: true, readAt: true, order: { select: { reference: true, customerPoReference: true, _count: { select: { lines: true } }, lines: { orderBy: { lineNumber: "asc" }, take: 4, select: { originalProductDescription: true, product: { select: { itemName: true } } } } } } },
+    select: { id: true, orderId: true, kind: true, eventAt: true, readAt: true, order: { select: { reference: true, customerPoReference: true, statusHistory: { where: { toStatus: "REJECTED" }, orderBy: { createdAt: "desc" }, take: 1, select: { notes: true } }, _count: { select: { lines: true } }, lines: { orderBy: { lineNumber: "asc" }, take: 4, select: { originalProductDescription: true, product: { select: { itemName: true } } } } } } },
   });
-  return rows.map((r) => ({ id: r.id, orderId: r.orderId, reference: r.order.reference, kind: r.kind, ...NOTICE_TEXT[r.kind], eventAt: r.eventAt.toISOString(), read: r.readAt !== null, poReference: r.order.customerPoReference, lines: r.order._count.lines, products: r.order.lines.map((l) => l.product?.itemName ?? l.originalProductDescription) }));
+  return rows.map((r) => ({ id: r.id, orderId: r.orderId, reference: r.order.reference, kind: r.kind, ...NOTICE_TEXT[r.kind], eventAt: r.eventAt.toISOString(), read: r.readAt !== null, poReference: r.order.customerPoReference, lines: r.order._count.lines, products: r.order.lines.map((l) => l.product?.itemName ?? l.originalProductDescription), reason: r.kind === "REJECTED" ? (r.order.statusHistory[0]?.notes?.replace(/^Not accepted: /, "") ?? null) : null }));
 }
 
 /** Marks this login's notices read: all of them, or the ones given (ids of other logins are ignored). */

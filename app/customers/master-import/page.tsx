@@ -243,7 +243,7 @@ export default function CustomerMasterImportPage() {
       <main className="min-w-0 flex-1 md:ml-[260px]">
         <header className="flex h-[76px] items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <Trail parts={["Admin", "Customer master import"]} />
+            <Trail parts={["Other pages", "Customer master import"]} />
             <h1 className="mt-1 text-lg font-semibold">Customer master import</h1>
           </div>
         </header>

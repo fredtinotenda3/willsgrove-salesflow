@@ -11,7 +11,7 @@ const LOOK: Record<PortalNotice["kind"], { icon: LucideIcon; badge: string; titl
   INVOICED: { icon: ReceiptText, badge: "bg-sky-100 text-sky-900", title: "Invoice ready" },
   DISPATCHED: { icon: Truck, badge: "bg-amber-100 text-amber-950", title: "On its way to you" },
   DELIVERED: { icon: PackageCheck, badge: "bg-[#173D2E] text-white", title: "Delivered" },
-  REJECTED: { icon: XCircle, badge: "bg-red-100 text-red-900", title: "Not accepted" },
+  REJECTED: { icon: XCircle, badge: "bg-red-100 text-red-900", title: "Please correct this order" },
   CANCELLED: { icon: XCircle, badge: "bg-red-100 text-red-900", title: "Cancelled" },
 };
 
@@ -21,7 +21,7 @@ export function NoticeCard({ notice, time }: { notice: PortalNotice; time: strin
   const look = LOOK[notice.kind];
   const Icon = look.icon;
   return (
-    <Link href={`/portal/orders/${notice.orderId}`} className={`group flex items-center gap-4 rounded-2xl border bg-white p-4 transition hover:border-[#1F7A4D]/50 hover:shadow-md ${fresh ? "border-[#1F7A4D]/40" : "border-[#E1E7E2]"}`}>
+    <Link href={`/portal/orders/${notice.orderId}${notice.kind === "REJECTED" ? "#correct" : ""}`} className={`group flex items-center gap-4 rounded-2xl border bg-white p-4 transition hover:border-[#1F7A4D]/50 hover:shadow-md ${fresh ? "border-[#1F7A4D]/40" : "border-[#E1E7E2]"}`}>
       <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${look.badge}`}>
         <Icon className="h-6 w-6" aria-hidden />
       </span>
@@ -33,6 +33,7 @@ export function NoticeCard({ notice, time }: { notice: PortalNotice; time: strin
         <span className="mt-0.5 block text-sm text-[#5E6B63]">
           {notice.poReference ? `Your PO ${notice.poReference}` : notice.reference} · {notice.lines} product{notice.lines === 1 ? "" : "s"}
         </span>
+        {notice.reason ? <span className="mt-1 block text-sm font-semibold text-red-800">{notice.reason} <span className="underline underline-offset-2">Open it to correct</span></span> : null}
       </span>
       <span className="hidden -space-x-2 sm:flex">
         {notice.products.map((p, i) => (

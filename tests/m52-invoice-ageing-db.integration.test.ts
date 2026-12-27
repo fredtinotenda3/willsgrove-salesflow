@@ -68,7 +68,7 @@ describe.skipIf(!RUN)("M52 invoice ageing on the database", () => {
   };
   const notes = async (userId: string, key: string) => {
     const { prisma } = await import("@/lib/prisma");
-    return prisma.notification.findMany({ where: { userId, type: "INVOICE_AGEING", link: `/orders/${orders[key]!.id}` }, orderBy: { createdAt: "asc" }, select: { title: true, message: true } });
+    return prisma.notification.findMany({ where: { userId, type: "INVOICE_AGEING", link: { startsWith: `/orders/${orders[key]!.id}` } }, orderBy: { createdAt: "asc" }, select: { title: true, message: true } });
   };
 
   beforeAll(async () => {

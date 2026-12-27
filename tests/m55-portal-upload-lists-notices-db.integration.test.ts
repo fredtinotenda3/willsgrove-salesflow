@@ -95,7 +95,7 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
     const drafts = await prisma.portalDraft.findMany({ where: { customerId: { in: [ids.custA, ids.custB] } }, select: { sourceDocumentId: true } });
     const docIds = drafts.map((d) => d.sourceDocumentId).filter((x): x is string => Boolean(x));
     await prisma.portalDraft.deleteMany({ where: { customerId: { in: [ids.custA, ids.custB] } } });
-    await prisma.notification.deleteMany({ where: { link: { in: orders.map((id) => `/orders/${id}`) } } });
+    await prisma.notification.deleteMany({ where: { OR: orders.map((id) => ({ link: { startsWith: `/orders/${id}` } })) } });
     await prisma.auditEvent.deleteMany({ where: { OR: [{ entityId: { in: [...orders, ...docIds, accounts.a, accounts.b] } }, { actorId: ids.admin }] } });
     await prisma.extractionRun.deleteMany({ where: { documentId: { in: docIds } } });
     await prisma.orderDocument.deleteMany({ where: { id: { in: docIds } } });

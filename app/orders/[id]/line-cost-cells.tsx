@@ -11,7 +11,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { XL } from "@/app/components/excel-table";
+import { XL } from "@/app/components/xl";
 import { totalCost, unitCostFromTotal } from "@/lib/costs/line-cost-math";
 
 const DECIMAL = /^\d{1,14}(\.\d{1,4})?$/;
@@ -86,7 +86,7 @@ export function LineCostCells({ orderId, lineId, lineNumber, quantity, currency,
           onBlur={() => unitDraft !== null && void save(unitDraft)}
           onKeyDown={enterToSave(() => unitDraft ?? saved)}
         />
-        {source === "ENTERED" && unitDraft === null && <span className="block pb-0.5 text-[9px] leading-none text-amber-600">typed</span>}
+        {source === "ENTERED" && unitDraft === null && <span className="sr-only text-[9px] leading-none text-amber-600">typed</span>}
       </td>
       <td className={`${XL.td} p-0`}>
         <div className="flex items-center">

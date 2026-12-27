@@ -11,18 +11,19 @@ import { recordProductAlias } from "@/lib/matching/aliases";
 type Actor = { id: string; role: string };
 type Result = { ok: true } | { ok: false; status: number; message: string };
 
-async function decide(orderId: string, actor: Actor, accept: boolean, reason: string | null, salespersonIdIn: string | null = null): Promise<Result> {
+async function decide(orderId: string, actor: Actor, accept: boolean, reason: string | null, salespersonIdIn: string | null = null, returnedLines: number[] = []): Promise<Result> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "CustomerOrder" WHERE "id" = ${orderId} FOR UPDATE`;
     const order = await tx.customerOrder.findUnique({
       where: { id: orderId },
       select: {
         status: true, reference: true, portalAccountId: true, customerId: true, salespersonId: true, isDemo: true,
-        lines: { select: { originalProductDescription: true, productId: true, customerUnitPrice: true, approvedUnitPrice: true, priceCheck: true, product: { select: { itemName: true } } } },
+        lines: { select: { lineNumber: true, originalProductDescription: true, productId: true, customerUnitPrice: true, approvedUnitPrice: true, priceCheck: true, product: { select: { itemName: true } } } },
       },
     });
     if (!order) return { ok: false as const, status: 404, message: "Order not found." };
     if (order.status !== "AWAITING_ACCEPTANCE") return { ok: false as const, status: 409, message: "This order is not waiting for acceptance (someone may have decided it already). Reload the page." };
+    if (returnedLines.some((n) => !order.lines.some((l) => l.lineNumber === n))) return { ok: false as const, status: 400, message: "One of the ticked lines is not on this order. Reload the page." };
     let salespersonId: string | null = null;
     if (accept) {
       // M56: the same rules as creating a staff order -- every line priced, and a salesperson.
@@ -41,7 +42,7 @@ async function decide(orderId: string, actor: Actor, accept: boolean, reason: st
     const now = new Date();
     await tx.customerOrder.update({
       where: { id: orderId },
-      data: accept ? { status: "RECEIVED", acceptedById: actor.id, acceptedAt: now, ...(salespersonId ? { salespersonId } : {}) } : { status: "REJECTED" },
+      data: accept ? { status: "RECEIVED", acceptedById: actor.id, acceptedAt: now, ...(salespersonId ? { salespersonId } : {}) } : { status: "REJECTED", returnedLineNumbers: [...new Set(returnedLines)].sort((a, b) => a - b) },
     });
     if (accept) {
       // M56 learning: once staff have checked and accepted the order, the customer's own wording for each line is
@@ -64,7 +65,7 @@ async function decide(orderId: string, actor: Actor, accept: boolean, reason: st
       },
     });
     await tx.auditEvent.create({
-      data: { actorId: actor.id, action: accept ? "PORTAL_ORDER_ACCEPTED" : "PORTAL_ORDER_REJECTED", entityType: "CustomerOrder", entityId: orderId, beforeData: { status: "AWAITING_ACCEPTANCE" }, afterData: { status: accept ? "RECEIVED" : "REJECTED", reason, reference: order.reference, portalAccountId: order.portalAccountId, ...(salespersonId ? { salespersonId, salespersonChosenAtAcceptance: true } : {}) } },
+      data: { actorId: actor.id, action: accept ? "PORTAL_ORDER_ACCEPTED" : "PORTAL_ORDER_REJECTED", entityType: "CustomerOrder", entityId: orderId, beforeData: { status: "AWAITING_ACCEPTANCE" }, afterData: { status: accept ? "RECEIVED" : "REJECTED", reason, returnedLines, reference: order.reference, portalAccountId: order.portalAccountId, ...(salespersonId ? { salespersonId, salespersonChosenAtAcceptance: true } : {}) } },
     });
     return { ok: true as const };
   });
@@ -75,10 +76,10 @@ export function acceptPortalOrder(orderId: string, actor: Actor, opts: { salespe
 }
 
 /** The reason is shown to the customer in the portal, so it must be written for them. */
-export async function rejectPortalOrder(orderId: string, reasonRaw: string, actor: Actor): Promise<Result> {
+export async function rejectPortalOrder(orderId: string, reasonRaw: string, actor: Actor, returnedLines: number[] = []): Promise<Result> {
   const reason = (reasonRaw ?? "").trim();
   if (reason.length < 10 || reason.length > 500) return { ok: false, status: 400, message: "Write a reason for the customer (10 to 500 characters)." };
-  return decide(orderId, actor, false, reason);
+  return decide(orderId, actor, false, reason, null, returnedLines);
 }
 
 /** What the staff order page shows while a portal order waits: who sent it and when delivery is wanted. */
@@ -94,12 +95,14 @@ export type PortalAcceptanceInfo = {
   unpricedLines: number;
   /** M66: prices the customer wrote, waiting to be confirmed. */
   toConfirm: PriceCheckLine[];
+  /** M67: the order's lines, to tick the ones the customer must correct. */
+  lines: { lineNumber: number; product: string }[];
 };
 
 export async function portalOrderForAcceptance(orderId: string): Promise<PortalAcceptanceInfo | null> {
   const o = await prisma.customerOrder.findUnique({
     where: { id: orderId },
-    select: { status: true, createdAt: true, requestedDeliveryDate: true, salespersonId: true, portalAccount: { select: { name: true, email: true } }, lines: { select: { customerUnitPrice: true, approvedUnitPrice: true } } },
+    select: { status: true, createdAt: true, requestedDeliveryDate: true, salespersonId: true, portalAccount: { select: { name: true, email: true } }, lines: { orderBy: { lineNumber: "asc" }, select: { lineNumber: true, originalProductDescription: true, customerUnitPrice: true, approvedUnitPrice: true, product: { select: { itemName: true } } } } },
   });
   if (!o || o.status !== "AWAITING_ACCEPTANCE" || !o.portalAccount) return null;
   return {
@@ -113,5 +116,6 @@ export async function portalOrderForAcceptance(orderId: string): Promise<PortalA
       : [],
     unpricedLines: o.lines.filter((l) => l.customerUnitPrice === null && l.approvedUnitPrice === null).length,
     toConfirm: await linesToConfirm(orderId),
+    lines: o.lines.map((l) => ({ lineNumber: l.lineNumber, product: l.product?.itemName ?? l.originalProductDescription })),
   };
 }

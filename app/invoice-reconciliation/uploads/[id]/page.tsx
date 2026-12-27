@@ -32,7 +32,7 @@ export default async function InvoiceDocumentPage({ params }: { params: Promise<
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Money", "Invoice reconciliation", "Uploaded SAP invoices", doc.originalFileName]} />
+            <Trail parts={["Invoice and compare", "Invoice reconciliation", "Uploaded SAP invoices", doc.originalFileName]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{closed ? "Uploaded SAP invoice" : "Verify SAP invoice"}</h2>
           </div>
         </header>

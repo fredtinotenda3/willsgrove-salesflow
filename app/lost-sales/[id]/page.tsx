@@ -63,7 +63,7 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Money", "Lost sales", demand.orderReference]} />
+            <Trail parts={["Results", "Lost sales", demand.orderReference]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{demand.productDescriptionSnapshot}</h2>
           </div>
           <Link
@@ -129,7 +129,7 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
 
           {demand.status === "SUPERSEDED" && (
             <section className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-4 text-xs text-slate-600">
-              This record was superseded by a later picking correction on the same order line and is now
+              This record was superseded by a later correction on the same order line and is now
               read-only history.
               {demand.supersededByDemandRef && (
                 <>

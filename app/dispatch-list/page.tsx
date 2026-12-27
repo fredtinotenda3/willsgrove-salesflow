@@ -37,7 +37,7 @@ export default async function DispatchListPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Fulfil", "Ready to dispatch"]} />
+            <Trail parts={["Deliver", "Ready to dispatch"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Ready to dispatch</h2>
           </div>
           <Link href="/trips/plan" className="inline-flex items-center gap-1.5 rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white hover:brightness-110">

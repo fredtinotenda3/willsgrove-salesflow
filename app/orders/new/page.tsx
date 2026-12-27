@@ -809,7 +809,7 @@ export default function NewOrderPage() {
 
         if (followUp) {
           if (original.customerPoReference) setCustomerPoReference(original.customerPoReference);
-          setInternalNotes(`Additional items for order ${original.reference} (added after picking started).`);
+          setInternalNotes(`Additional items for order ${original.reference} (added after it was compared with its invoice).`);
           setRepeatBannerText(`Follow-up to order ${original.reference} -- add only the extra items the customer asked for, then submit.`);
           return;
         }
@@ -1448,7 +1448,7 @@ export default function NewOrderPage() {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Sell", "Orders", "New order"]} />
+            <Trail parts={["Receive", "Orders", "New order"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">New order</h2>
           </div>
           <div className="flex items-center gap-5">

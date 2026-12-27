@@ -81,7 +81,7 @@ export default async function InvoiceAgeingPage({ searchParams }: { searchParams
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Money", "Invoice reconciliation", "Invoice ageing"]} />
+            <Trail parts={["Other pages", "Invoice reconciliation", "Invoice ageing"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Invoice ageing</h2>
           </div>
         </header>

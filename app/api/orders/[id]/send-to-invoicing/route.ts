@@ -5,13 +5,15 @@ import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { hasPricePermission } from "@/lib/pricing/access";
 import { loadPriceActor } from "@/lib/pricing/guard";
-import { sendToInvoicing } from "@/lib/invoice-first/send";
+import { invoicingPreview, sendToInvoicing } from "@/lib/invoice-first/send";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 const schema = z.object({
   /** Add the Unit Cost column to the handover. Default: no -- the handover is printed for the invoicing team. */
   includeCost: z.boolean().optional(),
+  /** M67: the total of the file the person agreed to, before VAT. */
+  agreedTotal: z.string().regex(/^\d{1,14}\.\d{2}$/),
 });
 
 /**
@@ -19,6 +21,22 @@ const schema = z.object({
  * handover, the order unchanged). Any signed-in staff user, like starting picking was. The response carries the
  * handover download link; the page opens it with the Warehouse Assembly Form for printing.
  */
+/** GET: M67 -- the file as it would be sent now, with its total, to be agreed first. */
+export async function GET(_request: NextRequest, context: RouteContext) {
+  const auth = await requireUserOrResponse();
+  if (!auth.ok) return auth.response;
+  const { id } = await context.params;
+  if (!isValidId(id)) return Response.json({ success: false, message: "Invalid order id." }, { status: 400 });
+  try {
+    const r = await invoicingPreview(id);
+    if (!r.ok) return Response.json({ success: false, message: r.message }, { status: r.status });
+    return Response.json({ success: true, preview: r.preview }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("Invoicing preview failed:", error);
+    return Response.json({ success: false, message: "Unable to prepare the invoicing file." }, { status: 500 });
+  }
+}
+
 export async function POST(request: NextRequest, context: RouteContext) {
   const csrf = verifyCsrfOrigin(request);
   if (!csrf.ok) return Response.json({ success: false, message: csrf.message }, { status: 403 });
@@ -30,7 +48,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const body = await readJsonObject(request);
   if (!body.ok) return Response.json({ success: false, message: body.message }, { status: 400 });
   const parsed = schema.safeParse(body.body);
-  if (!parsed.success) return Response.json({ success: false, message: "Invalid request." }, { status: 400 });
+  if (!parsed.success) return Response.json({ success: false, message: "Agree the total of the file first." }, { status: 400 });
 
   let includeCost = false;
   if (parsed.data.includeCost === true) {
@@ -42,10 +60,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const result = await sendToInvoicing(id, { id: auth.user.id }, { includeCost });
+    const result = await sendToInvoicing(id, { id: auth.user.id, name: auth.user.name }, { includeCost, agreedTotal: parsed.data.agreedTotal });
     if (!result.ok) return Response.json({ success: false, message: result.message }, { status: result.status });
     return Response.json(
-      { success: true, alreadySent: result.alreadySent, handover: result.handover, handoverError: result.handoverError, assemblyFormUrl: `/orders/${id}/assembly-form` },
+      { success: true, alreadySent: result.alreadySent, handover: result.handover, handoverError: result.handoverError, emailedTo: result.emailedTo, emailError: result.emailError, assemblyFormUrl: `/orders/${id}/assembly-form` },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {

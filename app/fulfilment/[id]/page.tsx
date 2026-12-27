@@ -13,29 +13,16 @@ import {
 } from "@/lib/order-display";
 import { INVOICE_RECONCILIATION_STATUS_LABELS, INVOICE_RECONCILIATION_STATUS_STYLES } from "@/lib/invoice-reconciliation/display";
 import { UNFULFILLED_DEMAND_STATUS_LABELS, UNFULFILLED_DEMAND_STATUS_STYLES } from "@/lib/lost-sales/display";
-import { ArrowLeft, ArrowUpRight, ExternalLink, Ban, Receipt, PackageCheck, TrendingDown } from "lucide-react";
-import PickingPanel from "./picking-panel";
+import { ArrowLeft, ArrowUpRight, ExternalLink, Receipt, PackageCheck, TrendingDown } from "lucide-react";
 import { Scale } from "lucide-react";
 import DispatchPanel from "./dispatch-panel";
 
-/**
- * Milestone 3B (SAP Invoice Handover Specification -- warehouse
- * picking). The picking "workstation" for one order: start/record/
- * complete/authorize, all in PickingPanel (the one client-rendered
- * island here, same split as app/orders/[id]/page.tsx + HandoverPanel).
- * This page deliberately does NOT duplicate the full order detail page's
- * content (pricing, documents, status history, the handover panel
- * itself) -- it links to /orders/[id] for that instead, and stays
- * focused on the one job its name implies.
- *
- * Reads the session and a live order record directly, same reason as
- * every other order-scoped page in this project.
- */
+/** Dispatch and delivery of one order. M67: picking is gone; an order is compared with its SAP invoice instead. */
 export const instant = false;
 
 type RouteParams = { params: Promise<{ id: string }> };
 
-const NOT_PICKABLE_STATUSES = new Set(["DRAFT", "CANCELLED", "REJECTED"]);
+const NOT_DISPATCHABLE_STATUSES = new Set(["DRAFT", "CANCELLED", "REJECTED"]);
 
 export default async function FulfilmentOrderPage({ params }: RouteParams) {
   const user = await getCurrentUser();
@@ -57,11 +44,7 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
   // Final completion phase, section 7: derived label, not the raw
   // status -- see lib/order-display.ts's getEffectiveOrderStatus.
   const { label: statusLabel, style: statusStyle } = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed, sentToInvoicing: order.sentToInvoicing, compared: order.compared });
-  // M57: an order still waiting to be sent, or sent to invoicing, is never picked here -- the invoice comparison replaced it.
-  // M58: picking is retired. Only an order already picked (and waiting at Ready to Invoice) still shows its picking record.
-  const invoiceFirst = order.sentToInvoicing || order.status !== "READY_TO_INVOICE";
-  const canAuthorize = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
-  const notPickable = NOT_PICKABLE_STATUSES.has(order.status);
+  const notDispatchable = NOT_DISPATCHABLE_STATUSES.has(order.status);
 
   // Part 3: same lifecycle indicator + real related-record links as the
   // order detail page, reusing the same getOrderById data -- never a
@@ -101,7 +84,7 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
           </Link>
         </header>
 
-        <div className="space-y-6 p-8">
+        <div className="space-y-3 p-4 lg:p-6">
           <section className="flex items-start justify-between">
             <div>
               <div className="flex items-center gap-3">
@@ -187,64 +170,19 @@ export default async function FulfilmentOrderPage({ params }: RouteParams) {
             </section>
           )}
 
-          {invoiceFirst && !notPickable ? (
-            <section className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[#D9E2D3] bg-[#F7FAF4] p-5">
-              <div className="flex items-start gap-3">
-                <Scale size={18} className="mt-0.5 shrink-0 text-[#173D2E]" aria-hidden />
-                <div>
-                  <p className="text-sm font-semibold text-[#17251E]">No picking in SalesFlow for this order</p>
-                  <p className="mt-1 text-xs text-[#5E6B63]">
-                    {!order.sentToInvoicing
-                      ? "Send it to invoicing from the order page: that prints the warehouse form and the SAP handover together."
-                      : order.compared
-                        ? "Compared with its SAP invoice: dispatch below (on a trip), or mark it delivered without a trip from the order page or Ready to dispatch."
-                        : "The warehouse records what it had on the paper form; the order is compared with its SAP invoice before anything leaves."}
-                  </p>
-                </div>
-              </div>
-              <Link href={order.sentToInvoicing && !order.compared ? `/invoicing/${order.id}` : `/orders/${order.id}`} className="rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white hover:brightness-110">
-                {order.sentToInvoicing && !order.compared ? "Open the comparison" : "Open the order"}
+          {!notDispatchable && !order.compared && order.dispatchStatuses.length === 0 ? (
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D9E2D3] bg-[#F7FAF4] px-4 py-2">
+              <p className="flex items-center gap-2 text-sm text-[#17251E]">
+                <Scale size={16} className="shrink-0 text-[#173D2E]" aria-hidden />
+                {order.sentToInvoicing || order.status === "READY_TO_INVOICE" ? "Compare this order with its SAP invoice before it leaves." : "Send this order to invoicing first."}
+              </p>
+              <Link href={order.sentToInvoicing || order.status === "READY_TO_INVOICE" ? `/invoicing/${order.id}` : `/orders/${order.id}#next-step`} className="rounded-lg bg-[#173D2E] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110">
+                {order.sentToInvoicing || order.status === "READY_TO_INVOICE" ? "Open the comparison" : "Open the order"}
               </Link>
             </section>
-          ) : notPickable ? (
-            <section className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-6">
-              <Ban size={18} className="mt-0.5 shrink-0 text-gray-500" />
-              <div>
-                <p className="text-sm font-semibold text-gray-700">This order isn&apos;t eligible for picking</p>
-                <p className="mt-1 text-xs text-gray-500">
-                  Its status is &quot;{statusLabel}&quot;. Only an order that isn&apos;t a draft, cancelled, or
-                  rejected can be picked.
-                </p>
-              </div>
-            </section>
-          ) : (
-            <PickingPanel
-              orderId={order.id}
-              canAuthorize={canAuthorize}
-              // Final completion phase, section 6: lets the panel disable
-              // + explain "Start a new picking session" once this order has
-              // a dispatch that's already departed or delivered -- the
-              // same condition lib/picking/start-picking.ts enforces
-              // server-side, so the button being disabled here is purely
-              // an explanation, never the only thing standing in the way.
-              dispatchHasDepartedOrDelivered={order.dispatchStatuses.some(
-                (status) => status === "DEPARTED" || status === "DELIVERED"
-              )}
-              lines={order.lines.map((line) => ({
-                id: line.id,
-                lineNumber: line.lineNumber,
-                originalProductDescription: line.originalProductDescription,
-                requestedQuantity: line.requestedQuantity,
-                requestedUnitCode: line.requestedUnitCode,
-              }))}
-            />
-          )}
+          ) : null}
 
-          {/* Milestone 10 (Communication Channels & Fulfilment). Dispatch
-              and delivery -- shown regardless of pickability, since an
-              order's dispatch history stays relevant even once picking
-              itself is done; the panel's own empty state covers "nothing
-              outstanding yet." */}
+          {/* Milestone 10: dispatch and delivery. The panel's own empty state covers "nothing outstanding yet." */}
           <DispatchPanel
             orderId={order.id}
             locked={order.completed || (order.dispatchStatuses.length > 0 && order.dispatchStatuses.every((status) => status === "DELIVERED" || status === "CANCELLED") && order.dispatchStatuses.some((status) => status === "DELIVERED"))}

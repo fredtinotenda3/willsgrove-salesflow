@@ -87,7 +87,7 @@ export default async function ApprovalsPage({ searchParams }: RouteParams) {
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Today", "Approvals"]} />
+            <Trail parts={["Other pages", "Approvals"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Approvals</h2>
           </div>
           {canDecideAnything && (

@@ -288,7 +288,7 @@ export async function runAgeingCheck(trigger: RunTrigger, asOf: Date = new Date(
                 r.waitedMs,
                 new Date(r.clockStartedAt)
               );
-              notifications.push({ userId, type: "INVOICE_AGEING", ...text, link: `/orders/${r.orderId}` });
+              notifications.push({ userId, type: "INVOICE_AGEING", ...text, link: `/orders/${r.orderId}#next-step` });
             }
           }
           for (const r of list) recipients.set(r.orderId, (recipients.get(r.orderId) ?? 0) + 1);

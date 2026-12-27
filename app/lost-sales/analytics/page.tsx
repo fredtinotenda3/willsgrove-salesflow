@@ -222,7 +222,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Money", "Lost sales", "Analytics"]} />
+            <Trail parts={["Results", "Lost sales", "Analytics"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Lost Sales Analytics</h2>
           </div>
         </header>

@@ -166,7 +166,7 @@ export default function ProductsPage() {
       <main className="min-w-0 flex-1 md:ml-65">
         <header className="flex h-19 items-center justify-between border-b border-[#E8ECE7] bg-white px-5 md:px-9">
           <div>
-            <Trail parts={["Fulfil", "Products"]} />
+            <Trail parts={["Set up", "Products"]} />
             <h1 className="mt-1 text-lg font-semibold">Products</h1>
           </div>
         </header>

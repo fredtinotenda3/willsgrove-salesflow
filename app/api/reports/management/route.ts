@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireManagementReportAccess } from "@/lib/reporting/access";
-import { MANAGEMENT_REPORT_CATALOGUE } from "@/lib/reporting/management-reports";
+import { LISTED_REPORTS } from "@/lib/reporting/management-reports";
 
 /**
  * Milestone 11, spec section 9. GET lists the 9 named management
@@ -15,5 +15,5 @@ export async function GET() {
   const auth = await requireManagementReportAccess();
   if (!auth.ok) return auth.response;
 
-  return NextResponse.json({ success: true, reports: MANAGEMENT_REPORT_CATALOGUE }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ success: true, reports: LISTED_REPORTS }, { headers: { "Cache-Control": "no-store" } });
 }

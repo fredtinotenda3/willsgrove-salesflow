@@ -10,10 +10,11 @@ import Sidebar from "../../components/sidebar";
 import OrderLifecycleStepper from "../../components/order-lifecycle-stepper";
 import OrderNextStep from "./order-next-step";
 import OrderLinesSheet from "./order-lines-sheet";
-import { priceAndUnitBlockers } from "@/lib/invoice-first/core";
+import { lineProblems, priceAndUnitBlockers } from "@/lib/invoice-first/core";
 import { PortalAcceptancePanel } from "./portal-acceptance-panel";
 import { portalOrderForAcceptance } from "@/lib/portal/acceptance";
 import { prisma } from "@/lib/prisma";
+import { listOrderHandovers } from "@/lib/handover/queries";
 import { loadOrderComparison } from "@/lib/invoice-differences/service";
 import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
 import { InvoiceComparisonPanel } from "@/components/invoice-differences/comparison-panel";
@@ -63,7 +64,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import DispatchAssignmentHistory from "../../components/dispatch-assignment-history";
-import HandoverPanel from "./handover-panel";
+import InvoicingFiles from "./invoicing-files";
 import AddItemsPanel from "./add-items-panel";
 import { getOrderEditPolicy } from "@/lib/order-editing";
 import { EditOrderDetailsButton } from "./order-editing";
@@ -118,8 +119,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
   // dispatch has actually progressed past READY_TO_INVOICE, rather than
   // staying frozen on "Ready to Invoice" -- see lib/order-display.ts's
   // getEffectiveOrderStatus. Every other use of order.status on this page
-  // (the assembly-form gate, the HandoverPanel's readyToInvoice prop, the
-  // statusHistory timeline) intentionally keeps reading the REAL stored
+  // (the assembly-form gate, the statusHistory timeline) intentionally keeps reading the REAL stored
   // status, since those are genuine workflow/business-rule checks, not a
   // user-facing "what state is this order in" label.
   const { label: statusLabel, style: statusStyle } = getEffectiveOrderStatus({ status: order.status, dispatchStatuses: order.dispatchStatuses, invoiceState: order.invoiceState, completed: order.completed, sentToInvoicing: order.sentToInvoicing, compared: order.compared });
@@ -132,7 +132,8 @@ export default async function OrderDetailPage({ params }: RouteParams) {
     sentToInvoicing: order.sentToInvoicing,
     compared: order.compared,
   });
-  const [comparison, pendingUploads, canExplainDifferences] = await Promise.all([
+  const [invoicingFiles, comparison, pendingUploads, canExplainDifferences] = await Promise.all([
+    listOrderHandovers(order.id),
     loadOrderComparison(order.id),
     prisma.invoiceDocument.findMany({ where: { orderHintId: order.id, status: { in: ["UPLOADED", "READ", "READ_FAILED"] } }, select: { id: true, originalFileName: true } }),
     user ? mayVerifyInvoices(user) : Promise.resolve(false),
@@ -181,19 +182,19 @@ export default async function OrderDetailPage({ params }: RouteParams) {
 
           <Link
             href="/orders"
-            className="flex items-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
+            className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
           >
             <ArrowLeft size={15} />
             Back to Orders
           </Link>
         </header>
 
-        <div className="space-y-6 p-8">
+        <div className="space-y-3 p-4 lg:p-6">
           {/* Title row */}
-          <section className="flex items-start justify-between">
+          <section className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">{order.reference}</h1>
+                <h1 className="text-lg font-bold tracking-tight text-[#17251E]">{order.reference}</h1>
                 <span className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${statusStyle}`}>
                   {statusLabel}
                 </span>
@@ -205,7 +206,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               </div>
             </div>
 
-            <div className="flex items-start gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               {editPolicy?.canChangeCustomer && order.customer && user && mayChangeCustomer(user.role, user.id, order.createdBy.id) && (
                 <ChangeCustomerButton orderId={order.id} currentCustomerName={order.customer.name} />
               )}
@@ -227,16 +228,14 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                   in a new tab -- a printable document, not a navigation
                   away from the order. Visible once the order has lines
                   and isn't cancelled/rejected; printing itself is never
-                  role-restricted (picking has no dedicated role either --
-                  see lib/picking/start-picking.ts's module comment) and
-                  has no side effect for any role to be restricted from. */}
+                  role-restricted and has no side effect. */}
               {order.lines.length > 0 &&
                 !NOT_ASSEMBLABLE_STATUSES.has(order.status) &&
-                // Picking is over once goods have left the warehouse or the order is done.
+                // Nothing left to print once goods have left the warehouse or the order is done.
                 !order.completed &&
                 !order.dispatchStatuses.some((status) => status === "DEPARTED" || status === "DELIVERED") && (
                 blockers.length > 0 ? (
-                  <span title={blockers.join(" ")} className="flex cursor-not-allowed items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900">
+                  <span title={blockers.join(" ")} className="flex cursor-not-allowed items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
                     <Printer size={14} aria-hidden />
                     Printing held: prices or units missing
                   </span>
@@ -245,7 +244,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                   href={`/orders/${order.id}/assembly-form`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
+                  className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
                 >
                   <Printer size={14} />
                   Print Warehouse Assembly Form
@@ -273,14 +272,14 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                 href={`/api/orders/${order.id}/standard-po`}
                 target="_blank"
                 rel="noopener"
-                className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
+                className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
               >
                 <FileText size={14} aria-hidden />
                 Purchase order (PDF)
               </a>
               <a
                 href={`/orders/new?repeatFrom=${order.id}`}
-                className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
+                className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
               >
                 <RotateCcw size={14} />
                 Repeat this order
@@ -301,10 +300,10 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                   order.currency
                 );
                 return (
-                  <div className="rounded-xl border border-[#E8EBE6] bg-white px-5 py-4 text-right">
+                  <div className="flex items-baseline gap-2 rounded-lg border border-[#E8EBE6] bg-white px-3 py-1">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Order Total</p>
                     <p
-                      className={`mt-1 text-xl font-bold ${amount.isEstimate ? "text-amber-700" : "text-[#17251E]"}`}
+                      className={`text-base font-bold tabular-nums ${amount.isEstimate ? "text-amber-700" : "text-[#17251E]"}`}
                       title={
                         amount.isEstimate
                           ? (order.pricing.gapsExplanation ?? "Calculated from each line's price at order entry -- not yet the approved total.")
@@ -323,13 +322,13 @@ export default async function OrderDetailPage({ params }: RouteParams) {
               CANCELLED/REJECTED -- see getOrderLifecycleSteps's own
               comment for why a linear stepper doesn't fit those. */}
           {lifecycleSteps && (
-            <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
+            <section className="rounded-xl border border-[#E8EBE6] bg-white px-4 py-2">
               <OrderLifecycleStepper steps={lifecycleSteps} />
             </section>
           )}
 
           {/* M58: every field of the order in one strip, above the lines. */}
-          <section aria-label="Order details" className="overflow-hidden rounded-lg border border-[#D9DED9] bg-white">
+          <section id="order-details" aria-label="Order details" className="overflow-hidden rounded-lg border border-[#D9DED9] bg-white">
             <dl className="grid grid-cols-2 gap-px bg-[#E3E7E3] md:grid-cols-4">
               {(
                 [
@@ -343,23 +342,28 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                   ["Received", `${formatOrderDateTime(order.timing.receivedAt)} · ${order.createdBy?.name ?? "—"}`],
                 ] as [string, string][]
               ).map(([label, value]) => (
-                <div key={label} className="bg-white px-4 py-2.5">
+                <div key={label} className="bg-white px-3 py-1">
                   <dt className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">{label}</dt>
-                  <dd className={`mt-0.5 break-words text-sm font-semibold ${value === "Missing" ? "text-red-700" : "text-[#17251E]"}`}>{value}</dd>
+                  <dd className={`break-words text-xs font-semibold ${value === "Missing" ? "text-red-700" : "text-[#17251E]"}`}>{value}</dd>
                 </div>
               ))}
             </dl>
           </section>
 
           {blockers.length > 0 ? (
-            <section role="alert" className="flex items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-5 py-4 text-sm text-amber-950">
+            <section role="alert" className="flex items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-2 text-sm text-amber-950">
               <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden />
               <div>
-                <p className="font-bold">Cannot be sent or printed yet</p>
-                <ul className="mt-1 space-y-0.5">
-                  {blockers.map((b) => (
-                    <li key={b}>{b}</li>
-                  ))}
+                <p className="font-bold">Correct these lines before it can be sent or printed</p>
+                <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                  {order.lines.flatMap((l) => {
+                    const p = lineProblems({ productId: l.productId, sapItemCodeSnapshot: l.sapItemCodeSnapshot, unit: l.requestedUnitCode, quantity: l.requestedQuantity, unitPrice: l.approvedUnitPrice ?? l.customerUnitPrice });
+                    return p.length === 0 ? [] : [
+                      <li key={l.id}>
+                        <a href={`#line-${l.lineNumber}`} className="font-semibold underline underline-offset-2">Line {l.lineNumber}: {p.join(", ")}</a>
+                      </li>,
+                    ];
+                  })}
                 </ul>
               </div>
             </section>
@@ -373,7 +377,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
           {/* Items the customer adds after the order exists: appended while the order is still open, otherwise a follow-up order. */}
           {!NOT_ASSEMBLABLE_STATUSES.has(order.status) && !order.completed && <AddItemsPanel orderId={order.id} amendable={Boolean(editPolicy?.canAddLines)} />}
 
-          {/* Milestone 51: ordered vs picked vs invoiced, per line, with recorded reasons; the order's SAP invoices. */}
+          {/* Milestone 51: ordered vs invoiced, per line, with recorded reasons; the order's SAP invoices. */}
           {comparison && (comparison.hasInvoice || comparison.invoices.length > 0) ? <InvoiceComparisonPanel comparison={comparison} canExplain={canExplainDifferences} /> : null}
           {pendingUploads.length > 0 ? (
             <section aria-label="SAP invoices waiting for verification" className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-xs text-amber-900">
@@ -385,7 +389,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
             </section>
           ) : null}
           <div className="grid items-start gap-6 lg:grid-cols-2">
-            <HandoverPanel orderId={order.id} readyToInvoice={order.status === "READY_TO_INVOICE"} canSeeCosts={canSeeCosts} />
+            <InvoicingFiles orderId={order.id} files={invoicingFiles} canSeeCosts={canSeeCosts} />
               {(lifecycleSteps || order.matchedSapInvoices.length > 0 || order.invoiceClaims.length > 0 || order.unfulfilledDemands.length > 0) && (
                 <section className="rounded-xl border border-[#E8EBE6] bg-white p-6">
                   <h2 className="text-[15px] font-bold text-[#17251E]">Related Records</h2>

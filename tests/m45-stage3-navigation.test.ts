@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_SECTIONS, PRICING_TABS, activeHref, navLocation, visibleItems } from "@/lib/ui/navigation";
+import { NAV_SECTIONS, OTHER_PAGES, PRICING_TABS, activeHref, navLocation, visibleItems } from "@/lib/ui/navigation";
 import { capped, emptyResult, normaliseTerm, PER_KIND, totalHits, MAX_TERM } from "@/lib/search/terms";
 import { formatStageAge, orderRowNextStep, orderStageAge, type OrderRowInput } from "@/lib/order-row-guide";
 
@@ -25,42 +25,44 @@ const BEFORE: Record<string, string[] | null> = {
 describe("M45 navigation model", () => {
   const items = NAV_SECTIONS.flatMap((s) => s.items);
 
-  it("groups by lifecycle in order", () => {
-    expect(NAV_SECTIONS.map((s) => s.title)).toEqual(["Today", "Sell", "Fulfil", "Deliver", "Money", "Insights", "Admin"]);
+  const others = OTHER_PAGES.flatMap((s) => s.items);
+
+  it("follows an order from start to finish", () => {
+    expect(NAV_SECTIONS.map((s) => s.title)).toEqual(["Overview", "1. Receive", "2. Invoice and compare", "3. Deliver", "4. After delivery", "Results", "Set up"]);
   });
 
-  it("keeps every previous URL reachable (sidebar or pricing tabs) with its role filter, and adds none", () => {
-    // Milestone 47: Customer pricing and Price list import moved from the sidebar into the pricing tab bar.
-    const tabbed = ["/price-lists/customers", "/price-lists/import"];
-    for (const h of tabbed) expect(PRICING_TABS.map((t) => t.href)).toContain(h);
-    // M58: comparison replaced picking; /fulfilment is kept as a redirect to the comparison queue, not as a link.
-    const redirected = ["/fulfilment"];
-    expect(new Set([...items.map((i) => i.href), ...tabbed, ...redirected])).toEqual(new Set(Object.keys(BEFORE)));
-    expect(items.length).toBe(Object.keys(BEFORE).length - tabbed.length - redirected.length);
-    for (const i of items) expect(i.roles ? [...i.roles].sort() : null).toEqual(BEFORE[i.href] ? [...BEFORE[i.href]!].sort() : null);
+  it("M67: repeats no page, and every page taken off the menu is on Other pages with its role filter", () => {
+    const all = [...items, ...others].map((i) => i.href);
+    expect(new Set(all).size).toBe(all.length);
+    // Pricing pages in the tab bar, and /fulfilment, a redirect to the comparison queue.
+    const elsewhere = ["/price-lists/customers", "/price-lists/import", "/fulfilment"];
+    const added = ["/more", "/invoice-reconciliation/uploads"];
+    expect(new Set([...all.filter((h) => !added.includes(h)), ...elsewhere])).toEqual(new Set(Object.keys(BEFORE)));
+    for (const i of [...items, ...others]) if (!added.includes(i.href)) expect(i.roles ? [...i.roles].sort() : null, i.href).toEqual(BEFORE[i.href] ? [...BEFORE[i.href]!].sort() : null);
+    expect(items.some((i) => /pick/i.test(i.name))).toBe(false);
   });
 
   it("hides restricted links by role and while the role is unknown", () => {
     const today = NAV_SECTIONS[0]!;
-    expect(visibleItems(today, "SALESPERSON").map((i) => i.href)).toEqual(["/", "/approvals"]);
+    expect(visibleItems(today, "SALESPERSON").map((i) => i.href)).toEqual(["/"]);
     expect(visibleItems(today, "SALES_MANAGER").map((i) => i.href)).toContain("/reports/director");
     expect(visibleItems(today, null).map((i) => i.href)).not.toContain("/reports/director");
-    const admin = NAV_SECTIONS.find((s) => s.title === "Admin")!;
+    const admin = NAV_SECTIONS.find((s) => s.title === "Set up")!;
     expect(visibleItems(admin, "SALES_MANAGER").map((i) => i.href)).not.toContain("/admin");
   });
 
   it("highlights only the most specific link", () => {
-    expect(activeHref("/trips/planner")).toBe("/trips/planner");
-    expect(activeHref("/invoice-reconciliation/ageing")).toBe("/invoice-reconciliation/ageing");
-    expect(activeHref("/invoice-reconciliation/abc")).toBe("/invoice-reconciliation");
+    expect(activeHref("/trips/planner")).toBe("/more");
+    expect(activeHref("/invoice-reconciliation/ageing")).toBe("/more");
+    expect(activeHref("/invoice-reconciliation/uploads/abc")).toBe("/invoice-reconciliation/uploads");
     expect(activeHref("/trips/abc")).toBe("/trips");
     expect(activeHref("/deliveries/history")).toBe("/deliveries/history");
     expect(activeHref("/orders/new")).toBe("/orders/new");
     expect(activeHref("/orders/123")).toBe("/orders");
     expect(activeHref("/")).toBe("/");
     expect(activeHref("/search")).toBeNull();
-    expect(navLocation("/price-lists/customers")?.section.title).toBe("Money");
-    expect(navLocation("/price-lists/abc")?.section.title).toBe("Money");
+    expect(navLocation("/price-lists/customers")?.section.title).toBe("Other pages");
+    expect(navLocation("/prices")?.section.title).toBe("Set up");
   });
 
   it("calls /deliveries/history the delivered-orders archive", () => {
@@ -137,7 +139,7 @@ describe("M45 navigation links resolve", () => {
     const { existsSync } = await import("node:fs");
     const { join } = await import("node:path");
     const root = join(__dirname, "..", "app");
-    for (const i of NAV_SECTIONS.flatMap((s) => s.items)) expect(existsSync(join(root, i.href, "page.tsx")), i.href).toBe(true);
+    for (const i of [...NAV_SECTIONS, ...OTHER_PAGES].flatMap((s): { href: string }[] => s.items)) expect(existsSync(join(root, i.href, "page.tsx")), i.href).toBe(true);
     expect(existsSync(join(root, "search", "page.tsx"))).toBe(true);
   });
 });
