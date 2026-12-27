@@ -281,4 +281,31 @@ describe.skipIf(!RUN)("M31 price books against the database", () => {
     expect(history.map((h) => h.unitPrice.toFixed(4))).toEqual(["2.0000", "2.6500"]);
     expect(history[0].validTo?.toISOString().slice(0, 10)).toBe("2026-12-16");
   });
+
+  it("M63: a SAP-coded list prices each product by its code, and settles 'same price as' links", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const { readPriceBook } = await import("@/lib/pricing/sheet-file");
+    const svc = await import("@/lib/pricing/price-admin");
+    const list = await prisma.priceList.create({ data: { code: `${TAG}-L2`, name: "M63 links", currencyCode: "USD", isDemo: true }, select: { id: true } });
+    const target = { kind: "SELLING" as const, priceListId: list.id };
+    const book = async (a: string, c: string) => {
+      const b = await readPriceBook(new TextEncoder().encode(`CODE,ITEM DESCRIPTION,UNIT,SELLING PRICE\r\n${code("A")},Zylofruit Per Kg,KG,${a}\r\n${code("C")},Zylofruits Kg,KG,${c}\r\n`), "selling.csv");
+      if (!b.ok) throw new Error(b.message);
+      return b;
+    };
+    const apply = async (b: Awaited<ReturnType<typeof book>>) => svc.applyPriceBook({ book: b, target, decisions: [], saveAliases: true, via: "SCREEN" }, adminId);
+    const now = async () => Object.fromEntries((await prisma.priceListEntry.findMany({ where: { priceListId: list.id, validTo: null } })).map((e) => [e.productId === ids.A ? "A" : "C", e.unitPrice.toFixed(2)]));
+    try {
+      await prisma.priceLink.create({ data: { priceListId: list.id, productId: ids.C!, leaderProductId: ids.A!, createdById: adminId } });
+      expect(await apply(await book("1.80", "1.80"))).toMatchObject({ ok: true });
+      expect([await now(), await prisma.priceLink.count({ where: { priceListId: list.id } })]).toEqual([{ A: "1.80", C: "1.80" }, 1]); // same price: still linked
+      expect(await apply(await book("1.80", "1.20"))).toMatchObject({ ok: true });
+      expect([await now(), await prisma.priceLink.count({ where: { priceListId: list.id } })]).toEqual([{ A: "1.80", C: "1.20" }, 0]);
+      expect(await prisma.auditEvent.count({ where: { action: "PRICE_LINK_REMOVED", entityId: ids.C } })).toBe(1);
+    } finally {
+      await prisma.priceLink.deleteMany({ where: { priceListId: list.id } });
+      await prisma.priceListEntry.deleteMany({ where: { priceListId: list.id } });
+      await prisma.priceList.delete({ where: { id: list.id } });
+    }
+  });
 });

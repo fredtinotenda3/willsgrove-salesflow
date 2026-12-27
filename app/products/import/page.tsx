@@ -30,7 +30,7 @@ type ChangedSample = {
 type Warning = {
   row: number;
   sapItemCode: string;
-  field: "BARCODE" | "ITEM DESCRIPTION";
+  field: "BARCODE" | "ITEM DESCRIPTION" | "UNIT";
   originalValue: string;
   message: string;
 };
@@ -45,10 +45,12 @@ type Preview = {
     newProducts: number;
     changedProducts: number;
     unchangedProducts: number;
+    unitChanges: number;
     errorCount: number;
     warningCount: number;
     warningsByField: { barcode: number; description: number };
   };
+  unitChanges: { sapItemCode: string; itemName: string; from: string | null; to: string }[];
   newSample: Sample[];
   changedSample: ChangedSample[];
   warnings: Warning[];
@@ -296,7 +298,8 @@ export default function ProductImportPage() {
               Upload the SAP product export saved as CSV with item codes kept
               as text. You will see a preview first; nothing is saved until you
               confirm. Products missing from the file are never deleted or
-              deactivated.
+              deactivated. A UNIT in the file replaces the product&apos;s unit; an
+              empty one leaves it as it is.
             </p>
           </div>
 
@@ -494,6 +497,46 @@ export default function ProductImportPage() {
                           Showing the first {preview.warnings.length} of{" "}
                           {formatNumber(preview.summary.warningCount)}{" "}
                           warnings.
+                        </p>
+                      )}
+                    </section>
+                  )}
+
+                  {preview.unitChanges.length > 0 && (
+                    <section className="mt-6 rounded-2xl border border-[#E8ECE7] bg-white p-6">
+                      <h3 className="text-base font-semibold">
+                        Units that will change ({formatNumber(preview.summary.unitChanges)})
+                      </h3>
+                      <p className="mt-1 text-sm text-[#5E6B63]">
+                        Prices and buying costs are per unit. Check these before you import.
+                      </p>
+
+                      <div className="mt-4 max-h-[420px] overflow-auto" tabIndex={0} role="region" aria-label="Units that will change">
+                        <table className="w-full min-w-[500px] text-left text-sm">
+                          <thead className="text-xs text-[#5E6B63]">
+                            <tr>
+                              <th scope="col" className="py-2 pr-4 font-medium">SAP code</th>
+                              <th scope="col" className="py-2 pr-4 font-medium">Description</th>
+                              <th scope="col" className="py-2 pr-4 font-medium">Unit now</th>
+                              <th scope="col" className="py-2 font-medium">New unit</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {preview.unitChanges.map((change) => (
+                              <tr key={change.sapItemCode} className="border-t border-[#EEF1ED]">
+                                <td className="py-2 pr-4 font-mono text-xs">{change.sapItemCode}</td>
+                                <td className="py-2 pr-4">{display(change.itemName, "No description")}</td>
+                                <td className="py-2 pr-4">{display(change.from, "none")}</td>
+                                <td className="py-2 font-semibold">{change.to}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {preview.summary.unitChanges > preview.unitChanges.length && (
+                        <p className="mt-3 text-xs text-[#5E6B63]">
+                          Showing the first {formatNumber(preview.unitChanges.length)}.
                         </p>
                       )}
                     </section>

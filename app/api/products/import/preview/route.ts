@@ -3,11 +3,13 @@ import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { parseSapProductCsv } from "@/lib/sap-product-csv";
 import {
   planProductImport,
+  unitChange,
   readSapCsvUpload,
 } from "@/lib/product-import";
 
 const SAMPLE_LIMIT = 20;
 const WARNING_LIMIT = 50;
+const UNIT_CHANGE_LIMIT = 500;
 const ERROR_LIMIT = 100;
 
 // Read-only (no database writes -- see executeProductImport in the sibling
@@ -51,6 +53,12 @@ export async function POST(request: NextRequest) {
 
     const plan = await planProductImport(parsed.products);
 
+    // Every unit that will change is shown before anything is saved: a unit decides what a price and a cost are per.
+    const unitChanges = plan.changedProducts.flatMap((c) => {
+      const to = unitChange(c.current.unitOfMeasure, c.incoming.unitOfMeasure);
+      return to ? [{ sapItemCode: c.sapItemCode, itemName: c.incoming.itemName, from: c.current.unitOfMeasure?.trim() || null, to }] : [];
+    });
+
     const warningsByField = {
       barcode: parsed.warnings.filter((w) => w.field === "BARCODE").length,
       description: parsed.warnings.filter(
@@ -69,10 +77,12 @@ export async function POST(request: NextRequest) {
           newProducts: plan.newProducts.length,
           changedProducts: plan.changedProducts.length,
           unchangedProducts: plan.unchangedProducts.length,
+          unitChanges: unitChanges.length,
           errorCount: parsed.errors.length,
           warningCount: parsed.warnings.length,
           warningsByField,
         },
+        unitChanges: unitChanges.slice(0, UNIT_CHANGE_LIMIT),
         newSample: plan.newProducts.slice(0, SAMPLE_LIMIT).map((p) => ({
           sapItemCode: p.sapItemCode,
           itemName: p.itemName,

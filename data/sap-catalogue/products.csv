@@ -1,0 +1,84 @@
+CODE,ITEM DESCRIPTION,BARCODE,ITEM GROUP,UNIT
+0003,Apple Fuji Per Kg,,Fruits,KG
+0007,Apple Top Red Per Kg,,Fruits,KG
+0008,Orange Per Kg,,Fruits,KG
+0013,Lemon per kg,,Fruits,KG
+0018,Washed Potatoes Per Kg,,Veg,KG
+0021,Butternut Per Kg,,Veg,KG
+0024,Pumpkin Brown Per Kg,,Veg,KG
+0026,Red Onion Per Kg,,Veg,KG
+0059,Red Pepper Per Kg,,Veg,KG
+0060,Yellow Pepper Per Kg,,Veg,KG
+0061,Green Pepper Per Kg,,Veg,KG
+0094,Potatoes Large - Kg,,Veg,KG
+0109,Potatoes Washed Lse Kgs,,Veg,KG
+0111,Cherry Tomatoes 250G Pnt,7007411005597,Veg,PNT
+0113,Cherry Tomatoes 500G Pnt,9501031212604,Veg,PNT
+0148,Broccoli Per Kg,,Veg,KG
+0150,Broccoli Pnt 300G,602401518209,Veg,PNT
+0168,Cabbage Head,,Veg,EA
+0170,Cabbage Red Head,,Veg,EA
+0173,Chinesse Cabbage Heads,,Veg,EA
+0192,Lettuce Head,,Veg,EA
+0195,Pak Choi Pkt,,Veg,PKT
+0200,Carrots Local Pnt 500G,602401518766,Veg,PNT
+0206,Carrots Local - 1Kg Pac,602401518735,Veg,PKT
+0207,Carrots Local Lse - Kg,,Veg,KG
+0233,Cucumbers Kg,,Veg,KG
+0235,English Cucumbers - Generic,7007411006396,Veg,EA
+0239,Fine Beans 250G Pnt,602401518285,Veg,PNT
+0265,Mushroom - Button White 200G Pnt,0602401518223,Veg,PNT
+0287,Pepper Green 300G Pnt,602401518339,Veg,PNT
+0288,Pepper Green Kg,,Veg,KG
+0292,Pepper Red 300G,0602401518476,Veg,EA
+0293,Pepper Red Per Kg,,Veg,KG
+0294,Pepper Robot 300G Pnt,0602401518490,Veg,PNT
+0301,Pepper Yellow Per Kg,,Veg,KG
+0302,Pepper Yellow Pnt 300G,602401518551,Veg,PNT
+0332,Butternut 2Kg Pac,,Veg,PKT
+0340,Pumpkin Grey Per Kg,,Veg,KG
+0368,Okra 250G,0602401518377,Veg,PNT
+0386,Sweet Corn 4S Pnt,0602401518537,Veg,PNT
+0389,Sweet Corn-2S,0602401518520,Veg,PNT
+0392,Fresh - Chef'S Mix 400G Satchet,0709081579480,Veg,PKT
+0393,Fresh - Farm Selection 400G Satchet,0709081579527,Veg,PKT
+0395,Fresh & Crunchy 400G Satchet,0709081579558,Veg,PKT
+0402,Stir Fry 400G,0709081579442,Veg,PNT
+0409,Onion Punnet 500G,602401518865,Veg,PNT
+0412,Onions 1Kg Punnet,602401518889,Veg,PNT
+0419,Onions Kg,,Veg,KG
+0473,Dates Per Kg,,Fruits,KG
+0479,Pineapple Each,,Fruits,EA
+0484,Avocado Pears Local - Kg,,Fruits,KG
+0491,Mangoes Kg,,Fruits,KG
+0500,Oranges 2Kg Net,,Fruits,PKT
+0503,Oranges 4Kg Poc,,Fruits,PKT
+0506,Oranges 6S Pnt,602401518629,Fruits,PNT
+0546,Lemons Per Kg,,Fruits,KG
+0553,Grapes Black Pnt 500G,611138719681,Fruits,PNT
+0555,Grapes Mixed 500G Pnt,,Fruits,PNT
+0558,Grapes R/Seedless 500G Pnt,611138719667,Fruits,PNT
+0566,Grapes White Pnt 500G,611138719674,Fruits,PNT
+0571,Watermelon Per Kg,,Fruits,KG
+0589,Paw Paw Kg,,Fruits,KG
+0598,Apples C.Pink Mk4 18Kg Box,,Fruits,BOX
+0602,Apples C/Pink Econo (1.5Kg Pack),6002007002531,Fruits,PKT
+0618,Apples Fuji 1.5Kg,,Fruits,PKT
+0622,Apples Fuji 8 X 1.5Kg Econo,,Fruits,BOX
+0624,Apples Fuji Kg,,Fruits,KG
+0626,Apples Fuji Mk4 18Kg Box,,Fruits,BOX
+0628,Apples G/Del 1.5 Kg,,Fruits,PKT
+0636,Apples G/Del Mk4 18Kg Box,,Fruits,BOX
+0638,Apples G/Smith 1.5Kg Pkt,,Fruits,PKT
+0642,Apples G/Smith Mk4 18Kg Box,,Fruits,BOX
+0643,Apples G/Smith Per Kg,,Fruits,KG
+0664,Apples Top Red E/P 1.5Kg,,Fruits,PKT
+0668,Apples Top Red Mk4 18Kg Box,,Fruits,BOX
+0683,Pears Forelle Mk6 12.5Kg Box,,Fruits,BOX
+0690,Pears Packman 1.5Kg Pkt,,Fruits,PKT
+0718,Plums Kg,,Fruits,KG
+0723,Strawberries 250G,0602401518124,Fruits,PNT
+0736,Kiwi Fruits Kg,,Fruits,KG
+0749,Litches Kg,,Stone Fruits,KG
+0752,Lunchpack 700g,0602401518094,Fruits,EA
+0777,Ginger Punnet 300G,602401518315,Veg,PNT

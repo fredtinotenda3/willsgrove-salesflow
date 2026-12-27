@@ -39,10 +39,10 @@ export function unitCostFromTotal(quantity: string, total: string): string | nul
 
 /**
  * Units that all mean "one of the product's own pack": a price sheet that says 2.01 for "APPLES 1.5KG" is a cost
- * per pack, whether the product's unit is written EA, PKT, PNT, PAC, POC... Weight units (KG, G) and BOX are never
+ * per pack, whether the product's unit is written EA, PKT, PNT, PAC, POC, NET, HEAD (SAP prints a 2Kg Net as PKT, a cabbage head as EA)... Weight units (KG, G) and BOX are never
  * part of this group, so a per-kg cost is never applied to a pack or the other way round.
  */
-const PACK_UNITS = new Set(["EA", "EACH", "PCS", "PKT", "PNT", "PAC", "PACK", "PTN", "PNP", "POC", "BNC"]);
+const PACK_UNITS = new Set(["EA", "EACH", "PCS", "PKT", "PNT", "PAC", "PACK", "PTN", "PNP", "POC", "BNC", "NET", "HEAD", "TUB", "BAG"]);
 
 function normaliseUnit(unit: string): string {
   const u = unit.trim().toUpperCase();

@@ -483,7 +483,7 @@ export async function planPriceBook(book: Extract<PriceBookFile, { ok: true }>, 
   const { index, aliases, legacyAliases } = await loadCatalogue();
   // Each SAP item has its own buying cost: a cost is never copied to another item that merely has the same description.
   const rows = reconcileBook(book.rows, index, { codeIsSap: book.layout.codeIsSap, allowEquivalents: target.kind === "SELLING", aliases, legacyAliases });
-  const followers = target.kind === "SELLING" ? await linkedFollowers(target.priceListId) : new Set<string>();
+  const followers = target.kind === "SELLING" ? await linkedFollowers(target.priceListId) : new Map<string, string>();
   for (const r of rows) {
     // A "Same price as" follower is priced through its leader, never directly.
     if (r.match && followers.size > 0) r.match = { ...r.match, equivalents: r.match.equivalents.filter((e) => !followers.has(e.id)) };
@@ -495,20 +495,27 @@ export async function planPriceBook(book: Extract<PriceBookFile, { ok: true }>, 
     crossCheckFlags(rows, new Map([...costs].map(([id, c]) => [id, c.price])));
   }
   const ids = [...new Set(rows.flatMap((r) => (r.match?.product ? [r.match.product.id] : [])))];
-  const current = await currentFor(prisma, target, ids);
+  const current = await currentFor(prisma, target, [...new Set([...ids, ...ids.flatMap((id) => followers.get(id) ?? [])])]);
+  const directPrice = new Map(rows.flatMap((r) => (r.outcome === "APPLY" && r.match?.product && r.price ? [[r.match.product.id, r.price] as const] : [])));
   const planned: PlannedBookRow[] = rows.map((r) => {
     const productId = r.match?.product?.id ?? null;
     const now = productId ? (current.get(productId) ?? null) : null;
     const reasons = [...(r.match?.reasons ?? [])];
     if (now?.source === "MANUAL" && r.price && now.price !== r.price) reasons.push(`replaces a manually entered ${target.kind === "SELLING" ? "price" : "cost"} (${now.price})`);
-    if (productId && followers.has(productId)) reasons.push("this product follows another product's price on this list; remove the link to price it directly");
+    const leaderId = productId ? followers.get(productId) : undefined;
+    // M63: a file with SAP codes prices each product by its own code. A follower keeps its link while its leader ends up
+    // at the same price; when the prices differ the file wins and saving removes the link.
+    const ownPrice = leaderId !== undefined && book.layout.codeIsSap && r.outcome === "APPLY" && r.price !== null;
+    const withLeader = ownPrice && normalizePrice(directPrice.get(leaderId) ?? current.get(leaderId)?.price ?? "0") === normalizePrice(r.price!);
+    if (ownPrice && !withLeader) reasons.push("it follows another product's price now; SAP prices it separately, so saving removes that link");
+    else if (leaderId !== undefined && !withLeader) reasons.push("this product follows another product's price on this list; remove the link to price it directly");
     return {
       rowNumber: r.rowNumber,
       code: r.code,
       name: r.name,
       rawPrice: r.rawPrice,
       price: r.price,
-      outcome: productId && followers.has(productId) && r.outcome === "APPLY" ? "CONFIRM" : r.outcome,
+      outcome: withLeader ? "DUPLICATE" : leaderId !== undefined && r.outcome === "APPLY" && !ownPrice ? "CONFIRM" : r.outcome,
       confidence: r.match?.confidence ?? null,
       method: r.match?.method ?? null,
       product: r.match?.product ?? null,
@@ -516,7 +523,7 @@ export async function planPriceBook(book: Extract<PriceBookFile, { ok: true }>, 
       suggestions: r.match?.suggestions ?? [],
       reasons,
       flags: r.flags,
-      problem: r.problem,
+      problem: withLeader ? "it follows a product that gets this same price, so it changes with it" : r.problem,
       unitOk: r.match?.unit ? r.match.unit.ok : null,
       current: now ? { price: now.price, from: now.from, source: now.source } : null,
     };
@@ -623,7 +630,12 @@ export async function applyPriceBook(
           if (list.status !== "ACTIVE") throw new RowRefused(0, "This price list is inactive.");
           listCode = list.code;
           const followers = await linkedFollowers(args.target.priceListId);
-          for (const w of writes) if (followers.has(w.productId)) throw new RowRefused(w.rowNumber, `${w.productCode} follows another product's price on this list; remove that link first or leave this row out.`);
+          const unlink = writes.filter((w) => followers.has(w.productId));
+          for (const w of unlink) if (!args.book.layout.codeIsSap || w.provenance.decidedBy !== "ENGINE") throw new RowRefused(w.rowNumber, `${w.productCode} follows another product's price on this list; remove that link first or leave this row out.`);
+          if (unlink.length > 0) {
+            await tx.priceLink.deleteMany({ where: { priceListId: args.target.priceListId, productId: { in: unlink.map((w) => w.productId) } } });
+            await tx.auditEvent.createMany({ data: unlink.map((w) => ({ actorId, action: "PRICE_LINK_REMOVED", entityType: "Product", entityId: w.productId, beforeData: { priceListCode: listCode, product: w.productCode, leaderProductId: followers.get(w.productId)! }, afterData: { reason: "priced by its own SAP code", fileName: stamp.fileName, row: w.rowNumber } })) });
+          }
         } else {
           for (const w of writes) if (!w.productUnit?.trim()) throw new RowRefused(w.rowNumber, `${w.productCode} has no unit of measure; set it before loading its cost.`);
           const batch = await tx.productCostImportBatch.create({
@@ -762,9 +774,10 @@ async function putBuyingCosts(tx: TxClient, a: { writes: readonly Write[]; from:
 }
 
 /** Products that follow another product's price on this list ("Same price as"): a book never prices them directly. */
-async function linkedFollowers(priceListId: string): Promise<Set<string>> {
-  const links = await prisma.priceLink.findMany({ where: { priceListId }, select: { productId: true } });
-  return new Set(links.map((l) => l.productId));
+/** follower product id -> the product whose price it follows */
+async function linkedFollowers(priceListId: string): Promise<Map<string, string>> {
+  const links = await prisma.priceLink.findMany({ where: { priceListId }, select: { productId: true, leaderProductId: true } });
+  return new Map(links.map((l) => [l.productId, l.leaderProductId]));
 }
 
 async function rememberAlias(tx: TxClient, sheetName: string, productId: string, actorId: string): Promise<void> {

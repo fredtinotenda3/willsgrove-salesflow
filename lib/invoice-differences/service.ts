@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
+import { unitForComparison } from "@/lib/sap-catalogue/core";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
@@ -122,13 +123,14 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
   const invoicedBy = new Map<string, { qty: Prisma.Decimal; units: Set<string> }>();
   const extras: ExtraInvoiceLine[] = [];
   const lineIdSet = new Set(lineIds);
+  const unitByLine = new Map(order.lines.map((l) => [l.id, l.requestedUnitCode]));
   for (const inv of invoices) {
     if (inv.isCancelledOrReversed) continue;
     for (const l of inv.lines) {
       if (l.matchedOrderLineId && lineIdSet.has(l.matchedOrderLineId)) {
         const e = invoicedBy.get(l.matchedOrderLineId) ?? { qty: new Prisma.Decimal(0), units: new Set<string>() };
         e.qty = e.qty.plus(l.quantityInvoiced);
-        if (l.unitOfMeasure) e.units.add(l.unitOfMeasure);
+        if (l.unitOfMeasure) e.units.add(unitForComparison(l.sapItemDescription, l.unitOfMeasure, unitByLine.get(l.matchedOrderLineId) ?? null));
         invoicedBy.set(l.matchedOrderLineId, e);
       } else if (l.matchStatus !== "CANNOT_LINK") {
         // A line a verifier confirmed belongs to no order line (a substitute or added product) is settled, not "extra".

@@ -19,7 +19,7 @@ const { db } = vi.hoisted(() => {
 });
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 
-import { executeProductImport, type ProductImportPlan } from "@/lib/product-import";
+import { executeProductImport, unitChange, type ProductImportPlan } from "@/lib/product-import";
 import type { SapProductRow } from "@/lib/sap-product-csv";
 
 const row = (n: number, name = `Item ${n}`): SapProductRow => ({ sapItemCode: String(n), itemName: name, barcode: null, category: "Veg", unitOfMeasure: null, sourceData: { CODE: String(n), "ITEM DESCRIPTION": name, BARCODE: "", "ITEM GROUP": "Veg" } });
@@ -37,6 +37,18 @@ beforeEach(() => {
 });
 
 describe("executeProductImport", () => {
+  it("replaces a wrong unit, and an empty UNIT cell leaves the unit alone", async () => {
+    expect([unitChange("KG", "pkt"), unitChange("KG", "kg"), unitChange("KG", ""), unitChange(null, "EA")]).toEqual(["PKT", null, null, "EA"]);
+    const p = plan(0, 2);
+    p.changedProducts[0]!.current.unitOfMeasure = "KG";
+    p.changedProducts[0]!.incoming.unitOfMeasure = "PKT";
+    p.changedProducts[1]!.current.unitOfMeasure = "KG";
+    await executeProductImport(p, "f.csv");
+    expect(db.product.update.mock.calls[0][0].data.unitOfMeasure).toBe("PKT");
+    expect("unitOfMeasure" in db.product.update.mock.calls[1][0].data).toBe(false);
+    expect(db.auditEvent.create.mock.calls[0][0].data.afterData.changes.map((c: { after: { unitOfMeasure: string } }) => c.after.unitOfMeasure)).toEqual(["PKT", "KG"]);
+  });
+
   it("imports 7,540 new products in bounded createMany chunks with no transaction", async () => {
     const r = await executeProductImport(plan(7540), "items-import.csv");
     expect(r).toMatchObject({ created: 7540, updated: 0, partial: false, auditEventId: "audit1" });

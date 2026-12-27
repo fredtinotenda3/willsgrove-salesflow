@@ -793,3 +793,32 @@ Decisions:
   returned on the sheet's dates (06:00 out, 18:00 delivered/returned). No customer message is queued. A shortage or
   rejection must be handled before running (hold the row). Late invoices may join a returned, unsettled trip.
 - Sheets naming no assistant use the driver's standing crew. A date written beside a row overrides the sheet date.
+
+## Milestone 63 -- products, units, prices and orders from SAP invoices
+
+`npm run db:sap-catalogue` (preview; `--apply --confirm <db-host>` saves; `--export` adds newly verified invoices to the files;
+`--only products|prices|orders`). Files: `data/sap-catalogue/products.csv`, `selling-prices.csv`. Logic: `lib/sap-catalogue/`.
+
+- `products.csv` has the company list's five columns only (CODE, ITEM DESCRIPTION, BARCODE, ITEM GROUP, UNIT); the proving
+  invoice is on the price row. A blank cell changes nothing.
+- Product identity is the SAP item code. Description and unit follow the newest invoice. Exception: SAP prints EA for some
+  "... Per Kg" items; they stay KG, because quantity and price are per kilogram. The invoice comparison accepts EA for them.
+- "ALL" prices come from TM invoices only (every branch pays the same). Another customer's different price becomes that
+  customer's own price. A product only they buy does not change the shared list.
+- Price = what the customer pays: total / quantity when the line has VAT or a discount, else the printed price.
+- Prices go through the Prices page's functions: the old price ends the day before and stays on record. A "same price as"
+  link is removed only when SAP charges the two products differently.
+- Orders: an invoice line is proof. The product changes only for a single certain pair (same quantity, price, name and
+  size) on an order not yet compared. Without an invoice only the unit's name and a close price (within 1.5x) change;
+  the rest is listed to check. Customer wording, quantity and the price they wrote (`customerUnitPrice`) are never changed.
+- NET and HEAD now count as one pack when matching a buying cost to a line, since SAP prints them PKT and EA.
+
+Import pages (M63, second part):
+- Products > Import: the file's UNIT now replaces the product's unit (it only filled empty ones before). Every unit change is
+  listed in the preview. An empty cell changes nothing.
+- Prices > Selling > import: a file with SAP codes (CODE, ITEM DESCRIPTION, UNIT, SELLING PRICE) prices each product by its code.
+  A "same price as" link stays while both end at one price and is removed (audited) when the file prices them differently.
+- `npm run build:import-files -- --products <list.csv> --book <selling book.xlsx>` writes both files from the invoices, and
+  `selling-prices-check.csv` with the book rows that match no single SAP product for certain. Units of products on no invoice
+  change only where they contradict their own description.
+- TUB and BAG join the pack units for matching a buying cost to a line.

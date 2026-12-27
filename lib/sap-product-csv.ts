@@ -53,7 +53,7 @@ const REQUIRED_HEADERS = [
   "ITEM GROUP",
 ] as const;
 
-/** Optional column: when present, fills Product.unitOfMeasure only if currently empty. */
+/** Optional column: when present, sets Product.unitOfMeasure; an empty cell leaves the unit as it is. */
 const OPTIONAL_HEADERS = ["UNIT"] as const;
 
 /** Allowed unit codes (upper-cased). */
