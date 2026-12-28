@@ -5,6 +5,10 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { isValidId } from "@/lib/http";
 import Sidebar from "../../../components/sidebar";
 import { ArrowLeft } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { customerConversation } from "@/lib/assistant/messages";
+import { isEmailRunningInMockMode, isWhatsAppRunningInMockMode } from "@/lib/channels/get-adapter";
+import { ReplyPanel } from "./reply-panel";
 import ReviewPanel from "./review-panel";
 
 /**
@@ -29,6 +33,15 @@ export default async function MessageIntakeReviewPage({ params }: RouteParams) {
     notFound();
   }
 
+  const m = await prisma.messageIntake.findUnique({ where: { id }, select: { channel: true, status: true, customerId: true, replyDraft: true, needsPersonBecause: true, linkedQuotation: { select: { id: true, quotationNumber: true, status: true } } } });
+  if (!m) notFound();
+  const history = m.customerId ? await customerConversation(m.customerId) : [];
+  const sendProblem =
+    m.channel === "MANUAL" ? "This was a call or a visit, so there is nowhere to send it. Copy the reply."
+    : m.channel === "EMAIL" && isEmailRunningInMockMode() ? "Email sending is not connected to SalesFlow. Copy the reply and send it from your mailbox."
+    : m.channel === "WHATSAPP" && isWhatsAppRunningInMockMode() ? "WhatsApp sending is not connected to SalesFlow. Copy the reply and send it from your phone."
+    : null;
+
   return (
     <div className="min-h-screen bg-[#F7F8F6]">
       <Sidebar />
@@ -49,6 +62,7 @@ export default async function MessageIntakeReviewPage({ params }: RouteParams) {
         </header>
 
         <div className="space-y-6 p-8">
+          <ReplyPanel key={`${m.status}:${history.length}`} intakeId={id} channel={m.channel} history={history} draft={m.replyDraft ?? ""} because={m.status === "RECEIVED" ? m.needsPersonBecause : null} quotation={m.linkedQuotation ? { id: m.linkedQuotation.id, number: m.linkedQuotation.quotationNumber, status: m.linkedQuotation.status } : null} sendProblem={sendProblem} />
           <ReviewPanel messageIntakeId={id} />
 
           <footer className="flex items-center justify-between pb-2 text-[10px] text-gray-500">

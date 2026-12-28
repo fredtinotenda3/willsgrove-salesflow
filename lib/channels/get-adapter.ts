@@ -32,7 +32,7 @@ import type { MessageChannel } from "@prisma/client";
  * channel === "MANUAL" before ever calling this function, and
  * lib/communications/dispatcher.ts does exactly that.
  */
-export function getChannelAdapter(channel: Exclude<MessageChannel, "MANUAL">): ChannelAdapter {
+export function getChannelAdapter(channel: Exclude<MessageChannel, "MANUAL" | "PORTAL">): ChannelAdapter {
   if (channel === "EMAIL") {
     if (!canUseLiveEmailAdapter()) return new MockEmailAdapter();
     const credentials = resolveEmailLiveCredentials();

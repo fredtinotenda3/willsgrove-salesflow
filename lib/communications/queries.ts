@@ -33,7 +33,7 @@ export type OutboundMessageListResult = {
 };
 
 const VALID_STATUSES = new Set(["QUEUED", "SENT", "FAILED"]);
-const VALID_CHANNELS = new Set(["EMAIL", "WHATSAPP", "MANUAL"]);
+const VALID_CHANNELS = new Set(["EMAIL", "WHATSAPP", "MANUAL", "PORTAL"]);
 
 export async function listOutboundMessages(options: {
   page: number;

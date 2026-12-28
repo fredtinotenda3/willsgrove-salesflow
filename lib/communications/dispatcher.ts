@@ -30,6 +30,9 @@ export async function attemptSend(outboundMessageId: string): Promise<void> {
 
   const attemptedAt = new Date();
 
+  // Milestone 70: a portal message is delivered by being stored; the customer reads it in the portal.
+  if (message.channel === "PORTAL") return markOutcome(outboundMessageId, { ok: true, providerMessageId: outboundMessageId }, attemptedAt);
+
   if (message.channel === "MANUAL" || !message.toAddress) {
     // Nothing to send electronically -- see OutboundMessage.toAddress's
     // own schema comment. This is not a transient failure; it is

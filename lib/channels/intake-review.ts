@@ -28,7 +28,8 @@ import { createNotificationForRoles } from "@/lib/notifications/create";
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024; // same ceiling as lib/po-intake.ts's MAX_PO_INTAKE_BYTES
 
 export type RecordInboundMessageInput = {
-  channel: MessageChannel;
+  /** Portal messages are recorded by lib/assistant/messages.ts, where the sender is a signed-in login. */
+  channel: Exclude<MessageChannel, "PORTAL">;
   externalMessageId?: string | null;
   fromAddress: string;
   fromDisplayName?: string | null;

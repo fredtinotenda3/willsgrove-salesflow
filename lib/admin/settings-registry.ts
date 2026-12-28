@@ -13,7 +13,7 @@ import { INTELLIGENCE_THRESHOLDS, type IntelligenceThresholds } from "@/lib/mana
  * historical-record protection.
  */
 
-export type SettingGroup = "management" | "quotations" | "operations" | "invoicing" | "trips" | "routing" | "director";
+export type SettingGroup = "management" | "quotations" | "operations" | "invoicing" | "trips" | "routing" | "director" | "assistant";
 
 export type SettingDefinition = {
   key: string;
@@ -132,6 +132,12 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     defaultValue: 0,
     effect: "Who receives invoice ageing reminders.",
   },
+  // Milestone 70 -- the customer assistant. Whatever these say, email and WhatsApp replies are only ever drafted.
+  { key: "assistant.portalAnswers", group: "assistant", label: "The assistant answers in the portal", description: "1 = a customer signed in to the portal gets an answer at once, written from the records. 0 = every portal message waits for a person.", unit: "flag", min: 0, max: 1, defaultValue: 1, effect: "Portal messages." },
+  { key: "assistant.useAi", group: "assistant", label: "Use the AI model to understand messages", description: "1 = the customer's message is sent to the AI provider (needs ANTHROPIC_API_KEY) to find out what is asked. It never writes the answer, a price or a figure. 0 = built-in rules only, and no message leaves SalesFlow.", unit: "flag", min: 0, max: 1, defaultValue: 0, effect: "Portal messages and suggested replies." },
+  { key: "assistant.quotationValidDays", group: "assistant", label: "A prepared quotation is valid for (days)", description: "The end date the assistant puts on a quotation it prepares. It can be changed before issuing.", unit: "days", min: 1, max: 90, defaultValue: 7, effect: "Quotations prepared from messages." },
+  { key: "assistant.autoIssueQuotations", group: "assistant", label: "Issue portal quotations without approval", description: "1 = a quotation asked for in the portal is issued at once when every line is a known product with an approved price, prices are switched on for the customer and the total is within the limit below. Approval policies still apply. 0 = a person issues every quotation.", unit: "flag", min: 0, max: 1, defaultValue: 0, effect: "Quotations asked for in the portal." },
+  { key: "assistant.autoQuoteLimitUsd", group: "assistant", label: "Largest quotation issued without approval (USD)", description: "Used only when quotations are issued without approval. Quotations in another currency always wait for a person.", unit: "usd", min: 0, max: 100000, defaultValue: 500, effect: "Quotations asked for in the portal." },
   // Milestone 17A -- trips, cash advances and settlement. The approval
   // threshold for a cash advance is NOT here: it is an approval policy
   // (Approvals > Policies, "Trip cash advance exceeds limit"), set per

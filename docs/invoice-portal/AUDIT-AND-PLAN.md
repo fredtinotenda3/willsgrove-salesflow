@@ -889,3 +889,15 @@ Import pages (M63, second part):
 **Whose truck.** `Vehicle.isHired` (null = not said) is asked once and remembered. Ours: fuel, tolls, meals, allowances. Hired: hire, fuel and the assistants' allowance. The switch on the trip page and the despatch sheet corrects the hire and, before departure only, the crew's cash. A missing rate is listed and never counted as zero.
 
 **Routes.** `autoRouteTrip()` runs when a trip is created or takes more orders. Corridor: the one earlier trips to these places used most, else the only one the route names. Drops: shortest order when all are pinned, else nearest first when every place has a usual distance. A person's own corridor and order are kept. Distances need a depot and confirmed pins; nothing is placed at a guessed point.
+
+## M70: the customer assistant and quotations
+
+**One rule.** The model (or the built-in rules) decides only WHAT is asked. `lib/assistant/answer.ts` writes the answer from the records through the portal's own functions, so customer isolation and the price switch hold, and no price, date or promise can come from a model. `groundUnderstanding()` drops any number, quantity or product the model returned that is not in the message. The model is off by default (`assistant.useAi`); switched on, only the message text goes to the provider, with no records.
+
+**Not known means a person.** Stock is not in SalesFlow, so the assistant says so. A complaint, an unknown number, a missing price or an unclear message is passed on and stays in the message inbox with the reason.
+
+**One history.** Portal messages are `MessageIntake` rows (channel PORTAL) and replies are `OutboundMessage` rows with `inReplyToId`, in the existing inbox and sent list. Answered in full = ANSWERED.
+
+**Email and WhatsApp.** A sender can be imitated, so a reply is only drafted, and only for a sender on file. A person sends it. Where no provider is connected, Send is replaced by Copy; nothing is recorded as sent.
+
+**Quotations.** Prepared as ordinary DRAFT quotations: a line needs a confident product match, a quantity, an agreeing unit and an approved price; the rest is listed in the internal notes. Staff issue them, unless `assistant.autoIssueQuotations` is on and every condition in `lib/assistant/quote.ts` holds; approval policies always apply. The customer sees issued quotations only, and accepts or declines in the portal. Making it an order stays a staff action.

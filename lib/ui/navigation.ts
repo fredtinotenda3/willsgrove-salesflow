@@ -70,6 +70,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "New order", href: "/orders/new", icon: "Plus" },
       { name: "PO intake", href: "/orders/intake", icon: "Inbox" },
       { name: "Message inbox", href: "/communications/inbox", icon: "MessageSquare" },
+      { name: "Quotations", href: "/quotations", icon: "FileText" },
       { name: "Orders", href: "/orders", icon: "ShoppingCart" },
     ],
   },
@@ -121,7 +122,6 @@ export const OTHER_PAGES: { title: string; items: (NavItem & { note: string })[]
   {
     title: "Orders and delivery",
     items: [
-      { name: "Quotations", href: "/quotations", icon: "FileText", note: "Price offers made before an order" },
       { name: "Approvals", href: "/approvals", icon: "ShieldCheck", note: "Requests waiting for a manager" },
       { name: "Route planner", href: "/trips/planner", icon: "Navigation", roles: MANAGERS, note: "Suggests how to group orders into trips" },
       { name: "Sent messages", href: "/communications", icon: "Send", note: "Messages sent to customers" },

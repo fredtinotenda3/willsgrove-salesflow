@@ -21,17 +21,18 @@ export const instant = false;
 
 type RouteParams = { searchParams: Promise<{ status?: string }> };
 
-const STATUS_TABS = ["RECEIVED", "CONVERTED", "LINKED", "IGNORED", "DUPLICATE", "ALL"] as const;
+const STATUS_TABS = ["RECEIVED", "ANSWERED", "CONVERTED", "LINKED", "IGNORED", "DUPLICATE", "ALL"] as const;
 
 const STATUS_BADGE: Record<string, string> = {
   RECEIVED: "bg-amber-50 text-amber-700",
+  ANSWERED: "bg-emerald-50 text-emerald-700",
   CONVERTED: "bg-emerald-50 text-emerald-700",
   LINKED: "bg-cyan-50 text-cyan-700",
   IGNORED: "bg-gray-100 text-gray-500",
   DUPLICATE: "bg-gray-100 text-gray-500",
 };
 
-const CHANNEL_LABEL: Record<string, string> = { EMAIL: "Email", WHATSAPP: "WhatsApp", MANUAL: "Manual" };
+const CHANNEL_LABEL: Record<string, string> = { EMAIL: "Email", WHATSAPP: "WhatsApp", MANUAL: "Manual", PORTAL: "Portal" };
 
 function formatDateTime(iso: string): string {
   try {
@@ -132,7 +133,7 @@ export default async function MessageInboxPage({ searchParams }: RouteParams) {
                         </td>
                         <td className="px-6 py-4 text-xs text-gray-600">
                           <div className="flex items-center gap-1.5">
-                            {intake.subject ?? <span className="text-gray-500">No subject</span>}
+                            <span className="min-w-0">{intake.subject ?? intake.preview ?? <span className="text-gray-500">No text</span>}{intake.status === "RECEIVED" && intake.needsPersonBecause ? <span className="block font-semibold text-amber-900">{intake.needsPersonBecause}</span> : null}</span>
                             {intake.attachmentCount > 0 && (
                               <span className="inline-flex items-center gap-0.5 text-gray-500">
                                 <Paperclip size={11} /> {intake.attachmentCount}

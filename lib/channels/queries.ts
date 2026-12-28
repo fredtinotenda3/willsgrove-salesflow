@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
  * logic inline; extracted here so the new page doesn't duplicate it).
  */
 
-const VALID_STATUSES = new Set<string>(["RECEIVED", "CONVERTED", "LINKED", "IGNORED", "DUPLICATE"]);
+const VALID_STATUSES = new Set<string>(["RECEIVED", "CONVERTED", "LINKED", "IGNORED", "DUPLICATE", "ANSWERED"]);
 
 export type MessageIntakeSummary = {
   id: string;
@@ -19,6 +19,9 @@ export type MessageIntakeSummary = {
   fromAddress: string;
   fromDisplayName: string | null;
   subject: string | null;
+  /** M70: the start of the message, and why a person has to look. */
+  preview: string | null;
+  needsPersonBecause: string | null;
   receivedAt: string;
   customerId: string | null;
   customer: { id: string; name: string } | null;
@@ -48,6 +51,8 @@ export async function listMessageIntakes(statusFilter: string | null): Promise<M
       fromAddress: true,
       fromDisplayName: true,
       subject: true,
+      bodyText: true,
+      needsPersonBecause: true,
       receivedAt: true,
       customerId: true,
       customer: { select: { id: true, name: true } },
@@ -67,6 +72,8 @@ export async function listMessageIntakes(statusFilter: string | null): Promise<M
     fromAddress: intake.fromAddress,
     fromDisplayName: intake.fromDisplayName,
     subject: intake.subject,
+    preview: intake.bodyText?.replace(/\s+/g, " ").trim().slice(0, 120) || null,
+    needsPersonBecause: intake.needsPersonBecause,
     receivedAt: intake.receivedAt.toISOString(),
     customerId: intake.customerId,
     customer: intake.customer,

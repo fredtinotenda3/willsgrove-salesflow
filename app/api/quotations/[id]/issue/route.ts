@@ -3,6 +3,7 @@ import { isValidId } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { issueQuotation } from "@/lib/quotations/issue";
+import { tellPortalQuotationReady } from "@/lib/assistant/messages";
 import { queueQuotationIssuedMessage } from "@/lib/communications/send";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // own OutboundMessage row (visible, resendable from Communications),
     // never surfaced as a failure of the issue action itself.
     try {
+      await tellPortalQuotationReady(id, user.id);
       await queueQuotationIssuedMessage(id, user.id);
     } catch (notifyError) {
       console.error(`Failed to queue quotation-issued message for quotation ${id}:`, notifyError);

@@ -3910,6 +3910,8 @@ enum NotificationType {
   PORTAL_CLAIM_RAISED
   TRIP_CLOSED_BY_CUSTOMER
   TRIP_HELD_OPEN
+  // Milestone 70
+  PORTAL_QUOTATION_ANSWERED
 }
 
 model Notification {
@@ -4293,6 +4295,8 @@ enum MessageChannel {
   EMAIL
   WHATSAPP
   MANUAL
+  // Milestone 70
+  PORTAL
 }
 
 // RECEIVED: created by a channel webhook or the manual-intake form,
@@ -4315,6 +4319,8 @@ enum MessageIntakeStatus {
   LINKED
   IGNORED
   DUPLICATE
+  // Milestone 70
+  ANSWERED
 }
 
 // One per customer-facing event this milestone actually sends.
@@ -4339,6 +4345,9 @@ enum OutboundMessageType {
   DISPATCH_NOTIFICATION
   DELIVERY_CONFIRMATION
   DELIVERY_EXCEPTION
+  // Milestone 70
+  ASSISTANT_REPLY
+  STAFF_REPLY
 }
 
 // Deliberately LIGHTER than IntegrationOperationStatus (see the Milestone
@@ -4476,11 +4485,22 @@ model MessageIntake {
   duplicateOf      MessageIntake?  @relation("MessageIntakeDuplicate", fields: [duplicateOfId], references: [id], onDelete: Restrict)
   duplicatesOfThis MessageIntake[] @relation("MessageIntakeDuplicate")
 
+  // Milestone 70: written by this portal login (channel PORTAL). Its identity is the signed-in session, not an address.
+  portalAccountId String?
+  // The assistant's suggested reply, waiting for a person. It is sent only when somebody presses Send.
+  replyDraft      String?
+  // Why a person has to look; null when the assistant answered in full.
+  needsPersonBecause String? @db.VarChar(500)
+
+  portalAccount PortalAccount?    @relation(fields: [portalAccountId], references: [id], onDelete: SetNull)
+  replies       OutboundMessage[]
+
   attachments MessageAttachment[]
 
   @@index([channel])
   @@index([status])
   @@index([customerId])
+  @@index([portalAccountId])
   @@index([receivedAt])
   @@index([isDemo])
 }
@@ -4580,6 +4600,10 @@ model OutboundMessage {
   lastResentById String?
   lastResentAt   DateTime?
 
+  // Milestone 70: the message this answers, and when a portal customer opened it.
+  inReplyToId      String?
+  readByCustomerAt DateTime? @db.Timestamptz(6)
+
   isDemo Boolean @default(false)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -4593,11 +4617,14 @@ model OutboundMessage {
   relatedDispatchRecord DispatchRecord? @relation(fields: [relatedDispatchRecordId], references: [id], onDelete: SetNull)
   relatedDeliveryRecord DeliveryRecord? @relation(fields: [relatedDeliveryRecordId], references: [id], onDelete: SetNull)
 
+  inReplyTo MessageIntake? @relation(fields: [inReplyToId], references: [id], onDelete: SetNull)
+
   triggeredBy  User  @relation("OutboundMessageTrigger", fields: [triggeredById], references: [id], onDelete: Restrict)
   lastResentBy User? @relation("OutboundMessageResender", fields: [lastResentById], references: [id], onDelete: Restrict)
 
   @@index([status])
   @@index([customerId])
+  @@index([inReplyToId])
   @@index([type])
   @@index([relatedOrderId])
   @@index([relatedQuotationId])
@@ -6046,6 +6073,7 @@ model PortalAccount {
   notifications PortalNotification[]
   confirmedDeliveries DeliveryRecord[]
   claims              InvoiceClaim[]
+  messages            MessageIntake[]
 }
 
 model PortalSession {

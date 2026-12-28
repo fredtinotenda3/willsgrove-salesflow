@@ -182,6 +182,7 @@ export default function ReviewPanel({ messageIntakeId }: { messageIntakeId: stri
           <p className="text-xs font-semibold text-gray-700">
             {intake.status === "CONVERTED" && "Converted to a PO intake."}
             {intake.status === "LINKED" && "Linked to an existing order or quotation."}
+            {intake.status === "ANSWERED" && "Answered."}
             {intake.status === "IGNORED" && "Ignored."}
             {intake.status === "DUPLICATE" && "Marked as a duplicate of an earlier message."}
           </p>

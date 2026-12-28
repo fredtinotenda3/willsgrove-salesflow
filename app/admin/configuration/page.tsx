@@ -9,6 +9,7 @@ export const instant = false;
 
 const GROUPS: { id: SettingGroup; title: string; description: string }[] = [
   { id: "quotations", title: "Quotations", description: "Defaults used when sales staff create quotations." },
+  { id: "assistant", title: "Customer assistant", description: "What the assistant may do with customer messages. It answers only from the customer's own records, and email and WhatsApp replies are always sent by a person." },
   { id: "operations", title: "Operations", description: "When operational work is treated as idle." },
   { id: "invoicing", title: "Invoice ageing", description: "How long an order may wait for its SAP invoice after it is sent to invoicing before it is shown as approaching, overdue or significantly overdue, and who is reminded. Reminders appear in the notification bell." },
   { id: "trips", title: "Trips and trip cash", description: "Odometer and receipt rules for trips, and when an unsettled advance counts as overdue. The cash-advance approval limit is set per currency under Approvals > Policies." },
