@@ -72,8 +72,9 @@ export const REPORT_GROUPS: ReportGroup[] = [
     title: "Management & decisions",
     description: "Recommendations and the periodic management pack.",
     entries: [
+      { href: "/reports/outlook", title: "Forecast and Advice", description: "Expected sales and orders for the weeks ahead, why sales changed, how each customer is doing, and what to do about it.", access: "management", icon: "trending-up" },
       { href: "/reports/decision-intelligence", title: "Decision Intelligence", description: "Deterministic, explainable recommendations with a lifecycle and full history.", access: "management", icon: "lightbulb" },
-      { href: "/reports/management/actions", title: "Management Action Centre", description: "Every finding from the nine management reports in one place: what to do, who should act, how urgent, and the status of each action.", access: "management", icon: "clipboard-list" },
+      { href: "/reports/management/actions", title: "Management Action Centre", description: "Every finding from the management reports and Forecast and Advice in one place: what to do, who should act, how urgent, and the status of each action.", access: "management", icon: "clipboard-list" },
       { href: "/reports/management", title: "Management Reports", description: "Daily, weekly and monthly summaries, outstanding orders, picking shortages and delivery exceptions.", access: "management", icon: "clipboard-list" },
     ],
   },

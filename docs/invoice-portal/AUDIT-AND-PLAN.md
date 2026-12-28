@@ -901,3 +901,17 @@ Import pages (M63, second part):
 **Email and WhatsApp.** A sender can be imitated, so a reply is only drafted, and only for a sender on file. A person sends it. Where no provider is connected, Send is replaced by Copy; nothing is recorded as sent.
 
 **Quotations.** Prepared as ordinary DRAFT quotations: a line needs a confident product match, a quantity, an agreeing unit and an approved price; the rest is listed in the internal notes. Staff issue them, unless `assistant.autoIssueQuotations` is on and every condition in `lib/assistant/quote.ts` holds; approval policies always apply. The customer sees issued quotations only, and accepts or declines in the portal. Making it an order stays a staff action.
+
+## M71: forecast and advice
+
+**One page** (`/reports/outlook`, managers): what to do, sales by week with the weeks ahead, expected orders per product, each customer's standing, why sales changed, dependence on customers, trip costs, odd prices. Nothing is stored; no migration.
+
+**Sources, not copies.** Revenue follows `classifyInvoice()` (M53): proven net only, cancelled and demo left out, one currency at a time. Demand is accepted orders by order date; shortage is `confirmedLostQuantity` on compared orders. Trip costs come from `loadEconomics()`.
+
+**Forecast** (`lib/outlook/stats.ts`). Four simple methods; each past week is forecast from the weeks before it and the method that missed least is used (the 4-week average unless another is at least 5% better). The range is the 80% bound of its own past misses. Needs 8 complete weeks. The running week is incomplete, so it is point 0 of the forecast and next week is `NEXT_WEEK`. Range coverage is tested on a random series.
+
+**No records, no advice.** If the newest invoice or order is older than last week, or the read limit is hit, forecasts and the advice that depends on them are withheld, with the reason. An import that is only partly complete for last week cannot be detected.
+
+**Advice** uses `ManagementFinding`, `ManagementAction` and the existing Action Centre (report id `business-outlook`, USD only). `basis` carries the calculation, assumptions and confidence. An action is still checked against a fresh server computation.
+
+**Limits.** Branches of one chain are separate customers, so chain dependence is understated. No customer payments are recorded, so there is no cash forecast. The analysis shows where a change is, not its cause.

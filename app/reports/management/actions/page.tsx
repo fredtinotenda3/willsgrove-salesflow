@@ -9,13 +9,14 @@ import { listAssignableUsers, listTrackedActions, type TrackedAction } from "@/l
 import { actionKey, ACTION_STATUS_LABELS } from "@/lib/management-intelligence/action-state";
 import { describeThresholds } from "@/lib/management-intelligence/thresholds";
 import { PRIORITY_LABELS, RESPONSIBLE_FUNCTION_LABELS } from "@/lib/management-intelligence/types";
+import { OUTLOOK_REPORT_ID } from "@/lib/outlook/findings";
 import Sidebar from "../../../components/sidebar";
 import { EmptyState, PageHeader, SectionCard } from "../../_components/ui";
 import { FindingCard, PRIORITY_BADGE } from "../_components/intelligence-section";
 
 export const instant = false;
 
-const REPORT_NAMES = new Map<string, string>(MANAGEMENT_REPORT_CATALOGUE.map((r) => [r.id, r.name]));
+const REPORT_NAMES = new Map<string, string>([...MANAGEMENT_REPORT_CATALOGUE.map((r): [string, string] => [r.id, r.name]), [OUTLOOK_REPORT_ID, "Forecast and advice"]]);
 const OPERATIONAL_FUNCTIONS = new Set(["WAREHOUSE", "OPERATIONS", "PURCHASING"]);
 
 type Assignee = { id: string; name: string; role: string };
@@ -39,8 +40,8 @@ function Group({ title, description, findings, tracked, assignees, empty }: { ti
 }
 
 /**
- * Management Action Centre. An aggregate of the findings the nine
- * management reports already produce, not a second analysis: each item
+ * Management Action Centre. An aggregate of the findings the
+ * management reports and the business outlook already produce, not a second analysis: each item
  * links back to its report. Manager and administrator only (page redirect
  * is a convenience; /api/management-actions enforces it server-side).
  */
@@ -93,7 +94,7 @@ export default async function ManagementActionCentrePage() {
           <PageHeader
             breadcrumb="Insights / Reports / Management Reports / Action Centre"
             title="Management Action Centre"
-            description="What needs a decision now, drawn from the nine management reports over their default period. Each finding shows the evidence, who should act, how urgent it is and how to tell it worked."
+            description="What needs a decision now, drawn from the management reports over their default period and from Forecast and advice. Each finding shows the evidence, who should act, how urgent it is and how to tell it worked."
             actions={
               <Link href="/reports/management" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
                 &larr; All management reports
@@ -116,7 +117,7 @@ export default async function ManagementActionCentrePage() {
           </div>
 
           {live.length === 0 && all.insufficientEvidence.length === 0 && (
-            <SectionCard title="No action indicated" description="None of the nine reports shows a figure that crosses a rule parameter right now."><EmptyState message="Nothing needs a decision at the moment." /></SectionCard>
+            <SectionCard title="No action indicated" description="No report shows a figure that crosses a rule parameter right now."><EmptyState message="Nothing needs a decision at the moment." /></SectionCard>
           )}
 
           <Group title="Critical actions" description="Act today." findings={critical} tracked={tracked} assignees={assignees} empty="No critical findings." />
@@ -148,7 +149,7 @@ export default async function ManagementActionCentrePage() {
                     {closedTracked.map((t) => (
                       <tr key={t.id} className="border-b border-[#EEF1ED] align-top">
                         <td className="py-2 pr-4 font-medium">
-                          <Link className="underline" href={`/reports/management/${t.reportId}`}>
+                          <Link className="underline" href={t.reportId === OUTLOOK_REPORT_ID ? "/reports/outlook" : `/reports/management/${t.reportId}`}>
                             {t.title}
                           </Link>
                           <div className="mt-1 text-[11px] font-normal text-[#5E6B63]">{t.evidence.map((e) => `${e.label}: ${e.value}`).join(" · ")}</div>

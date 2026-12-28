@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ACTION_STATUS_LABELS } from "@/lib/management-intelligence/action-state";
 import type { TrackedAction } from "@/lib/management-intelligence/actions";
 import { describeThresholds, type IntelligenceThresholds } from "@/lib/management-intelligence/thresholds";
-import { PRIORITY_LABELS, RESPONSIBLE_FUNCTION_LABELS, type FindingPriority, type ManagementFinding, type ManagementIntelligence } from "@/lib/management-intelligence/types";
+import { BASIS_KIND_LABELS, PRIORITY_LABELS, RESPONSIBLE_FUNCTION_LABELS, type FindingPriority, type ManagementFinding, type ManagementIntelligence } from "@/lib/management-intelligence/types";
 import { actionKey } from "@/lib/management-intelligence/action-state";
 import { SectionCard } from "../../_components/ui";
 import { ActionControls } from "./action-controls";
@@ -53,6 +53,20 @@ export function FindingCard({ finding, tracked, assignees, reportName }: { findi
         </Field>
         <Field label="How success is measured">{finding.measurement}</Field>
       </dl>
+      {finding.basis && (
+        <details className="mt-3 rounded-lg bg-[#F4F6F4] px-3 py-2 text-xs text-[#17251E]">
+          <summary className="cursor-pointer font-semibold">
+            How this was worked out: {BASIS_KIND_LABELS[finding.basis.kind].toLowerCase()}, {PRIORITY_LABELS[finding.basis.confidence].toLowerCase()} confidence
+          </summary>
+          <p className="mt-1">{finding.basis.calculation}</p>
+          <p className="mt-1">Confidence: {finding.basis.confidenceWhy}</p>
+          <ul className="mt-1 list-disc pl-5">
+            {finding.basis.assumptions.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {finding.links.length > 0 && (
         <p className="mt-3 flex flex-wrap gap-3 text-xs">
           {finding.links.map((l) => (

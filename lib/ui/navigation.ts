@@ -43,6 +43,7 @@ export type NavIconKey =
   | "ShieldCheck"
   | "ShoppingCart"
   | "TrendingDown"
+  | "TrendingUp"
   | "Truck"
   | "Undo2"
   | "Users"
@@ -102,6 +103,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { name: "Order vs invoice", href: "/insights", icon: "PieChart" },
       { name: "Lost sales", href: "/lost-sales", icon: "TrendingDown" },
+      { name: "Forecast and advice", href: "/reports/outlook", icon: "TrendingUp", roles: MANAGERS },
       { name: "Reports", href: "/reports", icon: "BarChart3" },
     ],
   },

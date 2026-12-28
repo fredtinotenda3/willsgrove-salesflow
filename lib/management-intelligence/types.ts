@@ -4,10 +4,11 @@
  * Every recommendation answers the same questions in the same shape:
  * what happened (finding), the evidence, why it matters, what to do, who
  * should act, how urgent, and how success will be measured. Nothing here
- * is a target or a forecast: thresholds are named rule parameters
+ * is a target: thresholds are named rule parameters
  * (see thresholds.ts) and every figure comes from a report that already
  * exists. Where the data cannot support a recommendation the builders
- * return an "insufficient evidence" note instead of advice.
+ * return an "insufficient evidence" note instead of advice. A finding that
+ * rests on an estimate or a forecast (Milestone 71) says so in `basis`.
  */
 
 export const RESPONSIBLE_FUNCTIONS = ["PURCHASING", "WAREHOUSE", "QUALITY_CONTROL", "SALES", "FINANCE", "OPERATIONS", "MANAGEMENT"] as const;
@@ -43,6 +44,17 @@ export type EvidenceItem = { label: string; value: string };
 
 export type FindingLink = { label: string; href: string };
 
+/** Milestone 71: how a statistical finding was reached, so a reader can check it. */
+export type FindingBasis = {
+  /** Forecast = about weeks still to come; estimate = calculated from incomplete or typical figures; actual = counted from records. */
+  kind: "ACTUAL" | "ESTIMATE" | "FORECAST";
+  calculation: string;
+  assumptions: string[];
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  confidenceWhy: string;
+};
+export const BASIS_KIND_LABELS: Record<FindingBasis["kind"], string> = { ACTUAL: "Counted from records", ESTIMATE: "Estimate", FORECAST: "Forecast" };
+
 export type ManagementFinding = {
   /** Stable identity inside its report, e.g. "aged-orders" or "product-shortage:ABC123". */
   key: string;
@@ -61,6 +73,7 @@ export type ManagementFinding = {
   expectedOutcome: string;
   measurement: string;
   links: FindingLink[];
+  basis?: FindingBasis;
 };
 
 export type ManagementIntelligence = {

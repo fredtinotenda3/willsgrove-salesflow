@@ -43,6 +43,7 @@ import {
   buildQuotationsIntelligence,
 } from "./rules";
 import { getManagementThresholds } from "@/lib/admin/settings-store";
+import { getOutlookIntelligence } from "@/lib/outlook/queries";
 import type { IntelligenceThresholds } from "./thresholds";
 import { sortFindings, type ManagementFinding, type ManagementIntelligence } from "./types";
 import { getCommunicationsMonitoringReport } from "@/lib/reporting/communications-monitoring";
@@ -139,7 +140,7 @@ export type AllIntelligence = {
 export async function getAllIntelligence(filters: ReportFilters = defaultManagementFilters(), thresholds?: IntelligenceThresholds): Promise<AllIntelligence> {
   const T = thresholds ?? (await getManagementThresholds());
   const unified = await loadUnified(filters);
-  const byReport = await Promise.all(LISTED_REPORTS.map((r) => getReportIntelligence(r.id, filters, { period: "monthly", unified, thresholds: T })));
+  const byReport = await Promise.all([...LISTED_REPORTS.map((r) => getReportIntelligence(r.id, filters, { period: "monthly", unified, thresholds: T })), getOutlookIntelligence()]);
 
   const byTopic = new Map<string, AggregatedFinding>();
   for (const intel of byReport) {

@@ -35,6 +35,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   TrendingDown,
+  TrendingUp,
   Truck,
   Undo2,
   Users,
@@ -77,7 +78,7 @@ const getSidebarCollapsedServerSnapshot = () => false;
  * role-hidden links, the most specific item highlighted. See that file for the grouping and its notes.
  */
 const navigation = NAV_SECTIONS;
-const NAV_ICONS: Record<NavIconKey, LucideIcon> = { Activity, BadgeDollarSign, BarChart3, Boxes, Building2, ClipboardList, DollarSign, FileText, FileWarning, Gauge, Hourglass, Inbox, LayoutDashboard, ListChecks, MapPinned, MessageSquare, Navigation, Package, PackageCheck, Percent, PieChart, Plug, Plus, Receipt, Route, Scale, Send, ShieldCheck, ShoppingCart, TrendingDown, Truck, Undo2, Users, Warehouse };
+const NAV_ICONS: Record<NavIconKey, LucideIcon> = { Activity, BadgeDollarSign, BarChart3, Boxes, Building2, ClipboardList, DollarSign, FileText, FileWarning, Gauge, Hourglass, Inbox, LayoutDashboard, ListChecks, MapPinned, MessageSquare, Navigation, Package, PackageCheck, Percent, PieChart, Plug, Plus, Receipt, Route, Scale, Send, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Truck, Undo2, Users, Warehouse };
 
 const ROLE_LABELS: Record<string, string> = {
   SALESPERSON: "Salesperson",

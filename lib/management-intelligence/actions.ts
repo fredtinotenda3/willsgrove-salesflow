@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { isManagementReportId, type ManagementReportId } from "@/lib/reporting/management-reports";
 import { actionKey, applyOperation, type ActionStatus, type ManagementActionRequest } from "./action-state";
 import { defaultManagementFilters, getReportIntelligence } from "./queries";
+import { getOutlookIntelligence } from "@/lib/outlook/queries";
+import { OUTLOOK_REPORT_ID } from "@/lib/outlook/findings";
 import type { ManagementFinding } from "./types";
 
 export type TrackedAction = {
@@ -93,8 +95,8 @@ export async function listAssignableUsers(): Promise<{ id: string; name: string;
   return prisma.user.findMany({ where: { status: "ACTIVE", role: { in: ["SALES_MANAGER", "ADMINISTRATOR"] } }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } });
 }
 
-async function resolveFinding(reportId: ManagementReportId, key: string): Promise<ManagementFinding | null> {
-  const intel = await getReportIntelligence(reportId, defaultManagementFilters(), { period: "monthly" });
+async function resolveFinding(reportId: ManagementReportId | typeof OUTLOOK_REPORT_ID, key: string): Promise<ManagementFinding | null> {
+  const intel = reportId === OUTLOOK_REPORT_ID ? await getOutlookIntelligence() : await getReportIntelligence(reportId, defaultManagementFilters(), { period: "monthly" });
   return intel.findings.find((f) => f.key === key) ?? null;
 }
 
@@ -107,7 +109,7 @@ async function resolveFinding(reportId: ManagementReportId, key: string): Promis
  * action from the same starting state.
  */
 export async function performManagementAction(request: ManagementActionRequest, actorId: string): Promise<PerformResult> {
-  if (!isManagementReportId(request.reportId)) return { ok: false, status: 400, message: "Unknown report." };
+  if (request.reportId !== OUTLOOK_REPORT_ID && !isManagementReportId(request.reportId)) return { ok: false, status: 400, message: "Unknown report." };
   const reportId = request.reportId;
   const findingKey = actionKey(reportId, request.findingKey);
 

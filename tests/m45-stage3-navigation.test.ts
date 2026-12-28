@@ -15,6 +15,8 @@ const BEFORE: Record<string, string[] | null> = {
   "/invoicing": null, "/dispatch-list": null,
   // Milestone 59 adds one, deliberately: Order vs invoice, visible to every role (costs are gated on the page).
   "/insights": null,
+  // Milestone 71 adds one, deliberately: Forecast and advice, managers only like the management reports.
+  "/reports/outlook": MANAGERS,
   "/returns-credits": null, "/lost-sales": null, "/communications": null, "/reports": null,
   "/reports/director": MANAGERS, "/reports/profitability": MANAGERS, "/routes-costs": MANAGERS, "/trips/planner": MANAGERS,
   "/catalogue/health": null, "/tax-codes/import": null, "/item-master/import": null, "/prices": null, "/price-lists": null,
