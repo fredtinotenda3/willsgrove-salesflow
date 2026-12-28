@@ -19,6 +19,9 @@ export type DespatchSheet = {
   vehicle: string;
   plannedDieselLitres: string;
   rows: SheetRow[];
+  /** M69: the live hire of a hired truck; null = our truck. settled: its costs are corrected on the trip page. */
+  hire: string | null;
+  settled: boolean;
   /** Orders on the trip that have no SalesFlow invoice to list. */
   ordersWithoutInvoice: string[];
   diesel: DieselCheck;
@@ -71,6 +74,7 @@ export async function loadDespatchSheet(tripId: string): Promise<DespatchSheet |
       vehicle: { select: { registrationNumber: true } },
       dispatchRecords: invoiceSelect,
       despatchLines: { orderBy: [{ createdAt: "asc" }, { invoiceNumber: "asc" }] },
+      costLines: { where: { category: "VEHICLE_HIRE", voidedAt: null }, select: { amount: true } },
       settlement: { select: { lines: { where: { category: "FUEL" }, select: { litres: true } } } },
     },
   });
@@ -91,6 +95,8 @@ export async function loadDespatchSheet(tripId: string): Promise<DespatchSheet |
     vehicle: trip.vehicle.registrationNumber,
     plannedDieselLitres: budget ?? "",
     rows: buildSheetRows(invoices, stored),
+    hire: trip.costLines.length > 0 ? trip.costLines.reduce((s, l) => s + Number(l.amount), 0).toFixed(2) : null,
+    settled: trip.status === "SETTLED",
     ordersWithoutInvoice: without,
     diesel: checkDiesel(budget, trip.settlement ? trip.settlement.lines.map((l) => ({ litres: l.litres?.toFixed(3) ?? null })) : null),
   };

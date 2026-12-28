@@ -170,6 +170,17 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     effect: "Plan trip.",
   },
   {
+    key: "trips.addComparedOrders",
+    group: "trips",
+    label: "A compared order joins the trip going its way",
+    description: "1 = when an order is compared and exactly one trip that has not left goes the same route on its delivery date, the order is added to that trip. 0 = orders are always added by a person.",
+    unit: "flag",
+    min: 0,
+    max: 1,
+    defaultValue: 1,
+    effect: "After confirming a comparison.",
+  },
+  {
     key: "trips.closeOnCustomerConfirmation",
     group: "trips",
     label: "A trip closes itself when its deliveries are confirmed",

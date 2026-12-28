@@ -54,9 +54,12 @@ export const planTripSchema = z
     plannedDieselLitres: litresText.optional(),
     /** Milestone 40: present only when the truck is hired for this trip. */
     vehicleHire: vehicleHireSchema.optional(),
+    /** Milestone 69: whose truck it is, as the person said; remembered on the truck. */
+    truckIsHired: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
     if (new Set(v.orderIds).size !== v.orderIds.length) ctx.addIssue({ code: "custom", path: ["orderIds"], message: "An order can be ticked only once." });
+    if (v.vehicleHire && v.truckIsHired === false) ctx.addIssue({ code: "custom", path: ["vehicleHire"], message: "Our own truck has no hire cost." });
     if (v.vehicleHire && v.advances?.some((a) => a.purpose === "DRIVER_ALLOWANCE")) ctx.addIssue({ code: "custom", path: ["advances"], message: HIRED_NO_DRIVER_ALLOWANCE });
     for (const [i, a] of (v.advances ?? []).entries()) {
       if (a.purpose === "ACCOMMODATION" && a.standardRateId && Number(a.standardQuantity ?? "1") !== (v.nightsAway ?? 0)) ctx.addIssue({ code: "custom", path: ["advances", i, "standardQuantity"], message: "The accommodation standard must be for the nights away on this trip. Fill the standard cash again." });

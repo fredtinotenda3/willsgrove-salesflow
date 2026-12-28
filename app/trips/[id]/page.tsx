@@ -1,3 +1,4 @@
+import { TruckOwner } from "./truck-owner";
 import { StateBlock } from "@/components/system/state-block";
 import { Trail } from "@/components/system/trail";
 import { loadPriceActor } from "@/lib/pricing/guard";
@@ -79,6 +80,9 @@ export default async function TripPage({ params }: Params) {
   const contribution = await loadContribution([trip.id], { withInvoices: true });
   const tripResult = contribution.trips[0] ?? null;
   const addable = trip.status === "PLANNED" ? (await listPlannableOrders(false)).orders : [];
+  const truck = await prisma.trip.findUnique({ where: { id }, select: { vehicle: { select: { isHired: true } } } }).then((t) => t?.vehicle ?? null);
+  const hireLine = trip.costLines.find((l) => l.category === "VEHICLE_HIRE" && l.voidedAt === null) ?? null;
+  const usualHire = (settings["trips.hiredTruckRateUsd"] ?? 0) > 0 ? String(settings["trips.hiredTruckRateUsd"]) : "";
   const requireOdometer = settings["trips.requireOdometer"] === 1;
   const requireReceipts = settings["trips.requireReceipts"] === 1;
 
@@ -121,10 +125,17 @@ export default async function TripPage({ params }: Params) {
                 <dt className="text-gray-500">Vehicle</dt>
                 <dd className="mt-1 font-semibold text-[#17251E]">{trip.vehicle.registrationNumber}</dd>
                 {trip.vehicle.description && <dd className="text-[11px] text-gray-500">{trip.vehicle.description}</dd>}
+                {canCash && trip.status !== "SETTLED" && trip.status !== "CANCELLED" ? (
+                  <dd className="mt-1.5">
+                    <TruckOwner key={hireLine?.amount ?? "ours"} tripId={trip.id} hired={hireLine !== null} amount={hireLine?.amount ?? ""} usual={usualHire} />
+                  </dd>
+                ) : null}
                 {(() => {
                   // Milestone 40: a hired truck carries a live "Vehicle hire" cost line.
                   const hire = trip.costLines.filter((l) => l.category === "VEHICLE_HIRE" && l.voidedAt === null);
-                  if (hire.length === 0) return <dd className="mt-1 text-[11px] text-gray-500">Our truck</dd>;
+                  if (hire.length === 0) return truck?.isHired
+                      ? <dd className="mt-1 rounded-md bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-800">This truck is marked as hired, but no hire is recorded: the trip cost is too low.</dd>
+                      : <dd className="mt-1 text-[11px] text-gray-500">Our truck</dd>;
                   return (
                     <dd className="mt-1 rounded-md border border-amber-400 bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
                       <span className="font-bold">Hired truck</span>

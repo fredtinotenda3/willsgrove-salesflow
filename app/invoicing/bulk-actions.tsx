@@ -17,10 +17,12 @@ export function ConfirmReady({ orders }: { orders: { orderId: string; reference:
     setBusy(true);
     const failed: string[] = [];
     let ok = 0;
+    let joined = 0;
     for (const o of orders) {
       try {
         const r = await fetch(`/api/orders/${o.orderId}/compare`, { method: "POST" });
-        const d = (await r.json().catch(() => ({}))) as { success?: boolean; message?: string };
+        const d = (await r.json().catch(() => ({}))) as { success?: boolean; message?: string; trip?: { reference: string } | null };
+        if (r.ok && d.success && d.trip) joined += 1;
         if (r.ok && d.success) ok += 1;
         else failed.push(`${o.reference}: ${d.message ?? "not confirmed"}`);
       } catch {
@@ -28,7 +30,7 @@ export function ConfirmReady({ orders }: { orders: { orderId: string; reference:
       }
     }
     setBusy(false);
-    setMessage(`${ok} confirmed.${failed.length > 0 ? ` ${failed.join(" · ")}` : ""}`);
+    setMessage(`${ok} confirmed.${joined > 0 ? ` ${joined} joined a trip going the same way.` : ""}${failed.length > 0 ? ` ${failed.join(" · ")}` : ""}`);
     router.refresh();
   }
 

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { tripMutation } from "@/lib/trips/route";
 import { planTripSchema } from "@/lib/trips/plan-core";
+import { autoRouteTrip } from "@/lib/trips/auto-plan";
 import { planTrip } from "@/lib/trips/plan";
 
 /**
@@ -9,5 +10,10 @@ import { planTrip } from "@/lib/trips/plan";
  * recording cash on it needs trip-cash permission, checked in lib/trips/service.ts.
  */
 export async function POST(request: NextRequest) {
-  return tripMutation(request, Promise.resolve({}), [], planTripSchema, (input, user) => planTrip(input, user.id));
+  return tripMutation(request, Promise.resolve({}), [], planTripSchema, async (input, user) => {
+    const r = await planTrip(input, user.id);
+    // Milestone 69: corridor, order of the drops and distance follow by themselves.
+    if (r.ok) await autoRouteTrip(r.tripId, user.id);
+    return r;
+  });
 }

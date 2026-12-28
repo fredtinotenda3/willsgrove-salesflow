@@ -4,15 +4,18 @@ import { AlertTriangle, Truck } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { Trail } from "@/components/system/trail";
 import { PageHeader } from "@/components/system/page-header";
-import { listPlannableOrders } from "@/lib/trips/plan";
-import { harareToday } from "@/lib/invoice-first/core";
+import { loadDispatchBoard, type DispatchBoard } from "@/lib/trips/auto-plan";
+import { hasTripCashPermission } from "@/lib/trips/rules";
+import { loadTripCashActor } from "@/lib/trips/service";
 import { DeliverWithoutTripButton } from "@/components/invoice-first/deliver-without-trip";
 import Sidebar from "../components/sidebar";
+import { RunCard } from "./run-card";
 
 /**
  * Milestone 57 -- Ready to dispatch: every order whose goods may leave (compared with its SAP invoice, or picked and
  * invoiced before M57) and are not yet dispatched, by the delivery date the customer asked for. Each one goes on a
  * trip (the trip planner, or the order's own dispatch screen) or is marked delivered without a trip.
+ * Milestone 69: the trips are ready made, by delivery date and route; the table below lists every order.
  * Only selling values are shown; buying costs stay on the trip planner for people with the prices permission.
  */
 export const instant = false;
@@ -22,13 +25,17 @@ const day = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateSt
 export default async function DispatchListPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  let data: Awaited<ReturnType<typeof listPlannableOrders>> | null = null;
+  let data: DispatchBoard | null = null;
+  const actor = await loadTripCashActor(user.id);
+  const canRecordCash = actor !== null && hasTripCashPermission(actor);
   try {
-    data = await listPlannableOrders(false, false);
+    data = await loadDispatchBoard();
   } catch (error) {
     console.error("Dispatch list failed:", error);
   }
-  const today = harareToday();
+  const today = data?.today ?? "";
+  // Only what a card shows reaches the browser.
+  const tools = data && { routes: data.routes, rates: canRecordCash ? data.rates : [], allowances: canRecordCash ? data.allowances : [], fuelPrice: canRecordCash ? data.fuelPrice : null, vehicles: data.vehicles, drivers: data.drivers, assistants: data.assistants };
   const secondary = "inline-flex items-center gap-1.5 rounded-lg border border-[#D9E2D3] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#173D2E] hover:bg-[#F7FAF4]";
 
   return (
@@ -47,13 +54,16 @@ export default async function DispatchListPage() {
         <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
           <PageHeader
             title="Invoiced and compared, waiting to leave"
-            purpose="By the delivery date asked for, earliest first. Put orders on a trip, or, when the customer collects or our own transport delivers with no trip, mark them delivered here. Rejected products are recorded as claims either way."
+            purpose="The trips below are ready made from the delivery date and the address. Check the truck and crew, then create the trip. An order collected by the customer is marked delivered in the list underneath."
           />
           {!data ? (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">This list could not be loaded. Try again.</p>
           ) : data.orders.length === 0 ? (
             <p className="rounded-xl border border-[#E8EBE6] bg-white px-4 py-6 text-sm text-[#5E6B63]">Nothing is waiting to be dispatched.</p>
           ) : (
+            <>
+            {tools ? data.runs.map((r) => <RunCard key={`${r.key}:${r.orders.map((o) => o.orderId).join()}`} run={r} tools={tools} canRecordCash={canRecordCash} />) : null}
+            <h3 className="text-sm font-bold text-[#17251E]">Every order waiting to leave</h3>
             <section aria-label="Orders ready to dispatch" className="overflow-x-auto rounded-xl border border-[#E8EBE6] bg-white">
               <table className="w-full min-w-[860px] text-left text-xs">
                 <thead className="bg-[#F7F8F6] text-[10px] uppercase tracking-wide text-[#5E6B63]">
@@ -98,6 +108,7 @@ export default async function DispatchListPage() {
               </table>
               {data.truncated ? <p className="px-4 py-2 text-xs text-[#5E6B63]">Only the first 300 orders are listed.</p> : null}
             </section>
+            </>
           )}
         </div>
       </main>

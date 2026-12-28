@@ -34,7 +34,7 @@ export default async function PlanTripPage({ searchParams }: { searchParams: Pro
   const [plannable, actor, vehicles, drivers, assistants, defaults, planRates, settings, fuel] = await Promise.all([
     listPlannableOrders(false, canSeeCosts),
     loadTripCashActor(user.id),
-    prisma.vehicle.findMany({ where: { status: "ACTIVE", isDemo: false }, orderBy: { registrationNumber: "asc" }, select: { id: true, registrationNumber: true, description: true } }),
+    prisma.vehicle.findMany({ where: { status: "ACTIVE", isDemo: false }, orderBy: { registrationNumber: "asc" }, select: { id: true, registrationNumber: true, description: true, isHired: true, hiredFrom: true, hireRateUsd: true } }),
     prisma.personnel.findMany({ where: { status: "ACTIVE", role: "DRIVER", isDemo: false }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.personnel.findMany({ where: { status: "ACTIVE", role: "DRIVER_ASSISTANT", isDemo: false }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     loadPlanDefaults(),
@@ -61,7 +61,7 @@ export default async function PlanTripPage({ searchParams }: { searchParams: Pro
           <PlanTripForm
             orders={plannable.orders}
             truncated={plannable.truncated}
-            vehicles={vehicles.map((v) => ({ id: v.id, label: v.description ? `${v.registrationNumber} · ${v.description}` : v.registrationNumber }))}
+            vehicles={vehicles.map((v) => ({ id: v.id, label: v.description ? `${v.registrationNumber} · ${v.description}` : v.registrationNumber, isHired: v.isHired, hiredFrom: v.hiredFrom ?? (v.isHired ? `Owner of ${v.registrationNumber}` : ""), hireRate: v.hireRateUsd?.toFixed(2) ?? "" }))}
             drivers={drivers.map((p) => ({ id: p.id, label: p.name }))}
             assistants={assistants.map((p) => ({ id: p.id, label: p.name }))}
             canRecordCash={actor ? hasTripCashPermission(actor) : false}

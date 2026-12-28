@@ -879,3 +879,13 @@ Import pages (M63, second part):
 **Dashboard.** Ordered against invoiced uses the day the order was taken for both lines, so the gap is about the same orders; it is split into waiting for an invoice and not invoiced. Most unavailable products is unavailable / requested on compared orders only; a product asked for on fewer than 3 orders never leads.
 
 **SAP match memory.** Choosing a product on a line that had none (or a wrong one that came from the memory) saves the customer's wording as a `ProductAlias`, audited as `PRODUCT_MATCH_LEARNED`. Swapping one good product for another is not learned.
+
+## M69: trips made ready, truck ownership, routes
+
+**Ready-made trips.** `/dispatch-list` shows one card per run: compared orders with the same delivery date and route (overdue and undated orders leave today). Routes come from the match words in Routes & costs. Two routes are one run when a corridor names both, or when at least two trips of the last 180 days, and at least half of those on the less-driven route, carried both. Truck and crew are those of the last trip on the route, unless the truck is already on an open trip. One press calls the existing `planTrip()`; money still needs trip-cash permission. A trip is not created without that press, because a trip needs a truck and crew and hands out real cash.
+
+**Joining by itself.** After a comparison, an order joins a trip that has not left when exactly one goes its way on its delivery date (`trips.addComparedOrders`).
+
+**Whose truck.** `Vehicle.isHired` (null = not said) is asked once and remembered. Ours: fuel, tolls, meals, allowances. Hired: hire, fuel and the assistants' allowance. The switch on the trip page and the despatch sheet corrects the hire and, before departure only, the crew's cash. A missing rate is listed and never counted as zero.
+
+**Routes.** `autoRouteTrip()` runs when a trip is created or takes more orders. Corridor: the one earlier trips to these places used most, else the only one the route names. Drops: shortest order when all are pinned, else nearest first when every place has a usual distance. A person's own corridor and order are kept. Distances need a depot and confirmed pins; nothing is placed at a guessed point.

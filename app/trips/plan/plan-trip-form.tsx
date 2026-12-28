@@ -31,7 +31,7 @@ const box = "rounded-xl border border-[#E8EBE6] bg-white p-5";
 const label = "text-[11px] text-gray-500";
 const money = /^\d{1,14}(\.\d{1,4})?$/;
 
-export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, canSeeCosts, initialSelected, truncated, placeDefaults, allowanceDefaults, planRates, hiredTruckRate, fuelPrice }: { orders: PlannableOrder[]; vehicles: Option[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; canSeeCosts: boolean; initialSelected: string[]; truncated: boolean; placeDefaults: PlaceDefault[]; allowanceDefaults: { purpose: AllowancePurpose; amount: string }[]; planRates: PlanRates; hiredTruckRate: number; fuelPrice: string }) {
+export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordCash, canSeeCosts, initialSelected, truncated, placeDefaults, allowanceDefaults, planRates, hiredTruckRate, fuelPrice }: { orders: PlannableOrder[]; vehicles: (Option & { isHired: boolean | null; hiredFrom: string; hireRate: string })[]; drivers: Option[]; assistants: Option[]; canRecordCash: boolean; canSeeCosts: boolean; initialSelected: string[]; truncated: boolean; placeDefaults: PlaceDefault[]; allowanceDefaults: { purpose: AllowancePurpose; amount: string }[]; planRates: PlanRates; hiredTruckRate: number; fuelPrice: string }) {
   const router = useRouter();
   const [vehicleId, setVehicleId] = useState("");
   const [driverId, setDriverId] = useState("");
@@ -134,6 +134,18 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
     });
   }
 
+  // Milestone 69: the truck's record says whose it is; the choice below can still be changed for this trip.
+  function chooseVehicle(id: string) {
+    setVehicleId(id);
+    const v = vehicles.find((x) => x.id === id);
+    if (!v || v.isHired === null) return;
+    setHired(v.isHired);
+    if (v.isHired) {
+      setHiredFrom(v.hiredFrom);
+      if (v.hireRate) setHireAmount(v.hireRate);
+    }
+  }
+
   const ready = vehicleId && driverId && assistantId && chosen.length > 0 && secondAssistantId !== assistantId;
 
   async function confirm() {
@@ -202,7 +214,7 @@ export function PlanTripForm({ orders, vehicles, drivers, assistants, canRecordC
         <h2 className="text-sm font-bold text-[#17251E]">1 · Crew and vehicle</h2>
         <p className="mt-1 text-[11px] text-gray-500">Chosen once for the whole trip. A run carries one or two assistants.</p>
         <div className="mt-3 grid gap-3 md:grid-cols-5">
-          <label className={label}>Vehicle<FormSelect value={vehicleId} onValueChange={setVehicleId} options={[{ value: "", label: "Select vehicle" }, ...vehicles.map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Vehicle" /></label>
+          <label className={label}>Vehicle<FormSelect value={vehicleId} onValueChange={chooseVehicle} options={[{ value: "", label: "Select vehicle" }, ...vehicles.map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Vehicle" /></label>
           <label className={label}>Driver<FormSelect value={driverId} onValueChange={setDriverId} options={[{ value: "", label: "Select driver" }, ...drivers.map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Driver" /></label>
           <label className={label}>Assistant<FormSelect value={assistantId} onValueChange={setAssistantId} options={[{ value: "", label: "Select assistant" }, ...assistants.map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Assistant" /></label>
           <label className={label}>Second assistant (optional)<FormSelect value={secondAssistantId} onValueChange={setSecondAssistantId} options={[{ value: "", label: "None" }, ...assistants.filter((v) => v.id !== assistantId).map((v) => ({ value: v.id, label: v.label }))]} className="mt-1 h-9 w-full text-xs" aria-label="Second assistant" /></label>

@@ -5,6 +5,10 @@ import { isValidId } from "@/lib/http";
 import { loadDespatchSheet } from "@/lib/trips/despatch";
 import { Trail } from "@/components/system/trail";
 import Sidebar from "../../../components/sidebar";
+import { getSettingValues } from "@/lib/admin/settings-store";
+import { hasTripCashPermission } from "@/lib/trips/rules";
+import { loadTripCashActor } from "@/lib/trips/service";
+import { TruckOwner } from "../truck-owner";
 import { SheetForm } from "./sheet-form";
 
 /** Milestone 60 -- the trip's Despatch Sheet, on screen and on paper in the layout the loaders use. */
@@ -15,8 +19,10 @@ export default async function DespatchSheetPage({ params }: { params: Promise<{ 
   if (!user) redirect("/login");
   const { id } = await params;
   if (!isValidId(id)) notFound();
-  const sheet = await loadDespatchSheet(id);
+  const [sheet, actor, settings] = await Promise.all([loadDespatchSheet(id), loadTripCashActor(user.id), getSettingValues()]);
   if (!sheet) notFound();
+  const canCash = actor !== null && hasTripCashPermission(actor);
+  const usualHire = (settings["trips.hiredTruckRateUsd"] ?? 0) > 0 ? String(settings["trips.hiredTruckRateUsd"]) : "";
 
   return (
     <div className="min-h-screen bg-[#F7F8F6] print:bg-white">
@@ -30,6 +36,11 @@ export default async function DespatchSheetPage({ params }: { params: Promise<{ 
           <Link href={`/trips/${sheet.tripId}`} className="text-xs font-semibold text-[#173D2E] hover:underline">Back to trip {sheet.reference}</Link>
         </header>
         <div className="mx-auto max-w-5xl p-4 sm:p-8 print:max-w-none print:p-0">
+          {canCash && !sheet.cancelled && !sheet.settled ? (
+            <div className="mb-3 rounded-xl border border-[#E8EBE6] bg-white px-4 py-3 print:hidden">
+              <TruckOwner key={sheet.hire ?? "ours"} tripId={sheet.tripId} hired={sheet.hire !== null} amount={sheet.hire ?? ""} usual={usualHire} />
+            </div>
+          ) : null}
           <SheetForm key={sheet.version} sheet={sheet} />
         </div>
       </main>

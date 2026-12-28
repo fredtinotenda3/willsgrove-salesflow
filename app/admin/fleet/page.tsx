@@ -16,9 +16,13 @@ const personFields = (p?: { name: string; role: string; roleDetail: string | nul
   { name: "phone", label: "Phone", type: "text", defaultValue: p?.phone ?? "" },
   { name: "notes", label: "Notes", type: "textarea", defaultValue: p?.notes ?? "" },
 ];
-const vehicleFields = (v?: { registrationNumber: string; description: string | null; notes: string | null }): DialogField[] => [
+const OWNERS = [{ value: "", label: "Not said" }, { value: "OURS", label: "Our truck" }, { value: "HIRED", label: "Hired truck" }];
+const vehicleFields = (v?: { registrationNumber: string; description: string | null; notes: string | null; isHired: boolean | null; hiredFrom: string | null; hireRateUsd: string | null }): DialogField[] => [
   { name: "registrationNumber", label: "Registration number", type: "text", required: true, defaultValue: v?.registrationNumber },
   { name: "description", label: "Description (make / model / type)", type: "text", defaultValue: v?.description ?? "" },
+  { name: "ownership", label: "Whose truck", type: "select", options: OWNERS, defaultValue: v?.isHired == null ? "" : v.isHired ? "HIRED" : "OURS" },
+  { name: "hiredFrom", label: "Hired from (hired trucks)", type: "text", defaultValue: v?.hiredFrom ?? "" },
+  { name: "hireRateUsd", label: "Usual hire per trip, USD (empty = the general rate)", type: "text", defaultValue: v?.hireRateUsd ?? "" },
   { name: "notes", label: "Notes", type: "textarea", defaultValue: v?.notes ?? "" },
 ];
 
@@ -51,10 +55,10 @@ export default async function AdminFleetPage() {
         <div className="flex justify-end px-4 pt-3"><ActionDialog label="Add vehicle" variant="primary" title="Add vehicle" endpoint="/api/vehicles" askReason={false} blank="omit" confirmLabel="Add" fields={vehicleFields()} /></div>
         {vehicles.length === 0 ? <EmptyState message="No vehicles recorded yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">Registration</th><th className="px-4 py-2">Description</th><th className="px-4 py-2">Dispatches</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Actions</th></tr></thead>
+            <thead className="bg-[#F7F8F6] text-xs uppercase tracking-wide text-[#5E6B63]"><tr><th className="px-4 py-2">Registration</th><th className="px-4 py-2">Description</th><th className="px-4 py-2">Whose truck</th><th className="px-4 py-2">Dispatches</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Actions</th></tr></thead>
             <tbody>{vehicles.map((v) => (
               <tr key={v.id} className="border-t border-[#EEF1ED]">
-                <td className="px-4 py-2 font-mono text-xs font-semibold">{v.registrationNumber}</td><td className="px-4 py-2">{v.description ?? "—"}</td><td className="px-4 py-2">{v.dispatchHistoryCount}</td>
+                <td className="px-4 py-2 font-mono text-xs font-semibold">{v.registrationNumber}</td><td className="px-4 py-2">{v.description ?? "—"}</td><td className="px-4 py-2 text-xs">{v.isHired === null ? "Not said" : v.isHired ? `Hired${v.hireRateUsd ? `, USD ${v.hireRateUsd}` : ""}` : "Ours"}</td><td className="px-4 py-2">{v.dispatchHistoryCount}</td>
                 <td className="px-4 py-2"><StatusBadge status={v.status} /></td>
                 <td className="px-4 py-2"><div className="flex flex-wrap gap-2">
                   <ActionDialog label="Edit" title={`Edit ${v.registrationNumber}`} endpoint={`/api/vehicles/${v.id}`} method="PATCH" askReason={false} blank="omit" confirmLabel="Save" fields={vehicleFields(v)} />

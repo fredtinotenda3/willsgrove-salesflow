@@ -4,6 +4,7 @@ import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { dispatchableQuantity, type PlanTripInput } from "@/lib/trips/plan-core";
 import { stopKeyForOrder } from "@/lib/trips/rules";
+import { rememberOwnershipTx } from "@/lib/trips/ownership";
 import { dispatchBasis } from "@/lib/invoice-first/core";
 import { resolveEffectiveCost } from "@/lib/costs/product-cost";
 import { businessDate, pickUnitCost } from "@/lib/contribution/line-unit-cost";
@@ -297,6 +298,7 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
         });
         await tx.auditEvent.create({ data: { actorId, action: "TRIP_COST_LINE_ADDED", entityType: "Trip", entityId: trip.id, afterData: { costLineId: line.id, category: "VEHICLE_HIRE", basis: "ACTUAL", currency: "USD", amount: new Prisma.Decimal(hire.amount).toFixed(4), description } } });
       }
+      if (input.truckIsHired !== undefined) await rememberOwnershipTx(tx, input.vehicleId, input.truckIsHired, input.vehicleHire?.hiredFrom ?? null, actorId);
       let approvalRequests: { currency: string; requestId: string }[] = [];
       if (input.advances && input.advances.length > 0) {
         // Standards are checked against the trip date: the planned departure, else today.

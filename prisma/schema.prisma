@@ -5223,6 +5223,12 @@ model Vehicle {
   notes              String?
   status             RecordStatus @default(ACTIVE)
 
+  // Milestone 69: whose truck it is. Null = nobody has said yet; it is asked on the dispatch page and remembered here.
+  isHired     Boolean?
+  hiredFrom   String?  @db.VarChar(120)
+  // Usual hire per trip for this truck; null = the general rate in the trip settings.
+  hireRateUsd Decimal? @db.Decimal(12, 2)
+
   isDemo Boolean @default(false)
 
   createdById       String

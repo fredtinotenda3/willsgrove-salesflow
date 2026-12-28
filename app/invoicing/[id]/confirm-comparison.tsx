@@ -21,10 +21,10 @@ export function ConfirmComparison({ orderId, lostSaleLines }: { orderId: string;
     setError(null);
     try {
       const res = await fetch(`/api/orders/${orderId}/compare`, { method: "POST" });
-      const body = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; lostSaleLines?: number };
+      const body = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; lostSaleLines?: number; trip?: { reference: string } | null };
       if (!res.ok || !body.success) return setError(body.message ?? "Could not confirm the comparison.");
       toast.success("Comparison confirmed", {
-        description: body.lostSaleLines ? `${body.lostSaleLines} lost sale${body.lostSaleLines === 1 ? "" : "s"} recorded. The order is ready to dispatch.` : "The order is ready to dispatch.",
+        description: `${body.lostSaleLines ? `${body.lostSaleLines} lost sale${body.lostSaleLines === 1 ? "" : "s"} recorded. ` : ""}${body.trip ? `The order was added to trip ${body.trip.reference}, which goes its way that day.` : "The order is ready to dispatch."}`,
       });
       setOpen(false);
       router.refresh();

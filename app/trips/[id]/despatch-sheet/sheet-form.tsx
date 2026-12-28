@@ -105,7 +105,7 @@ export function SheetForm({ sheet }: { sheet: DespatchSheet }) {
             <span className="hidden print:inline">{loader}</span>
           </HeaderLine>
           <HeaderLine label="Driver">{sheet.driver}</HeaderLine>
-          <HeaderLine label="Vehicle Reg No.">{sheet.vehicle}</HeaderLine>
+          <HeaderLine label="Vehicle Reg No.">{sheet.vehicle}{sheet.hire !== null ? " (hired)" : ""}</HeaderLine>
         </div>
 
         <div className="mt-4 overflow-x-auto print:overflow-visible">

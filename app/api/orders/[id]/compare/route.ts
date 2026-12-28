@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { isValidId } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
+import { joinOpenTrip } from "@/lib/trips/auto-plan";
 import { confirmComparison } from "@/lib/invoice-first/compare";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -21,7 +22,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
   try {
     const result = await confirmComparison(id, { id: auth.user.id, role: auth.user.role });
     if (!result.ok) return Response.json({ success: false, message: result.message }, { status: result.status });
-    return Response.json({ success: true, lostSaleLines: result.lostSaleLines }, { headers: { "Cache-Control": "no-store" } });
+    // Milestone 69: straight onto the trip that goes its way, when there is exactly one.
+    const trip = await joinOpenTrip(id, auth.user.id);
+    return Response.json({ success: true, lostSaleLines: result.lostSaleLines, trip }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Confirming the invoice comparison failed:", error);
     return Response.json({ success: false, message: "Unable to confirm this comparison." }, { status: 500 });

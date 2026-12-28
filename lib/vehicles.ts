@@ -52,6 +52,9 @@ export async function listVehicles(options: ListVehiclesOptions = {}) {
       registrationNumber: true,
       description: true,
       notes: true,
+      isHired: true,
+      hiredFrom: true,
+      hireRateUsd: true,
       status: true,
       isDemo: true,
       createdAt: true,
@@ -64,6 +67,9 @@ export async function listVehicles(options: ListVehiclesOptions = {}) {
     registrationNumber: row.registrationNumber,
     description: row.description,
     notes: row.notes,
+    isHired: row.isHired,
+    hiredFrom: row.hiredFrom,
+    hireRateUsd: row.hireRateUsd?.toFixed(2) ?? null,
     status: row.status,
     isDemo: row.isDemo,
     createdAt: row.createdAt.toISOString(),
@@ -81,6 +87,9 @@ export async function createVehicle(input: CreateVehicleInput, actorId: string):
           registrationNumber: input.registrationNumber,
           description: input.description ?? null,
           notes: input.notes ?? null,
+          isHired: input.ownership ? input.ownership === "HIRED" : null,
+          hiredFrom: input.hiredFrom || null,
+          hireRateUsd: input.hireRateUsd ?? null,
           createdById: actorId,
           isDemo: false,
         },
@@ -114,7 +123,7 @@ export type UpdateVehicleResult = { ok: true } | MutationFailure;
 export async function updateVehicle(id: string, input: UpdateVehicleInput, actorId: string): Promise<UpdateVehicleResult> {
   try {
     return await prisma.$transaction(async (tx) => {
-      const existing = await tx.vehicle.findUnique({ where: { id }, select: { registrationNumber: true, description: true, notes: true, status: true } });
+      const existing = await tx.vehicle.findUnique({ where: { id }, select: { registrationNumber: true, description: true, notes: true, status: true, isHired: true, hiredFrom: true, hireRateUsd: true } });
       if (!existing) {
         return { ok: false, status: 404, message: "Vehicle not found." } satisfies MutationFailure;
       }
@@ -123,6 +132,9 @@ export async function updateVehicle(id: string, input: UpdateVehicleInput, actor
       if (input.registrationNumber !== undefined) data.registrationNumber = input.registrationNumber;
       if (input.description !== undefined) data.description = input.description;
       if (input.notes !== undefined) data.notes = input.notes;
+      if (input.ownership !== undefined) data.isHired = input.ownership === "HIRED";
+      if (input.hiredFrom !== undefined) data.hiredFrom = input.hiredFrom || null;
+      if (input.hireRateUsd !== undefined) data.hireRateUsd = input.hireRateUsd;
       if (input.status !== undefined && input.status !== existing.status) {
         data.status = input.status;
         data.statusChangedBy = { connect: { id: actorId } };
