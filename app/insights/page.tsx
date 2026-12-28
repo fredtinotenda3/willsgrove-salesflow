@@ -6,6 +6,10 @@ import { Trail } from "@/components/system/trail";
 import { maySeeCosts } from "@/lib/insights/access";
 import { parseInsightFilters } from "@/lib/insights/filters";
 import { getInsight, type InsightData } from "@/lib/insights/queries";
+import { isValidId } from "@/lib/http";
+import { prisma } from "@/lib/prisma";
+import { getOrderVsInvoiceTrend } from "@/lib/reporting/order-vs-invoice";
+import { OrderVsInvoiceChart } from "@/components/charts/order-vs-invoice";
 import Sidebar from "../components/sidebar";
 import { Board } from "./board";
 
@@ -35,6 +39,18 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   } catch (error) {
     console.error("Order vs invoice page failed:", error);
   }
+  // Milestone 68: demand over time for the same dates, customer and currency; a product or category narrows only the graph.
+  const category = params.category?.trim().slice(0, 80) || null;
+  const productId = params.product && isValidId(params.product) ? params.product : null;
+  const days = (Date.parse(filters.to) - Date.parse(filters.from)) / 86_400_000;
+  const [trend, options] = await Promise.all([
+    getOrderVsInvoiceTrend({ dateFrom: filters.from, dateTo: filters.to, period: days <= 45 ? "day" : days <= 200 ? "week" : "month", currency: filters.currency, customerId: filters.customerId, productId, category }),
+    prisma.product.findMany({ where: { isDemo: false, status: "ACTIVE", orderLines: { some: {} } }, orderBy: { itemName: "asc" }, take: 1000, select: { id: true, itemName: true, category: true } }),
+  ]).catch((error) => {
+    console.error("Order vs invoice trend failed:", error);
+    return [null, []] as const;
+  });
+  const categories = [...new Set(options.flatMap((o) => (o.category ? [o.category] : [])))].sort();
   const query = (stage: string) => new URLSearchParams({ from: filters.from, to: filters.to, currency: filters.currency, stage, ...(filters.customerId ? { customer: filters.customerId } : {}) }).toString();
   const field = "rounded-lg border border-[#C9D5C3] bg-white px-2 py-1.5 text-xs text-[#17251E]";
 
@@ -72,6 +88,18 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
               <Link key={stage} href={`/insights?${query(stage)}`} aria-current={filters.stage === stage ? "page" : undefined} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filters.stage === stage ? "border-[#173D2E] bg-[#173D2E] text-white" : "border-[#C9D5C3] bg-white text-[#173D2E]"}`}>{label}</Link>
             ))}
           </nav>
+          {trend ? (
+            <section aria-label="Ordered against invoiced over time" className="rounded-xl border border-[#E3E8E3] bg-white p-4">
+              <form method="get" className="mb-3 flex flex-wrap items-center gap-2">
+                <h3 className="mr-auto text-sm font-bold text-[#17251E]">Ordered against invoiced <span className="font-normal text-[#5E6B63]">by the day of the order, before VAT, {filters.currency}</span></h3>
+                {Object.entries({ from: filters.from, to: filters.to, currency: filters.currency, stage: filters.stage, customer: filters.customerId ?? "" }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+                <select name="category" aria-label="Category" defaultValue={category ?? ""} className={field}><option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>
+                <select name="product" aria-label="Product" defaultValue={productId ?? ""} className={`${field} max-w-[220px]`}><option value="">All products</option>{options.map((o) => <option key={o.id} value={o.id}>{o.itemName}</option>)}</select>
+                <button type="submit" className="rounded-lg border border-[#C9D5C3] px-3 py-1.5 text-xs font-semibold text-[#173D2E]">Show</button>
+              </form>
+              <OrderVsInvoiceChart trend={trend} />
+            </section>
+          ) : null}
           {!data ? (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">These figures could not be loaded. Try again.</p>
           ) : data.orders.length === 0 ? (

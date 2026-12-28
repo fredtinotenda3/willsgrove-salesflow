@@ -4,6 +4,7 @@ import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { changeClaimStatusSchema } from "@/lib/invoice-claims/validation";
 import { changeClaimStatus } from "@/lib/invoice-claims/claim-lifecycle";
+import { tryCloseTripsOfClaim } from "@/lib/trips/auto-close";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -51,6 +52,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!result.ok) {
       return NextResponse.json({ success: false, message: result.message, requiresApproval: result.requiresApproval }, { status: result.status });
     }
+    await tryCloseTripsOfClaim(id, user.id); // Milestone 68: a trip held open only by this claim closes now
     return NextResponse.json({ success: true, status: result.status }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Invoice claim status change failed:", error);

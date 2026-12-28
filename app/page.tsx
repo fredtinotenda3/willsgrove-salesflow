@@ -18,10 +18,13 @@ import { parseInsightFilters } from "@/lib/insights/filters";
 import { Headline } from "./insights/board";
 import { Bridge } from "./insights/charts";
 import PortalOrdersAlert from "./components/portal-orders-alert";
-import { getSupplyShortfall, harareWindow } from "@/lib/reporting/supply-shortfall";
+import { getSupplyShortfall, harareWindow, harareWindowBefore } from "@/lib/reporting/supply-shortfall";
+import { mostUnavailable } from "@/lib/reporting/supply-shortfall-core";
+import { getOrderVsInvoiceTrend } from "@/lib/reporting/order-vs-invoice";
+import { OrderVsInvoiceChart } from "@/components/charts/order-vs-invoice";
 import { getOrderStageCounts } from "@/lib/order-queries";
 import { Button } from "@/components/ui/button";
-import { OrdersByDayChart, TopProductsChart } from "@/components/charts/demand-charts";
+import { MostUnavailableChart, OrdersByDayChart, TopProductsChart } from "@/components/charts/demand-charts";
 import { getOrdersByDay } from "@/lib/reporting/orders-by-day";
 import { ordersToFix } from "@/lib/orders-to-fix";
 import { OrdersToFix } from "./components/orders-to-fix";
@@ -219,7 +222,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const earnedPeriod: "day" | "week" | "month" = rawPeriod === "week" || rawPeriod === "month" ? rawPeriod : "day";
   const canSeeMoney = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
 
-  const [dashboard, recentOrders, earnedVsLost, supply, stageCounts, ordersByDay, toFix, insight] = await Promise.all([
+  const [dashboard, recentOrders, earnedVsLost, supply, stageCounts, ordersByDay, toFix, insight, supplyBefore, trend] = await Promise.all([
     getDecisionDashboard(user.id, user.role, filters),
     listOrders({ search: "", status: null, includeDemo: false, page: 1, pageSize: 5 }),
     // Money figures follow the dashboard's existing rule: management roles only.
@@ -238,7 +241,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           return null;
         })
       : Promise.resolve(null),
+    // M68: the 30 days before, so a product's share can be compared; and ordered against invoiced over time.
+    getSupplyShortfall(harareWindowBefore(30)).catch((error) => {
+      console.error("Dashboard earlier shortfall failed:", error);
+      return null;
+    }),
+    canSeeMoney
+      ? getOrderVsInvoiceTrend({ ...earnedVsLostWindow(earnedPeriod), period: earnedPeriod, currency: "USD" }).catch((error) => {
+          console.error("Dashboard order-vs-invoice trend failed:", error);
+          return null;
+        })
+      : Promise.resolve(null),
   ]);
+  const unavailable = mostUnavailable(supply.rows, supplyBefore?.rows ?? []);
 
   // Role-based access (spec section 3 / lib/reporting/access.ts's own
   // documented two-tier precedent): every authenticated role sees the
@@ -359,6 +374,24 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               <h2 className="mb-3 text-sm font-bold text-[#17251E]">Most ordered products <span className="font-normal text-[#5E6B63]">by value, last 30 days: what to have in stock</span></h2>
               <TopProductsChart rows={demand} showMoney={canSeeMoney} />
             </div>
+            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
+              <h2 className="mb-3 text-sm font-bold text-[#17251E]">Most unavailable products <span className="font-normal text-[#5E6B63]">share of what was asked for, last 30 days</span></h2>
+              <MostUnavailableChart rows={unavailable} showMoney={canSeeMoney} />
+            </div>
+            {trend ? (
+              <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-[#17251E]">Ordered against invoiced <span className="font-normal text-[#5E6B63]">by the day of the order, before VAT, USD</span></h2>
+                  <span className="flex gap-1">
+                    {(["day", "week", "month"] as const).map((p) => (
+                      <Link key={p} href={p === "day" ? "/" : `/?period=${p}`} scroll={false} aria-current={earnedPeriod === p ? "true" : undefined} className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${earnedPeriod === p ? "bg-[#173D2E] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>{p === "day" ? "Daily" : p === "week" ? "Weekly" : "Monthly"}</Link>
+                    ))}
+                    <Link href="/insights" className="px-2 py-1 text-[11px] font-semibold text-[#28583F] hover:underline">Filter</Link>
+                  </span>
+                </div>
+                <OrderVsInvoiceChart trend={trend} />
+              </div>
+            ) : null}
           </section>
 
           {/* M58: what we supplied, against what we failed to supply. */}

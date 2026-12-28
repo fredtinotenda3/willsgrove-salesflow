@@ -15,6 +15,11 @@ const LINE_LIMIT = 20_000;
 const HARARE_MS = 2 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The window of the same length just before the last `days` days. */
+export function harareWindowBefore(days: number, now = new Date()) {
+  return harareWindow(days, new Date(now.getTime() - days * DAY_MS));
+}
+
 /** The last `days` days including today, on the Harare calendar. */
 export function harareWindow(days: number, now = new Date()): { dateFrom: string; dateTo: string } {
   const today = new Date(now.getTime() + HARARE_MS);
@@ -38,7 +43,9 @@ export async function getSupplyShortfall({ dateFrom, dateTo }: { dateFrom: strin
       requestedUnitCode: true,
       approvedUnitPrice: true,
       customerUnitPrice: true,
-      order: { select: { currency: true, comparedAt: true } },
+      unitCost: true,
+      orderId: true,
+      order: { select: { currency: true, comparedAt: true, customerId: true } },
       matchedSapInvoiceLines: {
         where: { sapInvoice: { isDemo: false, isCancelledOrReversed: false } },
         select: { quantityInvoiced: true, unitOfMeasure: true, netAmount: true, lineTotal: true, sapInvoice: { select: { currencyCode: true } } },
@@ -55,6 +62,9 @@ export async function getSupplyShortfall({ dateFrom, dateTo }: { dateFrom: strin
       const price = l.approvedUnitPrice ?? l.customerUnitPrice;
       return {
         compared: l.order.comparedAt !== null,
+        orderId: l.orderId,
+        customerId: l.order.customerId,
+        unitCost: l.unitCost === null ? null : Number(l.unitCost),
         sapItemCode: l.sapItemCodeSnapshot,
         productId: l.productId,
         description: l.product?.itemName ?? l.originalProductDescription,

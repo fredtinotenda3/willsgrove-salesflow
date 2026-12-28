@@ -28,6 +28,8 @@ import { Prisma, type OrderStatus } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { costForLine, resolveProductCosts } from "@/lib/order-cost-resolution";
+import { recordProductAlias } from "@/lib/matching/aliases";
+import { normalizeMatchText } from "@/lib/matching/normalize";
 
 export type LineEditMode = "full" | "priceAndNotes" | "none";
 
@@ -194,6 +196,24 @@ export type LinePatch = {
 
 const STRUCTURAL_FIELDS = ["originalProductDescription", "productId", "sapItemCodeSnapshot", "requestedQuantity", "requestedUnitCode"] as const;
 
+/**
+ * Milestone 68 -- the system learns from a corrected SAP product: the customer's own wording is remembered with the
+ * product the person chose, so the next order with that wording is matched (lib/matching, this customer first).
+ *
+ * Learned only when it teaches something true: the line had no SAP product ("No SAP product match"), or it had a wrong
+ * one that came from that same memory. Changing one good product for another (the customer wants something else) says
+ * nothing about the wording and is not learned. What was learned is listed, with who and when, by the ProductAlias
+ * row and the audit event, and choosing another product later corrects it.
+ */
+async function rememberProduct(tx: PrismaTransactionClient, orderId: string, line: { id: string; productId: string | null; originalProductDescription: string }, productId: string, actorId: string) {
+  const [order, product] = await Promise.all([tx.customerOrder.findUnique({ where: { id: orderId }, select: { customerId: true, isDemo: true } }), tx.product.findUnique({ where: { id: productId }, select: { status: true, sapItemCode: true } })]);
+  const normalizedText = normalizeMatchText(line.originalProductDescription);
+  if (!order || !product?.sapItemCode || product.status !== "ACTIVE" || normalizedText === "") return;
+  if (line.productId !== null && (await tx.productAlias.count({ where: { customerId: order.customerId, normalizedText, productId: line.productId } })) === 0) return;
+  await recordProductAlias(tx, { rawText: line.originalProductDescription, productId, customerId: order.customerId, createdById: actorId, isDemo: order.isDemo });
+  await tx.auditEvent.create({ data: { actorId, action: "PRODUCT_MATCH_LEARNED", entityType: "OrderLine", entityId: line.id, beforeData: { productId: line.productId }, afterData: { wording: line.originalProductDescription, productId, customerId: order.customerId, orderId } } });
+}
+
 export async function updateOrderLine(orderId: string, lineId: string, patch: LinePatch, actorId: string): Promise<EditResult> {
   return prisma.$transaction(async (tx) => {
     await lockOrder(tx, orderId);
@@ -253,6 +273,7 @@ export async function updateOrderLine(orderId: string, lineId: string, patch: Li
       salesNotes: line.salesNotes,
     };
     const updated = await tx.orderLine.update({ where: { id: lineId }, data });
+    if (patch.productId && patch.productId !== line.productId) await rememberProduct(tx, orderId, line, patch.productId, actorId);
     const after = {
       originalProductDescription: updated.originalProductDescription,
       productId: updated.productId,

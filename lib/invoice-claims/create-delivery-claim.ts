@@ -29,7 +29,7 @@ export type DeliveryClaimResult =
 
 export async function createClaimFromDelivery(
   tx: PrismaTransactionClient,
-  params: { deliveryRecordId: string; actorId: string }
+  params: { deliveryRecordId: string; actorId: string; portalAccountId?: string }
 ): Promise<DeliveryClaimResult> {
   const existing = await tx.invoiceClaim.findUnique({ where: { deliveryRecordId: params.deliveryRecordId }, select: { id: true } });
   if (existing) return { created: false, reason: "ALREADY_EXISTS", claimId: existing.id };
@@ -74,7 +74,7 @@ export async function createClaimFromDelivery(
   const claimDate = dateOnlyStringToUtcDate(delivery.recordedAt.toISOString().slice(0, 10));
   if (!claimDate) throw new Error("Could not derive the claim date from the delivery record.");
 
-  const descriptionParts = [`Created automatically from the delivery outcome recorded for order ${order.reference}.`];
+  const descriptionParts = [`Created automatically from the delivery ${params.portalAccountId ? "the customer confirmed in the portal" : "outcome recorded"} for order ${order.reference}.`];
   if (delivery.recipientName) descriptionParts.push(`Received by: ${delivery.recipientName}.`);
   if (delivery.notes) descriptionParts.push(`Delivery notes: ${delivery.notes}`);
 
@@ -87,6 +87,7 @@ export async function createClaimFromDelivery(
       category: headerCategory,
       description: descriptionParts.join(" "),
       reportedById: params.actorId,
+      reportedByPortalAccountId: params.portalAccountId ?? null,
       priority: "MEDIUM",
       claimDate,
       status: "OPEN",

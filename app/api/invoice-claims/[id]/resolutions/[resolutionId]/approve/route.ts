@@ -4,6 +4,7 @@ import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
 import { approveClaimResolutionSchema } from "@/lib/invoice-claims/validation";
 import { approveClaimResolution } from "@/lib/invoice-claims/claim-resolution";
+import { tryCloseTripsOfClaim } from "@/lib/trips/auto-close";
 
 type RouteContext = { params: Promise<{ id: string; resolutionId: string }> };
 
@@ -46,6 +47,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!result.ok) {
       return NextResponse.json({ success: false, message: result.message }, { status: result.status });
     }
+    await tryCloseTripsOfClaim(id, user.id); // Milestone 68: a trip held open only by this claim closes now
     return NextResponse.json({ success: true, claimStatus: result.claimStatus }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Invoice claim resolution approval failed:", error);

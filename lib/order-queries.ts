@@ -462,6 +462,7 @@ export async function getOrderById(id: string) {
               recordedAt: true,
               recipientName: true,
               recordedBy: { select: { name: true } },
+              confirmedByPortalAccount: { select: { name: true } },
               lines: {
                 select: {
                   acceptedQuantity: true,
@@ -612,7 +613,7 @@ export async function getOrderById(id: string) {
             outcome: dispatch.deliveryRecord.outcome,
             recordedAt: dispatch.deliveryRecord.recordedAt.toISOString(),
             recipientName: dispatch.deliveryRecord.recipientName,
-            recordedByName: dispatch.deliveryRecord.recordedBy.name,
+            recordedByName: dispatch.deliveryRecord.confirmedByPortalAccount ? `${dispatch.deliveryRecord.confirmedByPortalAccount.name}, the customer` : dispatch.deliveryRecord.recordedBy.name,
             lines: dispatch.deliveryRecord.lines.map((line) => ({
               description: line.dispatchLine.orderLine.originalProductDescription,
               sapItemCode: line.dispatchLine.orderLine.sapItemCodeSnapshot,

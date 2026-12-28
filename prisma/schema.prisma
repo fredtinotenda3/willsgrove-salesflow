@@ -2729,6 +2729,10 @@ model InvoiceClaim {
   deliveryRecord   DeliveryRecord? @relation("DeliveryRecordClaim", fields: [deliveryRecordId], references: [id], onDelete: Restrict)
 
   reportedById String
+  // Milestone 68: set when the customer raised the claim in the portal (reportedById is then the portal's system user).
+  reportedByPortalAccountId String?
+  // One portal submission can never create its claim twice.
+  submissionKey             String? @unique
   assignedToId String? // "assigned person/team" -- a specific User; this codebase has no separate Team entity, so a team assignment is represented as a free-text note in customerCommunicationNotes/description if needed, not a new model
   priority     InvoiceClaimPriority @default(MEDIUM)
 
@@ -2751,6 +2755,7 @@ model InvoiceClaim {
   order                 CustomerOrder?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
   customer              Customer               @relation(fields: [customerId], references: [id], onDelete: Restrict)
   reportedBy            User                   @relation("ClaimReporter", fields: [reportedById], references: [id], onDelete: Restrict)
+  reportedByPortalAccount PortalAccount?       @relation(fields: [reportedByPortalAccountId], references: [id], onDelete: Restrict)
   assignedTo            User?                  @relation("ClaimAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
   invoiceDeliveryRecord InvoiceDeliveryRecord? @relation(fields: [invoiceDeliveryRecordId], references: [id], onDelete: SetNull)
 
@@ -2781,6 +2786,7 @@ model InvoiceClaim {
   @@index([status])
   @@index([category])
   @@index([reportedById])
+  @@index([reportedByPortalAccountId])
   @@index([assignedToId])
   @@index([claimDate])
   @@index([invoiceDeliveryRecordId])
@@ -3898,6 +3904,12 @@ enum NotificationType {
 
   // Milestone 54: a customer submitted an order in the portal; it waits for acceptance.
   PORTAL_ORDER_SUBMITTED
+
+  // Milestone 68: the customer confirmed a delivery or claimed on an invoice in the portal; a trip closed itself, or is held.
+  PORTAL_DELIVERY_CONFIRMED
+  PORTAL_CLAIM_RAISED
+  TRIP_CLOSED_BY_CUSTOMER
+  TRIP_HELD_OPEN
 }
 
 model Notification {
@@ -4750,6 +4762,11 @@ model DeliveryRecord {
 
   notes String?
 
+  // Milestone 68: the customer's own confirmation in the portal. Null = recorded by staff and not (yet) confirmed by the customer.
+  // It says what arrived. It never means that an invoice is paid.
+  confirmedByPortalAccountId String?
+  confirmedByCustomerAt      DateTime? @db.Timestamptz(6)
+
   isDemo Boolean @default(false)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -4758,12 +4775,15 @@ model DeliveryRecord {
   dispatchRecord DispatchRecord @relation(fields: [dispatchRecordId], references: [id], onDelete: Restrict)
   recordedBy     User           @relation("DeliveryRecordRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
 
+  confirmedByPortalAccount PortalAccount? @relation(fields: [confirmedByPortalAccountId], references: [id], onDelete: Restrict)
+
   lines            DeliveryLine[]
   outboundMessages OutboundMessage[]
 
   invoiceClaim InvoiceClaim? @relation("DeliveryRecordClaim")
 
   @@index([outcome])
+  @@index([confirmedByPortalAccountId])
   @@index([isDemo])
 }
 
@@ -6018,6 +6038,8 @@ model PortalAccount {
   orders        CustomerOrder[]
   savedLists    PortalSavedList[]
   notifications PortalNotification[]
+  confirmedDeliveries DeliveryRecord[]
+  claims              InvoiceClaim[]
 }
 
 model PortalSession {

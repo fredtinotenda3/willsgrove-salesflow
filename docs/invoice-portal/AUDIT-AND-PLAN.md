@@ -863,3 +863,19 @@ Import pages (M63, second part):
 - Picking screens, routes and reports are gone. The picking tables and `lib/picking` stay, because old orders and reports refer to them.
 - Table size is set once in `app/globals.css`. Use `data-roomy` on a table meant for printing.
 - The menu follows the order's steps. Pages taken off it are on `/more`; add new ones in `lib/ui/navigation.ts`.
+
+## M68: the customer receives the order
+
+**Confirming.** While a dispatch is on the road, every portal page of its customer shows a large banner. The customer confirms on `/portal/orders/[id]/receive`: lines left empty are good; a line can carry a refused quantity with a standard reason, the price that was expected, a note and photos. `lib/portal/receiving.ts` sends it through `recordDelivery()`, the same function staff use, so the delivery record, claim, returned goods and lost-sale figures come from one place. A confirmation is not a payment.
+
+**Claims.** Refused goods become the delivery's claim. A price claim, and anything found after the delivery, is recorded with `createInvoiceClaimCore()` against the exact SAP invoice line. A price claim covers only what was kept and never changes a quantity. Every claim starts Open; nothing is credited until staff approve it. `InvoiceClaim.submissionKey` makes a repeated submission harmless.
+
+**The trip.** `lib/trips/auto-close.ts` runs after a customer's confirmation, after staff record a delivery, and after a claim is decided. When every order on the trip has an outcome and the customer confirmed at least one, the trip is returned and settled by the portal's system user. It is held, and managers are told why, when a claim is undecided, a cash advance waits for approval, or the odometer/receipt settings need a person. Spend is never invented: the settlement has no lines, so the cash given is a provisional cost until staff enter the spend as a correction. Setting `trips.closeOnCustomerConfirmation` turns it off.
+
+**Contribution.** As before M68, it counts accepted quantities, so goods the customer refused leave the sales figure when the delivery is recorded, before the claim is decided. Price claims do not change it.
+
+**What the customer may see.** Only their own order's lines, also on an invoice shared with another order. With prices switched off: no amounts and no "other price" mark. Staff reasons and staff notes are never shown.
+
+**Dashboard.** Ordered against invoiced uses the day the order was taken for both lines, so the gap is about the same orders; it is split into waiting for an invoice and not invoiced. Most unavailable products is unavailable / requested on compared orders only; a product asked for on fewer than 3 orders never leads.
+
+**SAP match memory.** Choosing a product on a line that had none (or a wrong one that came from the memory) saves the customer's wording as a `ProductAlias`, audited as `PRODUCT_MATCH_LEARNED`. Swapping one good product for another is not learned.

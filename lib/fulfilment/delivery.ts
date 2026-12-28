@@ -1,6 +1,6 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { parseScaledDecimal } from "@/lib/picking/validation";
 import type { RecordDeliveryInput } from "@/lib/fulfilment/validation";
@@ -31,6 +31,7 @@ export type RecordDeliveryResult =
   | {
       ok: true;
       deliveryRecordId: string;
+      tripId: string | null;
       outcome: "ACCEPTED_IN_FULL" | "PARTIALLY_REJECTED" | "FULLY_REJECTED";
       /** Set when the rejected quantities were turned into a claim (null when nothing was rejected). */
       claim: { id: string; claimReference: string; lineCount: number } | null;
@@ -41,13 +42,16 @@ export async function recordDelivery(
   dispatchRecordId: string,
   actorId: string,
   input: RecordDeliveryInput,
-  proof: { proofPhotoStorageKey?: string; proofSignatureStorageKey?: string }
+  proof: { proofPhotoStorageKey?: string; proofSignatureStorageKey?: string },
+  /** Milestone 68: the customer recorded it in the portal. `within` runs in the same transaction, after the claim exists. */
+  customer?: { portalAccountId: string; within?: (tx: PrismaTransactionClient, delivery: { id: string; claimId: string | null }) => Promise<void> }
 ): Promise<RecordDeliveryResult> {
   const dispatch = await prisma.dispatchRecord.findUnique({
     where: { id: dispatchRecordId },
     select: {
       id: true,
       status: true,
+      tripId: true,
       deliveryRecord: { select: { id: true } },
       lines: { select: { id: true, dispatchedQuantity: true } },
     },
@@ -134,6 +138,8 @@ export async function recordDelivery(
         dispatchRecordId,
         outcome,
         recordedById: actorId,
+        confirmedByPortalAccountId: customer?.portalAccountId ?? null,
+        confirmedByCustomerAt: customer ? new Date() : null,
         recipientName: input.recipientName ?? null,
         notes: input.notes ?? null,
         proofPhotoStorageKey: proof.proofPhotoStorageKey ?? null,
@@ -152,11 +158,12 @@ export async function recordDelivery(
 
     await tx.dispatchRecord.update({ where: { id: dispatchRecordId }, data: { status: "DELIVERED" } });
 
-    const claimResult = await createClaimFromDelivery(tx, { deliveryRecordId: delivery.id, actorId });
+    const claimResult = await createClaimFromDelivery(tx, { deliveryRecordId: delivery.id, actorId, portalAccountId: customer?.portalAccountId });
 
     await tx.auditEvent.create({
-      data: { actorId, action: "DELIVERY_RECORDED", entityType: "DeliveryRecord", entityId: delivery.id, afterData: { dispatchRecordId, outcome } },
+      data: { actorId, action: "DELIVERY_RECORDED", entityType: "DeliveryRecord", entityId: delivery.id, afterData: { dispatchRecordId, outcome, ...(customer ? { portalAccountId: customer.portalAccountId } : {}) } },
     });
+    await customer?.within?.(tx, { id: delivery.id, claimId: claimResult.claimId ?? null });
 
     return { id: delivery.id, claim: claimResult };
     }, TRANSACTION_OPTIONS);
@@ -172,6 +179,7 @@ export async function recordDelivery(
   return {
     ok: true,
     deliveryRecordId: created.id,
+    tripId: dispatch.tripId,
     outcome,
     claim: created.claim.created ? { id: created.claim.claimId, claimReference: created.claim.claimReference, lineCount: created.claim.lineCount } : null,
   };

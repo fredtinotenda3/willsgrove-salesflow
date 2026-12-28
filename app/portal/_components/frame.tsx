@@ -3,21 +3,30 @@ import Link from "next/link";
 import { Bell, Leaf } from "lucide-react";
 import { unreadNoticeCount } from "@/lib/portal/notifications";
 import type { PortalPrincipal } from "@/lib/portal/session";
+import { deliveriesToConfirm, type DeliveryToConfirm } from "@/lib/portal/receiving";
+import { DeliveryBanner } from "./delivery-banner";
 import { SignOutButton } from "./sign-out-button";
 
 /** Milestone 54 -- the frame of every signed-in portal page. Nothing from the staff app (no sidebar, no staff links). */
 type Active = "home" | "orders" | "draft" | "lists" | "notices";
 
-export async function PortalFrame({ principal, active, children }: { principal: PortalPrincipal; active: Active; children: ReactNode }) {
-  const unread = await unreadNoticeCount(principal);
+export async function PortalFrame({ principal, active, confirming = false, children }: { principal: PortalPrincipal; active: Active; /** The page is the confirmation itself: no banner. */ confirming?: boolean; children: ReactNode }) {
+  const [unread, deliveries] = await Promise.all([
+    unreadNoticeCount(principal),
+    // Milestone 68: a problem here must not take the page down.
+    confirming ? [] : deliveriesToConfirm(principal).catch((error) => {
+      console.error("Deliveries to confirm failed:", error);
+      return [];
+    }),
+  ]);
   return (
-    <PortalFrameView principal={principal} active={active} unread={unread}>
+    <PortalFrameView principal={principal} active={active} unread={unread} deliveries={deliveries}>
       {children}
     </PortalFrameView>
   );
 }
 
-export function PortalFrameView({ principal, active, unread, children }: { principal: PortalPrincipal; active: Active; unread: number; children: ReactNode }) {
+export function PortalFrameView({ principal, active, unread, deliveries = [], children }: { principal: PortalPrincipal; active: Active; unread: number; deliveries?: DeliveryToConfirm[]; children: ReactNode }) {
   const link = (href: string, label: string, on: boolean) => (
     <Link href={href} aria-current={on ? "page" : undefined} className={`rounded-lg px-3 py-2 text-sm font-semibold ${on ? "bg-[#E8F1EA] text-[#173D2E]" : "text-[#3D4A42] hover:bg-[#F1F5F1]"}`}>
       {label}
@@ -56,7 +65,10 @@ export function PortalFrameView({ principal, active, unread, children }: { princ
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-4">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-4">
+        <DeliveryBanner deliveries={deliveries} />
+        {children}
+      </main>
     </div>
   );
 }

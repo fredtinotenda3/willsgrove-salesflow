@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { recordDelivery } from "@/lib/fulfilment/delivery";
 import { queueDeliveryOutcomeMessage } from "@/lib/communications/send";
+import { tryCloseTrips } from "@/lib/trips/auto-close";
 import type { TripResult } from "@/lib/trips/service";
 
 /**
@@ -46,5 +47,7 @@ export async function markTripDeliveredInFull(tripId: string, actorId: string): 
       console.error(`Failed to queue delivery-outcome message for delivery ${result.deliveryRecordId}:`, error);
     }
   }
+  // Milestone 68: with these recorded, a trip whose other customers confirmed in the portal may be complete.
+  if (recorded > 0) await tryCloseTrips([tripId], actorId);
   return { ok: true, recorded, failed };
 }

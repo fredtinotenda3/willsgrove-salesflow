@@ -180,6 +180,7 @@ export async function getClaimDetail(claimId: string) {
       order: { select: { id: true, reference: true, currency: true } },
       customer: { select: { id: true, name: true, sapCustomerCode: true } },
       reportedBy: { select: { id: true, name: true } },
+      reportedByPortalAccount: { select: { name: true } },
       assignedTo: { select: { id: true, name: true } },
       lines: {
         include: {

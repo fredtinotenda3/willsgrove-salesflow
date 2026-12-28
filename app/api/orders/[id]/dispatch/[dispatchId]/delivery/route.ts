@@ -6,6 +6,7 @@ import { getStorageDriver } from "@/lib/storage";
 import { validateUploadContent } from "@/lib/storage/content-sniff";
 import { recordDeliverySchema } from "@/lib/fulfilment/validation";
 import { recordDelivery } from "@/lib/fulfilment/delivery";
+import { tryCloseTrips } from "@/lib/trips/auto-close";
 import { queueDeliveryOutcomeMessage } from "@/lib/communications/send";
 
 type RouteContext = { params: Promise<{ id: string; dispatchId: string }> };
@@ -104,6 +105,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!result.ok) {
       return NextResponse.json({ success: false, message: result.message }, { status: result.status });
     }
+
+    // Milestone 68: the last delivery of a trip whose other customers confirmed in the portal closes that trip.
+    await tryCloseTrips([result.tripId], user.id);
 
     // Milestone 10. See app/api/quotations/[id]/issue/route.ts's identical
     // comment -- a notification failure never affects this response.

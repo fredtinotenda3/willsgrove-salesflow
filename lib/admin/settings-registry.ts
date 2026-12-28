@@ -170,6 +170,17 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     effect: "Plan trip.",
   },
   {
+    key: "trips.closeOnCustomerConfirmation",
+    group: "trips",
+    label: "A trip closes itself when its deliveries are confirmed",
+    description: "1 = when every delivery on a trip has an outcome and the customer confirmed at least one in the portal, the trip is recorded as returned and settled without staff, unless a claim on it is undecided. The spend is still entered by staff; until then the cash given is a provisional cost. 0 = staff always return and settle trips.",
+    unit: "flag",
+    min: 0,
+    max: 1,
+    defaultValue: 1,
+    effect: "Trips, after a customer confirms a delivery in the portal.",
+  },
+  {
     key: "trips.settlementDueHours",
     group: "trips",
     label: "Settlement due within (hours after return)",

@@ -90,7 +90,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
             <Field label="Category" value={CLAIM_CATEGORY_LABELS[claim.category] ?? claim.category} />
             <Field label="Priority" value={CLAIM_PRIORITY_LABELS[claim.priority] ?? claim.priority} badgeClass={CLAIM_PRIORITY_STYLES[claim.priority]} />
             <Field label="Claim date" value={new Date(claim.claimDate).toLocaleDateString()} />
-            <Field label="Reported by" value={claim.reportedBy.name} />
+            <Field label="Reported by" value={claim.reportedByPortalAccount ? `${claim.reportedByPortalAccount.name}, the customer (portal)` : claim.reportedBy.name} />
             <Field label="Assigned to" value={claim.assignedTo?.name ?? "Unassigned"} />
             <Field label="SalesFlow order" value={claim.order?.reference ?? "Not linked"} link={claim.order ? `/orders/${claim.order.id}` : undefined} />
             {claim.customerComplaintReference && <Field label="Customer's own reference" value={claim.customerComplaintReference} />}
