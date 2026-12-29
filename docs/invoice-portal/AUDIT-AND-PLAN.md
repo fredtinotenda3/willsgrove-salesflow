@@ -915,3 +915,11 @@ Import pages (M63, second part):
 **Advice** uses `ManagementFinding`, `ManagementAction` and the existing Action Centre (report id `business-outlook`, USD only). `basis` carries the calculation, assumptions and confidence. An action is still checked against a fresh server computation.
 
 **Limits.** Branches of one chain are separate customers, so chain dependence is understated. No customer payments are recorded, so there is no cash forecast. The analysis shows where a change is, not its cause.
+
+## M72: hardening before daily use
+
+- **Hire with no trip cash.** `loadContribution()` built the trip cost only when cash was given or spent, so a hired truck without cash showed "not computed". The hire now counts by itself, always PROVISIONAL (`hireOnly`), because fuel or an assistant's allowance may be missing. Entering spend makes it an ordinary trip cost.
+- **Next.js 16.5.3** (from 16.4.4) closes the advisories npm reported for 16.0.0 to 16.4.4. Still reported: `exceljs` (through `unzipper` and `uuid`) and the Prisma 6 command-line tools (`effect`, `deepmerge-ts`). npm's own fixes are a very old `exceljs` or Prisma 8, so both need separate work.
+- **Attempt limiter** (`lib/auth/rate-limit.ts`): one database limiter for staff and portal, atomic through a lock on the key. Staff: 8 per person and place, 60 per address, 30 per person, in 10 minutes. A correct password clears the first count. An unknown email now takes as long to refuse as a wrong password.
+- **Product and item master import** need a manager or administrator, in the four API routes and on the pages. The tax code import is still open to all staff.
+- **Automatic customer messages** (`messages.autoCustomerMessages`) are off by default. Nothing is stored while off, so turning it on never sends old news. The invoicing email, replies a person sends and portal messages do not use this switch.

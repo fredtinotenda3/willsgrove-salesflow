@@ -82,8 +82,15 @@ export function TripFixList({ trip, canSeeCosts }: { trip: TripContribution; can
   );
 }
 
-/** Shown above a computed result whose trip cost is the cash given because the settlement itemised no spend. */
+/** Shown above a computed result whose trip cost is provisional: only the hire is known, or the settlement itemised no spend. */
 export function SettledWithoutSpendNote({ trip }: { trip: TripContribution }) {
+  if (trip.hireOnly) {
+    return (
+      <div className="mx-6 mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+        <span className="font-semibold">Provisional:</span> only the truck hire (USD {trip.tripCost}) is recorded. If fuel or an assistant&apos;s allowance was paid, add it in the cash section; until then the contribution may be too high.
+      </div>
+    );
+  }
   if (!trip.settledWithoutSpend || trip.tripCost === null) return null;
   return (
     <div className="mx-6 mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">

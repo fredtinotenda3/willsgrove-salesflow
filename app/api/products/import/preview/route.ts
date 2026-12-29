@@ -17,7 +17,7 @@ const ERROR_LIMIT = 100;
 // authentication only and not CSRF: CSRF protection in this codebase is
 // reserved for state-changing requests.
 export async function POST(request: NextRequest) {
-  const auth = await requireUserOrResponse();
+  const auth = await requireUserOrResponse(["SALES_MANAGER", "ADMINISTRATOR"]);
   if (!auth.ok) return auth.response;
 
   try {

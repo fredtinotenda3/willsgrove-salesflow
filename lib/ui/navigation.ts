@@ -144,7 +144,7 @@ export const OTHER_PAGES: { title: string; items: (NavItem & { note: string })[]
       { name: "Price lists", href: "/price-lists", icon: "BadgeDollarSign", note: "Lists and the customers on them" },
       { name: "Stock in hand", href: "/stock", icon: "Warehouse", note: "Stock levels, where they are recorded" },
       { name: "Catalogue health", href: "/catalogue/health", icon: "Activity", note: "Duplicate or incomplete products" },
-      { name: "Item master import", href: "/item-master/import", icon: "Boxes", note: "Load item details from SAP" },
+      { name: "Item master import", href: "/item-master/import", icon: "Boxes", roles: MANAGERS, note: "Load item details from SAP" },
       { name: "Tax codes import", href: "/tax-codes/import", icon: "Percent", note: "Load VAT codes from SAP" },
       { name: "Customer master import", href: "/customers/master-import", icon: "Building2", roles: MANAGERS, note: "Load customers from SAP" },
       { name: "SAP integration", href: "/integrations/sap", icon: "Plug", roles: MANAGERS, note: "Connection settings" },

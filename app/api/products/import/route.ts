@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ success: false, message: csrf.message }, { status: 403 });
   }
 
-  const auth = await requireUserOrResponse();
+  const auth = await requireUserOrResponse(["SALES_MANAGER", "ADMINISTRATOR"]);
   if (!auth.ok) return auth.response;
 
   try {

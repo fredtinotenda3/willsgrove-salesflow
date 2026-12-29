@@ -108,6 +108,11 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
       const lines: CostBreakdownLine[] = [...breakdown.entries()].filter(([, v]) => !v.isZero()).map(([label, amount]) => ({ label, amount: amount.toFixed(2) }));
       tripCost = { total: D(usd.tripCash.amount).plus(hireUsd).toFixed(2), basis: usd.tripCash.basis === "ACTUAL" ? "ACTUAL" : "ADVANCE", breakdown: lines, settledWithoutSpend: usd.settledWithoutSpend };
     }
+    // Milestone 72: a hired truck with no cash given and no spend entered still cost its hire. Provisional, because fuel or
+    // an assistant's allowance may be missing; the page says so.
+    if (tripCost === null && hireUsd.greaterThan(0)) {
+      tripCost = { total: hireUsd.toFixed(2), basis: "ADVANCE", breakdown: [{ label: "Vehicle hire", amount: hireUsd.toFixed(2) }], hireOnly: true };
+    }
     const stopKeyById = new Map(t.stops.map((s) => [s.id, s.stopKey]));
     const orders = new Map<string, ContribOrderInput>();
     for (const d of t.dispatchRecords) {

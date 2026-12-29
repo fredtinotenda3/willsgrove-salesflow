@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listOutboundMessages } from "@/lib/communications/queries";
+import { getSettingValues } from "@/lib/admin/settings-store";
 import Sidebar from "../components/sidebar";
 import { Send, ChevronRight, ChevronLeft } from "lucide-react";
 import ResendButton from "./resend-button";
@@ -57,6 +58,7 @@ export default async function CommunicationsPage({ searchParams }: RouteParams) 
     channel: null,
   });
 
+  const automatic = (await getSettingValues())["messages.autoCustomerMessages"] === 1;
   const canResend = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
 
   return (
@@ -86,6 +88,13 @@ export default async function CommunicationsPage({ searchParams }: RouteParams) 
               <span className="text-xs text-gray-500">message{pagination.totalItems === 1 ? "" : "s"}</span>
             </div>
           </section>
+
+          {!automatic && (
+            <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+              Automatic messages to customers are off.{" "}
+              {user.role === "ADMINISTRATOR" ? <Link href="/admin/configuration" className="font-semibold underline">Change this in Business configuration</Link> : "An administrator can turn them on in Business configuration."}
+            </p>
+          )}
 
           <nav className="flex gap-2">
             {STATUS_TABS.map((tab) => (

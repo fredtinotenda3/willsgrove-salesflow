@@ -83,6 +83,23 @@ export default function ProductsPage() {
   const [selectedProduct, setSelectedProduct] =
     useState<ApiProduct | null>(null);
 
+  // Milestone 72: only managers and administrators import products. The page and its API refuse everyone else; this
+  // only keeps a button that would not work out of sight.
+  const [canImport, setCanImport] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((session) => {
+        const role = session?.user?.role;
+        if (!cancelled) setCanImport(role === "SALES_MANAGER" || role === "ADMINISTRATOR");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(search.trim());
@@ -188,12 +205,14 @@ export default function ProductsPage() {
               Products imported from the SAP Business One product export.
             </p>
 
-            <Link
-              href="/products/import"
-              className="mt-4 inline-flex items-center rounded-lg bg-[#315C43] px-4 py-2 text-sm font-medium text-white hover:bg-[#274D37]"
-            >
-              Import from SAP
-            </Link>
+            {canImport && (
+              <Link
+                href="/products/import"
+                className="mt-4 inline-flex items-center rounded-lg bg-[#315C43] px-4 py-2 text-sm font-medium text-white hover:bg-[#274D37]"
+              >
+                Import from SAP
+              </Link>
+            )}
           </div>
 
           <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

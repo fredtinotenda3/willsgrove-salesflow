@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { checkPasswordStrength, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { normalizeEmail } from "@/lib/auth/validation";
 import { INVITE_TTL_MS, RESET_TTL_MS, hashPortalToken, looksLikePortalToken, newPortalToken } from "./core";
+import { DUMMY_HASH } from "@/lib/auth/dummy-hash";
 import { PORTAL_LINK_LIMIT, PORTAL_LOGIN_LIMIT, portalRateLimit } from "./rate-limit";
 
 /**
@@ -183,10 +184,6 @@ export async function acceptPortalLink(token: string, kind: "INVITE" | "RESET", 
     return { ok: true as const, accountId: t.accountId };
   });
 }
-
-// A real bcrypt hash of a random value: comparing against it takes as long as a real check, so the response time does
-// not reveal whether an email has a login.
-const DUMMY_HASH = "$2b$12$4zCekVeWTRjaLi43NxQNoOPfuHf2EDQolrwnLBdssPE.XlBUl1AXa";
 
 export async function verifyPortalLogin(emailRaw: string, password: string, ip: string): Promise<{ ok: true; accountId: string } | Fail> {
   const email = normalizeEmail(emailRaw ?? "");

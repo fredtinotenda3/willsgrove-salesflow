@@ -1,80 +1,55 @@
 import "server-only";
+import { prisma } from "@/lib/prisma";
 
 /**
- * In-memory sliding-window rate limiter.
+ * Milestone 72 -- the one attempt limiter, for staff and portal alike. Attempts are kept in the database, so the limit
+ * holds across every server instance (Vercel runs many) and across restarts; the earlier in-memory version did not.
  *
- * This is valid ONLY because Milestone 0 targets a single persistent
- * Node.js process (confirmed deployment decision: one server on
- * Willsgrove's network, not a horizontally-scaled/serverless target).
- * In-memory state is not shared across instances, so if this app is ever
- * deployed behind more than one Node process, this must move to a shared
- * store (Postgres table or Redis) -- flagged here deliberately so that
- * decision isn't silently invalidated by a future infra change.
- *
- * The map is also never persisted, so a process restart clears all
- * counters -- acceptable for login throttling, not a substitute for an
- * account-lockout policy if Willsgrove ever wants one.
+ * Counting and recording happen under a lock on the key, so requests sent at the same moment cannot all slip through.
+ * The table (PortalAuthAttempt, Milestone 54) holds only a key and a time, and is emptied after a day.
  */
+export type RateLimitResult = { allowed: boolean; retryAfterSeconds: number };
+const KEEP_MS = 24 * 60 * 60 * 1000;
 
-type Bucket = {
-  hits: number[]; // epoch ms timestamps within the current window
-};
-
-const buckets = new Map<string, Bucket>();
-
-// Opportunistic cleanup so the map doesn't grow unbounded over a long
-// process lifetime. Runs at most once per minute, on whichever request
-// happens to trigger it.
-let lastSweep = 0;
-const SWEEP_INTERVAL_MS = 60_000;
-
-function sweep(now: number, windowMs: number) {
-  if (now - lastSweep < SWEEP_INTERVAL_MS) return;
-  lastSweep = now;
-  for (const [key, bucket] of buckets) {
-    bucket.hits = bucket.hits.filter((t) => now - t < windowMs);
-    if (bucket.hits.length === 0) buckets.delete(key);
-  }
+/** Records one attempt for `key` and says whether it is within `limit` attempts per `windowMs`. A refused attempt is not recorded. */
+export async function takeAttempt(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    const now = Date.now();
+    const recent = await tx.portalAuthAttempt.findMany({ where: { key, createdAt: { gte: new Date(now - windowMs) } }, orderBy: { createdAt: "desc" }, select: { createdAt: true }, take: limit });
+    if (recent.length >= limit) {
+      // Free again when the oldest of the last `limit` attempts leaves the window.
+      return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((recent.at(-1)!.createdAt.getTime() + windowMs - now) / 1000)) };
+    }
+    await tx.portalAuthAttempt.create({ data: { key } });
+    return { allowed: true, retryAfterSeconds: 0 };
+  });
+  if (Math.random() < 0.02) await prisma.portalAuthAttempt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - KEEP_MS) } } }).catch(() => undefined);
+  return result;
 }
 
-export type RateLimitResult =
-  | { allowed: true; remaining: number }
-  | { allowed: false; retryAfterMs: number };
-
+const WINDOW_MS = 10 * 60 * 1000;
 /**
- * Records one attempt for `key` and reports whether it's allowed under a
- * `limit` attempts per `windowMs` sliding window.
+ * Staff sign-in, per 10 minutes. `pair` is the everyday limit: one person at one place. `ip` stops one computer trying
+ * many people (it is higher because an office shares one address). `email` stops many computers trying one person.
  */
-export function checkRateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
-  const now = Date.now();
-  sweep(now, windowMs);
+export const LOGIN_RATE_LIMIT = { pair: 8, ip: 60, email: 30, windowMs: WINDOW_MS };
 
-  let bucket = buckets.get(key);
-  if (!bucket) {
-    bucket = { hits: [] };
-    buckets.set(key, bucket);
+const pairKey = (ip: string, email: string) => `staff-login:${ip}:${email.trim().toLowerCase()}`;
+
+export async function takeLoginAttempt(ip: string, email: string): Promise<RateLimitResult> {
+  for (const [key, limit] of [
+    [pairKey(ip, email), LOGIN_RATE_LIMIT.pair],
+    [`staff-login-ip:${ip}`, LOGIN_RATE_LIMIT.ip],
+    [`staff-login-email:${email.trim().toLowerCase()}`, LOGIN_RATE_LIMIT.email],
+  ] as const) {
+    const r = await takeAttempt(key, limit, WINDOW_MS);
+    if (!r.allowed) return r;
   }
-
-  bucket.hits = bucket.hits.filter((t) => now - t < windowMs);
-
-  if (bucket.hits.length >= limit) {
-    const oldest = bucket.hits[0];
-    return { allowed: false, retryAfterMs: Math.max(0, windowMs - (now - oldest)) };
-  }
-
-  bucket.hits.push(now);
-  return { allowed: true, remaining: limit - bucket.hits.length };
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
-/** Login-specific defaults: 8 attempts per 10 minutes per (IP + email) pair. */
-export const LOGIN_RATE_LIMIT = { limit: 8, windowMs: 10 * 60 * 1000 };
-
-export function loginRateLimitKey(ipAddress: string, email: string): string {
-  return `login:${ipAddress}:${email.trim().toLowerCase()}`;
-}
-
-/** Exposed for tests only, to reset state between cases. */
-export function __resetRateLimitsForTests(): void {
-  buckets.clear();
-  lastSweep = 0;
+/** After a correct password the person's own count starts again. The other two counts stay. Never blocks a sign-in. */
+export async function clearLoginAttempts(ip: string, email: string): Promise<void> {
+  await prisma.portalAuthAttempt.deleteMany({ where: { key: pairKey(ip, email) } }).catch((error) => console.error("Clearing sign-in attempts failed:", error));
 }

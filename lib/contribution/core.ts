@@ -84,8 +84,8 @@ export type ContribTripInput = {
   /** YYYY-MM-DD the costs are read as of (departure date, else today). */
   date: string;
   allocationMethod: CostAllocationMethodValue;
-  /** USD trip cash: null when none is recorded. */
-  tripCost: { total: string; basis: "ADVANCE" | "ACTUAL"; breakdown: CostBreakdownLine[]; settledWithoutSpend?: boolean } | null;
+  /** USD trip cash and truck hire: null when neither is recorded. */
+  tripCost: { total: string; basis: "ADVANCE" | "ACTUAL"; breakdown: CostBreakdownLine[]; settledWithoutSpend?: boolean; /** M72: only the hire of the truck is recorded; no cash was given and no spend entered. */ hireOnly?: boolean } | null;
   /** USD cost lines entered on the trip (standard running cost etc.). Not part of the contribution; reported as a memo. */
   excludedCostLinesUsd: string | null;
   otherCostCurrencies: string[];
@@ -204,6 +204,8 @@ export type TripContribution = {
   allocationExplanation: string | null;
   /** Milestone 33: settled, but no spend itemised; the trip cost is the cash given less returns (provisional). */
   settledWithoutSpend: boolean;
+  /** M72: the trip cost is the truck hire alone. */
+  hireOnly: boolean;
   /** Milestone 33: every line on the trip's USD orders that has no price or no cost. */
   fixes: LineFix[];
 };
@@ -476,6 +478,7 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
       allocationMethod: trip.allocationMethod,
       allocationExplanation,
       settledWithoutSpend: trip.tripCost?.settledWithoutSpend === true,
+      hireOnly: trip.tripCost?.hireOnly === true,
       fixes: tripOrders.flatMap((o) => o.fixes),
     });
   }

@@ -8,7 +8,7 @@ const WARNING_LIMIT = 50;
 const ERROR_LIMIT = 100;
 
 export async function POST(request: NextRequest) {
-  const auth = await requireUserOrResponse();
+  const auth = await requireUserOrResponse(["SALES_MANAGER", "ADMINISTRATOR"]);
   if (!auth.ok) return auth.response;
 
   try {

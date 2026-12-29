@@ -3,6 +3,7 @@ import type { Prisma, MessageChannel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isUniqueViolation } from "@/lib/orders";
 import { attemptSend } from "@/lib/communications/dispatcher";
+import { getSettingValues } from "@/lib/admin/settings-store";
 import * as templates from "@/lib/communications/templates";
 
 /**
@@ -58,6 +59,8 @@ async function createAndSend(data: {
   relatedDeliveryRecordId?: string;
   isDemo?: boolean;
 }): Promise<{ queued: boolean; outboundMessageId: string }> {
+  // Milestone 72: off until a manager turns it on. Nothing is stored, so turning it on later never sends old news.
+  if ((await getSettingValues())["messages.autoCustomerMessages"] !== 1) return { queued: false, outboundMessageId: "" };
   try {
     const created = await prisma.outboundMessage.create({
       data: {

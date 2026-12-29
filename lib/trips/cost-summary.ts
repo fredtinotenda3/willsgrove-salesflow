@@ -18,7 +18,7 @@ import type { CostBasisLabel, TripCostBasisValue, TripCostCategoryValue } from "
  *   ACTUAL cost lines     entered costs not paid from the advance
  *   STANDARD cost lines   quantity x rate (e.g. km x running cost per km)
  * `total` adds the components of ONE currency; `bases` lists every basis in it
- * and `provisional` is true whenever an ADVANCE figure is part of it.
+ * and `provisional` is true whenever an ADVANCE figure is part of it, or a hire stands alone.
  */
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
@@ -74,7 +74,8 @@ export function computeTripCost(settled: boolean, cash: readonly CashPositionRow
       costLinesStandard: standard.toFixed(2),
       total: D(tripCash.amount).plus(actual).plus(standard).toFixed(2),
       bases: [...bases],
-      provisional: tripCash.basis === "ADVANCE",
+      // Milestone 72: a hire with no cash or spend recorded may be missing its fuel, so it is not final.
+      provisional: tripCash.basis === "ADVANCE" || (tripCash.basis === "MISSING" && live.some((l) => l.category === "VEHICLE_HIRE")),
       settledWithoutSpend,
     };
   });

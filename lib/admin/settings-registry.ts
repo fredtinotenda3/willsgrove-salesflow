@@ -13,7 +13,7 @@ import { INTELLIGENCE_THRESHOLDS, type IntelligenceThresholds } from "@/lib/mana
  * historical-record protection.
  */
 
-export type SettingGroup = "management" | "quotations" | "operations" | "invoicing" | "trips" | "routing" | "director" | "assistant" | "outlook";
+export type SettingGroup = "management" | "quotations" | "operations" | "invoicing" | "trips" | "routing" | "director" | "assistant" | "outlook" | "messages";
 
 export type SettingDefinition = {
   key: string;
@@ -138,6 +138,8 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
   { key: "assistant.quotationValidDays", group: "assistant", label: "A prepared quotation is valid for (days)", description: "The end date the assistant puts on a quotation it prepares. It can be changed before issuing.", unit: "days", min: 1, max: 90, defaultValue: 7, effect: "Quotations prepared from messages." },
   { key: "assistant.autoIssueQuotations", group: "assistant", label: "Issue portal quotations without approval", description: "1 = a quotation asked for in the portal is issued at once when every line is a known product with an approved price, prices are switched on for the customer and the total is within the limit below. Approval policies still apply. 0 = a person issues every quotation.", unit: "flag", min: 0, max: 1, defaultValue: 0, effect: "Quotations asked for in the portal." },
   { key: "assistant.autoQuoteLimitUsd", group: "assistant", label: "Largest quotation issued without approval (USD)", description: "Used only when quotations are issued without approval. Quotations in another currency always wait for a person.", unit: "usd", min: 0, max: 100000, defaultValue: 500, effect: "Quotations asked for in the portal." },
+  // Milestone 72 -- messages SalesFlow sends to customers by itself. Emails a person sends are not affected.
+  { key: "messages.autoCustomerMessages", group: "messages", label: "Send automatic messages to customers", description: "1 = the customer is emailed when a quotation is issued, answered or made into an order, when their order leaves, and when a delivery is recorded. 0 = none of these is sent or kept for later. The invoicing file, replies a person sends and messages in the portal always work.", unit: "flag", min: 0, max: 1, defaultValue: 0, effect: "Automatic customer emails and WhatsApp messages." },
   // Milestone 71 -- when the business outlook raises a recommendation. The forecasts themselves have no settings.
   { key: "outlook.oneCustomerPercent", group: "outlook", label: "One customer is too large a share of sales (%)", description: "A recommendation is raised when one customer is at least this share of invoiced sales in the last 13 weeks.", unit: "percent", min: 5, max: 100, defaultValue: 30, effect: "Forecast and advice." },
   { key: "outlook.missingPercent", group: "outlook", label: "Too much of an order not supplied (%)", description: "A customer needs attention, and a product is listed to buy, when at least this share of what is ordered is usually not available.", unit: "percent", min: 1, max: 100, defaultValue: 15, effect: "Forecast and advice." },

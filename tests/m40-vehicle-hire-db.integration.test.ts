@@ -162,6 +162,21 @@ describe.skipIf(!RUN)("M40 hired truck: vehicle hire in the trip cost", () => {
     expect(again.contribution).toBe("-300.00");
   });
 
+  it("M72: a hired truck with no trip cash still costs its hire, shown as provisional", async () => {
+    const { planTrip } = await import("@/lib/trips/plan");
+    const orderId = await invoicedOrder();
+    const result = await planTrip({ vehicleId: await vehicle(3), driverId, assistantId, orderIds: [orderId], vehicleHire: { amount: "20.00", hiredFrom: "Moyo Transport" } }, adminId);
+    expect(result.ok, result.ok ? "" : result.message).toBe(true);
+    if (!result.ok) return;
+    tripIds.push(result.tripId);
+    const { loadContribution } = await import("@/lib/contribution/queries");
+    const [trip] = (await loadContribution([result.tripId])).trips;
+    // 150 sales - 100 goods - 20 hire
+    expect(trip).toMatchObject({ status: "COMPLETE", tripCost: "20.00", contribution: "30.00", basis: "PROVISIONAL", hireOnly: true, settledWithoutSpend: false, costBreakdown: [{ label: "Vehicle hire", amount: "20.00" }] });
+    const { getTripDetail } = await import("@/lib/trips/queries");
+    expect((await getTripDetail(result.tripId))?.cost.find((c) => c.currency === "USD")).toMatchObject({ total: "20.00", provisional: true });
+  });
+
   it("our own truck: no hire line and the trip cost is the cash only", async () => {
     const { prisma } = await import("@/lib/prisma");
     const { planTrip } = await import("@/lib/trips/plan");

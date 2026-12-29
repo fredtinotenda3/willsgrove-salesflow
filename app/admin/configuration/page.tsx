@@ -10,6 +10,7 @@ export const instant = false;
 const GROUPS: { id: SettingGroup; title: string; description: string }[] = [
   { id: "quotations", title: "Quotations", description: "Defaults used when sales staff create quotations." },
   { id: "assistant", title: "Customer assistant", description: "What the assistant may do with customer messages. It answers only from the customer's own records, and email and WhatsApp replies are always sent by a person." },
+  { id: "messages", title: "Messages to customers", description: "Whether SalesFlow writes to customers by itself. Turn this on only when email sending is set up and tested." },
   { id: "outlook", title: "Forecast and advice", description: "When the Forecast and advice page raises a recommendation or marks a customer as needing attention. These are points for review, not targets." },
   { id: "operations", title: "Operations", description: "When operational work is treated as idle." },
   { id: "invoicing", title: "Invoice ageing", description: "How long an order may wait for its SAP invoice after it is sent to invoicing before it is shown as approaching, overdue or significantly overdue, and who is reminded. Reminders appear in the notification bell." },

@@ -6,14 +6,15 @@ import { loginSchema, normalizeEmail } from "@/lib/auth/validation";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
 import { setSessionCookie } from "@/lib/auth/cookies";
-import { checkRateLimit, LOGIN_RATE_LIMIT, loginRateLimitKey } from "@/lib/auth/rate-limit";
+import { clearLoginAttempts, takeLoginAttempt } from "@/lib/auth/rate-limit";
+import { DUMMY_HASH } from "@/lib/auth/dummy-hash";
 
 function clientIp(request: NextRequest): string {
   // Behind a reverse proxy, the real client IP arrives in X-Forwarded-For.
   // Falls back to a constant so unproxied local requests still rate-limit
   // sanely rather than being keyed on `undefined`.
   const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]!.trim();
+  if (forwarded) return forwarded.split(",")[0]!.trim().slice(0, 100);
   return "unknown";
 }
 
@@ -39,11 +40,11 @@ export async function POST(request: NextRequest) {
   const email = normalizeEmail(input.data.email);
   const ip = clientIp(request);
 
-  const rate = checkRateLimit(loginRateLimitKey(ip, email), LOGIN_RATE_LIMIT.limit, LOGIN_RATE_LIMIT.windowMs);
+  const rate = await takeLoginAttempt(ip, email);
   if (!rate.allowed) {
     return NextResponse.json(
       { success: false, message: "Too many login attempts. Please wait before trying again." },
-      { status: 429, headers: { "Retry-After": Math.ceil(rate.retryAfterMs / 1000).toString() } }
+      { status: 429, headers: { "Retry-After": rate.retryAfterSeconds.toString() } }
     );
   }
 
@@ -54,12 +55,8 @@ export async function POST(request: NextRequest) {
     NextResponse.json({ success: false, message: "Incorrect email or password." }, { status: 401 });
 
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) {
-    return invalidCredentials();
-  }
-
-  const passwordOk = await verifyPassword(input.data.password, user.passwordHash);
-  if (!passwordOk) {
+  const passwordOk = await verifyPassword(input.data.password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !passwordOk) {
     return invalidCredentials();
   }
 
@@ -70,6 +67,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  await clearLoginAttempts(ip, email);
   const { cookieValue, expiresAt } = await createSession({
     userId: user.id,
     userAgent: request.headers.get("user-agent"),
