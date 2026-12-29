@@ -84,6 +84,7 @@ export async function POST(request: NextRequest) {
           warnings: l.warnings,
           matched: l.matched,
           matchSource: l.matchSource,
+          matchNote: l.matchNote,
           suggestions: l.suggestions,
         })),
       },

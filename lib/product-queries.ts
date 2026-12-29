@@ -1,5 +1,6 @@
 import { Prisma, RecordStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { searchByMeaning } from "@/lib/matching/order-matcher";
 
 export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 100;
@@ -292,7 +293,19 @@ export async function listProducts(query: ProductListQuery) {
     where.status = query.status;
   }
 
-  const page = await findPageRows(where, query);
+  let page = await findPageRows(where, query);
+  // Milestone 76: a picker is often given the customer's own words ("APPLES T/R P/KG"), which no SAP name contains.
+  // What the words mean comes first, then the ordinary search.
+  if (query.view === "lookup" && query.search && query.page === 1 && /[a-z]{3}/i.test(query.search)) {
+    const meant = await searchByMeaning(query.search);
+    const ids = page.rows.length === 0 ? meant.closest : meant.chosen ? [meant.chosen] : [];
+    if (ids.length > 0) {
+      const extra = await prisma.product.findMany({ where: { id: { in: ids }, ...(query.category ? { category: query.category } : {}), ...(query.status ? { status: query.status } : {}) }, select: PRODUCT_LIST_SELECT });
+      const first = ids.flatMap((id) => extra.filter((p) => p.id === id));
+      const rest = page.rows.filter((r) => !ids.includes(r.id));
+      page = { rows: [...first, ...rest].slice(0, query.pageSize), total: page.total === null ? null : Math.max(page.total, first.length) };
+    }
+  }
   const filteredTotalPromise = page.total !== null ? Promise.resolve(page.total) : prisma.product.count({ where });
 
   if (query.view === "lookup") {

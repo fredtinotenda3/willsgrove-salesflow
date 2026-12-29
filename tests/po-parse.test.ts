@@ -6,7 +6,6 @@ import { parseTable } from "@/lib/po-parse/table-parser";
 import { parseFreeText, parseItemText } from "@/lib/po-parse/text-parser";
 import { extractHeader } from "@/lib/po-parse/header";
 import { parsePackSize, parseDateFromText, parseQuantityNumber, packSizesEqual, unitFromProductName } from "@/lib/po-parse/units";
-import { scoreProductMatch } from "@/lib/matching/product-scorer";
 import { scoreCustomerName } from "@/lib/po-parse/customer-score";
 
 function item(text: string) {
@@ -122,22 +121,11 @@ describe("PDF purchase order", () => {
   });
 });
 
-describe("product scoring", () => {
-  const s = (a: string, b: string) => scoreProductMatch(a, b).score;
-  it("prefers the matching pack size", () => {
-    expect(s("blueberries 125g", "Blueberries 125G Pnt")).toBeGreaterThan(s("blueberries 125g", "Blueberries 250G Pnt"));
+describe("a weight after \"per kg\" is the quantity", () => {
+  it.each([["APPLES T/R P/KG 18 kg", "APPLES T/R P/KG", 18], ["PLUMS /KG - 15 kg", "PLUMS /KG", 15], ["Apples top red per kg 18kg", "Apples top red per kg", 18]])("%s", (text, description, quantity) => {
+    expect(parseItemText(text)).toMatchObject({ description, quantity, unit: "KG", measureOnly: false });
   });
-  it("handles spelling and plural variants", () => {
-    expect(s("blueberries 125g", "Blue Berries Pnp 125G")).toBeGreaterThan(0.6);
-    expect(s("brinjals", "Baby Brinjals 250G Pnt")).toBeGreaterThan(0.4);
-    expect(s("broccolli 300g", "Broccoli 300G Pnt")).toBeGreaterThan(0.7);
-  });
-  it("does not confuse different products", () => {
-    expect(s("strawberries", "Blueberries 125G Pnt")).toBe(0);
-  });
-  it("trusts a matching item code", () => {
-    expect(scoreProductMatch("x", "Anything", undefined, { wrote: "0228", candidateCode: "0228" }).score).toBeGreaterThan(0.9);
-  });
+  it("without it, the weight may be the pack", () => expect(parseItemText("Mangoes 2.5kg")).toMatchObject({ measureOnly: true }));
 });
 
 describe("customer scoring", () => {

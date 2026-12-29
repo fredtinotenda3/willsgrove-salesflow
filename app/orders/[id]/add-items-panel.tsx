@@ -138,11 +138,11 @@ export default function AddItemsPanel(props: { orderId: string; amendable: boole
                 placeholder="Product (SAP code or name) or free description"
                 onChange={(e) => search(r.key, e.target.value)}
                 onFocus={() => r.query.trim() && search(r.key, r.query)}
-                onBlur={() => setTimeout(() => update(r.key, { open: false }), 150)}
+                onBlur={() => update(r.key, { open: false })}
                 className="h-9 text-xs md:text-xs"
               />
               {r.open && r.suggestions.length > 0 && (
-                <div className="absolute left-0 top-full z-40 mt-1 max-h-64 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
+                <div onMouseDown={(e) => e.preventDefault()} className="absolute left-0 top-full z-40 mt-1 max-h-64 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
                   {r.suggestions.map((p) => (
                     <button
                       key={p.id}

@@ -213,12 +213,12 @@ export function OrderLineActions({ orderId, line, mode, lockedReason, currency }
                       value={productQuery}
                       onChange={(e) => search(e.target.value)}
                       onFocus={() => productQuery.trim() && search(productQuery)}
-                      onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                      onBlur={() => setShowSuggestions(false)}
                       placeholder="Search SAP code or name"
                       className="h-9 text-xs md:text-xs"
                     />
                     {showSuggestions && suggestions.length > 0 && (
-                      <div className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
+                      <div onMouseDown={(e) => e.preventDefault()} className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
                         {suggestions.map((p) => (
                           <button
                             key={p.id}

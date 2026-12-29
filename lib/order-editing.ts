@@ -29,6 +29,8 @@ import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { costForLine, resolveProductCosts } from "@/lib/order-cost-resolution";
 import { recordProductAlias } from "@/lib/matching/aliases";
+import { contradicts } from "@/lib/matching/order-match";
+import { orderCatalogue } from "@/lib/matching/order-matcher";
 import { normalizeMatchText } from "@/lib/matching/normalize";
 
 export type LineEditMode = "full" | "priceAndNotes" | "none";
@@ -201,7 +203,7 @@ const STRUCTURAL_FIELDS = ["originalProductDescription", "productId", "sapItemCo
  * product the person chose, so the next order with that wording is matched (lib/matching, this customer first).
  *
  * Learned only when it teaches something true: the line had no SAP product ("No SAP product match"), or it had a wrong
- * one that came from that same memory. Changing one good product for another (the customer wants something else) says
+ * one that came from that same memory, or (Milestone 76) one the words contradict while the new one fits them. Changing one good product for another (the customer wants something else) says
  * nothing about the wording and is not learned. What was learned is listed, with who and when, by the ProductAlias
  * row and the audit event, and choosing another product later corrects it.
  */
@@ -209,7 +211,11 @@ async function rememberProduct(tx: PrismaTransactionClient, orderId: string, lin
   const [order, product] = await Promise.all([tx.customerOrder.findUnique({ where: { id: orderId }, select: { customerId: true, isDemo: true } }), tx.product.findUnique({ where: { id: productId }, select: { status: true, sapItemCode: true } })]);
   const normalizedText = normalizeMatchText(line.originalProductDescription);
   if (!order || !product?.sapItemCode || product.status !== "ACTIVE" || normalizedText === "") return;
-  if (line.productId !== null && (await tx.productAlias.count({ where: { customerId: order.customerId, normalizedText, productId: line.productId } })) === 0) return;
+  if (line.productId !== null && (await tx.productAlias.count({ where: { customerId: order.customerId, normalizedText, productId: line.productId } })) === 0) {
+    const index = await orderCatalogue();
+    const wording = { text: line.originalProductDescription };
+    if (!contradicts(index, wording, line.productId) || contradicts(index, wording, productId)) return;
+  }
   await recordProductAlias(tx, { rawText: line.originalProductDescription, productId, customerId: order.customerId, createdById: actorId, isDemo: order.isDemo });
   await tx.auditEvent.create({ data: { actorId, action: "PRODUCT_MATCH_LEARNED", entityType: "OrderLine", entityId: line.id, beforeData: { productId: line.productId }, afterData: { wording: line.originalProductDescription, productId, customerId: order.customerId, orderId } } });
 }

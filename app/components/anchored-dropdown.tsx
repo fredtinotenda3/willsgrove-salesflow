@@ -24,6 +24,7 @@ export function AnchoredDropdown({
   minWidth = 420,
   maxHeight = 420,
   className = "",
+  id,
   role,
   ariaLabel,
 }: {
@@ -31,6 +32,7 @@ export function AnchoredDropdown({
   minWidth?: number;
   maxHeight?: number;
   className?: string;
+  id?: string;
   role?: string;
   ariaLabel?: string;
 }) {
@@ -76,7 +78,13 @@ export function AnchoredDropdown({
         typeof document !== "undefined" &&
         createPortal(
           <div
+            id={id}
             role={role}
+            // The field keeps the cursor while the list is clicked or scrolled (header, scrollbar, gaps), so its blur
+            // means the person really left. A box inside the list still takes the cursor.
+            onMouseDown={(event) => {
+              if (!(event.target instanceof HTMLElement && event.target.closest("input, textarea, select"))) event.preventDefault();
+            }}
             aria-label={ariaLabel}
             style={{
               position: "fixed",

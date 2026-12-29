@@ -942,3 +942,13 @@ Import pages (M63, second part):
 - `npm run db:route-invoices` verifies a route's uploaded invoices, links each to its order and finishes the comparison (`lib/invoice-first/route-batch.ts`). An order is chosen by the printed PO, or by the file when everything on the invoice was ordered. Missing quantities become "not available when invoicing" because the person running it said so. Over-invoiced, other-unit and extra lines keep the order open.
 - `onTheRoad` on a typed despatch sheet records the departure only. Deliveries and the return are never assumed.
 - Data: `data/despatch/2026-12-28-invoices.json` and `2026-12-28-to-29.json`. Invoice PDFs and photos are not kept in the project.
+
+## M76 -- order words find the right SAP product, and the system learns
+
+- **One matcher.** `lib/matching/order-match.ts` (pure) reads an order's words and SAP's names as the same attributes: item, variety, size, count, pack, per kg. New order, portal upload, the review screen, the assistant, line costs and the product search all use it through `lib/matching/order-matcher.ts`. The old word-overlap scorer is removed.
+- **Twins.** SAP holds one item under several codes ("Plums Kg" 0718, "Plums Per Kg" 0009); the old scorer saw a tie and chose nothing. Now: the code this customer is invoiced on, then the one SAP invoices most, then the priced one.
+- **Never a guess.** Another size, variety or way of selling is never chosen, only offered with the reason. An open choice (no size written) is settled only by one fitting product, this customer's invoices, or the price on the order.
+- **Learning.** Every line saved on New order, accepted from the portal or corrected on an order teaches its wording. It is looked up by meaning, not text: this customer first, then other customers while they all agree. A choice that contradicts the words counts from its second time. Demo data teaches nothing.
+- **Measured** on 158 real order wordings: 81 filled by themselves before, 136 now, 154 after one order has confirmed the rest. Of the 136, 129 equal the earlier link; 7 differ (3 twins, 4 earlier links to another product or size).
+- **Reader.** A weight after "per kg" ("APPLES T/R P/KG 18 kg") is the quantity, not a pack size.
+- **Product box.** The list closed by a leftover timer; it now stays until the person leaves the box. Arrow keys and Enter choose. Words typed over a product without choosing another are put back.

@@ -146,6 +146,10 @@ export function parseItemText(input: string): RawParse | null {
     const unit = canonicalUnit(trailingUnit[3]);
     if (q !== null && q > 0 && unit !== null) {
       const measure = isMeasureUnit(unit);
+      // "APPLES T/R P/KG 18 kg", "Plums per kg - 15kg": the item is sold per kg, so the weight is the quantity.
+      if (unit === "KG" && /(\bP\s*[/.]?\s*KGS?|\bPER\s*(KG|KILO)S?|\/\s*KGS?|\b(LOOSE|LSE))\W*$/i.test(trailingUnit[1]!)) {
+        return { description: cleanDescription(trailingUnit[1]!), quantity: q, unit, measureOnly: false, warnings, confidence: 0.92 };
+      }
       if (measure) {
         warnings.push("Only a weight/size was written (no pack count) -- confirm the quantity.");
       }

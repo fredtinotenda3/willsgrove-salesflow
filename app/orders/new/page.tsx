@@ -69,6 +69,8 @@ type ProductSuggestion = {
   unitOfMeasure: string | null;
   /** Milestone 18: catalogue category -- fresh produce gets the packing rules (PKT / NET / POC / PNT / KG). */
   category?: string | null;
+  /** Milestone 76: how a suggested product differs from the order's words. */
+  why?: string;
 };
 
 type ParsePoCandidate = { id: string; name: string; sapCustomerCode: string | null; storeCode: string | null; score: number };
@@ -103,6 +105,7 @@ type ParsePoResponse = {
     unitPrice: string | null;
     warnings: string[];
     matched: ParsePoProduct | null;
+    matchNote?: string | null;
     suggestions: ParsePoProduct[];
   }>;
 };
@@ -166,6 +169,9 @@ type LineDraft = {
   // The PO's own wording for this line when it was read automatically;
   // used after submit to remember "this wording = this product".
   parsedFrom: string | null;
+  // Milestone 76: the products closest to the order's words while none is certain, and why the chosen one was chosen.
+  closest: ProductSuggestion[];
+  matchNote: string | null;
   // True while the Unit was filled by the system (from the product); a
   // different product then replaces it. Typing in the Unit box clears it.
   unitAutoFilled: boolean;
@@ -206,6 +212,8 @@ function newLine(key?: string): LineDraft {
     priceAutoFilled: false,
     parseNote: null,
     parsedFrom: null,
+    closest: [],
+    matchNote: null,
     unitAutoFilled: false,
   };
 }
@@ -876,11 +884,23 @@ export default function NewOrderPage() {
   // replace the results of what the user is typing now.
   const productSearchSeq = useRef<Record<string, number>>({});
   const [productSearchMeta, setProductSearchMeta] = useState<Record<string, { query: string; total: number; loading: boolean }>>({});
+  // The name of the product chosen on each line. Words typed over it without choosing another must never stand next to
+  // the old product's code: leaving the box puts the name back, and emptying it takes the product off the line.
+  const chosenNames = useRef<Record<string, string>>({});
+  function leaveProductBox(line: LineDraft) {
+    const name = chosenNames.current[line.key];
+    const typed = line.productQuery.trim();
+    if (line.productId && typed === "") return updateLine(line.key, { showSuggestions: false, productId: null, sapItemCodeSnapshot: null, matchNote: null, costOnFile: null, costNote: null, ...(line.priceAutoFilled ? { customerUnitPrice: "", priceAutoFilled: false, priceListHint: null } : {}) });
+    updateLine(line.key, { showSuggestions: false, ...(line.productId && name && typed !== name.trim() ? { productQuery: name } : {}) });
+  }
+  // The option the arrow keys are on.
+  const [activeOption, setActiveOption] = useState<{ key: string; at: number } | null>(null);
   function handleProductQueryChange(key: string, value: string, options?: { keepQuery?: boolean }) {
     // keepQuery: searching for the PO's own wording on focus, without
     // writing it into the search box.
     updateLine(key, options?.keepQuery ? { showSuggestions: true } : { productQuery: value, showSuggestions: true });
 
+    setActiveOption(null);
     if (productSearchTimers.current[key]) clearTimeout(productSearchTimers.current[key]);
     const seq = (productSearchSeq.current[key] ?? 0) + 1;
     productSearchSeq.current[key] = seq;
@@ -926,6 +946,7 @@ export default function NewOrderPage() {
   }
 
   function selectProduct(key: string, product: ProductSuggestion) {
+    chosenNames.current[key] = product.itemName;
     priceAsked.current.delete(key); // picking a product, even the same one, asks for its price again
     setLines((prev) =>
       prev.map((line) =>
@@ -956,6 +977,8 @@ export default function NewOrderPage() {
               })(),
               suggestions: [],
               showSuggestions: false,
+              closest: [],
+              matchNote: null,
               priceListHint: null,
               ...(line.priceAutoFilled ? { customerUnitPrice: "", priceAutoFilled: false } : {}),
               parseNote: null,
@@ -1031,11 +1054,14 @@ export default function NewOrderPage() {
           unitAutoFilled: Boolean(matched && l.unit && l.unit === productUnit(matched)),
           customerUnitPrice: l.unitPrice ?? "",
           priceListHint: l.unitPrice ? "From the customer's PO" : null,
-          suggestions: !matched ? l.suggestions.map((p) => ({ id: p.id, itemName: p.itemName, sapItemCode: p.sapItemCode, unitOfMeasure: p.unitOfMeasure })) : [],
+          suggestions: [],
+          closest: !matched ? l.suggestions : [],
+          matchNote: l.matchNote ?? null,
           showSuggestions: false,
           parseNote: attention
             ? [
-                ...l.warnings,
+                // The buttons under the product box already say this.
+                ...l.warnings.filter((w) => matched || l.suggestions.length === 0 || !w.startsWith("Choose the product")),
                 !l.quantity ? "Quantity not on the PO -- enter it." : null,
                 !l.unit ? "Unit not on the PO -- enter it." : null,
               ]
@@ -1051,7 +1077,7 @@ export default function NewOrderPage() {
       });
 
       const matchedCount = data.lines.filter((l) => l.matched).length;
-      const attentionCount = created.filter((l) => l.parseNote).length;
+      const attentionCount = created.filter((l) => l.parseNote || !l.productId).length;
       setAnalysis({
         sourceLabel: data.source === "vision" ? "image reader" : data.source === "pdf-text" ? "PDF" : data.source === "spreadsheet" ? "spreadsheet" : "text",
         lineCount: data.lines.length,
@@ -1123,13 +1149,16 @@ export default function NewOrderPage() {
     toast.success("Product added to the catalogue", { description: `${product.sapItemCode} ${product.itemName}` });
   }
 
-  // Remember what the operator confirmed on a PO-read order (customer for
-  // this Deliver To block, product for each line's wording). Best-effort:
+  // Remember what the operator confirmed: the customer for this Deliver To
+  // block, and for every line -- read from a PO or typed -- the product its
+  // wording means. The next order, in the same or like words, is then filled
+  // by itself (lib/matching/order-matcher.ts). Best-effort:
   // a failure here never affects the order that was just created.
   function learnFromConfirmedOrder(customerId: string, submitted: LineDraft[]) {
     const products = submitted
-      .filter((line) => line.parsedFrom && line.productId)
-      .map((line) => ({ rawText: line.parsedFrom!, productId: line.productId! }));
+      .map((line) => ({ rawText: (line.parsedFrom ?? line.originalProductDescription).trim(), productId: line.productId, name: line.productQuery.trim() }))
+      .filter((line): line is typeof line & { productId: string } => line.productId !== null && line.rawText.length >= 2 && line.rawText.toLowerCase() !== line.name.toLowerCase())
+      .map(({ rawText, productId }) => ({ rawText, productId }));
     if (!analysisAliasKey && products.length === 0) return;
     void fetch("/api/orders/parse-po/learn", {
       method: "POST",
@@ -1850,25 +1879,40 @@ export default function NewOrderPage() {
                             value={line.productQuery}
                             onChange={(event) => handleProductQueryChange(line.key, event.target.value)}
                             onFocus={() => {
+                              if (line.productId) chosenNames.current[line.key] = line.productQuery;
                               // Re-run the search every time the field is entered, so
                               // leaving and coming back never leaves a dead dropdown.
                               const query = line.productQuery.trim() || (line.productId ? "" : line.originalProductDescription.trim());
                               if (query) handleProductQueryChange(line.key, line.productQuery.trim() ? line.productQuery : query, { keepQuery: !line.productQuery.trim() });
                               else updateLine(line.key, { showSuggestions: true });
                             }}
-                            onBlur={() => {
-                              // Delay so a click on a suggestion lands before the list closes.
-                              setTimeout(() => updateLine(line.key, { showSuggestions: false }), 150);
-                            }}
+                            // Clicking or scrolling the list never takes the cursor from this box (AnchoredDropdown), so a
+                            // blur means the person left it. No timer: one left over from a moment ago closed the list again.
+                            onBlur={() => leaveProductBox(line)}
                             onKeyDown={(event) => {
-                              if (event.key === "Escape") updateLine(line.key, { showSuggestions: false });
+                              if (event.key === "Escape") return updateLine(line.key, { showSuggestions: false });
+                              if (!line.showSuggestions || line.suggestions.length === 0) return;
+                              const at = activeOption?.key === line.key ? activeOption.at : -1;
+                              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                                event.preventDefault();
+                                const next = event.key === "ArrowDown" ? Math.min(at + 1, line.suggestions.length - 1) : Math.max(at - 1, 0);
+                                setActiveOption({ key: line.key, at: next });
+                                document.getElementById(`product-option-${line.key}-${next}`)?.scrollIntoView({ block: "nearest" });
+                              } else if (event.key === "Enter") {
+                                event.preventDefault();
+                                if (at >= 0 && line.suggestions[at]) selectProduct(line.key, line.suggestions[at]);
+                              }
                             }}
+                            role="combobox"
+                            aria-expanded={line.showSuggestions}
+                            aria-controls={`product-options-${line.key}`}
+                            aria-activedescendant={activeOption?.key === line.key && line.showSuggestions ? `product-option-${line.key}-${activeOption.at}` : undefined}
                             placeholder="SAP code, name or barcode..."
                             aria-autocomplete="list"
                             className={CELL_INPUT}
                           />
                           {line.showSuggestions && (line.suggestions.length > 0 || productSearchMeta[line.key]?.query || (canManageCatalogue && (line.productQuery.trim() || line.originalProductDescription.trim()))) && (
-                            <AnchoredDropdown role="listbox" ariaLabel="Matching products">
+                            <AnchoredDropdown id={`product-options-${line.key}`} role="listbox" ariaLabel="Matching products">
                               {productSearchMeta[line.key]?.query && (
                                 <p className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
                                   <span>
@@ -1882,17 +1926,19 @@ export default function NewOrderPage() {
                                 </p>
                               )}
                               {!productSearchMeta[line.key]?.loading && productSearchMeta[line.key]?.query && line.suggestions.length === 0 && (
-                                <p className="px-3 py-3 text-xs text-gray-500">No catalogue item contains every word of &ldquo;{productSearchMeta[line.key]!.query}&rdquo;. Try fewer words or the SAP code.</p>
+                                <p className="px-3 py-3 text-xs text-gray-500">Nothing in Products is like &ldquo;{productSearchMeta[line.key]!.query}&rdquo;. Try the item name or the SAP code.</p>
                               )}
-                              {line.suggestions.map((product) => (
+                              {line.suggestions.map((product, at) => (
                                 <Button
                                   key={product.id}
+                                  id={`product-option-${line.key}-${at}`}
+                                  aria-selected={activeOption?.key === line.key && activeOption.at === at}
                                   type="button"
                                   variant="ghost"
                                   role="option"
                                   onMouseDown={(event) => event.preventDefault()}
                                   onClick={() => selectProduct(line.key, product)}
-                                  className="h-auto w-full min-w-0 shrink-0 flex-col items-start gap-0 whitespace-normal rounded-none border-b border-gray-50 bg-white px-3 py-2 text-left text-xs font-normal hover:bg-[#EEF3EF]"
+                                  className="h-auto w-full min-w-0 shrink-0 flex-col items-start gap-0 whitespace-normal rounded-none border-b border-gray-50 bg-white px-3 py-2 text-left text-xs font-normal hover:bg-[#EEF3EF] aria-selected:bg-[#DCEBDF]"
                                 >
                                   <p className="w-full whitespace-normal break-words font-medium text-gray-900">
                                     <HighlightMatch text={product.itemName} query={productSearchMeta[line.key]?.query ?? ""} />
@@ -1920,9 +1966,25 @@ export default function NewOrderPage() {
                             </AnchoredDropdown>
                           )}
                           {line.productId ? (
-                            <p className="truncate px-2 pb-1 text-[10px] text-[#24543F]">{line.sapItemCodeSnapshot ?? "From Products"}</p>
+                            <p className="truncate px-2 pb-1 text-[10px] text-[#24543F]" title={line.matchNote ?? undefined}>
+                              {line.sapItemCodeSnapshot ?? "From Products"}
+                              {line.matchNote && <span className="text-gray-500"> · {line.matchNote}</span>}
+                            </p>
                           ) : line.originalProductDescription.trim() ? (
-                            <p className="px-2 pb-1 text-[10px] font-semibold text-amber-800">Choose the product from the list</p>
+                            <div className="px-2 pb-1.5 text-[10px]">
+                              <p className="font-semibold text-amber-800">{line.closest.length > 0 ? "Which one is it?" : "Choose the product from the list"}</p>
+                              {line.closest.slice(0, 3).map((product) => (
+                                <button
+                                  key={product.id}
+                                  type="button"
+                                  onClick={() => selectProduct(line.key, product)}
+                                  title={product.why}
+                                  className="mt-0.5 block w-full truncate rounded border border-amber-200 bg-amber-50 px-1.5 py-1 text-left text-[11px] text-gray-900 hover:border-[#24543F] hover:bg-[#EEF3EF]"
+                                >
+                                  {product.itemName.replace(/\s+/g, " ").trim()} <span className="text-gray-500">{product.sapItemCode}{product.why ? ` · ${product.why}` : ""}</span>
+                                </button>
+                              ))}
+                            </div>
                           ) : null}
                         </TableCell>
                         <TableCell className="p-0">
@@ -1985,7 +2047,7 @@ export default function NewOrderPage() {
                             className={CELL_INPUT}
                           />
                           {line.priceListHint && (
-                            <p title={line.priceListHint} className={`px-2 pb-1 text-[10px] ${line.priceAutoFilled ? "truncate text-[#24543F]" : "text-amber-700"}`}>{line.priceListHint}</p>
+                            <p title={line.priceListHint} className={`px-2 pb-1 text-[10px] ${line.priceAutoFilled ? "truncate text-[#24543F]" : "whitespace-normal leading-tight text-amber-700"}`}>{line.priceListHint}</p>
                           )}
                         </TableCell>
                         <TableCell className="px-2 py-2 font-semibold tabular-nums text-[#17251E]">

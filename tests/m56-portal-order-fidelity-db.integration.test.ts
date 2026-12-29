@@ -44,6 +44,10 @@ describe.skipIf(!RUN)("M56 portal order fidelity on the database", () => {
       const r = x.description === "APPLES G/D P/KG" ? await resolveUploadLine(p, draftId, x.id, { productId: ids.apples, quantity: x.quantity ?? "18" }) : await resolveUploadLine(p, draftId, x.id, { drop: true });
       if (!r.ok) throw new Error(r.message);
     }
+    // M76 reads "APPLES G/D P/KG" as SAP's own golden delicious where the database has it: this customer means another item.
+    const { saveDraft } = await import("@/lib/portal/ordering");
+    const lines = (await getDraft(p, draftId))!.lines.filter((l) => l.description === "APPLES G/D P/KG").map((l) => ({ productId: ids.apples, quantity: l.quantity, unit: l.unit, description: l.description, customerPrice: l.customerPrice }));
+    expect(await saveDraft(p, draftId, { lines })).toMatchObject({ ok: true });
   }
 
   beforeAll(async () => {
@@ -53,7 +57,7 @@ describe.skipIf(!RUN)("M56 portal order fidelity on the database", () => {
     ids.sales = await user("sales", "SALESPERSON");
     ids.custA = (await prisma.customer.create({ data: { name: `${TAG} TM Rusape`, sapCustomerCode: `${TAG}-A`, currencyCode: "USD", accountManagerId: ids.sales }, select: { id: true } })).id;
     ids.custB = (await prisma.customer.create({ data: { name: `${TAG} No manager`, sapCustomerCode: `${TAG}-B`, currencyCode: "USD" }, select: { id: true } })).id;
-    // A SAP product that the TM wording does NOT name closely, so only learning can pick it automatically.
+    // A SAP product that the TM wording does NOT name, so only learning can pick it automatically.
     ids.apples = (await prisma.product.create({ data: { sapItemCode: `${TAG}APL`, itemName: `${TAG} Zq Golden Pomes Per Kg`, unitOfMeasure: "KG" }, select: { id: true } })).id;
     // No SAP unit of measure: the unit is the end of its name ("Each" -> EA). M54 hid such products from customers.
     ids.lettuceEach = (await prisma.product.create({ data: { sapItemCode: `${TAG}LET`, itemName: `${TAG} Zq Leafy Head Each`, unitOfMeasure: null }, select: { id: true } })).id;
@@ -148,7 +152,7 @@ describe.skipIf(!RUN)("M56 portal order fidelity on the database", () => {
     expect(Number(line.customerUnitPrice)).toBe(2);
   });
 
-  it("an accepted order teaches this customer's wording: the next TM PO fills that line by itself (other customers learn nothing)", async () => {
+  it("an accepted order teaches this customer's wording: the next TM PO fills that line by itself (another customer's same words still mean SAP's own item)", async () => {
     const { prisma } = await import("@/lib/prisma");
     const { acceptPortalOrder } = await import("@/lib/portal/acceptance");
     const { getDraft } = await import("@/lib/portal/ordering");

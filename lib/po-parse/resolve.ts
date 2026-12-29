@@ -4,25 +4,21 @@
  * Product is each line. Never writes anything.
  *
  * Order of trust for each line:
- *   1. a confirmed ProductAlias (human-approved earlier)        -> confidence 1
- *   2. the customer's own item code equals a SAP code            -> 0.98
- *   3. scored text match (lib/matching/product-scorer.ts)        -> pre-selected only when clear
+ *   1. what a person confirmed for these words, this customer first
+ *   2. the words themselves, read as item, variety, size and pack (lib/matching/order-match.ts)
  * Anything less than clear is returned as suggestions for the user to pick.
  */
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { lookupCustomerAlias, lookupProductAlias } from "@/lib/matching/aliases";
-import { scoreProductMatch, scoreTokens } from "@/lib/matching/product-scorer";
+import { lookupCustomerAlias } from "@/lib/matching/aliases";
+import { matchOrderLines, SURE } from "@/lib/matching/order-matcher";
+import type { OrderProduct, OrderWording } from "@/lib/matching/order-match";
 import { normalizeMatchText } from "@/lib/matching/normalize";
 import { customerTokens, scoreCustomerName } from "@/lib/po-parse/customer-score";
 import type { ParsedHeader, ParsedLine } from "@/lib/po-parse/types";
 import { parsePackSize, packSizesEqual, sellingUnitFromName, toDecimalString, unitForProduct } from "@/lib/po-parse/units";
 
-const PRODUCT_CONFIDENT = 0.7;
-const PRODUCT_GAP = 0.06;
 const MAX_SUGGESTIONS = 5;
-// Big enough that a common word ("strawberry": juices, yoghurts, jams...) cannot crowd out the fresh item; rows are tiny.
-const DB_POOL_PER_LINE = 400;
 
 // ---------------------------------------------------------------------------
 // Customer
@@ -140,106 +136,32 @@ export type ProductSuggestionOut = {
   /** Milestone 18: catalogue category, so the fresh-produce unit rules apply (lib/po-parse/units.ts unitForProduct). */
   category?: string | null;
   score: number;
+  /** Milestone 76: how a suggestion differs from the order's words ("500 g, not 250 g"). */
+  why?: string;
 };
 
 export type ResolvedLine = ParsedLine & {
   matched: ProductSuggestionOut | null;
-  matchSource: "ALIAS" | "CODE" | "TEXT" | "NONE";
+  matchSource: "ALIAS" | "TEXT" | "NONE";
   matchScore: number | null;
+  /** Why this product, when the names are not simply the same. */
+  matchNote: string | null;
   suggestions: ProductSuggestionOut[];
   /** Final values the form should show. */
   finalQuantity: string | null;
   finalUnit: string | null;
 };
 
-function dbFilterTerms(description: string): string[] {
-  const t = scoreTokens(description);
-  const terms = new Set<string>();
-  for (const w of t.words) {
-    if (w.length < 3) continue;
-    terms.add(w.length > 6 ? w.slice(0, w.length - 2) : w);
-    if (w.endsWith("berry")) terms.add("berr");
-    if (w === "paw") terms.add("paw");
-  }
-  for (const raw of normalizeMatchText(description).split(" ")) {
-    if (raw.length >= 4 && !/\d/.test(raw)) terms.add(raw.length > 6 ? raw.slice(0, raw.length - 2) : raw);
-  }
-  return [...terms].slice(0, 8);
+const asSuggestion = (p: OrderProduct, score: number, why?: string): ProductSuggestionOut => ({ id: p.id, sapItemCode: p.code, itemName: p.name, unitOfMeasure: p.unit, packSize: parsePackSize(p.name)?.label ?? null, category: p.category, score, ...(why ? { why } : {}) });
+
+/** "Mangoes 2.5kg" where SAP sells mangoes per kg and no 2.5 kg pack: read as 2.5 kg of the loose item. */
+function looseWording(line: ParsedLine): OrderWording | null {
+  const text = line.description.replace(/\b\d+(?:[.,]\d+)?\s*(?:kgs?|kilos?|g|gms?|grams?)\b/gi, " ").replace(/\s+/g, " ").trim();
+  return text && text !== line.description.trim() ? { text: `${text} per kg`, price: line.unitPrice } : null;
 }
 
-type Pool = Array<{ id: string; sapItemCode: string; itemName: string; unitOfMeasure: string | null; packSize: string | null; category: string | null }>;
-
-// Retrieval before scoring. Every significant word must appear (AND) so a
-// common word like "apple" cannot fill the pool with 80 alphabetically-first
-// items ("Apple Juice ...") before "Apples Fuji 1.5Kg" is reached; only when
-// that finds too little is it widened to any-word (OR).
-async function candidatePool(description: string): Promise<Pool> {
-  const terms = dbFilterTerms(description);
-  if (terms.length === 0) return [];
-  const select = { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true, packSize: true, category: true } as const;
-  const strict = terms.filter((t) => t.length >= 3 && !/^(per|kg|pnt|ptn|pnp|pack|fresh|loose)$/.test(t)).slice(0, 4);
-  const pool = strict.length
-    ? await prisma.product.findMany({
-        where: { status: "ACTIVE", AND: strict.map((term) => ({ itemName: { contains: term, mode: "insensitive" as const } })) },
-        select,
-        take: DB_POOL_PER_LINE,
-      })
-    : [];
-  if (pool.length >= 8) return pool;
-  const wide = await prisma.product.findMany({
-    where: { status: "ACTIVE", OR: terms.map((term) => ({ itemName: { contains: term, mode: "insensitive" as const } })) },
-    select,
-    take: DB_POOL_PER_LINE,
-  });
-  const seen = new Set(pool.map((p) => p.id));
-  return [...pool, ...wide.filter((p) => !seen.has(p.id))];
-}
-
-async function resolveOne(line: ParsedLine, customerId: string | null): Promise<ResolvedLine> {
-  const base = { ...line, matched: null as ProductSuggestionOut | null, matchSource: "NONE" as ResolvedLine["matchSource"], matchScore: null as number | null, suggestions: [] as ProductSuggestionOut[] };
-
-  let alias: Awaited<ReturnType<typeof lookupProductAlias>> = null;
-  try {
-    alias = await lookupProductAlias(line.description, customerId);
-    if (!alias && line.rawText !== line.description) alias = await lookupProductAlias(line.rawText, customerId);
-  } catch {
-    alias = null;
-  }
-  if (alias) {
-    const p = await prisma.product.findUnique({ where: { id: alias.productId }, select: { id: true, sapItemCode: true, itemName: true, unitOfMeasure: true, packSize: true, category: true } });
-    if (p) {
-      const out = { ...p, score: 1 };
-      return finalise({ ...base, matched: out, matchSource: "ALIAS", matchScore: 1, suggestions: [out] });
-    }
-  }
-
-  const pool = await candidatePool(line.description);
-  const aTokens = scoreTokens(`${line.description}`);
-  const scored = pool
-    .map((p) => {
-      // The customer's own item code (e.g. TM's "100071") is never used to choose a product: products are SAP items,
-      // matched on what the line says. A customer code that happened to equal one of our SAP codes would pick the
-      // wrong product with near-certainty and no warning.
-      const r = scoreProductMatch(aTokens, p.itemName);
-      return { p, score: r.score, packMatch: r.packMatch };
-    })
-    .filter((s) => s.score > 0.2)
-    .sort((a, b) => b.score - a.score || a.p.itemName.length - b.p.itemName.length);
-
-  const suggestions: ProductSuggestionOut[] = scored.slice(0, MAX_SUGGESTIONS).map(({ p, score }) => ({ ...p, score: Number(score.toFixed(3)) }));
-  const top = scored[0];
-  const second = scored[1];
-  // When the customer wrote a pack size ("strawberries 400g"), only auto-select an
-  // item of that exact size; a 250g punnet or a tray is offered, never assumed.
-  const packOk = !top || !aTokens.pack || top.packMatch === "equal";
-  const confident = !!top && packOk && top.score >= PRODUCT_CONFIDENT && (!second || top.score - second.score >= PRODUCT_GAP);
-
-  if (confident && top) {
-    const out = suggestions[0]!;
-    return finalise({ ...base, matched: out, matchSource: "TEXT", matchScore: out.score, suggestions });
-  }
-  return finalise({ ...base, matchSource: "NONE", matchScore: top ? Number(top.score.toFixed(3)) : null, suggestions });
-}
+/** The unit column helps only when the quantity is counted in it; a weight read out of the description is not a unit. */
+const wordingOf = (l: ParsedLine): OrderWording => ({ text: l.description, unit: l.measureOnly ? null : l.unit, price: l.unitPrice });
 
 /** Chooses the quantity/unit shown in the form. The PO's own words win; the catalogue fills gaps. */
 function finalise(r: Omit<ResolvedLine, "finalQuantity" | "finalUnit">): ResolvedLine {
@@ -278,16 +200,29 @@ function finalise(r: Omit<ResolvedLine, "finalQuantity" | "finalUnit">): Resolve
       warnings.push(`PO unit ${unit} differs from the catalogue unit ${productUnit} -- check.`);
     }
   }
-  if (!r.matched) warnings.push(r.suggestions.length > 0 ? "No exact product match -- pick one of the suggestions or search the catalogue." : "No matching product found in the catalogue.");
+  if (!r.matched) warnings.push(r.suggestions.length > 0 ? "Choose the product: the closest are listed." : "No matching product found in the catalogue.");
 
   return { ...r, warnings, finalQuantity: qty, finalUnit: unit };
 }
 
 export async function resolveLines(lines: ParsedLine[], customerId: string | null): Promise<ResolvedLine[]> {
-  const out: ResolvedLine[] = [];
-  const CHUNK = 8;
-  for (let i = 0; i < lines.length; i += CHUNK) {
-    out.push(...(await Promise.all(lines.slice(i, i + CHUNK).map((l) => resolveOne(l, customerId)))));
-  }
+  const matches = await matchOrderLines(lines.map(wordingOf), customerId);
+  const loose = lines.map((l, i) => (l.measureOnly && l.unit === "KG" && !matches[i]!.product ? looseWording(l) : null));
+  const again = loose.some(Boolean) ? await matchOrderLines(loose.map((w) => w ?? { text: "" }), customerId) : null;
+  const out = lines.map((line, i) => {
+    const second = loose[i] && again?.[i]?.product ? again[i]! : null;
+    const m = second ?? matches[i]!;
+    // The customer's own item code (e.g. TM's "100071") never chooses a product: it is not a SAP code.
+    const warnings = [...line.warnings, ...(m.product && m.note && m.score < SURE ? [`Matched to ${m.product.name.replace(/\s+/g, " ").trim()}: ${m.note}. Check it.`] : [])];
+    return finalise({
+      ...line,
+      warnings,
+      matched: m.product ? asSuggestion(m.product, m.score) : null,
+      matchSource: m.source,
+      matchScore: m.product || m.score > 0 ? Number(m.score.toFixed(3)) : null,
+      matchNote: m.product ? m.note : null,
+      suggestions: m.suggestions.map((x) => asSuggestion(x.product, x.score, x.why)),
+    });
+  });
   return out.map((l) => ({ ...l, finalQuantity: toDecimalString(Number(l.finalQuantity)) }));
 }
