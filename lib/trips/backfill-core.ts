@@ -35,6 +35,8 @@ const sheetSchema = z
     /** Route names as under Routes & costs. Left out: worked out from the delivery places. */
     routes: z.array(z.string().trim().min(1)).optional(),
     nightsAway: z.number().int().min(0).max(60).optional(),
+    /** The truck has left and nothing is known about the deliveries yet: only the departure is recorded. */
+    onTheRoad: z.boolean().optional(),
     note: z.string().trim().max(500).optional(),
     rows: z.array(rowSchema).min(1),
   })

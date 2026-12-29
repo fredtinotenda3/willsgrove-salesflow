@@ -127,11 +127,13 @@ export async function planSheets(file: SheetFile): Promise<{ plans: SheetPlan[];
     const crewToAdd: SheetPlan["crewToAdd"] = [];
     const vehicle = await findVehicle(sheet.vehicle);
     // A planned trip with nothing new still needs its departure recorded (for example after its cash was approved).
-    const unfinished = existing?.status === "PLANNED" || existing?.status === "DEPARTED";
+    // On the road, a departed trip is finished as far as the sheet goes: the customers or the office record the rest.
+    const unfinished = existing?.status === "PLANNED" || (existing?.status === "DEPARTED" && !sheet.onTheRoad);
     if (chosen.size === 0 && !unfinished) blockers.push(existing ? "nothing new to add" : "no invoice on this sheet is ready to dispatch");
-    if (existing && !unfinished && existing.status !== "COMPLETED") blockers.push(`its trip ${existing.reference} is ${existing.status.toLowerCase()}: add late invoices by hand`);
+    if (existing && !unfinished && existing.status !== "COMPLETED" && !(existing.status === "DEPARTED" && sheet.onTheRoad)) blockers.push(`its trip ${existing.reference} is ${existing.status.toLowerCase()}: add late invoices by hand`);
     if (!existing) {
-      if (deliveryInstant(sheet.date).getTime() > Date.now()) blockers.push("the sheet date is today or later: run again once the truck is back");
+      if (sheet.onTheRoad && departureInstant(sheet.date).getTime() > Date.now()) blockers.push("the sheet date has not come yet");
+      if (!sheet.onTheRoad && deliveryInstant(sheet.date).getTime() > Date.now()) blockers.push("the sheet date is today or later: run again once the truck is back");
       if (!sheet.assistant) blockers.push("no assistant named: fill in \"assistant\" for this sheet");
       if (vehicle && vehicle.status !== "ACTIVE") blockers.push(`vehicle ${vehicle.registrationNumber} is inactive`);
       for (const [name, role] of [[sheet.driver, "DRIVER"], [sheet.assistant, "DRIVER_ASSISTANT"], [sheet.secondAssistant ?? "", "DRIVER_ASSISTANT"]] as const) {
@@ -198,6 +200,7 @@ export type SheetResult = { sheetId: string; ok: boolean; message: string };
  * the only step left. A delivery or return that is refused is reported and the trip stays open.
  */
 async function finishTrip(tripId: string, plan: SheetPlan, actorId: string): Promise<{ ok: boolean; message: string }> {
+  if (plan.sheet.onTheRoad) return { ok: true, message: `${plan.orders.length} order(s) on the road: no delivery and no return recorded` };
   const dates = new Map(plan.orders.map((o) => [o.id, o]));
   const open = await prisma.dispatchRecord.findMany({ where: { tripId, status: "DEPARTED", deliveryRecord: null }, select: { id: true, orderId: true, order: { select: { reference: true } }, lines: { select: { id: true, dispatchedQuantity: true } } } });
   const failed: string[] = [];

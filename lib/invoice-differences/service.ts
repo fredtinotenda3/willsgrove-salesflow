@@ -266,6 +266,43 @@ export async function recordDifferenceReason(orderLineId: string, reason: string
 }
 
 /**
+ * M75: one reason for every line of an order that is short on its invoice and has none yet. Same rules, history and
+ * audit as recordDifferenceReason, in one transaction. Over-invoiced and other-unit lines are never touched.
+ */
+export async function explainShortLines(orderId: string, reason: DifferenceReason, note: string | null, actor: Actor): Promise<{ ok: true; lines: number } | Fail> {
+  if (!(await mayVerifyInvoices(actor))) return { ok: false, status: 403, message: "Only managers, administrators or users allowed to verify invoices can record why quantities differ." };
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "CustomerOrder" WHERE id = ${orderId} FOR UPDATE`;
+    const comparison = await loadOrderComparison(orderId, tx);
+    if (!comparison) return { ok: false as const, status: 404, message: "Order not found." };
+    if (comparison.comparedAt) return { ok: false as const, status: 409, message: "This order was already compared with its invoice; its reasons can no longer change." };
+    const short = comparison.lines.filter((l) => l.status === "UNEXPLAINED" && !l.invoiceGap.startsWith("-"));
+    let text: string | null = null;
+    for (const l of short) {
+      const check = checkReasonInput(reason, note, l.status);
+      if (!check.ok) return { ok: false as const, status: 400, message: check.message };
+      text = check.note;
+    }
+    const rows = short.length === 0 ? [] : await tx.orderLineInvoiceDifference.createManyAndReturn({
+      data: short.map((l) => ({ orderId, orderLineId: l.orderLineId, reason, note: text, pickedQuantity: l.picked === null ? null : new Prisma.Decimal(l.picked), invoicedQuantity: new Prisma.Decimal(l.invoiced), createdById: actor.id })),
+      select: { id: true, orderLineId: true },
+    });
+    const idOf = new Map(rows.map((r) => [r.orderLineId, r.id]));
+    await tx.auditEvent.createMany({
+      data: short.map((l) => ({
+        actorId: actor.id,
+        action: "ORDER_LINE_INVOICE_DIFFERENCE_EXPLAINED",
+        entityType: "OrderLine",
+        entityId: l.orderLineId,
+        beforeData: { status: l.status, previousReason: null },
+        afterData: { differenceId: idOf.get(l.orderLineId), reason, note: text, ordered: l.ordered, picked: l.picked, invoiced: l.invoiced },
+      })),
+    });
+    return { ok: true as const, lines: short.length };
+  }, TRANSACTION_OPTIONS);
+}
+
+/**
  * Records that SAP cancelled an invoice (the corrected invoice is then uploaded as a new one). The invoice stays in
  * SalesFlow, marked cancelled, and stops counting everywhere. Refused once a delivery outcome, claim or credit note
  * depends on it, and for invoices typed in SalesFlow (those are replaced by verifying the SAP invoice instead).

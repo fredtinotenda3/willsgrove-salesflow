@@ -1,0 +1,65 @@
+{
+  "hiredTrucks": ["AGT9080", "AFT7496", "AGZ2127"],
+  "hiredTrucksAlsoGet": [],
+  "sheets": [
+    {
+      "id": "2026-12-28-AGT9080",
+      "date": "2026-12-28",
+      "vehicle": "AGT9080",
+      "driver": "Nelson",
+      "assistant": "Sewell",
+      "secondAssistant": "Munya",
+      "loaderChecker": "Mkaro",
+      "onTheRoad": true,
+      "note": "Rusape 676839 and 676868 are also written here but went with Ashton (AGZ2127).",
+      "rows": [
+        {"invoice": "676451", "customer": "TM Sakubva"},
+        {"invoice": "676809", "customer": "TM Mutare"},
+        {"invoice": "676802", "customer": "TM Mutare"},
+        {"invoice": "677485", "customer": "TM Chipinge"},
+        {"invoice": "", "customer": "Barracks Chipinge"}
+      ]
+    },
+    {
+      "id": "2026-12-28-AFT7496",
+      "date": "2026-12-28",
+      "vehicle": "AFT7496",
+      "driver": "Vincent",
+      "assistant": "Ozwell",
+      "secondAssistant": "Trevor",
+      "loaderChecker": "M Makoroni",
+      "onTheRoad": true,
+      "note": "The plate reads like AFJ 7496: entered as the hired truck AFT7496, Vincent's truck on 23/12.",
+      "rows": [
+        {"invoice": "676475", "customer": "TM Chinhoyi South"},
+        {"invoice": "676463", "customer": "TM Chinhoyi South"},
+        {"invoice": "676506", "customer": "TM Chinhoyi North"},
+        {"invoice": "677521", "customer": "Caribbea Bay"},
+        {"invoice": "677529", "customer": "Nyaradzo Sahwira Capital"},
+        {"invoice": "677429", "customer": "Nyaradzo Sahwira Capital"},
+        {"invoice": "677185", "customer": "TM Kariba"},
+        {"invoice": "676413", "customer": "TM Karoi"},
+        {"invoice": "676433", "customer": "TM Karoi"},
+        {"invoice": "677945", "customer": "Nyaradzo Sahwira Capital"},
+        {"invoice": "", "customer": "ZDF, ZRP and ZPCS"}
+      ]
+    },
+    {
+      "id": "2026-12-29-AGZ2127",
+      "date": "2026-12-29",
+      "vehicle": "AGZ2127",
+      "driver": "Ashton",
+      "assistant": "Talent",
+      "loaderChecker": "Mkaro",
+      "onTheRoad": true,
+      "note": "677576 is hard to read.",
+      "rows": [
+        {"invoice": "676839", "customer": "TM Rusape"},
+        {"invoice": "676868", "customer": "TM Rusape"},
+        {"invoice": "677576", "customer": "TM Marondera"},
+        {"invoice": "677648", "customer": "Troutbeck"},
+        {"invoice": "", "customer": "Barracks Nyanga"}
+      ]
+    }
+  ]
+}

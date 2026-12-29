@@ -1,0 +1,22 @@
+{
+  "invoices": [
+    {"invoice": "677429", "customer": "Nyaradzo Sahwira Capital, Tiger Resort", "order": "ORD-20261228-C897A9C8"},
+    {"invoice": "677529", "customer": "Nyaradzo Sahwira Capital", "order": "ORD-20261228-C897A9C8"},
+    {"invoice": "677521", "customer": "Caribbea Bay"},
+    {"invoice": "677185", "customer": "TM Kariba"},
+    {"invoice": "676506", "customer": "TM Chinhoyi North"},
+    {"invoice": "676475", "customer": "TM Chinhoyi South"},
+    {"invoice": "676463", "customer": "TM Chinhoyi South"},
+    {"invoice": "676433", "customer": "TM Karoi", "order": "ORD-20261228-60FEB6AD"},
+    {"invoice": "676413", "customer": "TM Karoi"},
+    {"invoice": "677485", "customer": "TM Chipinge"},
+    {"invoice": "676868", "customer": "TM Rusape"},
+    {"invoice": "676839", "customer": "TM Rusape"},
+    {"invoice": "676809", "customer": "TM Mutare", "order": "ORD-20261228-18C97F6F"},
+    {"invoice": "676802", "customer": "TM Mutare"},
+    {"invoice": "676451", "customer": "TM Sakubva"}
+  ],
+  "keepOpen": [
+    {"order": "ORD-20261228-C897A9C8", "why": "invoice 677945 (Nyaradzo) is on the despatch sheet but its PDF is not here; upload it, then remove this line and run again"}
+  ]
+}

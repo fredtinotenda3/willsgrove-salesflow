@@ -20,6 +20,7 @@
     "db:reconcile-price-books": "tsx --conditions=react-server scripts/reconcile-price-books.ts",
     "db:reset-for-recompare": "tsx --conditions=react-server scripts/reset-for-recompare.ts",
     "db:reset-to-received": "tsx --conditions=react-server scripts/reset-for-recompare.ts --to-received",
+    "db:route-invoices": "tsx --conditions=react-server scripts/route-invoices.ts",
     "db:despatch-sheets": "tsx --conditions=react-server scripts/apply-despatch-sheets.ts",
     "build:import-files": "tsx --conditions=react-server scripts/build-import-files.ts",
     "db:sap-catalogue": "tsx --conditions=react-server scripts/sap-catalogue.ts",

@@ -936,3 +936,9 @@ Import pages (M63, second part):
 - **Tables.** One bold white-on-green header rule in `app/globals.css`. Product rows take a soft colour by family (`lib/ui/product-tint.ts`, contrast tested); amber stays for warnings.
 - **New order.** Message, documents, customer, dates, salesperson and delivery are one section above the lines.
 - **Director.** Graphs only (`lib/director/graphs-core.ts`, `graphs.ts`). Trip results need the costs permission; trips with a missing cost or price are counted, never drawn as zero. The written report remains in Print and Excel.
+
+## M75 -- a route's invoices and despatch sheets in one run
+
+- `npm run db:route-invoices` verifies a route's uploaded invoices, links each to its order and finishes the comparison (`lib/invoice-first/route-batch.ts`). An order is chosen by the printed PO, or by the file when everything on the invoice was ordered. Missing quantities become "not available when invoicing" because the person running it said so. Over-invoiced, other-unit and extra lines keep the order open.
+- `onTheRoad` on a typed despatch sheet records the departure only. Deliveries and the return are never assumed.
+- Data: `data/despatch/2026-12-28-invoices.json` and `2026-12-28-to-29.json`. Invoice PDFs and photos are not kept in the project.

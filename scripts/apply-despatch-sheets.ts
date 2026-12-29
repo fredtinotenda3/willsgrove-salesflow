@@ -19,6 +19,7 @@ const arg = (name: string) => {
 };
 
 async function main() {
+  process.env.SALESFLOW_TX_TIMEOUT_MS ??= "300000"; // an office PC is far from the database (lib/orders.ts)
   const { prisma } = await import("@/lib/prisma");
   const { applySheets, planSheets } = await import("@/lib/trips/backfill");
   try {
@@ -53,7 +54,7 @@ async function main() {
       }
       if (p.addVehicle && p.orders.length) console.log(`  will add vehicle ${s.vehicle}`);
       for (const c of p.orders.length ? p.crewToAdd : []) console.log(`  will add ${c.role === "DRIVER" ? "driver" : "assistant"} ${c.name}`);
-      console.log(p.blockers.length ? `  NOT RECORDED: ${p.blockers.join("; ")}` : p.existing ? "  WILL FINISH that trip with the ready orders: delivered and returned" : "  WILL RECORD this trip: departed, delivered in full, returned");
+      console.log(p.blockers.length ? `  NOT RECORDED: ${p.blockers.join("; ")}` : s.onTheRoad ? (p.existing ? "  WILL ADD the ready orders to that trip: on the road, not delivered" : "  WILL RECORD this trip: departed, on the road, not delivered") : p.existing ? "  WILL FINISH that trip with the ready orders: delivered and returned" : "  WILL RECORD this trip: departed, delivered in full, returned");
     }
     if (notOnAnySheet.length) {
       console.log(`\nInvoices in the system that are on none of these sheets (${notOnAnySheet.length}): no trip is recorded for them.`);

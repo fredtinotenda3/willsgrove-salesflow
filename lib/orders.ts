@@ -49,7 +49,9 @@ export type OrderCreationCoreResult = {
 // Exported (not just module-local) so lib/review/confirm-review.ts's own
 // transaction/retry loop uses the exact same timeout budget and collision
 // handling as this file's, rather than silently drifting from it.
-export const TRANSACTION_OPTIONS = { maxWait: 15000, timeout: 15000 };
+// M75: a command run from an office PC pays a long round trip per query, so it may ask for more time (its script sets
+// SALESFLOW_TX_TIMEOUT_MS before this file loads). The app itself never sets it.
+export const TRANSACTION_OPTIONS = { maxWait: 15000, timeout: Math.max(15000, Number(process.env.SALESFLOW_TX_TIMEOUT_MS) || 0) };
 
 export function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
