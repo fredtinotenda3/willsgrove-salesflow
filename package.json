@@ -34,7 +34,7 @@
     "sap:sync": "tsx --conditions=react-server scripts/sap-sync.ts",
     "pretest": "prisma generate",
     "test": "vitest run",
-    "db:delete-orders-except": "tsx --conditions=react-server scripts/delete-test-orders.ts --except",
+    "db:keep-only-orders": "tsx --conditions=react-server scripts/keep-only-orders.ts",
     "db:copy-order-from-branch": "tsx --conditions=react-server scripts/copy-order-from-branch.ts"
   },
   "dependencies": {

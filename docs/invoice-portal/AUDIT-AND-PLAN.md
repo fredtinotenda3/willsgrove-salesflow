@@ -923,3 +923,7 @@ Import pages (M63, second part):
 - **Attempt limiter** (`lib/auth/rate-limit.ts`): one database limiter for staff and portal, atomic through a lock on the key. Staff: 8 per person and place, 60 per address, 30 per person, in 10 minutes. A correct password clears the first count. An unknown email now takes as long to refuse as a wrong password.
 - **Product and item master import** need a manager or administrator, in the four API routes and on the pages. The tax code import is still open to all staff.
 - **Automatic customer messages** (`messages.autoCustomerMessages`) are off by default. Nothing is stored while off, so turning it on never sends old news. The invoicing email, replies a person sends and portal messages do not use this switch.
+
+## M73: keep only these orders
+
+`npm run db:keep-only-orders` replaces `db:delete-orders-except`, which did not know the records added since M50 (invoice comparisons, ageing alerts, portal drafts) and would have rolled back. The rules are in `lib/reset/keep-orders.ts`. It previews by default, stops when a listed order is not found, asks separately about orders newer than the newest kept one, and needs the database host and the exact count to run. Rows are written to `backups/` first; all changes are one transaction. SAP invoices of deleted orders stay, unlinked, because they are real invoices.
