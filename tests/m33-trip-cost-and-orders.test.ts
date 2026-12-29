@@ -145,7 +145,8 @@ describe("New Order page rules", () => {
   });
   it("the page marks the fields required and checks them before sending", () => {
     const page = read("app/orders/new/page.tsx");
-    for (const label of ["Customer PO Reference *", "Order Date *", "Requested Delivery Date *", "Salesperson *", "Delivery Address *"]) expect(page).toContain(label);
+    // M74: the star is the Required mark, in the one Order details section.
+    for (const label of ["Customer", "PO number", "Order date", "Delivery date", "Salesperson", "Delivery address"]) expect(page).toContain(`${label} <Required />`);
     expect(page).toContain(`if (!salespersonId) return { error: "Choose the salesperson this order belongs to."`);
   });
 });

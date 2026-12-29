@@ -2,6 +2,7 @@ import { AlertTriangle } from "lucide-react";
 import { ProductPicture } from "@/components/product-picture";
 import { formatLineAmountWithEstimate, formatOrderAmount } from "@/lib/order-display";
 import { formatCurrencyAmount } from "@/lib/format/currency";
+import { productRowStyle } from "@/lib/ui/product-tint";
 import type { getOrderById } from "@/lib/order-queries";
 import { lineModeFor, type getOrderEditPolicy } from "@/lib/order-editing";
 import { LineCostCells } from "./line-cost-cells";
@@ -14,7 +15,7 @@ import { OrderLineActions } from "./order-editing";
  */
 type Order = NonNullable<Awaited<ReturnType<typeof getOrderById>>>;
 
-const th = "sticky top-0 z-10 border border-[#C9D2C9] bg-[#E6EEE6] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#17251E] whitespace-nowrap";
+const th = "sticky top-0 z-10 border border-[#C9D2C9] px-2 py-1 text-[11px] font-bold whitespace-nowrap";
 const td = "border border-[#D9DED9] px-3 py-2 align-middle text-[13px] text-[#17251E]";
 const num = `${td} whitespace-nowrap text-right`;
 const missing = `${td} bg-red-50 text-center font-semibold text-red-800`;
@@ -74,17 +75,17 @@ export default function OrderLinesSheet({
           <table className="w-full min-w-[820px] border-collapse tabular-nums">
             <thead>
               <tr>
-                <th scope="col" className={`${th} w-12`}>#</th>
-                <th scope="col" className={`${th} w-12`}><span className="sr-only">Picture</span></th>
-                <th scope="col" className={`${th} w-28 text-left`}>SAP item</th>
-                <th scope="col" className={`${th} text-left`}>Product</th>
-                <th scope="col" className={`${th} w-24 text-right`}>Qty</th>
-                <th scope="col" className={`${th} w-24`}>Unit</th>
-                <th scope="col" className={`${th} w-36 text-right`}>Unit price</th>
-                <th scope="col" className={`${th} w-36 text-right`}>Line total</th>
-                {canSeeCosts && <th scope="col" className={`${th} w-28 text-right`}>Unit cost</th>}
-                {canSeeCosts && <th scope="col" className={`${th} w-28 text-right`}>Total cost</th>}
-                {editable && <th scope="col" className={`${th} w-20`}>Edit</th>}
+                <th scope="col" className={`${th} w-9`}>#</th>
+                <th scope="col" className={`${th} w-9`}><span className="sr-only">Picture</span></th>
+                <th scope="col" className={`${th} w-20 text-left`}>SAP item</th>
+                <th scope="col" className={`${th} min-w-56 text-left`}>Product</th>
+                <th scope="col" className={`${th} w-16 text-right`}>Qty</th>
+                <th scope="col" className={`${th} w-16`}>Unit</th>
+                <th scope="col" className={`${th} w-24 text-right`}>Unit price</th>
+                <th scope="col" className={`${th} w-28 text-right`}>Line total</th>
+                {canSeeCosts && <th scope="col" className={`${th} w-24 text-right`}>Unit cost</th>}
+                {canSeeCosts && <th scope="col" className={`${th} w-24 text-right`}>Total cost</th>}
+                {editable && <th scope="col" className={`${th} w-16`}>Edit</th>}
               </tr>
             </thead>
             <tbody>
@@ -93,9 +94,9 @@ export default function OrderLinesSheet({
                 const lineAmount = formatLineAmountWithEstimate(line.lineTotal, line.estimatedLineTotal, order.currency);
                 const savedPrice = line.approvedUnitPrice ?? line.customerUnitPrice;
                 return (
-                  <tr key={line.id} id={`line-${line.lineNumber}`} className="even:bg-[#F8FAF8] hover:bg-[#EDF5EE]">
-                    <td className={`${td} bg-[#F5F7F5] text-center text-xs font-semibold text-gray-600`} title={`Line ${line.lineNumber}`}>{index + 1}</td>
-                    <td className={`${td} py-1 text-center`}><ProductPicture name={line.officialProductDescription ?? line.originalProductDescription} size={26} className="rounded-md" /></td>
+                  <tr key={line.id} id={`line-${line.lineNumber}`} style={productRowStyle(line.officialProductDescription ?? line.originalProductDescription)}>
+                    <td className={`${td} text-center text-xs font-semibold text-gray-700`} title={`Line ${line.lineNumber}`}>{index + 1}</td>
+                    <td className={`${td} py-1 text-center`}><ProductPicture name={line.officialProductDescription ?? line.originalProductDescription} size={20} className="rounded-md" /></td>
                     <td className={`${td} whitespace-nowrap font-mono text-xs`}>{line.productSapItemCode ?? line.sapItemCodeSnapshot ?? <span className="font-sans font-semibold text-red-800">Not matched</span>}</td>
                     <td className={td}>
                       <span className="font-semibold">{line.officialProductDescription ?? line.originalProductDescription}</span>

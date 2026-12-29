@@ -927,3 +927,12 @@ Import pages (M63, second part):
 ## M73: keep only these orders
 
 `npm run db:keep-only-orders` replaces `db:delete-orders-except`, which did not know the records added since M50 (invoice comparisons, ageing alerts, portal drafts) and would have rolled back. The rules are in `lib/reset/keep-orders.ts`. It previews by default, stops when a listed order is not found, asks separately about orders newer than the newest kept one, and needs the database host and the exact count to run. Rows are written to `backups/` first; all changes are one transaction. SAP invoices of deleted orders stay, unlinked, because they are real invoices.
+
+## M74 -- one product source, compact portal, one-section order form, Director graphs
+
+- **Products.** Every order form reads the Product table behind the Products page. The portal search now shares the staff search's word stems and ranking (`lib/product-queries.ts`), still limited to active products and without SAP codes. "Do you agree with this total?" corrects a line in place (`components/invoice-first/fix-line.tsx`) through the normal line edit, so rules, audit and timeline are unchanged. Sending is blocked while a correction is open.
+- **Dialogs.** `askConfirm` / `askText` (`lib/ui/ask-store.ts`, `components/ui/ask.tsx`) replace every browser confirm and prompt window. A test keeps them out.
+- **Portal.** Smaller type, spacing and product pictures; the order's steps are one numbered line (`order-steps.tsx`).
+- **Tables.** One bold white-on-green header rule in `app/globals.css`. Product rows take a soft colour by family (`lib/ui/product-tint.ts`, contrast tested); amber stays for warnings.
+- **New order.** Message, documents, customer, dates, salesperson and delivery are one section above the lines.
+- **Director.** Graphs only (`lib/director/graphs-core.ts`, `graphs.ts`). Trip results need the costs permission; trips with a missing cost or price are counted, never drawn as zero. The written report remains in Print and Excel.

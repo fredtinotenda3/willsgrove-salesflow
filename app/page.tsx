@@ -363,7 +363,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           {toFix && toFix.total > 0 ? <OrdersToFix total={toFix.total} orders={toFix.orders} /> : null}
 
           {/* M67: what customers are asking for. Both read orders as taken, so they work before anything is invoiced. */}
-          <section className="grid gap-4 xl:grid-cols-2">
+          <section className="grid gap-4 *:min-w-0 xl:grid-cols-2">
             {canSeeMoney ? (
               <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
                 <h2 className="mb-3 text-sm font-bold text-[#17251E]">Orders taken each day <span className="font-normal text-[#5E6B63]">value before VAT, USD, last 14 days</span></h2>

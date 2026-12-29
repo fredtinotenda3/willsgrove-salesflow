@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/lib/ui/ask-store";
 import { useState } from "react";
 import { Check, Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -141,7 +142,7 @@ function RateActions({ row, routes, isAdmin }: { row: RateRow; routes: RouteView
       <div className="flex flex-wrap gap-1.5">
         {row.status === "DRAFT" && <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => setEditing(true)}><Pencil size={12} /> Edit</Button>}
         {row.status === "DRAFT" && isAdmin && <Button type="button" size="xs" disabled={busy} className="bg-[#173D2E] hover:bg-[#122E23]" onClick={() => void run(`/api/trip-cash-rates/${row.id}/approve`, "POST", {}, "Rate approved: Plan trip uses it from its start date")}>{busy ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} Approve</Button>}
-        {row.status === "DRAFT" && <Button type="button" size="xs" variant="outline" disabled={busy} aria-label="Delete draft" onClick={() => { if (window.confirm("Delete this draft rate?")) void run(`/api/trip-cash-rates/${row.id}/delete`, "POST", {}, "Draft deleted"); }}><Trash2 size={12} /></Button>}
+        {row.status === "DRAFT" && <Button type="button" size="xs" variant="outline" disabled={busy} aria-label="Delete draft" onClick={async () => { if (await askConfirm({ title: "Delete this draft rate?", confirmLabel: "Delete draft", destructive: true })) void run(`/api/trip-cash-rates/${row.id}/delete`, "POST", {}, "Draft deleted"); }}><Trash2 size={12} /></Button>}
         {row.status === "APPROVED" && isAdmin && !retiring && <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => setRetiring(true)}>Retire</Button>}
       </div>
       {retiring && (

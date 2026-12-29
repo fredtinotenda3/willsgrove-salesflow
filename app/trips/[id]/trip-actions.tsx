@@ -1,5 +1,6 @@
 "use client";
 
+import { askText } from "@/lib/ui/ask-store";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -307,9 +308,9 @@ export function VoidButton({ url, what }: { url: string; what: string }) {
       size="xs"
       disabled={busy}
       className="text-[#9B3B3B]"
-      onClick={() => {
-        const reason = window.prompt(`Reason for voiding this ${what}:`);
-        if (reason && reason.trim().length >= 3) void run(url, "POST", { reason: reason.trim() }, `${what[0].toUpperCase()}${what.slice(1)} voided`);
+      onClick={async () => {
+        const reason = await askText({ title: `Void this ${what}?`, description: "It stays on record, marked as void.", confirmLabel: "Void", destructive: true, input: { label: "Reason", minLength: 3 } });
+        if (reason) void run(url, "POST", { reason }, `${what[0].toUpperCase()}${what.slice(1)} voided`);
       }}
     >
       Void

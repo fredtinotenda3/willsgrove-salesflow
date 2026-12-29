@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
+import { AskHost } from "@/components/ui/ask";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -38,7 +39,8 @@ export default function RootLayout({
             per-page instance. */}
         <TooltipProvider>
           {children}
-          <Toaster richColors closeButton />
+          <Toaster richColors closeButton position="top-right" />
+          <AskHost />
         </TooltipProvider>
       </body>
     </html>

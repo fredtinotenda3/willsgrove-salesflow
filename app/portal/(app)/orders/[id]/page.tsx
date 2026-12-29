@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Circle, XCircle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { isValidId } from "@/lib/http";
 import { requirePortalPage } from "@/lib/portal/guard";
 import { getOrder } from "@/lib/portal/ordering";
@@ -8,9 +8,11 @@ import { loadReceiving } from "@/lib/portal/receiving";
 import { AgreeDelivery } from "../../../_components/agree-delivery";
 import { InvoiceCompare } from "../../../_components/invoice-compare";
 import { ProductPicture } from "@/components/product-picture";
-import { portalDate, portalDateTime, portalMoney, portalQuantity } from "@/lib/portal/format";
+import { portalDate, portalMoney, portalQuantity } from "@/lib/portal/format";
 import { PortalFrame } from "../../../_components/frame";
 import { NewOrderButton } from "../../../_components/new-order-button";
+import { OrderSteps } from "../../../_components/order-steps";
+import { productRowStyle } from "@/lib/ui/product-tint";
 
 /** Milestone 54 -- one of the customer's own orders: where it is, what was ordered, and its invoices. Another customer's order is a 404. */
 export const instant = false;
@@ -30,7 +32,7 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
       </Link>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[#17251E]">Order {o.reference}</h1>
+          <h1 className="text-lg font-bold text-[#17251E]">Order {o.reference}</h1>
           <p className="text-sm text-[#5E6B63]">
             {o.customerPoReference ? `PO ${o.customerPoReference} · ` : ""}
             {portalDate(o.date)}
@@ -46,15 +48,15 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href={`/api/portal/orders/${o.id}/pdf`} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D9DED7] bg-white px-4 py-2.5 font-semibold text-[#3D4A42] hover:bg-[#F1F5F1]">
+          <a href={`/api/portal/orders/${o.id}/pdf`} target="_blank" rel="noopener" className="flex min-h-9 items-center gap-2 rounded-lg border border-[#D9DED7] bg-white px-3 py-1.5 text-sm font-semibold text-[#3D4A42] hover:bg-[#F1F5F1]">
             Download PDF
           </a>
           {canReorder && o.tracking.stopped !== "REJECTED" ? <NewOrderButton fromOrderId={o.id} /> : null}
         </div>
       </div>
 
-      <section id="correct" aria-labelledby="where" className="mt-4 rounded-2xl border border-[#E1E7E2] bg-white p-5">
-        <h2 id="where" className="font-bold text-[#17251E]">
+      <section id="correct" aria-labelledby="where" className="mt-3 rounded-lg border border-[#E1E7E2] bg-white px-4 py-3">
+        <h2 id="where" className="text-sm font-bold text-[#17251E]">
           Where it is: <span className="font-semibold">{o.tracking.current}</span>
         </h2>
         {o.tracking.stopped === "REJECTED" ? (
@@ -69,37 +71,25 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
             </span>
           </p>
         ) : null}
-        <ol className="mt-4 space-y-2">
-          {o.tracking.steps.map((s) => (
-            <li key={s.key} className="flex items-center gap-2 text-sm">
-              {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden /> : <Circle className="h-4 w-4 text-[#A3ADA6]" aria-hidden />}
-              <span className={s.done ? "font-semibold text-[#17251E]" : "text-[#5E6B63]"}>{s.label}</span>
-              <span className="text-[#5E6B63]">{s.done ? portalDateTime(s.at) : "not yet"}</span>
-            </li>
-          ))}
-          {o.tracking.stopped ? (
-            <li className="flex items-center gap-2 text-sm font-semibold text-red-800">
-              <XCircle className="h-4 w-4" aria-hidden />
-              {o.tracking.current}
-            </li>
-          ) : null}
-        </ol>
+        <div className="mt-2.5">
+          <OrderSteps steps={o.tracking.steps} stopped={o.tracking.stopped ? o.tracking.current : null} />
+        </div>
       </section>
 
       {r && unconfirmed && r.toConfirm.length === 0 ? (
-        <section className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-[#C2410C] bg-[#FFF4EC] p-5">
+        <section className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border-2 border-[#C2410C] bg-[#FFF4EC] px-4 py-3">
           <p className="mr-auto font-bold text-[#7C2D12]">Willsgrove recorded this order as delivered on {portalDate(unconfirmed.at)}. Did everything arrive in good order?</p>
           <AgreeDelivery orderId={o.id} />
-          {r.claimable.length > 0 ? <Link href={`/portal/orders/${o.id}/receive`} className="flex min-h-11 items-center rounded-lg border border-[#C2410C] bg-white px-4 py-2.5 font-semibold text-[#9A3412] hover:bg-[#FFF8F1]">No, something was wrong</Link> : null}
+          {r.claimable.length > 0 ? <Link href={`/portal/orders/${o.id}/receive`} className="flex min-h-9 items-center rounded-lg border border-[#C2410C] bg-white px-3 py-1.5 text-sm font-semibold text-[#9A3412] hover:bg-[#FFF8F1]">No, something was wrong</Link> : null}
         </section>
       ) : null}
 
       {r?.comparison ? (
-        <section id="invoice" aria-labelledby="compare" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
+        <section id="invoice" aria-labelledby="compare" className="mt-3 rounded-lg border border-[#E1E7E2] bg-white px-4 py-3">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 id="compare" className="font-bold text-[#17251E]">Your order against invoice {r.comparison.invoiceNumbers.join(", ")}</h2>
             {r.toConfirm.length > 0 || r.claimable.length > 0 ? (
-              <Link href={`/portal/orders/${o.id}/receive`} className="flex min-h-11 items-center rounded-lg bg-[#173D2E] px-4 py-2.5 font-semibold text-white hover:bg-[#1F4D3A]">{r.toConfirm.length > 0 ? "Confirm delivery or claim" : "Claim on this invoice"}</Link>
+              <Link href={`/portal/orders/${o.id}/receive`} className="flex min-h-9 items-center rounded-lg bg-[#173D2E] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#1F4D3A]">{r.toConfirm.length > 0 ? "Confirm delivery or claim" : "Claim on this invoice"}</Link>
             ) : r.delivered.length === 0 ? <span className="text-sm text-[#5E6B63]">You can claim once the goods are on their way.</span> : null}
           </div>
           <InvoiceCompare comparison={r.comparison} currency={o.currency} showPrices={principal.pricesVisible} />
@@ -107,7 +97,7 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
       ) : null}
 
       {r && r.claims.length > 0 ? (
-        <section aria-labelledby="claims" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
+        <section aria-labelledby="claims" className="mt-3 rounded-lg border border-[#E1E7E2] bg-white px-4 py-3">
           <h2 id="claims" className="font-bold text-[#17251E]">Your claims</h2>
           <ul className="mt-2 divide-y divide-[#EEF2EE]">
             {r.claims.map((c) => (
@@ -129,31 +119,31 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
         </section>
       ) : null}
 
-      <section aria-labelledby="lines" className="mt-6 overflow-x-auto rounded-2xl border border-[#E1E7E2] bg-white">
-        <h2 id="lines" className="px-5 pt-4 font-bold text-[#17251E]">
+      <section aria-labelledby="lines" className="mt-3 overflow-x-auto rounded-lg border border-[#E1E7E2] bg-white">
+        <h2 id="lines" className="px-3 pt-2.5 text-sm font-bold text-[#17251E]">
           What was ordered
         </h2>
         <table className="mt-2 w-full text-sm">
           <thead className="bg-[#F8FAF8] text-left text-xs uppercase tracking-wide text-[#5E6B63]">
             <tr>
               <th scope="col" className="w-10 text-center">#</th>
-              <th scope="col" className="px-5 py-2">Product</th>
-              <th scope="col" className="px-5 py-2 text-right">Quantity</th>
+              <th scope="col" className="px-3 py-2">Product</th>
+              <th scope="col" className="px-3 py-2 text-right">Quantity</th>
               {principal.pricesVisible ? (
                 <>
-                  <th scope="col" className="px-5 py-2 text-right">Price excl. VAT</th>
-                  <th scope="col" className="px-5 py-2 text-right">Value excl. VAT</th>
+                  <th scope="col" className="px-3 py-2 text-right">Price excl. VAT</th>
+                  <th scope="col" className="px-3 py-2 text-right">Value excl. VAT</th>
                 </>
               ) : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EEF2EE]">
             {o.lines.map((l, i) => (
-              <tr key={i} id={`line-${l.lineNumber}`} className={o.returnedLines.includes(l.lineNumber) ? "bg-amber-100" : undefined}>
+              <tr key={i} id={`line-${l.lineNumber}`} className={o.returnedLines.includes(l.lineNumber) ? "bg-amber-200" : undefined} style={o.returnedLines.includes(l.lineNumber) ? undefined : productRowStyle(l.name)}>
                 <td className="text-center text-[#5E6B63]">{i + 1}</td>
-                <td className="px-5 py-2">
-                  <span className="flex items-center gap-3">
-                    <ProductPicture name={l.name} size={26} className="rounded-md" />
+                <td className="px-3 py-2">
+                  <span className="flex items-center gap-2">
+                    <ProductPicture name={l.name} size={18} className="rounded-md" />
                     <span className="font-medium text-[#17251E]">
                       {l.name}
                       {l.written ? (
@@ -164,13 +154,13 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
                     </span>
                   </span>
                 </td>
-                <td className="whitespace-nowrap px-5 py-2 text-right tabular-nums">
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                   {portalQuantity(l.quantity)} {l.unit}
                 </td>
                 {principal.pricesVisible ? (
                   <>
-                    <td className="whitespace-nowrap px-5 py-2 text-right tabular-nums">{l.unitPrice === null ? <span className="text-[#5E6B63]">not priced yet</span> : portalMoney(l.unitPrice, o.currency)}</td>
-                    <td className="whitespace-nowrap px-5 py-2 text-right tabular-nums">{l.value === null ? <span className="text-[#5E6B63]">—</span> : portalMoney(l.value, o.currency)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{l.unitPrice === null ? <span className="text-[#5E6B63]">not priced yet</span> : portalMoney(l.unitPrice, o.currency)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{l.value === null ? <span className="text-[#5E6B63]">—</span> : portalMoney(l.value, o.currency)}</td>
                   </>
                 ) : null}
               </tr>
@@ -179,18 +169,18 @@ export default async function PortalOrderPage({ params }: { params: Promise<{ id
           {principal.pricesVisible ? (
             <tfoot>
               <tr className="border-t border-[#E1E7E2] font-semibold">
-                <td className="px-5 py-2" colSpan={4}>
+                <td className="px-3 py-2" colSpan={4}>
                   Ordered value excl. VAT (not an invoice)
                 </td>
-                <td className="whitespace-nowrap px-5 py-2 text-right tabular-nums">{o.value === null ? <span className="font-normal text-[#5E6B63]">not shown: a line has no price yet</span> : portalMoney(o.value, o.currency)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{o.value === null ? <span className="font-normal text-[#5E6B63]">not shown: a line has no price yet</span> : portalMoney(o.value, o.currency)}</td>
               </tr>
             </tfoot>
           ) : null}
         </table>
       </section>
 
-      <section aria-labelledby="invoices" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
-        <h2 id="invoices" className="font-bold text-[#17251E]">
+      <section aria-labelledby="invoices" className="mt-3 rounded-lg border border-[#E1E7E2] bg-white px-4 py-3">
+        <h2 id="invoices" className="text-sm font-bold text-[#17251E]">
           Invoices
         </h2>
         {o.invoices.length === 0 ? (

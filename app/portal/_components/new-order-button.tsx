@@ -30,7 +30,7 @@ export function NewOrderButton({ fromOrderId, label }: { fromOrderId?: string; l
           setBusy(false);
         }
       }}
-      className="flex min-h-11 items-center gap-2 rounded-lg bg-[#173D2E] px-4 py-2.5 font-semibold text-white hover:bg-[#1F4D3A] disabled:opacity-60"
+      className="flex min-h-9 items-center gap-2 rounded-lg bg-[#173D2E] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#1F4D3A] disabled:opacity-60"
     >
       {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : fromOrderId ? <RotateCcw className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
       {label ?? (fromOrderId ? "Order again" : "Start a new order")}

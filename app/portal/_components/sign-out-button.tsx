@@ -17,7 +17,7 @@ export function SignOutButton() {
         router.replace("/portal/login");
         router.refresh();
       }}
-      className="flex min-h-10 items-center gap-1.5 rounded-lg border border-[#D9DED7] px-3 text-sm font-semibold text-[#3D4A42] hover:bg-[#F1F5F1] disabled:opacity-60"
+      className="flex min-h-8 items-center gap-1.5 rounded-lg border border-[#D9DED7] px-3 text-sm font-semibold text-[#3D4A42] hover:bg-[#F1F5F1] disabled:opacity-60"
     >
       <LogOut className="h-4 w-4" aria-hidden />
       Sign out

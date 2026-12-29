@@ -21,27 +21,27 @@ export function NoticeCard({ notice, time }: { notice: PortalNotice; time: strin
   const look = LOOK[notice.kind];
   const Icon = look.icon;
   return (
-    <Link href={`/portal/orders/${notice.orderId}${notice.kind === "REJECTED" ? "#correct" : notice.kind === "DISPATCHED" ? "/receive" : ""}`} className={`group flex items-center gap-4 rounded-2xl border bg-white p-4 transition hover:border-[#1F7A4D]/50 hover:shadow-md ${fresh ? "border-[#1F7A4D]/40" : "border-[#E1E7E2]"}`}>
-      <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${look.badge}`}>
-        <Icon className="h-6 w-6" aria-hidden />
+    <Link href={`/portal/orders/${notice.orderId}${notice.kind === "REJECTED" ? "#correct" : notice.kind === "DISPATCHED" ? "/receive" : ""}`} className={`group flex items-center gap-3 rounded-lg border bg-white px-3 py-2 transition hover:border-[#1F7A4D]/50 hover:shadow-md ${fresh ? "border-[#1F7A4D]/40" : "border-[#E1E7E2]"}`}>
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${look.badge}`}>
+        <Icon className="h-4 w-4" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2 font-bold text-[#17251E]">
+        <span className="flex flex-wrap items-center gap-2 text-sm font-bold text-[#17251E]">
           {look.title}
           {fresh ? <span className="rounded-full bg-[#C2410C] px-2 py-0.5 text-xs font-bold text-white">New</span> : null}
         </span>
-        <span className="mt-0.5 block text-sm text-[#5E6B63]">
+        <span className="block text-xs text-[#5E6B63]">
           {notice.poReference ? `Your PO ${notice.poReference}` : notice.reference} · {notice.lines} product{notice.lines === 1 ? "" : "s"}
         </span>
-        {notice.reason ? <span className="mt-1 block text-sm font-semibold text-red-800">{notice.reason} <span className="underline underline-offset-2">Open it to correct</span></span> : null}
+        {notice.reason ? <span className="block text-xs font-semibold text-red-800">{notice.reason} <span className="underline underline-offset-2">Open it to correct</span></span> : null}
       </span>
       <span className="hidden -space-x-2 sm:flex">
         {notice.products.map((p, i) => (
-          <ProductPicture key={i} name={p} size={38} className="rounded-full ring-2 ring-white" />
+          <ProductPicture key={i} name={p} size={20} className="rounded-full ring-2 ring-white" />
         ))}
       </span>
-      <span className="whitespace-nowrap text-sm tabular-nums text-[#5E6B63]">{time}</span>
-      <ChevronRight className="hidden h-5 w-5 shrink-0 text-[#5E6B63] transition group-hover:translate-x-0.5 motion-reduce:transition-none sm:block" aria-hidden />
+      <span className="whitespace-nowrap text-xs tabular-nums text-[#5E6B63]">{time}</span>
+      <ChevronRight className="hidden h-4 w-4 shrink-0 text-[#5E6B63] transition group-hover:translate-x-0.5 motion-reduce:transition-none sm:block" aria-hidden />
     </Link>
   );
 }

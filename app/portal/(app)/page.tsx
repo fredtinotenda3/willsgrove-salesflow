@@ -22,7 +22,7 @@ export default async function PortalHomePage() {
     <PortalFrame principal={principal} active="home">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[#17251E]">Hello, {principal.accountName}</h1>
+          <h1 className="text-lg font-bold text-[#17251E]">Hello, {principal.accountName}</h1>
           <p className="text-sm text-[#5E6B63]">Ordering for {principal.customerName}.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -32,8 +32,8 @@ export default async function PortalHomePage() {
       </div>
       <p className="mt-2 text-xs text-[#5E6B63]">Upload your purchase order as a PDF, a photo, an Excel file or a CSV (up to 15 MB). You check every line before you submit.</p>
 
-      <section aria-labelledby="drafts" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
-        <h2 id="drafts" className="font-bold text-[#17251E]">
+      <section aria-labelledby="drafts" className="mt-3 rounded-lg border border-[#E1E7E2] bg-white px-4 py-3">
+        <h2 id="drafts" className="text-sm font-bold text-[#17251E]">
           Unfinished orders
         </h2>
         {drafts.length === 0 ? (
@@ -42,7 +42,7 @@ export default async function PortalHomePage() {
           <ul className="mt-3 divide-y divide-[#EEF2EE]">
             {drafts.map((d) => (
               <li key={d.id}>
-                <Link href={`/portal/drafts/${d.id}`} className="flex items-center gap-3 py-3 hover:bg-[#F8FAF8]">
+                <Link href={`/portal/drafts/${d.id}`} className="flex items-center gap-3 py-1.5 text-sm hover:bg-[#F8FAF8]">
                   <FileText className="h-4 w-4 text-[#5E6B63]" aria-hidden />
                   <span className="font-semibold text-[#17251E]">{d.customerPoReference ? `PO ${d.customerPoReference}` : "Order without a PO yet"}</span>
                   <span className="text-sm text-[#5E6B63]">
@@ -57,9 +57,9 @@ export default async function PortalHomePage() {
       </section>
 
       {lists.length > 0 ? (
-        <section aria-labelledby="lists" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
+        <section aria-labelledby="lists" className="mt-3 rounded-lg border border-[#E1E7E2] bg-white px-4 py-3">
           <div className="flex items-center justify-between">
-            <h2 id="lists" className="font-bold text-[#17251E]">
+            <h2 id="lists" className="text-sm font-bold text-[#17251E]">
               Saved lists
             </h2>
             <Link href="/portal/lists" className="text-sm font-semibold text-[#1F7A4D] hover:underline">
@@ -83,15 +83,15 @@ export default async function PortalHomePage() {
       ) : null}
 
       {frequent.length > 0 ? (
-        <section aria-labelledby="frequent" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
-          <h2 id="frequent" className="font-bold text-[#17251E]">
+        <section aria-labelledby="frequent" className="mt-3 rounded-lg border border-[#E1E7E2] bg-white px-4 py-3">
+          <h2 id="frequent" className="text-sm font-bold text-[#17251E]">
             What you order most
           </h2>
           <p className="text-xs text-[#5E6B63]">Last 6 months, by number of orders. Add them quickly on the order form.</p>
           <ul className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
             {frequent.map((f) => (
               <li key={f.productId} className="flex items-center gap-3 py-1">
-                <ProductPicture name={f.name} size={36} />
+                <ProductPicture name={f.name} size={20} />
                 <span className="min-w-0 flex-1 text-[#17251E]">{f.name}</span>
                 <span className="whitespace-nowrap text-[#5E6B63]">
                   {f.orders} order{f.orders === 1 ? "" : "s"} · last {f.lastQuantity} {f.unit}
@@ -102,9 +102,9 @@ export default async function PortalHomePage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="recent" className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5">
+      <section aria-labelledby="recent" className="mt-3 rounded-lg border border-[#E1E7E2] bg-white px-4 py-3">
         <div className="flex items-center justify-between">
-          <h2 id="recent" className="font-bold text-[#17251E]">
+          <h2 id="recent" className="text-sm font-bold text-[#17251E]">
             Latest orders
           </h2>
           <Link href="/portal/orders" className="text-sm font-semibold text-[#1F7A4D] hover:underline">
@@ -117,7 +117,7 @@ export default async function PortalHomePage() {
           <ul className="mt-3 divide-y divide-[#EEF2EE]">
             {latest.map((o) => (
               <li key={o.id}>
-                <Link href={`/portal/orders/${o.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 hover:bg-[#F8FAF8]">
+                <Link href={`/portal/orders/${o.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm hover:bg-[#F8FAF8]">
                   <span className="font-semibold text-[#17251E]">{o.reference}</span>
                   {o.customerPoReference ? <span className="text-sm text-[#5E6B63]">PO {o.customerPoReference}</span> : null}
                   <span className="text-sm text-[#5E6B63]">{portalDate(o.date)}</span>

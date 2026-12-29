@@ -45,11 +45,11 @@ export function MostUnavailableChart({ rows, showMoney }: { rows: UnavailablePro
   return (
     <ol className="space-y-1.5">
       {rows.map((r) => (
-        <li key={r.key} className="grid grid-cols-[1.5rem_minmax(0,11rem)_minmax(0,1fr)] items-center gap-2 text-xs">
-          <ProductPicture name={r.name} size={24} className="rounded-md" />
+        <li key={r.key} className="grid grid-cols-[1.25rem_minmax(0,7.5rem)_minmax(0,1fr)] sm:grid-cols-[1.25rem_minmax(0,11rem)_minmax(0,1fr)] items-center gap-2 text-xs">
+          <ProductPicture name={r.name} size={20} className="rounded-md" />
           <Link href={`/search?q=${encodeURIComponent(r.name)}`} className="truncate font-medium text-[#17251E] hover:underline" title={r.name}>{r.name}</Link>
           <span className="min-w-0">
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-x-2">
               <span aria-hidden className="relative h-3 w-2/5 shrink-0 overflow-hidden rounded-r bg-[#F1E4DC]"><span className="absolute inset-y-0 left-0 rounded-r" style={{ width: `${Math.max(2, r.rate * 100)}%`, background: SHORT }} /></span>
               <span className="whitespace-nowrap font-semibold tabular-nums text-[#17251E]">{Math.round(r.rate * 100)}% not available</span>
               {r.change !== null && r.change !== 0 ? <span className={`whitespace-nowrap font-semibold ${r.change > 0 ? "text-red-800" : "text-emerald-800"}`}>{r.change > 0 ? "▲" : "▼"} {Math.abs(r.change)} pts</span> : null}
@@ -76,10 +76,10 @@ export function TopProductsChart({ rows, showMoney }: { rows: DemandRow[]; showM
   return (
     <ol className="space-y-1">
       {rows.map((r) => (
-        <li key={r.key} className="grid grid-cols-[1.5rem_minmax(0,11rem)_minmax(0,1fr)] items-center gap-2 text-xs">
-          <ProductPicture name={r.name} size={24} className="rounded-md" />
+        <li key={r.key} className="grid grid-cols-[1.25rem_minmax(0,7.5rem)_minmax(0,1fr)] sm:grid-cols-[1.25rem_minmax(0,11rem)_minmax(0,1fr)] items-center gap-2 text-xs">
+          <ProductPicture name={r.name} size={20} className="rounded-md" />
           <Link href={`/search?q=${encodeURIComponent(r.name)}`} className="truncate font-medium text-[#17251E] hover:underline" title={r.name}>{r.name}</Link>
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-x-2">
             <span aria-hidden className="h-3 rounded-r" style={{ width: `${(size(r) / max) * 55}%`, minWidth: 2, background: BAR }} />
             <span className="whitespace-nowrap tabular-nums text-[#17251E]">
               {showMoney ? <span className="font-semibold">{formatCurrencyAmount("USD", r.value)} </span> : null}

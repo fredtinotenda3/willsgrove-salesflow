@@ -15,7 +15,7 @@ const QTY = /^\d{1,6}(\.\d{1,4})?$/;
  */
 export function PendingLines({ draftId, pending, beforeAction, afterAction }: { draftId: string; pending: PendingUploadLine[]; beforeAction: () => Promise<boolean>; afterAction: () => void }) {
   return (
-    <section aria-labelledby="pending" className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-5">
+    <section aria-labelledby="pending" className="rounded-lg border-2 border-amber-300 bg-amber-50 px-4 py-3">
       <h2 id="pending" className="flex items-center gap-2 font-bold text-amber-950">
         <AlertTriangle className="h-5 w-5" aria-hidden />
         {pending.length} line{pending.length === 1 ? "" : "s"} from your file need{pending.length === 1 ? "s" : ""} your choice
@@ -81,9 +81,9 @@ function PendingRow({ draftId, line, beforeAction, afterAction }: { draftId: str
   const shownFound = term.trim().length >= 2 ? found : [];
   const qtyOk = QTY.test(quantity.trim()) && Number(quantity) > 0;
   const chosen = options.find((o) => o.productId === productId);
-  const field = "min-h-10 rounded-lg border border-amber-300 bg-white px-2 text-sm";
+  const field = "min-h-8 rounded-lg border border-amber-300 bg-white px-2 text-sm";
   return (
-    <li className="rounded-xl border border-amber-200 bg-white p-4">
+    <li className="rounded-lg border border-amber-200 bg-white px-3 py-2">
       <p className="text-sm">
         <span className="text-[#5E6B63]">Line {line.lineNumber} of your file: </span>
         <span className="font-semibold text-[#17251E]">&ldquo;{line.description}&rdquo;</span>
@@ -145,11 +145,11 @@ function PendingRow({ draftId, line, beforeAction, afterAction }: { draftId: str
           Quantity
           <input inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-invalid={quantity !== "" && !qtyOk} className={`mt-1 block w-28 text-right tabular-nums ${field}`} />
         </label>
-        <button type="button" disabled={busy !== null || !productId || !qtyOk} onClick={() => act("choose")} className="flex min-h-10 items-center gap-1.5 rounded-lg bg-[#173D2E] px-3 text-sm font-semibold text-white disabled:opacity-50">
+        <button type="button" disabled={busy !== null || !productId || !qtyOk} onClick={() => act("choose")} className="flex min-h-8 items-center gap-1.5 rounded-lg bg-[#173D2E] px-3 text-sm font-semibold text-white disabled:opacity-50">
           {busy === "choose" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
           Add to order
         </button>
-        <button type="button" disabled={busy !== null} onClick={() => act("drop")} className="flex min-h-10 items-center gap-1.5 rounded-lg border border-[#D9DED7] px-3 text-sm font-semibold text-[#3D4A42] disabled:opacity-50">
+        <button type="button" disabled={busy !== null} onClick={() => act("drop")} className="flex min-h-8 items-center gap-1.5 rounded-lg border border-[#D9DED7] px-3 text-sm font-semibold text-[#3D4A42] disabled:opacity-50">
           {busy === "drop" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <X className="h-4 w-4" aria-hidden />}
           Leave out
         </button>

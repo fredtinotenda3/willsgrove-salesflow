@@ -33,6 +33,8 @@ export function OrderVsInvoiceChart({ trend, height = 210 }: { trend: OrderVsInv
   const t = trend.totals;
   if (t.orders === 0) return <p className="py-10 text-center text-sm text-[#5E6B63]">No orders in this period.</p>;
   const missing = Math.max(0, t.ordered - t.invoiced - t.waiting);
+  // One or two days are not a line yet: without dots a single day would draw nothing.
+  const few = trend.points.length < 3;
   const stat = (label: string, value: string, colour?: string) => (
     <div className="min-w-0">
       <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5E6B63]">{colour ? <span aria-hidden className="h-0.5 w-4 rounded" style={{ background: colour }} /> : null}{label}</dt>
@@ -53,8 +55,8 @@ export function OrderVsInvoiceChart({ trend, height = 210 }: { trend: OrderVsInv
           <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={false} minTickGap={28} tickFormatter={(v: string) => v.replace("Week of ", "").replace(/ \d{4}$/, "")} />
           <YAxis tick={TICK} tickLine={false} axisLine={false} width={40} tickFormatter={compact} />
           <ChartTooltip content={<Tip currency={trend.currency} />} />
-          <Area dataKey="invoiced" type="linear" stroke={INVOICED} strokeWidth={2} fill={INVOICED} fillOpacity={0.12} dot={false} isAnimationActive={false} />
-          <Line dataKey="ordered" type="linear" stroke={ORDERED} strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Area dataKey="invoiced" type="linear" stroke={INVOICED} strokeWidth={2} fill={INVOICED} fillOpacity={0.12} dot={few} isAnimationActive={false} />
+          <Line dataKey="ordered" type="linear" stroke={ORDERED} strokeWidth={2} dot={few} isAnimationActive={false} />
         </ComposedChart>
       </ChartContainer>
       <figcaption className="sr-only">Ordered {money(trend.currency, t.ordered)}, invoiced {money(trend.currency, t.invoiced)} on {t.orders} orders.</figcaption>

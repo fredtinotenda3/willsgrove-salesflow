@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/lib/ui/ask-store";
 import { Trail } from "@/components/system/trail";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -610,9 +611,12 @@ export default function CustomersPage() {
 
     if (
       next === "INACTIVE" &&
-      !window.confirm(
-        `Deactivate ${detail.name}? Existing records are kept, and you can activate the customer again later.`
-      )
+      !(await askConfirm({
+        title: `Deactivate ${detail.name}?`,
+        description: "Existing records are kept, and you can activate the customer again later.",
+        confirmLabel: "Deactivate",
+        destructive: true,
+      }))
     ) {
       return;
     }

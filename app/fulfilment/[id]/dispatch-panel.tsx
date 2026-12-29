@@ -1,5 +1,6 @@
 "use client";
 
+import { askText } from "@/lib/ui/ask-store";
 import { DispositionPanel } from "./disposition-panel";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -363,8 +364,8 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
   }
 
   async function cancelDispatch(dispatchId: string) {
-    const reason = window.prompt("Reason for cancelling this dispatch:");
-    if (!reason || !reason.trim()) return;
+    const reason = await askText({ title: "Cancel this dispatch?", confirmLabel: "Cancel dispatch", destructive: true, input: { label: "Reason" } });
+    if (!reason) return;
 
     setActioningId(dispatchId);
     setActionError(null);
@@ -372,7 +373,7 @@ export default function DispatchPanel({ orderId, locked = false }: { orderId: st
       const response = await fetch(`/api/orders/${orderId}/dispatch/${dispatchId}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: reason.trim() }),
+        body: JSON.stringify({ reason }),
       });
       const body = await readJson(response);
       if (!response.ok || !body.success) {

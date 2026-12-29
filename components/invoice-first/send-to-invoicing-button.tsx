@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Pencil, Printer, Send } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatCurrencyAmount } from "@/lib/format/currency";
+import { productRowStyle } from "@/lib/ui/product-tint";
 import type { InvoicingPreview } from "@/lib/invoice-first/send";
+import { FixLine } from "./fix-line";
 
 type Sent = { handoverUrl: string | null; handoverError: string | null; emailedTo: string | null; emailError: string | null; formUrl: string };
 
@@ -21,6 +23,8 @@ export function SendToInvoicingButton({ orderId, mode, className }: { orderId: s
   const [preview, setPreview] = useState<InvoicingPreview | null>(null);
   const [done, setDone] = useState<Sent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** M74: the line being corrected inside the dialog. */
+  const [fixing, setFixing] = useState<string | null>(null);
   const lock = useRef(false);
 
   async function check() {
@@ -31,6 +35,7 @@ export function SendToInvoicingButton({ orderId, mode, className }: { orderId: s
       const body = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; preview?: InvoicingPreview };
       if (!res.ok || !body.preview) return void toast.error(body.message ?? "Could not prepare the invoicing file.");
       setPreview(body.preview);
+      setFixing(null);
     } catch {
       toast.error("Could not reach the server.");
     } finally {
@@ -56,6 +61,12 @@ export function SendToInvoicingButton({ orderId, mode, className }: { orderId: s
       lock.current = false;
       setWorking(false);
     }
+  }
+
+  async function saved() {
+    await check();
+    toast.success("Line corrected", { description: "Kept on the order timeline. The total below is the new one." });
+    router.refresh();
   }
 
   function fix(hash: string) {
@@ -89,11 +100,11 @@ export function SendToInvoicingButton({ orderId, mode, className }: { orderId: s
               <dl className="grid grid-cols-2 gap-2">
                 <div className="rounded-lg border border-[#DDE3DD] px-4 py-2">
                   <dt className="text-xs text-[#5E6B63]">This order, before VAT</dt>
-                  <dd className="text-2xl font-bold tabular-nums text-[#17251E]">{money(preview.orderTotal)}</dd>
+                  <dd className="text-xl font-bold tabular-nums text-[#17251E]">{money(preview.orderTotal)}</dd>
                 </div>
                 <div className={`rounded-lg border px-4 py-2 ${same ? "border-[#DDE3DD]" : "border-amber-400 bg-amber-50"}`}>
                   <dt className="text-xs text-[#5E6B63]">File for invoicing, before VAT</dt>
-                  <dd className="text-2xl font-bold tabular-nums text-[#17251E]">{money(preview.fileTotal)}</dd>
+                  <dd className="text-xl font-bold tabular-nums text-[#17251E]">{money(preview.fileTotal)}</dd>
                 </div>
               </dl>
               <DialogDescription className="text-xs text-[#3D4A42]">
@@ -108,7 +119,7 @@ export function SendToInvoicingButton({ orderId, mode, className }: { orderId: s
               ) : null}
               <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-[#C9D2C9]">
                 <table className="w-full border-collapse text-xs tabular-nums">
-                  <thead className="sticky top-0 bg-[#E6EEE6] text-left">
+                  <thead className="sticky top-0 z-10 text-left">
                     <tr>
                       <th scope="col" className={`${cell} w-8 text-center`}>#</th>
                       <th scope="col" className={cell}>SAP code</th>
@@ -122,7 +133,8 @@ export function SendToInvoicingButton({ orderId, mode, className }: { orderId: s
                   </thead>
                   <tbody>
                     {preview.lines.map((l) => (
-                      <tr key={l.lineNumber} className={l.warnings.length > 0 ? "bg-amber-50" : "even:bg-[#F8FAF8]"}>
+                      <Fragment key={l.id}>
+                      <tr className={l.warnings.length > 0 ? "bg-amber-100" : undefined} style={l.warnings.length > 0 ? undefined : productRowStyle(l.description)}>
                         <td className={`${cell} text-center text-gray-600`}>{l.lineNumber}</td>
                         <td className={`${cell} font-mono`}>{l.code ?? "Missing"}</td>
                         <td className={cell}>
@@ -134,19 +146,29 @@ export function SendToInvoicingButton({ orderId, mode, className }: { orderId: s
                         <td className={`${cell} text-right`}>{money(l.unitPrice)}</td>
                         <td className={`${cell} text-right font-semibold`}>{money(l.lineTotal)}</td>
                         <td className={cell}>
-                          <button type="button" onClick={() => fix(`line-${l.lineNumber}`)} aria-label={`Correct line ${l.lineNumber}`} className="inline-flex items-center gap-1 font-semibold text-[#1F7A4D] hover:underline">
-                            <Pencil size={11} aria-hidden /> Fix
-                          </button>
+                          {l.edit === "none" ? null : (
+                            <button type="button" disabled={working} aria-expanded={fixing === l.id} onClick={() => setFixing(fixing === l.id ? null : l.id)} aria-label={`Correct line ${l.lineNumber}`} className="inline-flex items-center gap-1 font-semibold text-[#17633D] hover:underline disabled:opacity-50">
+                              <Pencil size={11} aria-hidden /> Fix
+                            </button>
+                          )}
                         </td>
                       </tr>
+                      {fixing === l.id ? (
+                        <tr>
+                          <td colSpan={8} className="border-2 border-[#1F7A4D] p-0">
+                            <FixLine orderId={orderId} customerId={preview.customerId} currency={preview.currency} line={l} onSaved={saved} onCancel={() => setFixing(null)} />
+                          </td>
+                        </tr>
+                      ) : null}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
               </div>
               {error ? <p role="alert" className="text-sm font-semibold text-red-700">{error}</p> : null}
               <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" disabled={working} onClick={() => fix("order-lines")} className={plain}>No, correct the lines</button>
-                <button type="button" disabled={working || preview.fileTotal === null || preview.problems.length > 0} onClick={() => void send()} className={primary}>
+                <button type="button" disabled={working} onClick={() => fix("order-lines")} className={plain}>Go to the order lines</button>
+                <button type="button" disabled={working || fixing !== null || preview.fileTotal === null || preview.problems.length > 0} onClick={() => void send()} className={primary}>
                   {working ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Send size={14} aria-hidden />}
                   Yes, send {money(preview.fileTotal)}
                 </button>

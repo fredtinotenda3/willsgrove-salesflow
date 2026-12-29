@@ -21,15 +21,24 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { ORDER_SOURCE_LABELS } from "@/lib/order-display";
+import { productRowStyle } from "@/lib/ui/product-tint";
 
-import { Search, ArrowLeft, Upload, MessageSquare, Plus, Trash2, Loader2, CheckCircle2, AlertCircle, X, ChevronDown, ChevronUp } from "lucide-react";
+import { Search, ArrowLeft, Upload, Plus, Trash2, Loader2, CheckCircle2, AlertCircle, X } from "lucide-react";
 
 // Radix Select cannot hold an empty-string value; "no selection" uses this sentinel.
 const NONE = "__none__";
 // Spreadsheet-style cell input: shadcn Input stripped to fill its table cell edge-to-edge.
 const CELL_INPUT =
-  "h-10 rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus-visible:bg-[#F3F7F1] focus-visible:ring-0 md:text-xs";
-const FIELD_INPUT = "h-10 text-xs md:text-xs";
+  "h-8 rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus-visible:bg-white focus-visible:ring-0 md:text-xs";
+const FIELD_INPUT = "h-8 px-2.5 text-xs md:text-xs";
+const FIELD_SELECT = "w-full px-2.5 text-xs";
+const FIELD_LABEL = "mb-0.5 block text-[11px] font-semibold leading-4 text-[#3D4A42]";
+const FIELD_ERROR = "mt-0.5 text-[11px] text-red-600";
+const DATE_FIELD = "[&>button:first-of-type]:h-8 [&>button:first-of-type]:px-2.5";
+
+function Required() {
+  return <span aria-hidden className="text-red-700">*</span>;
+}
 
 type CustomerSummary = {
   id: string;
@@ -371,7 +380,6 @@ export default function NewOrderPage() {
   // Real-world fix (compact order-creation UI): open by default so the
   // card's existence isn't hidden on first visit, but collapsible once
   // the salesperson has decided neither field applies to this order.
-  const [messageDocsExpanded, setMessageDocsExpanded] = useState(true);
 
   const [source, setSource] = useState<"EMAIL" | "WHATSAPP" | "MANUAL">("EMAIL");
   const [customerQuery, setCustomerQuery] = useState("");
@@ -1446,28 +1454,25 @@ export default function NewOrderPage() {
       <Sidebar />
 
       <main className="min-h-screen md:pl-[260px]">
-        <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#E8EBE6] bg-white px-4 max-md:pl-18 sm:px-6">
           <div>
             <Trail parts={["Receive", "Orders", "New order"]} />
-            <h2 className="mt-1 text-lg font-bold text-[#17251E]">New order</h2>
+            <h1 className="text-base font-bold leading-tight text-[#17251E]">New order</h1>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="text-xs font-semibold text-gray-700">
+              <Link href="/orders">
+                <ArrowLeft size={14} />
+                Back to Orders
+              </Link>
+            </Button>
 <Link href="/search" aria-label="Search orders, customers, products and trips" title="Search" className="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173D2E]">
               <Search size={19} />
             </Link>
           </div>
         </header>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-6 p-8">
-          <div className="flex items-center justify-between">
-<Button asChild variant="ghost" size="sm" className="text-xs font-semibold text-gray-500">
-              <Link href="/orders">
-                <ArrowLeft size={14} />
-                Back to Orders
-              </Link>
-            </Button>
-          </div>
-
+        <form onSubmit={handleSubmit} noValidate className="space-y-3 p-4 sm:px-6">
           {repeatBannerText && (
 <Alert className="border-[#D9EFE0] bg-[#F0FBF4] text-[#1F7A43]">
               <CheckCircle2 />
@@ -1481,43 +1486,15 @@ export default function NewOrderPage() {
             </Alert>
           )}
 
-          {/* Real-world fix (compact order-creation UI, spec section 3):
-              replaced the old full-height always-expanded card -- one
-              short hint line instead of a four-sentence paragraph, a
-              3-row textarea instead of 6, inline file chips instead of a
-              stacked list, and the whole thing collapsible since neither
-              field is required. Both remain fully independent of each
-              other and of the manual lines below; nothing here is
-              auto-extracted into lines (unchanged behavior). */}
-<Card className="gap-0 rounded-xl border-[#E8EBE6] bg-white py-0 shadow-none">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setMessageDocsExpanded((prev) => !prev)}
-              className="h-auto w-full justify-between rounded-xl px-5 py-3.5 font-normal"
-            >
-              <span className="flex items-center gap-2 text-[13px] font-semibold text-[#17251E]">
-                Original Message &amp; Documents
-                <Badge variant="secondary" className="text-[10px] font-medium text-gray-500">Optional</Badge>
-                {(pastedText.trim() || selectedFiles.length > 0) && (
-                  <Badge variant="secondary" className="bg-[#F0F5EF] text-[10px] font-semibold text-[#315C43]">
-                    {[pastedText.trim() ? "Message" : null, selectedFiles.length > 0 ? `${selectedFiles.length} file${selectedFiles.length === 1 ? "" : "s"}` : null]
-                      .filter(Boolean)
-.join(" · ")}
-                  </Badge>
-                )}
-              </span>
-              {messageDocsExpanded ? <ChevronUp size={15} className="text-gray-500" /> : <ChevronDown size={15} className="text-gray-500" />}
-</Button>
-
-            {messageDocsExpanded && (
-              <div className="grid grid-cols-2 gap-5 border-t border-[#E8EBE6] px-5 py-4">
-                <div>
-                  <Label className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-500">
-                    <MessageSquare size={13} />
-                    Customer&apos;s message or PO text
-                  </Label>
-<Textarea
+          {/* M74: everything about the order, except its products, in this one small section: paste or attach first (it
+              fills the rest), then who, when and where. */}
+          <section aria-label="Order details" className="rounded-lg border border-[#D5DDD6] bg-white">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2 px-3 py-2.5 lg:grid-cols-6">
+              <div className="col-span-2 lg:col-span-4">
+                <Label htmlFor="po-text" className={FIELD_LABEL}>Customer&apos;s message or PO text <span className="font-normal text-gray-500">(optional, fills the order for you)</span></Label>
+                <div className="flex items-start gap-2">
+                  <Textarea
+                    id="po-text"
                     value={pastedText}
                     onChange={(event) => setPastedText(event.target.value)}
                     onPaste={(event) => {
@@ -1530,76 +1507,228 @@ export default function NewOrderPage() {
                       setLastAnalysedText(next);
                       void analysePo({ text: next });
                     }}
-                    placeholder="Paste the customer's email or WhatsApp message here..."
-                    rows={3}
+                    placeholder="Paste the email or WhatsApp message"
+                    rows={1}
                     maxLength={5000}
-                    className="mt-1 min-h-0 text-xs md:text-xs"
+                    className="field-sizing-content max-h-24 min-h-8 flex-1 resize-none px-2.5 py-1.5 text-xs md:text-xs"
                   />
                   {pastedText.trim() !== "" && pastedText !== lastAnalysedText && (
                     <Button
                       type="button"
                       variant="outline"
-                      size="xs"
+                      size="sm"
                       disabled={analysing}
                       onClick={() => {
                         setLastAnalysedText(pastedText);
                         void analysePo({ text: pastedText });
                       }}
-                      className="mt-1.5 text-[11px]"
+                      className="h-8 text-[11px]"
                     >
                       {analysing ? <Loader2 size={12} className="animate-spin" /> : null}
-                      Read message &amp; fill order
+                      Read it
                     </Button>
                   )}
                 </div>
-
-                <div>
-                  <Label className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-500">
-                    <Upload size={13} />
-                    Attach file(s)
-                  </Label>
-                  <Label className="mt-1 flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-200 py-3 text-center hover:border-[#7C9D87]">
-                    <Upload size={15} className="text-gray-500" />
-                    <span className="text-xs font-medium text-gray-600">
-                      {selectedFiles.length > 0 ? "Click to add more" : "PDF, Excel (.xlsx), CSV, photo or text -- up to 20 MB each"}
-                    </span>
-                    <Input
-                      type="file"
-                      multiple
-                      accept=".pdf,.xlsx,.xls,.csv,.tsv,.txt,image/jpeg,image/png,application/pdf,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                      className="hidden"
-                      onChange={(event) => {
-                        handleFilesPicked(Array.from(event.target.files ?? []));
-                        event.target.value = "";
-                      }}
-                    />
-                  </Label>
-                  {selectedFiles.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {selectedFiles.map((file, index) => (
-<Badge key={`${file.name}-${index}`} variant="outline" className="gap-1.5 bg-gray-50 text-[10px] font-normal text-gray-600">
-                          <span className="max-w-[140px] truncate">{file.name}</span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => removeSelectedFile(index)}
-                            className="size-4 shrink-0 text-gray-500 hover:text-red-600"
-                            aria-label={`Remove ${file.name}`}
-                          >
-                            <X size={11} />
-                          </Button>
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                </div>
               </div>
-            )}
-</Card>
+
+              <div className="col-span-2">
+                <span className={FIELD_LABEL}>Documents <span className="font-normal text-gray-500">(optional, up to 20 MB each)</span></span>
+                <Label title="PDF, Excel (.xlsx), CSV, photo or text" className="relative flex h-8 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-md border border-dashed border-[#9DB5A5] bg-[#F6FAF7] text-xs font-semibold text-[#24543F] hover:bg-[#E8F3EC] focus-within:ring-2 focus-within:ring-[#1F7A4D]/40">
+                  <Upload size={13} aria-hidden />
+                  {selectedFiles.length > 0 ? "Attach another" : "Attach PDF, Excel or photo"}
+                  <Input
+                    type="file"
+                    multiple
+                    accept=".pdf,.xlsx,.xls,.csv,.tsv,.txt,image/jpeg,image/png,application/pdf,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    className="absolute inset-0 h-full cursor-pointer opacity-0"
+                    onChange={(event) => {
+                      handleFilesPicked(Array.from(event.target.files ?? []));
+                      event.target.value = "";
+                    }}
+                  />
+                </Label>
+                {selectedFiles.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {selectedFiles.map((file, index) => (
+                      <Badge key={`${file.name}-${index}`} variant="outline" className="gap-1 bg-gray-50 text-[10px] font-normal text-gray-700">
+                        <span className="max-w-[140px] truncate" title={file.name}>{file.name}</span>
+                        <Button type="button" variant="ghost" size="icon-xs" onClick={() => removeSelectedFile(index)} className="size-4 shrink-0 text-gray-500 hover:text-red-600" aria-label={`Remove ${file.name}`}>
+                          <X size={11} />
+                        </Button>
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div id="order-customer-card" className="col-span-2 scroll-mt-24">
+                <Label htmlFor="customer-search" className={FIELD_LABEL}>Customer <Required /></Label>
+                {selectedCustomer ? (
+                  <div className="flex h-8 items-center gap-2 rounded-md border border-[#9CCBAE] bg-[#F0F9F3] pl-2.5 pr-1 text-xs">
+                    <CheckCircle2 size={13} className="shrink-0 text-[#1F7A4D]" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate font-semibold text-[#17251E]" title={selectedCustomer.name}>{selectedCustomer.name}</span>
+                    {selectedCustomer.sapCustomerCode && <span className="shrink-0 text-[10px] text-gray-600">{selectedCustomer.sapCustomerCode}</span>}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        setSelectedCustomer(null);
+                        setCustomerQuery("");
+                      }}
+                      className="h-6 px-1.5 text-[11px] font-semibold text-[#24543F] hover:text-red-700"
+                    >
+                      Change
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
+                    <Input
+                      id="customer-search"
+                      type="text"
+                      value={customerQuery}
+                      autoComplete="off"
+                      onChange={(event) => {
+                        setCustomerQuery(event.target.value);
+                        setShowCustomerResults(true);
+                      }}
+                      onFocus={() => setShowCustomerResults(true)}
+                      placeholder="Name or SAP code"
+                      className={`${FIELD_INPUT} pl-8`}
+                    />
+                    {showCustomerResults && customerQuery.trim() !== "" && (
+                      <div className="absolute z-30 mt-1 max-h-80 w-full min-w-72 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
+                        {customerSearchLoading && <p className="px-3 py-2 text-xs text-gray-500">Searching...</p>}
+                        {!customerSearchLoading && customerResults.length === 0 && <p className="px-3 py-2 text-xs text-gray-500">No customers found.</p>}
+                        {!customerSearchLoading &&
+                          groupCustomersByChain(customerResults).map((group) => (
+                            <div key={group.chain}>
+                              {group.showHeader && (
+                                <p className="sticky top-0 border-b border-gray-100 bg-gray-50 px-3 py-1 text-[10px] font-semibold text-gray-600">
+                                  {group.chain} ({group.customers.length})
+                                </p>
+                              )}
+                              {group.customers.map((customer) => (
+                                <Button
+                                  key={customer.id}
+                                  type="button"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setSelectedCustomer(customer);
+                                    setShowCustomerResults(false);
+                                  }}
+                                  className="h-auto w-full justify-between gap-3 rounded-none px-3 py-1.5 text-left text-xs font-normal"
+                                >
+                                  <span className="min-w-0 truncate font-medium text-gray-900">{customer.name}</span>
+                                  <span className="shrink-0 text-[10px] text-gray-500">{[customer.sapCustomerCode, customer.primaryLocation?.city].filter(Boolean).join(" · ") || "No SAP code"}</span>
+                                </Button>
+                              ))}
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <Label htmlFor="po-reference" className={FIELD_LABEL}>PO number <Required /></Label>
+                <Input id="po-reference" type="text" value={customerPoReference} onChange={(event) => setCustomerPoReference(event.target.value)} placeholder="PO-219246" aria-required="true" aria-label="Customer PO reference" className={FIELD_INPUT} />
+                {fieldErrors.customerPoReference && <p className={FIELD_ERROR}>{fieldErrors.customerPoReference}</p>}
+              </div>
+
+              <div>
+                <span className={FIELD_LABEL}>Order date <Required /></span>
+                <DatePicker value={orderDate} onValueChange={setOrderDate} placeholder="Pick a date" aria-label="Order date" className={DATE_FIELD} />
+                {fieldErrors.orderDate && <p className={FIELD_ERROR}>{fieldErrors.orderDate}</p>}
+              </div>
+
+              <div>
+                <span className={FIELD_LABEL}>Delivery date <Required /></span>
+                <DatePicker value={requestedDeliveryDate} onValueChange={setRequestedDeliveryDate} placeholder="Pick a date" aria-label="Requested delivery date" className={DATE_FIELD} />
+                {fieldErrors.requestedDeliveryDate && <p className={FIELD_ERROR}>{fieldErrors.requestedDeliveryDate}</p>}
+              </div>
+
+              <div title="Who this order's deal belongs to, not who is typing it in.">
+                <Label htmlFor="salesperson" className={FIELD_LABEL}>Salesperson <Required /></Label>
+                <Select value={salespersonId || NONE} onValueChange={(value) => setSalespersonId(value === NONE ? "" : value)}>
+                  <SelectTrigger id="salesperson" size="sm" className={FIELD_SELECT}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Choose</SelectItem>
+                    {salespeople.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {fieldErrors.salespersonId && <p className={FIELD_ERROR}>{fieldErrors.salespersonId}</p>}
+              </div>
+
+              {selectedCustomer && locations.length > 0 ? (
+                <div className="col-span-2 lg:col-span-1">
+                  <Label htmlFor="delivery-location" className={FIELD_LABEL}>Location</Label>
+                  <Select value={customerLocationId || NONE} onValueChange={(value) => { const id = value === NONE ? "" : value; setCustomerLocationId(id); fillAddressFromLocation(locations.find((loc) => loc.id === id) ?? null); }}>
+                    <SelectTrigger id="delivery-location" size="sm" className={FIELD_SELECT}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>No specific location</SelectItem>
+                      {locations.map((location) => (
+                        <SelectItem key={location.id} value={location.id}>
+                          {location.label ? `${location.label} — ` : ""}
+                          {location.addressLine1}, {location.city}
+                          {location.isDefault ? " (default)" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+
+              <div className={selectedCustomer && locations.length > 0 ? "col-span-2" : "col-span-2 lg:col-span-3"}>
+                <Label htmlFor="delivery-address" className={FIELD_LABEL}>Delivery address <Required />{selectedCustomer && locationsLoading ? <span className="font-normal text-gray-500"> loading...</span> : null}</Label>
+                <Input
+                  id="delivery-address"
+                  type="text"
+                  value={deliveryAddress}
+                  onChange={(event) => { autoAddressRef.current = null; setDeliveryAddress(event.target.value); }}
+                  placeholder="Filled from the customer's location"
+                  aria-required="true"
+                  aria-label="Delivery address"
+                  className={FIELD_INPUT}
+                />
+                {fieldErrors.deliveryAddress && <p className={FIELD_ERROR}>{fieldErrors.deliveryAddress}</p>}
+              </div>
+
+              <div>
+                <Label htmlFor="order-source" className={FIELD_LABEL}>Received by</Label>
+                <Select value={source} onValueChange={(value) => setSource(value as "EMAIL" | "WHATSAPP" | "MANUAL")}>
+                  <SelectTrigger id="order-source" size="sm" className={FIELD_SELECT}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(ORDER_SOURCE_LABELS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="col-span-1 lg:col-span-2">
+                <Label htmlFor="internal-notes" className={FIELD_LABEL}>Internal notes <span className="font-normal text-gray-500">(staff only)</span></Label>
+                <Input id="internal-notes" type="text" value={internalNotes} onChange={(event) => setInternalNotes(event.target.value)} className={FIELD_INPUT} />
+              </div>
+            </div>
+          </section>
 
           {(analysing || analysis || analysisError) && (
-            <Card className="gap-2 rounded-xl border-[#E8EBE6] bg-white px-5 py-4 shadow-none" aria-live="polite">
+            <Card className="gap-2 rounded-lg border-[#D5DDD6] bg-white px-3 py-2.5 shadow-none" aria-live="polite">
               {analysing && (
                 <p className="flex items-center gap-2 text-xs font-medium text-gray-600">
                   <Loader2 size={14} className="animate-spin" /> Reading the order...
@@ -1660,217 +1789,10 @@ export default function NewOrderPage() {
             </Card>
           )}
 
-          {/* Customer */}
-<Card id="order-customer-card" className="scroll-mt-24 gap-0 rounded-xl border-[#E8EBE6] bg-white p-6 shadow-none">
-            <h2 className="text-[15px] font-bold text-[#17251E]">Customer</h2>
-
-            {selectedCustomer ? (
-              <div className="mt-4 flex items-center justify-between rounded-lg border border-gray-100 px-4 py-3">
-                <div>
-                  <p className="text-xs font-semibold text-gray-700">{selectedCustomer.name}</p>
-                  {selectedCustomer.sapCustomerCode && (
-                    <p className="text-[10px] text-gray-500">SAP code: {selectedCustomer.sapCustomerCode}</p>
-                  )}
-                </div>
-<Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => {
-                    setSelectedCustomer(null);
-                    setCustomerQuery("");
-                  }}
-                  className="font-semibold text-gray-500 hover:text-red-600"
-                >
-                  Change
-                </Button>
-              </div>
-            ) : (
-              <div className="relative mt-4">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-<Input
-                  type="text"
-                  value={customerQuery}
-                  onChange={(event) => {
-                    setCustomerQuery(event.target.value);
-                    setShowCustomerResults(true);
-                  }}
-                  onFocus={() => setShowCustomerResults(true)}
-                  placeholder="Search customers by name or SAP code..."
-                  className="h-10 pl-9 pr-4 text-xs md:text-xs"
-                />
-                {showCustomerResults && customerQuery.trim() !== "" && (
-                  <div className="absolute z-30 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
-                    {customerSearchLoading && (
-                      <p className="px-4 py-3 text-xs text-gray-500">Searching...</p>
-                    )}
-                    {!customerSearchLoading && customerResults.length === 0 && (
-                      <p className="px-4 py-3 text-xs text-gray-500">No customers found.</p>
-                    )}
-                    {!customerSearchLoading &&
-                      groupCustomersByChain(customerResults).map((group) => (
-                        <div key={group.chain}>
-                          {group.showHeader && (
-                            <p className="sticky top-0 border-b border-gray-100 bg-gray-50 px-4 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-                              {group.chain} ({group.customers.length})
-                            </p>
-                          )}
-                          {group.customers.map((customer) => (
-<Button
-                          key={customer.id}
-                          type="button"
-                          variant="ghost"
-                          onClick={() => {
-                            setSelectedCustomer(customer);
-                            setShowCustomerResults(false);
-                          }}
-className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-left text-xs font-normal"
-                        >
-                          <p className="font-medium text-gray-800">{customer.name}</p>
-                          <p className="text-[10px] text-gray-500">
-                            {[customer.sapCustomerCode, customer.primaryLocation?.city].filter(Boolean).join(" · ") || "No SAP code"}
-                          </p>
-                        </Button>
-                          ))}
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {selectedCustomer && (
-              <div className="mt-4">
-                <Label className="text-[11px] font-semibold text-gray-500">Delivery Location</Label>
-                {locationsLoading ? (
-                  <p className="mt-1 text-xs text-gray-500">Loading locations...</p>
-                ) : locations.length === 0 ? (
-                  <p className="mt-1 text-xs text-gray-500">No saved locations for this customer.</p>
-                ) : (
-<Select value={customerLocationId || NONE} onValueChange={(value) => { const id = value === NONE ? "" : value; setCustomerLocationId(id); fillAddressFromLocation(locations.find((loc) => loc.id === id) ?? null); }}>
-                    <SelectTrigger className="mt-1 h-10 w-full text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>No specific location</SelectItem>
-                      {locations.map((location) => (
-                        <SelectItem key={location.id} value={location.id}>
-                          {location.label ? `${location.label} — ` : ""}
-                          {location.addressLine1}, {location.city}
-                          {location.isDefault ? " (default)" : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-            )}
-</Card>
-
-          {/* Order details */}
-          <Card className="gap-0 rounded-xl border-[#E8EBE6] bg-white p-6 shadow-none">
-            <h2 className="text-[15px] font-bold text-[#17251E]">Order Details</h2>
-
-            <div className="mt-4 grid grid-cols-2 gap-4">
-              <div>
-                <Label className="text-[11px] font-semibold text-gray-500">Order Source</Label>
-<Select value={source} onValueChange={(value) => setSource(value as "EMAIL" | "WHATSAPP" | "MANUAL")}>
-                  <SelectTrigger className="mt-1 h-10 w-full text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(ORDER_SOURCE_LABELS).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <Label className="text-[11px] font-semibold text-gray-500">Customer PO Reference *</Label>
-<Input
-                  type="text"
-                  value={customerPoReference}
-                  onChange={(event) => setCustomerPoReference(event.target.value)}
-                  placeholder="e.g. PO-219246"
-                  aria-required="true"
-                  aria-label="Customer PO reference"
-                  className={`mt-1 ${FIELD_INPUT}`}
-                />
-                {fieldErrors.customerPoReference && <p className="mt-1 text-[11px] text-red-600">{fieldErrors.customerPoReference}</p>}
-              </div>
-
-              <div>
-                <Label className="text-[11px] font-semibold text-gray-500">Order Date *</Label>
-<DatePicker value={orderDate} onValueChange={setOrderDate} placeholder="Pick a date" aria-label="Order date" className="mt-1" />
-                {fieldErrors.orderDate && <p className="mt-1 text-[11px] text-red-600">{fieldErrors.orderDate}</p>}
-              </div>
-
-              <div>
-                <Label className="text-[11px] font-semibold text-gray-500">Requested Delivery Date *</Label>
-<DatePicker value={requestedDeliveryDate} onValueChange={setRequestedDeliveryDate} placeholder="Pick a date" aria-label="Requested delivery date" className="mt-1" />
-                {fieldErrors.requestedDeliveryDate && (
-                  <p className="mt-1 text-[11px] text-red-600">{fieldErrors.requestedDeliveryDate}</p>
-                )}
-              </div>
-
-              <div>
-                <Label className="text-[11px] font-semibold text-gray-500">Salesperson *</Label>
-<Select value={salespersonId || NONE} onValueChange={(value) => setSalespersonId(value === NONE ? "" : value)}>
-                  <SelectTrigger className="mt-1 h-10 w-full text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>— Choose the salesperson —</SelectItem>
-                    {salespeople.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {fieldErrors.salespersonId && <p className="mt-1 text-[11px] text-red-600">{fieldErrors.salespersonId}</p>}
-                <p className="mt-1 text-[10px] text-gray-500">
-                  Who this order&apos;s deal belongs to, not who&apos;s typing it in.
-                </p>
-              </div>
-
-              <div className="col-span-2">
-                <Label className="text-[11px] font-semibold text-gray-500">Delivery Address *</Label>
-<Input
-                  type="text"
-                  value={deliveryAddress}
-                  onChange={(event) => { autoAddressRef.current = null; setDeliveryAddress(event.target.value); }}
-                  placeholder="Filled from the selected location; change it if this delivery goes elsewhere"
-                  aria-required="true"
-                  aria-label="Delivery address"
-                  className={`mt-1 ${FIELD_INPUT}`}
-                />
-                {fieldErrors.deliveryAddress && <p className="mt-1 text-[11px] text-red-600">{fieldErrors.deliveryAddress}</p>}
-              </div>
-
-              <div className="col-span-2">
-                <Label className="text-[11px] font-semibold text-gray-500">Internal Notes</Label>
-<Textarea
-                  value={internalNotes}
-                  onChange={(event) => setInternalNotes(event.target.value)}
-                  rows={2}
-                  placeholder="Visible to Willsgrove staff only"
-                  className="mt-1 min-h-0 text-xs md:text-xs"
-                />
-              </div>
-            </div>
-</Card>
-
           {/* Order lines */}
-          <Card className="gap-0 rounded-xl border-[#E8EBE6] bg-white p-6 shadow-none">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-[15px] font-bold text-[#17251E]">Order Lines</h2>
-                <p className="mt-1 text-xs text-gray-500">Search by SAP code, name or barcode, or enter a line exactly as written on the PO.</p>
-              </div>
+          <Card className="gap-0 rounded-lg border-[#D5DDD6] bg-white p-3 shadow-none">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-bold text-[#17251E]">Order lines <span className="ml-1 text-xs font-normal text-gray-600">Products come from the <Link href="/products" target="_blank" className="font-semibold text-[#1F7A4D] hover:underline">Products page</Link>: type a name, SAP code or barcode.</span></h2>
 <Button type="button" variant="outline" size="sm" onClick={addLine}>
                 <Plus size={14} />
                 Add Line
@@ -1887,8 +1809,8 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                 than letting the whole page grow) with its own header row
                 AND its own "Add Line" affordance both pinned via `sticky`
                 so neither scrolls out of reach while there are many lines. */}
-            <div className="mt-4 rounded-lg border border-gray-200">
-              <Table className="table-fixed border-collapse text-xs">
+            <div className="mt-2 border border-[#C9D2C9]">
+              <Table className="min-w-[820px] table-fixed border-collapse text-xs">
                 <colgroup>
                   <col style={{ width: 32 }} />
                   <col style={{ width: canSeeCosts ? "18%" : "24%" }} />
@@ -1901,28 +1823,28 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                   {canSeeCosts && <col style={{ width: "13%" }} />}
                   <col style={{ width: 32 }} />
                 </colgroup>
-                <TableHeader className="bg-[#FAFBF9]">
-                  <TableRow className="border-b border-gray-200 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-                    <TableHead className="border-r border-gray-200 px-2 py-2" />
-                    <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Catalogue search</TableHead>
-                    <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Description (PO) *</TableHead>
-                    <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Qty *</TableHead>
-                    <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit *</TableHead>
-                    <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit Price *</TableHead>
-                    <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Total</TableHead>
-                    {canSeeCosts && <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Unit Cost *</TableHead>}
-                    {canSeeCosts && <TableHead className="border-r border-gray-200 px-2 py-2 text-left">Total Cost</TableHead>}
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="px-1 text-center">#</TableHead>
+                    <TableHead className="px-2 text-left">Product</TableHead>
+                    <TableHead className="px-2 text-left">Description (PO) *</TableHead>
+                    <TableHead className="px-2 text-left">Qty *</TableHead>
+                    <TableHead className="px-2 text-left">Unit *</TableHead>
+                    <TableHead className="px-2 text-left">Unit Price *</TableHead>
+                    <TableHead className="px-2 text-left">Total</TableHead>
+                    {canSeeCosts && <TableHead className="px-2 text-left">Unit Cost *</TableHead>}
+                    {canSeeCosts && <TableHead className="px-2 text-left">Total Cost</TableHead>}
                     <TableHead className="px-2 py-2" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {lines.map((line, index) => (
                     <Fragment key={line.key}>
-                      <TableRow id={`order-line-${line.key}`} className="scroll-mt-24 border-b border-gray-100 align-top">
-                        <TableCell className="border-r border-gray-100 bg-gray-50 px-2 py-2 text-center text-[10px] text-gray-500">
+                      <TableRow id={`order-line-${line.key}`} style={line.productId ? productRowStyle(line.productQuery || line.originalProductDescription) : undefined} className="scroll-mt-24 bg-white align-top">
+                        <TableCell className="px-1 py-2 text-center text-[11px] font-semibold text-gray-700">
                           {index + 1}
                         </TableCell>
-                        <TableCell className="relative border-r border-gray-100 p-0">
+                        <TableCell className="relative p-0">
                           <Input
                             type="text"
                             value={line.productQuery}
@@ -1997,13 +1919,13 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               )}
                             </AnchoredDropdown>
                           )}
-                          {line.productId && (
-                            <p className="truncate px-2 pb-1 text-[9px] text-green-600">
-                              Linked{line.sapItemCodeSnapshot ? ` (${line.sapItemCodeSnapshot})` : ""}
-                            </p>
-                          )}
+                          {line.productId ? (
+                            <p className="truncate px-2 pb-1 text-[10px] text-[#24543F]">{line.sapItemCodeSnapshot ?? "From Products"}</p>
+                          ) : line.originalProductDescription.trim() ? (
+                            <p className="px-2 pb-1 text-[10px] font-semibold text-amber-800">Choose the product from the list</p>
+                          ) : null}
                         </TableCell>
-                        <TableCell className="border-r border-gray-100 p-0">
+                        <TableCell className="p-0">
                           <Input
                             type="text"
                             value={line.originalProductDescription}
@@ -2014,7 +1936,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             className={CELL_INPUT}
                           />
                         </TableCell>
-                        <TableCell className="border-r border-gray-100 p-0">
+                        <TableCell className="p-0">
                           <Input
                             type="text"
                             inputMode="decimal"
@@ -2029,7 +1951,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             className={CELL_INPUT}
                           />
                         </TableCell>
-                        <TableCell className="border-r border-gray-100 p-0">
+                        <TableCell className="p-0">
                           <Input
                             type="text"
                             value={line.requestedUnitCode}
@@ -2038,7 +1960,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             className={CELL_INPUT}
                           />
                         </TableCell>
-                        <TableCell className="border-r border-gray-100 p-0">
+                        <TableCell className="p-0">
                           {/* Real-world fix ("customer price should
                               automatically fil[l] with customer price (Unit
                               price)... remove this column: Customer
@@ -2063,10 +1985,10 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                             className={CELL_INPUT}
                           />
                           {line.priceListHint && (
-                            <p title={line.priceListHint} className={`px-2 pb-1 text-[9px] ${line.priceAutoFilled ? "truncate text-green-600" : "text-amber-700"}`}>{line.priceListHint}</p>
+                            <p title={line.priceListHint} className={`px-2 pb-1 text-[10px] ${line.priceAutoFilled ? "truncate text-[#24543F]" : "text-amber-700"}`}>{line.priceListHint}</p>
                           )}
                         </TableCell>
-                        <TableCell className="border-r border-gray-100 bg-gray-50 px-2 py-2 text-gray-600">
+                        <TableCell className="px-2 py-2 font-semibold tabular-nums text-[#17251E]">
                           {/* Real-world fix: live qty x unit price preview
                               -- see computeLinePreviewTotal's own comment
                               for why this is a client-side-only display
@@ -2074,7 +1996,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                           {computeLinePreviewTotal(line.requestedQuantity, line.customerUnitPrice) ?? "--"}
                         </TableCell>
                         {canSeeCosts && (
-                          <TableCell className="border-r border-gray-100 p-0">
+                          <TableCell className="p-0">
                             {/* Unit cost: filled from Buying costs when the product has one in this line's unit;
                                 type it when there is none (or to override it). Clearing the box goes back to the cost on file. */}
                             <Input
@@ -2089,23 +2011,23 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               className={CELL_INPUT}
                             />
                             {effectiveUnitCost(line).auto && (
-                              <p className="truncate px-2 pb-1 text-[9px] text-green-600">
+                              <p className="truncate px-2 pb-1 text-[10px] text-[#24543F]">
                                 From Buying costs{line.costOnFile?.matchedBy && line.costOnFile.matchedBy !== "PRODUCT" && line.costOnFile.productName ? ` (${line.costOnFile.productName})` : ""}
                               </p>
                             )}
                             {!effectiveUnitCost(line).auto && line.unitCost.trim() === "" && line.costOnFile && (
-                              <p className="truncate px-2 pb-1 text-[9px] text-amber-600">Cost on file is per {line.costOnFile.unitOfMeasure}. Enter the cost for {line.requestedUnitCode.trim() || "this unit"}.</p>
+                              <p className="truncate px-2 pb-1 text-[10px] text-amber-600">Cost on file is per {line.costOnFile.unitOfMeasure}. Enter the cost for {line.requestedUnitCode.trim() || "this unit"}.</p>
                             )}
-                            {!line.costOnFile && line.unitCost.trim() === "" && line.costNote && <p className="truncate px-2 pb-1 text-[9px] text-gray-500" title={line.costNote}>{line.costNote}</p>}
+                            {!line.costOnFile && line.unitCost.trim() === "" && line.costNote && <p className="truncate px-2 pb-1 text-[10px] text-gray-500" title={line.costNote}>{line.costNote}</p>}
                             {costAbovePrice(line.customerUnitPrice, effectiveUnitCost(line).value) && (
-                              <p role="alert" className="whitespace-normal px-2 pb-1 text-[9px] font-semibold text-red-700">Cost is above the unit price.</p>
+                              <p role="alert" className="whitespace-normal px-2 pb-1 text-[10px] font-semibold text-red-700">Cost is above the unit price.</p>
                             )}
                             {(() => {
                               // A typed cost is always the cost used on this line. Updating Buying costs is a separate,
                               // explicit choice: one click on the button, which can be cancelled before submitting.
                               const offer = costBookOffer(line);
                               if (offer === "HIDE") return null;
-                              if (offer !== "OFFER") return <p className="whitespace-normal px-2 pb-1 text-[9px] text-gray-500">{offer}</p>;
+                              if (offer !== "OFFER") return <p className="whitespace-normal px-2 pb-1 text-[10px] text-gray-500">{offer}</p>;
                               return (
                                 <div className="px-2 pb-1">
                                   <Button
@@ -2125,7 +2047,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                           </TableCell>
                         )}
                         {canSeeCosts && (
-                          <TableCell className="border-r border-gray-100 p-0">
+                          <TableCell className="p-0">
                             {/* Total cost: quantity x unit cost, or type the total and the unit cost is worked out from it. */}
                             <Input
                               type="text"
@@ -2149,7 +2071,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                               variant="ghost"
                               size="icon-xs"
                               onClick={() => removeLine(line.key)}
-                              className="text-gray-300 hover:text-red-600"
+                              className="text-gray-500 hover:text-red-600"
                               aria-label={`Remove line ${index + 1}`}
                             >
                               <Trash2 size={14} />
@@ -2210,7 +2132,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
             {canSeeCosts && getStartedLines(lines).length > 0 && (() => {
               const f = orderFinancials(getStartedLines(lines).map((line) => ({ quantity: line.requestedQuantity, unitPrice: line.customerUnitPrice, unitCost: effectiveUnitCost(line).value || null })));
               return (
-                <div className="mt-4 grid gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 text-xs sm:grid-cols-4" aria-label="Order contribution">
+                <div className="mt-2 grid gap-x-3 gap-y-1 rounded-md bg-[#F4F8F5] px-3 py-2 text-xs sm:grid-cols-4" aria-label="Order contribution">
                   <div><div className="text-gray-500">Selling total</div><div className="text-sm font-semibold tabular-nums text-[#17251E]">{moneyText(f.sellingTotal)}</div></div>
                   <div><div className="text-gray-500">Buying total</div><div className="text-sm font-semibold tabular-nums text-[#17251E]">{moneyText(f.buyingTotal)}</div></div>
                   <div><div className="text-gray-500">Gross contribution</div><div className={`text-sm font-semibold tabular-nums ${f.grossContribution?.startsWith("-") ? "text-red-700" : "text-[#17251E]"}`}>{f.grossContribution === null ? "--" : moneyText(f.grossContribution)}</div></div>
@@ -2227,7 +2149,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
                 submitted price is never the approved selling price -- is
                 still true and worth keeping; only the "milestone" framing
                 was internal-process language that didn't belong here. */}
-            <p className="mt-4 rounded-lg bg-gray-50 px-4 py-3 text-[11px] text-gray-500">
+            <p className="mt-2 text-[11px] text-gray-600">
               Note: a customer&apos;s submitted price is set here, but is never treated as the approved selling
               price -- approval is a separate, later step.
             </p>
@@ -2235,7 +2157,7 @@ className="h-auto w-full flex-col items-start gap-0 rounded-none px-4 py-3 text-
 
           {/* Submit -- sticky so the button and the reason it can't submit
               stay on screen however long the order is. */}
-          <div className="sticky bottom-0 z-20 -mx-2 space-y-2 border-t border-[#E8EBE6] bg-[#F7F8F6]/95 px-2 py-3 backdrop-blur">
+          <div className="sticky bottom-0 z-20 space-y-2 border-t border-[#D5DDD6] bg-[#F7F8F6]/95 py-2 backdrop-blur">
           {formError && (
             <Alert variant="destructive" role="alert">
               <AlertCircle />

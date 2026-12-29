@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/lib/ui/ask-store";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, RotateCcw } from "lucide-react";
@@ -13,7 +14,7 @@ export function ConfirmReady({ orders }: { orders: { orderId: string; reference:
   if (orders.length === 0 && !message) return null;
 
   async function run() {
-    if (!window.confirm(`Confirm ${orders.length} comparison${orders.length === 1 ? "" : "s"}? Lines marked "not available when invoicing" become lost sales.`)) return;
+    if (!(await askConfirm({ title: `Confirm ${orders.length} comparison${orders.length === 1 ? "" : "s"}?`, description: "Lines marked \"not available when invoicing\" become lost sales.", confirmLabel: "Confirm all" }))) return;
     setBusy(true);
     const failed: string[] = [];
     let ok = 0;

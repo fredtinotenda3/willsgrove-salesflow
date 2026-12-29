@@ -217,12 +217,6 @@ main {
   main table:not([data-roomy], .rdp-month_grid) > :is(thead, tbody, tfoot) > tr > :is(th, td):not(.p-0, [colspan]) {
     padding: 0.125rem 0.5rem;
   }
-  main table:not([data-roomy], .rdp-month_grid) > thead > tr > th {
-    background-color: #eef2ee;
-    font-size: 0.6875rem;
-    letter-spacing: 0.01em;
-    color: #26352d;
-  }
   main table:not([data-roomy], .rdp-month_grid) td:not(.p-0) :is(a, button):not([role="listbox"] *, [data-tall]) {
     padding-top: 0.125rem;
     padding-bottom: 0.125rem;
@@ -231,6 +225,35 @@ main {
     width: 1.375rem;
     height: 1.375rem;
     font-size: 0.5625rem;
+  }
+}
+
+/*
+   Milestone 74 -- one header for every table on screen, in the app, the customer portal and inside dialogs: bold white
+   on the brand's deep green (contrast 10:1), then rows that alternate softly. A row that carries a product colour sets
+   --row-edge (lib/ui/product-tint.ts) and shows it as a narrow edge on its first cell.
+*/
+@media screen {
+  :is(main, [role="dialog"]) table:not(.rdp-month_grid) > thead > tr > th {
+    background-color: #1f4d3a;
+    border-color: #35694f;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    color: #ffffff;
+  }
+  :is(main, [role="dialog"]) table:not(.rdp-month_grid) > thead > tr > th :is(a, button, span, svg, label, p):not([role="listbox"] *) {
+    color: inherit;
+  }
+  main table:not([data-roomy], .rdp-month_grid) > tbody > tr:nth-child(even):not([class*="bg-"]) {
+    background-color: #f5f9f5;
+  }
+  :is(main, [role="dialog"]) table > tbody > tr[style*="--row-edge"] > :first-child {
+    box-shadow: inset 4px 0 0 var(--row-edge);
+  }
+  :is(main, [role="dialog"]) table > tbody > tr[style*="--row-edge"]:hover {
+    filter: saturate(1.35) brightness(0.985);
   }
 }
 

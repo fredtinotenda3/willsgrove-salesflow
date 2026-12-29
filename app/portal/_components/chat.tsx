@@ -64,7 +64,7 @@ export function Chat({ initial, showPrices }: { initial: ChatMessage[]; showPric
 
   const starters = [...STARTERS, ...(showPrices ? ["Price of "] : []), "Quote for "];
   return (
-    <div className="flex h-[calc(100dvh-13rem)] min-h-96 flex-col overflow-hidden rounded-2xl border border-[#E1E7E2] bg-white">
+    <div className="flex h-[calc(100dvh-13rem)] min-h-96 flex-col overflow-hidden rounded-lg border border-[#E1E7E2] bg-white">
       <div className="flex-1 space-y-3 overflow-y-auto p-4" role="log" aria-label="Conversation" tabIndex={0}>
         {messages.length === 0 ? <Bubble from="ASSISTANT" text={`Hello. I can tell you where an order is, look up an invoice or a claim, ${showPrices ? "give you a price, " : ""}and prepare a quotation. If I cannot answer, I pass it to the Willsgrove team.`} /> : null}
         {messages.map((m) => (
@@ -85,14 +85,14 @@ export function Chat({ initial, showPrices }: { initial: ChatMessage[]; showPric
         {error ? <p role="alert" className="mb-2 text-sm font-semibold text-red-800">{error}</p> : null}
         <div className="mb-2 flex flex-wrap gap-2">
           {starters.map((s) => (
-            <button key={s} type="button" disabled={busy !== null} onClick={() => { if (s.endsWith(" ")) { setText(s); box.current?.focus(); } else void send(s); }} className="min-h-8 rounded-full border border-[#C9D5C3] px-3 text-sm text-[#173D2E] hover:bg-[#F1F5F1] disabled:opacity-50">{s.endsWith(" ") ? `${s.trim()}…` : s}</button>
+            <button key={s} type="button" disabled={busy !== null} onClick={() => { if (s.endsWith(" ")) { setText(s); box.current?.focus(); } else void send(s); }} className="min-h-8 rounded-full border border-[#C9D5C3] px-2.5 text-xs text-[#173D2E] hover:bg-[#F1F5F1] disabled:opacity-50">{s.endsWith(" ") ? `${s.trim()}…` : s}</button>
           ))}
         </div>
         <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
           <label className="flex-1"><span className="sr-only">Your message</span>
-            <textarea ref={box} value={text} rows={2} maxLength={4000} placeholder="Write your question. For a quotation, put one product per line." onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }} className="w-full resize-none rounded-xl border border-[#B9C6BC] px-3 py-2 text-base text-[#17251E]" />
+            <textarea ref={box} value={text} rows={2} maxLength={4000} placeholder="Write your question. For a quotation, put one product per line." onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }} className="w-full resize-none rounded-xl border border-[#B9C6BC] px-3 py-1.5 text-base text-[#17251E] sm:text-sm" />
           </label>
-          <button type="submit" disabled={busy !== null || text.trim() === ""} className="flex min-h-11 items-center gap-2 rounded-xl bg-[#173D2E] px-4 font-semibold text-white hover:bg-[#1F4D3A] disabled:opacity-50"><Send className="h-4 w-4" aria-hidden /><span className="max-sm:sr-only">Send</span></button>
+          <button type="submit" disabled={busy !== null || text.trim() === ""} className="flex min-h-9 items-center gap-2 rounded-xl bg-[#173D2E] px-4 font-semibold text-white hover:bg-[#1F4D3A] disabled:opacity-50"><Send className="h-4 w-4" aria-hidden /><span className="max-sm:sr-only">Send</span></button>
         </form>
         <button type="button" disabled={busy !== null} onClick={() => void send(text.trim() || "Please ask someone to contact me.", true)} className="mt-1.5 text-sm font-semibold text-[#1F7A4D] hover:underline disabled:opacity-50">Ask a person instead</button>
       </div>
@@ -109,8 +109,8 @@ function Bubble({ from, text, at, children }: { from: ChatMessage["from"]; text:
   const mine = from === "CUSTOMER";
   return (
     <div className={`flex gap-2 ${mine ? "justify-end" : ""}`}>
-      {mine ? null : <span className={`mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${from === "STAFF" ? "bg-[#C2410C] text-white" : "bg-[#173D2E] text-white"}`}>{from === "STAFF" ? <UserRound className="h-4 w-4" aria-hidden /> : <Bot className="h-4 w-4" aria-hidden />}</span>}
-      <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 sm:max-w-[70%] ${mine ? "bg-[#173D2E] text-white" : from === "STAFF" ? "bg-[#FFF4EC] text-[#17251E]" : "bg-[#F1F5F1] text-[#17251E]"}`}>
+      {mine ? null : <span className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${from === "STAFF" ? "bg-[#C2410C] text-white" : "bg-[#173D2E] text-white"}`}>{from === "STAFF" ? <UserRound className="h-4 w-4" aria-hidden /> : <Bot className="h-4 w-4" aria-hidden />}</span>}
+      <div className={`max-w-[85%] rounded-lg px-3 py-1.5 text-sm sm:max-w-[70%] ${mine ? "bg-[#173D2E] text-white" : from === "STAFF" ? "bg-[#FFF4EC] text-[#17251E]" : "bg-[#F1F5F1] text-[#17251E]"}`}>
         <p className={`text-xs font-semibold ${mine ? "text-[#C5DACD]" : "text-[#5E6B63]"}`}>{mine ? "You" : from === "STAFF" ? "Willsgrove" : "Assistant"}{at ? ` · ${portalDateTime(at)}` : ""}</p>
         <p className="whitespace-pre-wrap break-words">{text}</p>
         {children}

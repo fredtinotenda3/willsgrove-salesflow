@@ -8,6 +8,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { classifyInvoice, type InvoiceSource } from "@/lib/invoiced-revenue/core";
 import { MAX_DRAFT_LINES, parsePortalQuantity, progressSteps, trackingFor, type ProgressStep, type Tracking, type UploadLineReason } from "./core";
 import { unitForProduct } from "@/lib/po-parse/units";
+import { productSearchScore, searchStem, searchTokens } from "@/lib/product-queries";
 import { markCustomerPrices } from "./price-check";
 import type { PortalPrincipal } from "./session";
 
@@ -41,7 +42,7 @@ export function harareToday(now = new Date()): string {
 
 const CATALOGUE_PAGE = 24;
 /** Read more than a page so the best matches can be ranked first. */
-const CATALOGUE_READ = 120;
+const CATALOGUE_READ = 600;
 
 export type CatalogueItem = { id: string; name: string; unit: string; price: string | null; /** M66: this customer has ordered it before. */ orderedBefore?: boolean };
 
@@ -54,25 +55,19 @@ export async function pricesFor(p: PortalPrincipal, productIds: string[]): Promi
 export async function searchCatalogue(p: PortalPrincipal, q: string): Promise<{ items: CatalogueItem[]; currency: string | null }> {
   const term = q.trim().slice(0, 80);
   if (term.length < 2) return { items: [], currency: null };
-  const words = [...new Set(term.split(/\s+/).filter((w) => w.length >= 2))].slice(0, 8);
+  const words = searchTokens(term).filter((w) => w.length >= 2);
   if (words.length === 0) return { items: [], currency: null };
   const select = { id: true, ...PRODUCT_UNIT_SELECT } as const;
+  // M74: the same catalogue, word stems and ranking as the Products page and the staff order form, so every order form
+  // offers the same products in the same order. Only the name is searched here: SAP codes are not shown to customers.
   // Products whose name holds every word come first; only then products holding some of the words fill the rest.
-  // (Fetching "any word" first and ranking afterwards lets a common word push the best matches out of the page.)
-  const all = await prisma.product.findMany({
-    where: { ...ORDERABLE, AND: words.map((w) => ({ itemName: { contains: w, mode: "insensitive" as const } })) },
-    orderBy: { itemName: "asc" },
-    take: CATALOGUE_READ,
-    select,
-  });
+  const holds = (w: string) => ({ itemName: { contains: searchStem(w), mode: "insensitive" as const } });
+  const best = <T extends { itemName: string }>(rows: T[]) =>
+    rows.map((r) => ({ r, score: productSearchScore(term, { itemName: r.itemName, sapItemCode: "" }) })).sort((x, y) => y.score - x.score || x.r.itemName.localeCompare(y.r.itemName)).map((x) => x.r);
+  const all = best(await prisma.product.findMany({ where: { ...ORDERABLE, AND: words.map(holds) }, take: CATALOGUE_READ, orderBy: { itemName: "asc" }, select }));
   const some =
     all.length < CATALOGUE_PAGE && words.length > 1
-      ? await prisma.product.findMany({
-          where: { ...ORDERABLE, id: { notIn: all.map((x) => x.id) }, OR: words.map((w) => ({ itemName: { contains: w, mode: "insensitive" as const } })) },
-          orderBy: { itemName: "asc" },
-          take: CATALOGUE_PAGE - all.length,
-          select,
-        })
+      ? best(await prisma.product.findMany({ where: { ...ORDERABLE, id: { notIn: all.map((x) => x.id) }, OR: words.map(holds) }, orderBy: { itemName: "asc" }, take: CATALOGUE_PAGE - all.length, select }))
       : [];
   // Within each group: what this customer has ordered before, then products we have a price for, then by name. Whether
   // a price exists only sorts the list; the price itself is still returned only when prices are switched on.

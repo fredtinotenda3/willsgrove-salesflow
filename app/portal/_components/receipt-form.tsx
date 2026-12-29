@@ -120,11 +120,11 @@ export function ReceiptForm({ orderId, dispatchId, lines, currency, showPrices, 
 
   if (unsent) {
     return (
-      <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-5">
+      <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
         <p className="font-bold text-amber-950">Your claim is saved, but {unsent.length} photo{unsent.length === 1 ? " was" : "s were"} not sent.</p>
         <div className="mt-3 flex gap-2">
-          <button type="button" disabled={busy} onClick={async () => { setBusy(true); const left = await sendPhotos(unsent); setBusy(false); if (left.length > 0) setUnsent(left); else finish(); }} className="min-h-11 rounded-lg bg-[#173D2E] px-4 font-semibold text-white disabled:opacity-60">{busy ? "Sending…" : "Send the photos again"}</button>
-          <button type="button" disabled={busy} onClick={finish} className="min-h-11 rounded-lg border border-[#B9C6BC] bg-white px-4 font-semibold text-[#3D4A42]">Continue without them</button>
+          <button type="button" disabled={busy} onClick={async () => { setBusy(true); const left = await sendPhotos(unsent); setBusy(false); if (left.length > 0) setUnsent(left); else finish(); }} className="min-h-9 rounded-lg bg-[#173D2E] px-4 font-semibold text-white disabled:opacity-60">{busy ? "Sending…" : "Send the photos again"}</button>
+          <button type="button" disabled={busy} onClick={finish} className="min-h-9 rounded-lg border border-[#B9C6BC] bg-white px-4 font-semibold text-[#3D4A42]">Continue without them</button>
         </div>
       </div>
     );
@@ -152,7 +152,7 @@ export function ReceiptForm({ orderId, dispatchId, lines, currency, showPrices, 
                 <div className={`grid grid-cols-2 items-center gap-2 px-3 py-2 lg:py-1 ${cols}`}>
                   <span className="hidden text-center text-sm text-[#5E6B63] lg:block">{i + 1}</span>
                   <span className="col-span-2 flex min-w-0 items-center gap-2 lg:col-span-1">
-                    <ProductPicture name={l.name} size={26} className="rounded-md" />
+                    <ProductPicture name={l.name} size={18} className="rounded-md" />
                     <span className="min-w-0 text-sm font-medium text-[#17251E]">{l.name}{severalInvoices && l.invoiceNumber ? <span className="block text-xs font-normal text-[#5E6B63]">Invoice {l.invoiceNumber}</span> : null}</span>
                   </span>
                   <span className="text-sm tabular-nums lg:text-right">{portalQuantity(l.quantity)} {l.unit}{l.max !== l.quantity ? <span className="block text-xs text-[#5E6B63]">{portalQuantity(l.max)} left to claim</span> : null}</span>
@@ -189,7 +189,7 @@ export function ReceiptForm({ orderId, dispatchId, lines, currency, showPrices, 
           })}
         </ol>
       </div>
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-b-2xl border border-t-0 border-[#E1E7E2] bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-b-lg border border-t-0 border-[#E1E7E2] bg-white/95 px-3 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur">
         {dispatchId ? (
           <label className="flex items-center gap-2 text-sm text-[#3D4A42]">Received by
             <input value={receivedBy} maxLength={120} onChange={(ev) => setReceivedBy(ev.target.value)} className={`${FIELD} max-w-48`} />
@@ -198,7 +198,7 @@ export function ReceiptForm({ orderId, dispatchId, lines, currency, showPrices, 
         <p aria-live="polite" className="text-sm text-[#3D4A42]">
           {claimed.length === 0 ? (dispatchId ? <span className="flex items-center gap-1.5 font-semibold text-[#1F7A4D]"><CheckCircle2 className="h-4 w-4" aria-hidden />All {lines.length} product{lines.length === 1 ? "" : "s"} received in good order</span> : "Enter a quantity or a price on the lines you claim.") : <span className="font-semibold text-[#9A3412]">{claimed.length} line{claimed.length === 1 ? "" : "s"} to claim, {lines.length - claimed.length} good</span>}
         </p>
-        <button type="button" disabled={busy || (!dispatchId && claimed.length === 0)} onClick={submit} className="ml-auto flex min-h-12 items-center gap-2 rounded-xl bg-[#173D2E] px-6 py-3 text-base font-bold text-white hover:bg-[#1F4D3A] disabled:opacity-50">
+        <button type="button" disabled={busy || (!dispatchId && claimed.length === 0)} onClick={submit} className="ml-auto flex min-h-9 items-center gap-2 rounded-xl bg-[#173D2E] px-6 py-3 text-base font-bold text-white hover:bg-[#1F4D3A] disabled:opacity-50">
           {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Send className="h-5 w-5" aria-hidden />}
           {dispatchId ? (claimed.length === 0 ? "Confirm delivery" : "Confirm and send claims") : "Send claims"}
         </button>

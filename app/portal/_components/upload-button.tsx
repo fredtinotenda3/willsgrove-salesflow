@@ -49,7 +49,7 @@ export function UploadButton() {
         type="button"
         disabled={busy}
         onClick={() => input.current?.click()}
-        className="flex min-h-11 items-center gap-2 rounded-lg border border-[#173D2E] bg-white px-4 py-2.5 font-semibold text-[#173D2E] hover:bg-[#F1F5F1] disabled:opacity-60"
+        className="flex min-h-9 items-center gap-2 rounded-lg border border-[#173D2E] bg-white px-3 py-1.5 text-sm font-semibold text-[#173D2E] hover:bg-[#F1F5F1] disabled:opacity-60"
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileUp className="h-4 w-4" aria-hidden />}
         {busy ? "Reading your file…" : "Upload a PO"}

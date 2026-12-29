@@ -12,7 +12,7 @@ export default async function PortalMessagesPage() {
   const messages = await portalConversation(principal);
   return (
     <PortalFrame principal={principal} active="messages">
-      <h1 className="mb-3 text-2xl font-bold text-[#17251E]">Ask Willsgrove</h1>
+      <h1 className="mb-3 text-lg font-bold text-[#17251E]">Ask Willsgrove</h1>
       <Chat initial={messages} showPrices={principal.pricesVisible} />
       <MarkMessagesRead />
     </PortalFrame>

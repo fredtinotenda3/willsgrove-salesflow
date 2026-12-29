@@ -13,17 +13,17 @@ export default async function PortalListsPage() {
   const lists = (await Promise.all(summaries.map((s) => getSavedList(principal, s.id)))).filter((l): l is NonNullable<typeof l> => l !== null);
   return (
     <PortalFrame principal={principal} active="lists">
-      <h1 className="text-2xl font-bold text-[#17251E]">Saved lists</h1>
+      <h1 className="text-lg font-bold text-[#17251E]">Saved lists</h1>
       <p className="text-sm text-[#5E6B63]">Save an order&apos;s products and quantities as a list from the order form, then start a new order from it here.</p>
       {lists.length === 0 ? (
-        <p className="mt-6 rounded-2xl border border-[#E1E7E2] bg-white p-5 text-sm text-[#5E6B63]">No lists yet. On the order form, choose &ldquo;Save as a list&rdquo;.</p>
+        <p className="mt-3 rounded-lg border border-[#E1E7E2] bg-white px-4 py-3 text-sm text-[#5E6B63]">No lists yet. On the order form, choose &ldquo;Save as a list&rdquo;.</p>
       ) : (
-        <ul className="mt-6 space-y-4">
+        <ul className="mt-3 space-y-4">
           {lists.map((l) => {
             const s = summaries.find((x) => x.id === l.id)!;
             const gone = l.lines.filter((x) => !x.orderable).length;
             return (
-              <li key={l.id} className="rounded-2xl border border-[#E1E7E2] bg-white p-5">
+              <li key={l.id} className="rounded-lg border border-[#E1E7E2] bg-white px-4 py-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="font-bold text-[#17251E]">{l.name}</h2>

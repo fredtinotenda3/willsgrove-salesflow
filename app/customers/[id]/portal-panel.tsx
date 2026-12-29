@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/lib/ui/ask-store";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, KeyRound, Loader2 } from "lucide-react";
@@ -157,8 +158,8 @@ export function CustomerPortalPanel({ customerId, customerActive, account, price
                   type="button"
                   disabled={busy !== null}
                   className={`${button} text-red-800`}
-                  onClick={() => {
-                    if (window.confirm("Disable this portal login? The customer is signed out at once and open links stop working.")) void call("disable", `/api/portal-accounts/${account.id}`, { action: "disable" });
+                  onClick={async () => {
+                    if (await askConfirm({ title: "Disable this portal login?", description: "The customer is signed out at once and open links stop working.", confirmLabel: "Disable login", destructive: true })) void call("disable", `/api/portal-accounts/${account.id}`, { action: "disable" });
                   }}
                 >
                   Disable login

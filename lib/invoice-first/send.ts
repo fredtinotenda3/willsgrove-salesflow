@@ -10,6 +10,7 @@ import { canUseLiveEmailAdapter } from "@/lib/channels/config";
 import { costUnitMatches } from "@/lib/costs/line-cost-math";
 import { resolveCustomerPriceListPrices } from "@/lib/order-price-resolution";
 import { unitForProduct } from "@/lib/po-parse/units";
+import { getOrderEditPolicy, lineModeFor, type LineEditMode } from "@/lib/order-editing";
 import { priceAndUnitBlockers, SENDABLE_STATUSES } from "./core";
 
 /**
@@ -152,13 +153,15 @@ export async function sendToInvoicing(orderId: string, actor: Actor, opts: { inc
 }
 
 export type InvoicingPreview = {
+  customerId: string;
   currency: string;
   /** Sum of the order's lines before VAT, and the total in the file; null while a line has no price. */
   orderTotal: string | null;
   fileTotal: string | null;
   email: string;
   emailReady: boolean;
-  lines: { lineNumber: number; code: string | null; description: string; quantity: string; unit: string; unitPrice: string | null; lineTotal: string | null; warnings: string[] }[];
+  /** M74: id, productId and what may still be corrected on the line, for fixing it inside the check itself. */
+  lines: { id: string; productId: string | null; edit: LineEditMode; priceLocked: boolean; lineNumber: number; code: string | null; description: string; quantity: string; unit: string; unitPrice: string | null; lineTotal: string | null; warnings: string[] }[];
   problems: string[];
 };
 
@@ -166,11 +169,11 @@ export type InvoicingPreview = {
 export async function invoicingPreview(orderId: string): Promise<{ ok: true; preview: InvoicingPreview } | Fail> {
   const order = await prisma.customerOrder.findUnique({
     where: { id: orderId },
-    select: { status: true, currency: true, customerId: true, customerPoReference: true, comparedAt: true, lines: { orderBy: { lineNumber: "asc" }, select: { ...SEND_LINE_SELECT, product: { select: { itemName: true, unitOfMeasure: true, category: true } } } } },
+    select: { status: true, currency: true, customerId: true, customerPoReference: true, comparedAt: true, lines: { orderBy: { lineNumber: "asc" }, select: { id: true, ...SEND_LINE_SELECT, product: { select: { itemName: true, unitOfMeasure: true, category: true } } } } },
   });
   if (!order) return { ok: false, status: 404, message: "Order not found." };
   if (order.comparedAt) return { ok: false, status: 409, message: "This order was already compared with its invoice." };
-  const built = await buildHandoverRows(orderId, { preview: true });
+  const [built, policy] = await Promise.all([buildHandoverRows(orderId, { preview: true }), getOrderEditPolicy(orderId)]);
   if (!built.ok) return built;
   const ours = await resolveCustomerPriceListPrices(prisma, order.customerId, order.lines.flatMap((l) => (l.productId ? [l.productId] : [])));
   const byNumber = new Map(order.lines.map((l) => [l.lineNumber, l]));
@@ -184,6 +187,7 @@ export async function invoicingPreview(orderId: string): Promise<{ ok: true; pre
   return {
     ok: true,
     preview: {
+      customerId: order.customerId,
       currency: order.currency,
       orderTotal: complete ? orderSum.toFixed(2) : null,
       fileTotal: handoverTotal(built.rows),
@@ -199,7 +203,7 @@ export async function invoicingPreview(orderId: string): Promise<{ ok: true; pre
         const list = ours.currencyCode === order.currency && l.productId ? ours.priceByProductId.get(l.productId) : undefined;
         if (sameUnit && list && r.unitPrice != null && Number(list) !== Number(r.unitPrice)) warnings.push(`Our price is ${Number(list).toFixed(2)}`);
         if (r.note) warnings.push(r.note);
-        return { lineNumber: r.lineNumber, code: r.sapItemCode, description: r.officialDescription ?? r.originalDescription, quantity: r.quantity, unit: r.unit, unitPrice: r.unitPrice ?? null, lineTotal: r.lineTotal ?? null, warnings };
+        return { id: l.id, productId: l.productId, edit: policy ? lineModeFor(policy, l.id) : "none", priceLocked: l.approvedUnitPrice !== null, lineNumber: r.lineNumber, code: r.sapItemCode, description: r.officialDescription ?? r.originalDescription, quantity: r.quantity, unit: r.unit, unitPrice: r.unitPrice ?? null, lineTotal: r.lineTotal ?? null, warnings };
       }),
     },
   };

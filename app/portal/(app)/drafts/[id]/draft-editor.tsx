@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm, askText } from "@/lib/ui/ask-store";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, BookmarkPlus, CalendarDays, FileDown, FileText, Loader2, Save, Search, Send, Trash2, X } from "lucide-react";
@@ -9,6 +10,7 @@ import type { FrequentProduct } from "@/lib/portal/lists";
 import { PendingLines } from "./pending-lines";
 import { portalDate, portalMoney } from "@/lib/portal/format";
 import { ProductPicture } from "@/components/product-picture";
+import { productRowStyle } from "@/lib/ui/product-tint";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 type Line = { productId: string; name: string; description: string | null; unit: string; productUnit: string; quantity: string; customerPrice: string | null; price: string | null; orderable: boolean; toFix: boolean };
@@ -234,14 +236,14 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
   }
 
   async function saveAsList() {
-    const name = window.prompt("Name for this list (e.g. Monday order)");
+    const name = await askText({ title: "Save these products as a list", description: "Order from it again with one click.", confirmLabel: "Save list", input: { label: "List name", placeholder: "Monday order", maxLength: 80 } });
     if (!name || !name.trim()) return;
     setBusy("save");
     try {
       if (!(await save())) return;
       const send = (replace: boolean) => fetch("/api/portal/lists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draftId: draft.id, name, replace }) });
       let res = await send(false);
-      if (res.status === 409 && window.confirm(`You already have a list called "${name.trim()}". Replace its products with these?`)) res = await send(true);
+      if (res.status === 409 && (await askConfirm({ title: `You already have a list called "${name}"`, description: "Replace its products with these?", confirmLabel: "Replace" }))) res = await send(true);
       const body = (await res.json().catch(() => null)) as { success?: boolean; message?: string } | null;
       if (res.ok && body?.success) toast.success(`Saved as the list "${name.trim()}".`);
       else if (res.status !== 409) toast.error(body?.message ?? "Could not save the list.");
@@ -253,11 +255,11 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
   }
 
   const label = "block text-xs font-semibold text-[#3D4A42]";
-  const field = "mt-1 block h-9 w-full rounded-md border border-[#CBD5CC] bg-white px-2.5 text-sm font-normal text-[#17251E] outline-none focus:border-[#1F7A4D] focus:ring-2 focus:ring-[#1F7A4D]/20";
+  const field = "mt-0.5 block h-8 w-full rounded-md border border-[#CBD5CC] bg-white px-2.5 text-sm font-normal text-[#17251E] outline-none focus:border-[#1F7A4D] focus:ring-2 focus:ring-[#1F7A4D]/20";
   const cell = "h-full w-full bg-transparent px-1.5 text-[13px] outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#1F7A4D]";
-  const th = "sticky top-[6.25rem] z-10 border border-[#C9D2C9] bg-[#E6EEE6] px-1.5 py-1 text-left text-[11px] font-bold text-[#17251E] sm:top-[4.0625rem]";
+  const th = "sticky top-[5.125rem] z-10 border px-1.5 py-1 text-left text-[11px] font-bold sm:top-[2.9375rem]";
   const td = "h-[2.125rem] border border-[#DDE3DD] p-0";
-  const tool = "flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-[#3D4A42] hover:bg-[#F1F5F1] disabled:opacity-50 sm:px-2.5";
+  const tool = "flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-[#3D4A42] hover:bg-[#F1F5F1] disabled:opacity-50 sm:px-2.5";
   const star = (
     <span aria-hidden className="text-red-700">
       *
@@ -266,7 +268,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
   const marked = lines.map((l, i) => (l.toFix ? i + 1 : 0)).filter(Boolean);
 
   return (
-    <div className="mt-3 space-y-3">
+    <div className="mt-2 space-y-2.5">
       {draft.corrects ? (
         <section aria-labelledby="corrects" className="flex gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
@@ -291,7 +293,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
         </section>
       ) : null}
 
-      <section aria-labelledby="details" className="rounded-xl border border-[#DDE3DD] bg-white px-4 py-3">
+      <section aria-labelledby="details" className="rounded-xl border border-[#DDE3DD] bg-white px-3 py-2.5">
         <h2 id="details" className="text-sm font-bold text-[#17251E]">
           Order details
         </h2>
@@ -323,7 +325,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
                 ))
               : null}
             {!address.trim() && draft.deliveryAddressSuggestion ? (
-              <button type="button" onClick={() => change(setAddress)(draft.deliveryAddressSuggestion!)} className="min-h-7 rounded-2xl bg-[#EEF5EF] px-3 text-left text-xs font-semibold text-[#24543F] hover:bg-[#DDEBE0]">
+              <button type="button" onClick={() => change(setAddress)(draft.deliveryAddressSuggestion!)} className="min-h-7 rounded-lg bg-[#EEF5EF] px-3 text-left text-xs font-semibold text-[#24543F] hover:bg-[#DDEBE0]">
                 Deliver to {draft.deliveryAddressSuggestion}
               </button>
             ) : null}
@@ -370,7 +372,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
                   aria-label={`Add ${f.lastQuantity} ${f.unit} of ${f.name}`}
                   className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#DDE3DD] pl-1 pr-3 text-xs font-semibold text-[#17251E] hover:border-[#1F7A4D] hover:bg-[#F6FAF7]"
                 >
-                  <ProductPicture name={f.name} size={24} className="rounded-full" />
+                  <ProductPicture name={f.name} size={18} className="rounded-full" />
                   {f.name}
                   <span className="text-[#1F7A4D]">+{f.lastQuantity}</span>
                 </button>
@@ -422,9 +424,9 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
                 goTo(id);
               };
               return (
-                <tr key={l.productId} className={l.toFix ? "bg-amber-50" : i % 2 === 1 ? "bg-[#F8FAF8]" : ""}>
-                  <td className={`${td} bg-[#F3F6F3] text-center text-xs font-semibold text-[#5E6B63]`}>{i + 1}</td>
-                  <td className={`${td} hidden text-center sm:table-cell`}><ProductPicture name={l.name} size={28} className="rounded-md align-middle" /></td>
+                <tr key={l.productId} className={l.toFix ? "bg-amber-100" : undefined} style={l.toFix ? undefined : productRowStyle(l.name)}>
+                  <td className={`${td} text-center text-xs font-semibold text-[#3D4A42]`}>{i + 1}</td>
+                  <td className={`${td} hidden text-center sm:table-cell`}><ProductPicture name={l.name} size={18} className="rounded-md align-middle" /></td>
                   <td className={`${td} px-1.5 text-[13px] font-semibold leading-tight text-[#17251E]`}>
                     <span className="line-clamp-2 sm:line-clamp-1" title={l.name}>{l.name}</span>
                     {!l.orderable ? <span className="block text-xs text-red-800">No longer sold: remove it</span> : null}
@@ -530,9 +532,9 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
                     add(r);
                   }}
                   onMouseEnter={() => setHighlight(i)}
-                  className={`flex h-9 cursor-pointer items-center gap-2 px-2 text-[13px] sm:px-10 ${i === highlight ? "bg-[#E8F1EA]" : ""}`}
+                  className={`flex h-7 cursor-pointer items-center gap-2 px-2 text-[13px] sm:px-10 ${i === highlight ? "bg-[#E8F1EA]" : ""}`}
                 >
-                  <ProductPicture name={r.name} size={26} className="rounded-md" />
+                  <ProductPicture name={r.name} size={18} className="rounded-md" />
                   <span className="min-w-0 truncate font-semibold text-[#17251E]">{r.name}</span>
                   <span className="shrink-0 text-xs text-[#5E6B63]">{r.unit}</span>
                   {r.orderedBefore ? <span className="hidden shrink-0 text-xs font-semibold text-[#1F7A4D] sm:inline">Ordered before</span> : null}
@@ -559,7 +561,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
                 }}
                 className="flex h-8 items-center gap-1.5 rounded-full border border-[#DDE3DD] pl-1 pr-3 text-xs font-semibold text-[#17251E] hover:border-[#1F7A4D] hover:bg-[#F6FAF7]"
               >
-                <ProductPicture name={b} size={24} className="rounded-full" />
+                <ProductPicture name={b} size={18} className="rounded-full" />
                 {b}
               </button>
             ))}
@@ -607,24 +609,24 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
             type="button"
             aria-label="Delete this order"
             disabled={busy !== null}
-            onClick={() => {
-              if (window.confirm("Delete this unfinished order? This cannot be undone.")) void run("delete");
+            onClick={async () => {
+              if (await askConfirm({ title: "Delete this unfinished order?", description: "This cannot be undone.", confirmLabel: "Delete order", destructive: true })) void run("delete");
             }}
             className={`${tool} text-red-800 hover:bg-red-50`}
           >
             <Trash2 className="h-4 w-4" aria-hidden />
           </button>
-          <button type="button" disabled={busy !== null || !ready} onClick={() => setReviewing(true)} className="h-10 w-full rounded-lg bg-[#173D2E] px-5 text-sm font-bold text-white hover:bg-[#1F4D3A] disabled:opacity-40 sm:w-auto">
+          <button type="button" disabled={busy !== null || !ready} onClick={() => setReviewing(true)} className="h-9 w-full rounded-lg bg-[#173D2E] px-3 text-sm font-bold text-white hover:bg-[#1F4D3A] disabled:opacity-40 sm:w-auto">
             Review and submit
           </button>
         </div>
       </section>
 
       <Dialog open={reviewing} onOpenChange={(o) => (busy === null ? setReviewing(o) : null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-3xl sm:max-w-lg">
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-lg sm:max-w-lg">
           <DialogTitle className="text-xl font-bold text-[#17251E]">Send this order?</DialogTitle>
           <DialogDescription className="text-sm text-[#5E6B63]">Willsgrove accepts it, or tells you why not, before anything is packed.</DialogDescription>
-          <dl className="grid grid-cols-2 gap-3 rounded-2xl bg-[#F4F7F4] p-4 text-sm">
+          <dl className="grid grid-cols-2 gap-3 rounded-lg bg-[#F4F7F4] p-4 text-sm">
             <div>
               <dt className="text-xs text-[#5E6B63]">Your PO</dt>
               <dd className="break-words font-semibold text-[#17251E]">{po.trim()}</dd>
@@ -645,7 +647,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
             {lines.map((l, i) => (
               <li key={l.productId} className="flex items-center gap-2 py-1 text-sm">
                 <span className="w-6 shrink-0 text-right text-xs text-[#5E6B63]">{i + 1}</span>
-                <ProductPicture name={l.name} size={26} className="rounded-md" />
+                <ProductPicture name={l.name} size={18} className="rounded-md" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold text-[#17251E]">{l.name}</span>
                   <span className="text-xs text-[#5E6B63]">
@@ -663,10 +665,10 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
             </p>
           ) : null}
           <div className="flex gap-2">
-            <button type="button" disabled={busy !== null} onClick={() => setReviewing(false)} className="min-h-12 flex-1 rounded-xl border border-[#CBD5CC] font-semibold text-[#3D4A42] hover:bg-[#F1F5F1]">
+            <button type="button" disabled={busy !== null} onClick={() => setReviewing(false)} className="min-h-9 flex-1 rounded-xl border border-[#CBD5CC] font-semibold text-[#3D4A42] hover:bg-[#F1F5F1]">
               Keep editing
             </button>
-            <button type="button" disabled={busy !== null} onClick={() => run("submit")} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#173D2E] font-bold text-white hover:bg-[#1F4D3A] disabled:opacity-60">
+            <button type="button" disabled={busy !== null} onClick={() => run("submit")} className="flex min-h-9 flex-1 items-center justify-center gap-2 rounded-xl bg-[#173D2E] font-bold text-white hover:bg-[#1F4D3A] disabled:opacity-60">
               {busy === "submit" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
               Submit order
             </button>

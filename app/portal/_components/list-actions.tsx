@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm, askText } from "@/lib/ui/ask-store";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, ShoppingCart, Trash2 } from "lucide-react";
@@ -30,13 +31,13 @@ export function ListActions({ listId, name, compact = false }: { listId: string;
     }
   }
 
-  const btn = "flex min-h-10 items-center gap-1.5 rounded-lg border border-[#D9DED7] bg-white px-3 text-sm font-semibold text-[#3D4A42] hover:bg-[#F1F5F1] disabled:opacity-60";
+  const btn = "flex min-h-8 items-center gap-1.5 rounded-lg border border-[#D9DED7] bg-white px-3 text-sm font-semibold text-[#3D4A42] hover:bg-[#F1F5F1] disabled:opacity-60";
   return (
     <div className="flex flex-wrap gap-2">
       <button
         type="button"
         disabled={busy !== null}
-        className="flex min-h-10 items-center gap-1.5 rounded-lg bg-[#173D2E] px-3 text-sm font-semibold text-white disabled:opacity-60"
+        className="flex min-h-8 items-center gap-1.5 rounded-lg bg-[#173D2E] px-3 text-sm font-semibold text-white disabled:opacity-60"
         onClick={async () => {
           const r = await call("order", "POST", { action: "order" });
           if (!r?.id) return;
@@ -54,8 +55,8 @@ export function ListActions({ listId, name, compact = false }: { listId: string;
             disabled={busy !== null}
             className={btn}
             onClick={async () => {
-              const next = window.prompt("New name for the list", name);
-              if (next === null || next.trim() === name) return;
+              const next = await askText({ title: "Rename this list", confirmLabel: "Rename", input: { label: "Name", initial: name, maxLength: 80 } });
+              if (next === null || next === name) return;
               if (await call("rename", "POST", { action: "rename", name: next })) router.refresh();
             }}
           >
@@ -67,7 +68,7 @@ export function ListActions({ listId, name, compact = false }: { listId: string;
             disabled={busy !== null}
             className={`${btn} text-red-800`}
             onClick={async () => {
-              if (!window.confirm(`Delete the list "${name}"? Your orders are not affected.`)) return;
+              if (!(await askConfirm({ title: `Delete the list "${name}"?`, description: "Your orders are not affected.", confirmLabel: "Delete list", destructive: true }))) return;
               if (await call("delete", "DELETE")) router.refresh();
             }}
           >

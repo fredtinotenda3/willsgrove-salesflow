@@ -47,7 +47,7 @@ export function InvoiceCompare({ comparison, currency, showPrices }: { compariso
           return (
             <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-sm sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]">
               <span className="flex min-w-0 items-center gap-2">
-                <ProductPicture name={r.product} size={26} className="rounded-md" />
+                <ProductPicture name={r.product} size={18} className="rounded-md" />
                 <span className="font-medium text-[#17251E]">{r.product}</span>
               </span>
               <span className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">

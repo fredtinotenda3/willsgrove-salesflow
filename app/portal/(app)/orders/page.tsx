@@ -17,19 +17,19 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   const href = (page: number) => `/portal/orders?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page) })}`;
   return (
     <PortalFrame principal={principal} active="orders">
-      <h1 className="text-2xl font-bold text-[#17251E]">My orders</h1>
+      <h1 className="text-lg font-bold text-[#17251E]">My orders</h1>
       <form role="search" className="mt-4 flex max-w-md gap-2">
         <label className="sr-only" htmlFor="q">
           Search by order or PO reference
         </label>
-        <input id="q" name="q" defaultValue={q} placeholder="Order or PO reference" className="min-h-11 flex-1 rounded-lg border border-[#D9DED7] bg-white px-3" />
-        <button type="submit" className="flex min-h-11 items-center gap-1.5 rounded-lg border border-[#D9DED7] bg-white px-3 font-semibold text-[#3D4A42]">
+        <input id="q" name="q" defaultValue={q} placeholder="Order or PO reference" className="min-h-9 flex-1 rounded-lg border border-[#D9DED7] bg-white px-3" />
+        <button type="submit" className="flex min-h-9 items-center gap-1.5 rounded-lg border border-[#D9DED7] bg-white px-3 font-semibold text-[#3D4A42]">
           <Search className="h-4 w-4" aria-hidden />
           Search
         </button>
       </form>
 
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-[#E1E7E2] bg-white">
+      <div className="mt-4 overflow-x-auto rounded-lg border border-[#E1E7E2] bg-white">
         <table className="w-full text-sm">
           <caption className="sr-only">Orders</caption>
           <thead className="bg-[#F8FAF8] text-left text-xs uppercase tracking-wide text-[#5E6B63]">
