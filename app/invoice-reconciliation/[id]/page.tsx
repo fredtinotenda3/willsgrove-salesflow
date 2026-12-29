@@ -18,6 +18,8 @@ import ReconciliationNoteForm from "./reconciliation-note-form";
 import { Trail } from "@/components/system/trail";
 import { prisma } from "@/lib/prisma";
 import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
+import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
+import { ChangeOrder } from "./change-order";
 import { CancelInSap } from "./cancel-in-sap";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 import DeliveryOutcomePanel from "./delivery-outcome-panel";
@@ -53,8 +55,19 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
   const canReconcile = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
   const [canVerify, meta] = await Promise.all([
     mayVerifyInvoices(user),
-    prisma.sapInvoice.findUnique({ where: { id: invoice.id }, select: { source: true, cancelledAt: true, cancelledBy: { select: { name: true } } } }),
+    prisma.sapInvoice.findUnique({ where: { id: invoice.id }, select: { source: true, assignedOrder: { select: { id: true, reference: true, customerPoReference: true, comparedAt: true } }, cancelledAt: true, cancelledBy: { select: { name: true } } } }),
   ]);
+
+  const canMove = canVerify && meta !== null && !invoice.isCancelledOrReversed && meta.source !== "SALESFLOW_RECORD" && !meta.assignedOrder?.comparedAt && invoice.matchedCustomerId !== null;
+  const orders = canMove
+    ? await prisma.customerOrder.findMany({
+        where: { customerId: invoice.matchedCustomerId!, comparedAt: null, status: { in: [...COMPARABLE_STATUSES] }, ...(invoice.currencyCode ? { currency: invoice.currencyCode } : {}) },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: { id: true, reference: true, customerPoReference: true },
+      })
+    : [];
+  if (canMove && meta?.assignedOrder && !orders.some((o) => o.id === meta.assignedOrder!.id)) orders.unshift(meta.assignedOrder);
 
   return (
     <div className="min-h-screen bg-[#F7F8F6]">
@@ -92,6 +105,8 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
             <Field label="Import batch" value={invoice.importBatchFileName} />
             <Field label="Imported" value={new Date(invoice.createdAt).toLocaleString()} />
           </section>
+
+          {canMove && <ChangeOrder key={meta?.assignedOrder?.id ?? "none"} invoiceId={invoice.id} current={meta?.assignedOrder?.id ?? null} choices={orders.map((o) => ({ id: o.id, label: `PO ${o.customerPoReference ?? "none"} · ${o.reference}` }))} />}
 
           <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
             <div className="border-b border-gray-100 px-6 py-4">

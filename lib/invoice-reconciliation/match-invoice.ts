@@ -1,12 +1,16 @@
 import "server-only";
+import { invoicedInOrderUnits } from "@/lib/invoice-differences/invoiced-quantities";
 import { Prisma } from "@prisma/client";
 import type { PrismaTransactionClient } from "@/lib/prisma";
-import { matchInvoiceLineToOrder, type MatchCandidateOrder } from "@/lib/invoice-reconciliation/matching";
+import { matchInvoiceLineToOrder, type MatchCandidateOrder, type MatchCandidateOrderLine } from "@/lib/invoice-reconciliation/matching";
 import {
   computeOrderLineReconciliation,
   deriveInvoiceReconciliationStatus,
   type InvoiceLineStateForStatus,
 } from "@/lib/invoice-reconciliation/reconcile";
+import { inOrderUnits } from "@/lib/invoice-differences/order-units";
+import { orderCatalogue } from "@/lib/matching/order-matcher";
+import { pairByMeaning } from "@/lib/invoice-reconciliation/pair-by-meaning";
 import { parseScaledDecimal } from "@/lib/picking/validation";
 import { invoiceCeilingByLine } from "@/lib/invoice-first/ceiling";
 import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
@@ -22,11 +26,13 @@ import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
  * way, so the two can never behave differently.
  */
 
+type CandidateLine = MatchCandidateOrderLine & { unit: string | null; wording: string; productName: string | null };
+
 async function gatherCandidateOrders(
   tx: PrismaTransactionClient,
   customerId: string,
   orderReference: string | null
-): Promise<MatchCandidateOrder[]> {
+): Promise<(Omit<MatchCandidateOrder, "lines"> & { lines: CandidateLine[] })[]> {
   const orders = await tx.customerOrder.findMany({
     // M58: every order still waiting for comparison can be invoiced. One not yet sent (or left in picking) is only a
     // candidate when the invoice names it (below), so an invoice without a reference can never drift onto it.
@@ -38,7 +44,7 @@ async function gatherCandidateOrders(
       status: true,
       // M57: every line; which ones are candidates, and up to what quantity, comes from invoiceCeilingByLine
       // (ordered quantity for an invoice-first order, the authorised picking for an order picked before M57).
-      lines: { select: { id: true, sapItemCodeSnapshot: true, product: { select: { sapItemCode: true } } } },
+      lines: { select: { id: true, sapItemCodeSnapshot: true, requestedUnitCode: true, originalProductDescription: true, product: { select: { sapItemCode: true, itemName: true } } } },
     },
   });
 
@@ -48,21 +54,10 @@ async function gatherCandidateOrders(
   // One aggregate query for every candidate order line's already-matched,
   // non-cancelled invoiced quantity -- never per-line, to keep this from
   // becoming N+1 as a customer's order history grows.
-  const invoicedSoFar =
+  const invoicedByOrderLineId =
     allOrderLineIds.length === 0
-      ? []
-      : await tx.sapInvoiceLine.groupBy({
-          by: ["matchedOrderLineId"],
-          where: {
-            matchedOrderLineId: { in: allOrderLineIds },
-            matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] },
-            sapInvoice: { isCancelledOrReversed: false },
-          },
-          _sum: { quantityInvoiced: true },
-        });
-  const invoicedByOrderLineId = new Map(
-    invoicedSoFar.map((row) => [row.matchedOrderLineId as string, (row._sum.quantityInvoiced ?? new Prisma.Decimal(0)).toString()])
-  );
+      ? new Map<string, Prisma.Decimal>()
+      : await invoicedInOrderUnits(tx, { matchedOrderLineId: { in: allOrderLineIds }, matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] } });
 
   const named = (order: (typeof orders)[number]) => orderReference !== null && (order.reference === orderReference || order.customerPoReference === orderReference);
 
@@ -79,7 +74,10 @@ async function gatherCandidateOrders(
         orderId: order.id,
         sapItemCode: line.product?.sapItemCode ?? line.sapItemCodeSnapshot ?? null,
         authorizedQuantity: ceilings.get(line.id)!,
-        alreadyInvoicedQuantity: invoicedByOrderLineId.get(line.id) ?? "0.0000",
+        unit: line.requestedUnitCode,
+        wording: line.originalProductDescription,
+        productName: line.product?.itemName ?? null,
+        alreadyInvoicedQuantity: invoicedByOrderLineId.get(line.id)?.toFixed(4) ?? "0.0000",
       }));
 
     return { orderId: order.id, referenceMatches, lines };
@@ -115,7 +113,7 @@ export async function runAutoMatchForInvoice(
     select: {
       matchedCustomerId: true,
       sapOrderReference: true,
-      lines: { where: { matchStatus: "UNMATCHED" }, select: { id: true, sapItemCode: true, quantityInvoiced: true } },
+      lines: { where: { matchStatus: "UNMATCHED" }, select: { id: true, sapItemCode: true, sapItemDescription: true, unitOfMeasure: true, quantityInvoiced: true } },
     },
   });
 
@@ -131,6 +129,8 @@ export async function runAutoMatchForInvoice(
   // than stale pre-invoice data.
   const runningDelta = new Map<string, bigint>();
 
+  const byLineId = new Map(candidateOrders.flatMap((o) => o.lines.map((l) => [l.orderLineId, l] as const)));
+  const left: typeof invoice.lines = [];
   let matchedCount = 0;
   let overInvoicingFlagged = 0;
   const now = new Date();
@@ -147,7 +147,10 @@ export async function runAutoMatchForInvoice(
     }));
 
     const result = matchInvoiceLineToOrder(line.sapItemCode, line.quantityInvoiced.toString(), adjustedCandidates);
-    if (!result) continue;
+    if (!result) {
+      left.push(line);
+      continue;
+    }
 
     await tx.sapInvoiceLine.update({
       where: { id: line.id },
@@ -162,11 +165,36 @@ export async function runAutoMatchForInvoice(
       },
     });
 
-    const lineQty = parseScaledDecimal(line.quantityInvoiced.toString()) ?? BigInt(0);
+    const own = inOrderUnits({ quantity: line.quantityInvoiced, unit: line.unitOfMeasure, description: line.sapItemDescription }, byLineId.get(result.orderLineId)?.unit ?? null);
+    const lineQty = parseScaledDecimal(own.quantity.toFixed(4)) ?? BigInt(0);
     runningDelta.set(result.orderLineId, (runningDelta.get(result.orderLineId) ?? BigInt(0)) + lineQty);
 
     matchedCount += 1;
     if (result.causesOverInvoicing) overInvoicingFlagged += 1;
+  }
+
+  // M77: what is left is looked at by meaning, but only inside the one order the invoice names or a person chose.
+  const named = candidateOrders.filter((o) => o.referenceMatches);
+  if (left.length > 0 && named.length === 1) {
+    const order = named[0]!;
+    const pairs = pairByMeaning(
+      await orderCatalogue(),
+      left.map((l) => ({ id: l.id, description: l.sapItemDescription, unit: l.unitOfMeasure, quantity: l.quantityInvoiced })),
+      order.lines.map((l) => ({
+        orderLineId: l.orderLineId,
+        productName: l.productName,
+        wording: l.wording,
+        unit: l.unit,
+        open: new Prisma.Decimal(l.authorizedQuantity).minus(l.alreadyInvoicedQuantity).minus(new Prisma.Decimal((runningDelta.get(l.orderLineId) ?? BigInt(0)).toString()).dividedBy(10_000)),
+      })),
+    );
+    for (const p of pairs) {
+      await tx.sapInvoiceLine.update({
+        where: { id: p.invoiceLineId },
+        data: { matchStatus: "AUTO_MATCHED", matchMethod: "AUTOMATIC", matchedOrderId: order.orderId, matchedOrderLineId: p.orderLineId, matchNote: p.note, matchedById: actorId, matchedAt: now },
+      });
+      matchedCount += 1;
+    }
   }
 
   return { matchedCount, overInvoicingFlagged };
@@ -189,15 +217,8 @@ async function getAuthorizedQuantity(tx: PrismaTransactionClient, orderLineId: s
  * number (same "derive, don't store a second truth" choice throughout
  * this milestone). */
 async function getInvoicedQuantity(tx: PrismaTransactionClient, orderLineId: string): Promise<string> {
-  const sum = await tx.sapInvoiceLine.aggregate({
-    where: {
-      matchedOrderLineId: orderLineId,
-      matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] },
-      sapInvoice: { isCancelledOrReversed: false },
-    },
-    _sum: { quantityInvoiced: true },
-  });
-  return (sum._sum.quantityInvoiced ?? new Prisma.Decimal(0)).toString();
+  const sum = await invoicedInOrderUnits(tx, { matchedOrderLineId: orderLineId, matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] } });
+  return (sum.get(orderLineId) ?? new Prisma.Decimal(0)).toFixed(4);
 }
 
 /**

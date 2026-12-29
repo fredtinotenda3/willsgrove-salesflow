@@ -1,4 +1,5 @@
 import "server-only";
+import { invoicedInOrderUnits } from "@/lib/invoice-differences/invoiced-quantities";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
@@ -131,24 +132,19 @@ export async function completeOrder(orderId: string, actorId: string): Promise<C
     }
 
     // Nothing may still be waiting to be invoiced or dispatched.
-    const [picked, invoiced, dispatched] = await Promise.all([
+    const [picked, invoicedByLine, dispatched] = await Promise.all([
       tx.pickingLine.groupBy({
         by: ["orderLineId"],
         where: { orderLine: { orderId }, foundQuantity: { not: null }, pickingSession: { status: "AUTHORIZED" } },
         _sum: { foundQuantity: true },
       }),
-      tx.sapInvoiceLine.groupBy({
-        by: ["matchedOrderLineId"],
-        where: { matchedOrderLine: { orderId }, sapInvoice: { isCancelledOrReversed: false } },
-        _sum: { quantityInvoiced: true },
-      }),
+      invoicedInOrderUnits(tx, { matchedOrderLine: { orderId } }),
       tx.dispatchLine.groupBy({
         by: ["orderLineId"],
         where: { orderLine: { orderId }, dispatchRecord: { status: { not: "CANCELLED" } } },
         _sum: { dispatchedQuantity: true },
       }),
     ]);
-    const invoicedByLine = new Map(invoiced.map((row) => [row.matchedOrderLineId, row._sum.quantityInvoiced ?? new Prisma.Decimal(0)]));
     const dispatchedByLine = new Map(dispatched.map((row) => [row.orderLineId, row._sum.dispatchedQuantity ?? new Prisma.Decimal(0)]));
     const lineNumberById = new Map(order.lines.map((line) => [line.id, line.lineNumber]));
     const unfinished: string[] = [];

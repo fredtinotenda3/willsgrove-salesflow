@@ -1,6 +1,6 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
-import { unitForComparison } from "@/lib/sap-catalogue/core";
+import { inOrderUnits } from "./order-units";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
@@ -20,7 +20,7 @@ type Fail = { ok: false; status: number; message: string };
 
 export type PickingShortage = { unavailable: string; status: string; cancelled: string; substituted: string; confirmedLost: string; outstanding: string };
 export type OrderLineComparison = LineComparison & { shortage: PickingShortage | null; historyCount: number };
-export type ExtraInvoiceLine = { invoiceId: string; sapDocNum: string; lineNumber: number; sapItemCode: string | null; description: string | null; quantity: string; unit: string | null; why: "not matched" | "matched to another order" };
+export type ExtraInvoiceLine = { invoiceId: string; invoiceLineId: string; sapDocNum: string; lineNumber: number; sapItemCode: string | null; description: string | null; quantity: string; unit: string | null; why: "not matched" | "matched to another order" };
 export type OrderInvoiceSummary = {
   id: string;
   sapDocNum: string;
@@ -106,7 +106,7 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
         deliveryRecord: { select: { id: true } },
         creditNotes: { select: { amount: true } },
         _count: { select: { claims: true } },
-        lines: { orderBy: { lineNumber: "asc" }, select: { lineNumber: true, sapItemCode: true, sapItemDescription: true, quantityInvoiced: true, unitOfMeasure: true, matchedOrderLineId: true, matchedOrderId: true, matchStatus: true, netAmount: true, lineTotal: true } },
+        lines: { orderBy: { lineNumber: "asc" }, select: { id: true, lineNumber: true, sapItemCode: true, sapItemDescription: true, quantityInvoiced: true, unitOfMeasure: true, matchedOrderLineId: true, matchedOrderId: true, matchStatus: true, netAmount: true, lineTotal: true } },
       },
     }),
     db.orderLineInvoiceDifference.findMany({
@@ -129,13 +129,15 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
     for (const l of inv.lines) {
       if (l.matchedOrderLineId && lineIdSet.has(l.matchedOrderLineId)) {
         const e = invoicedBy.get(l.matchedOrderLineId) ?? { qty: new Prisma.Decimal(0), units: new Set<string>() };
-        e.qty = e.qty.plus(l.quantityInvoiced);
-        if (l.unitOfMeasure) e.units.add(unitForComparison(l.sapItemDescription, l.unitOfMeasure, unitByLine.get(l.matchedOrderLineId) ?? null));
+        const own = inOrderUnits({ quantity: l.quantityInvoiced, unit: l.unitOfMeasure, description: l.sapItemDescription }, unitByLine.get(l.matchedOrderLineId) ?? null);
+        e.qty = e.qty.plus(own.quantity);
+        if (own.unit) e.units.add(own.unit);
         invoicedBy.set(l.matchedOrderLineId, e);
       } else if (l.matchStatus !== "CANNOT_LINK") {
         // A line a verifier confirmed belongs to no order line (a substitute or added product) is settled, not "extra".
         extras.push({
           invoiceId: inv.id,
+          invoiceLineId: l.id,
           sapDocNum: inv.sapDocNum,
           lineNumber: l.lineNumber,
           sapItemCode: l.sapItemCode,

@@ -1,4 +1,5 @@
 import "server-only";
+import { inOrderUnits } from "@/lib/invoice-differences/order-units";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { computeCashPosition, deriveAdvanceState } from "@/lib/trips/cash";
@@ -173,7 +174,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
       ? await prisma.sapInvoice.findMany({
           where: { id: { in: invoiceIds } },
           orderBy: [{ invoiceDate: "asc" }, { sapDocNum: "asc" }],
-          select: { id: true, sapDocNum: true, currencyCode: true, total: true, taxTotal: true, lines: { select: { quantityInvoiced: true, matchedOrderLine: { select: { orderId: true, approvedUnitPrice: true, customerUnitPrice: true } } } } },
+          select: { id: true, sapDocNum: true, currencyCode: true, total: true, taxTotal: true, lines: { select: { quantityInvoiced: true, unitOfMeasure: true, sapItemDescription: true, matchedOrderLine: { select: { orderId: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true } } } } },
         })
       : [];
     const inputsByInvoice: InvoiceInput[] = rows.map((r) => ({
@@ -182,7 +183,7 @@ export async function loadContribution(tripIds: readonly string[], options: { wi
       currency: r.currencyCode,
       total: r.total?.toFixed(4) ?? null,
       vat: r.taxTotal?.toFixed(4) ?? null,
-      lines: r.lines.map((l) => ({ matchedOrderId: l.matchedOrderLine?.orderId ?? null, quantityInvoiced: l.quantityInvoiced.toFixed(4), orderUnitPrice: (l.matchedOrderLine?.approvedUnitPrice ?? l.matchedOrderLine?.customerUnitPrice)?.toFixed(4) ?? null })),
+      lines: r.lines.map((l) => ({ matchedOrderId: l.matchedOrderLine?.orderId ?? null, quantityInvoiced: inOrderUnits({ quantity: l.quantityInvoiced, unit: l.unitOfMeasure, description: l.sapItemDescription }, l.matchedOrderLine?.requestedUnitCode ?? null).quantity.toFixed(4), orderUnitPrice: (l.matchedOrderLine?.approvedUnitPrice ?? l.matchedOrderLine?.customerUnitPrice)?.toFixed(4) ?? null })),
     }));
     for (const trip of inputs) {
       const ids = new Set(trip.orders.map((o) => o.orderId));

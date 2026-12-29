@@ -952,3 +952,12 @@ Import pages (M63, second part):
 - **Measured** on 158 real order wordings: 81 filled by themselves before, 136 now, 154 after one order has confirmed the rest. Of the 136, 129 equal the earlier link; 7 differ (3 twins, 4 earlier links to another product or size).
 - **Reader.** A weight after "per kg" ("APPLES T/R P/KG 18 kg") is the quantity, not a pack size.
 - **Product box.** The list closed by a leftover timer; it now stays until the person leaves the box. Arrow keys and Enter choose. Words typed over a product without choosing another are put back.
+
+## M77 -- boxes, twin codes and invoices on the wrong order
+
+- **Box against kilograms.** TM orders fruit per kg and SAP invoices it by the box: 1 BOX "Mk4 18Kg Box" at 36.00 is 18 KG at 2.00. `lib/invoice-differences/order-units.ts` gives an invoiced quantity in the order's unit wherever the two are compared: comparison, lost sales, dispatch, trips, contribution, revenue, portal. The invoice is never changed. A box with no weight in its name, and a case of packs, are never converted.
+- **Pack names.** NET, PKT, PNT and EA of the same product are one pack, not another unit.
+- **Second look.** After matching by SAP code, lines left on an invoice are paired by meaning (`pair-by-meaning.ts`), only inside the one order the invoice names or a person chose, only onto an open line, and only when one line fits.
+- **Wrong order.** `setInvoiceOrder` moves a verified invoice to another order of the same customer, or to none, with a reason and an audit record. On screen: the invoice's page, "Order this invoice belongs to". Refused once an order was compared, or a delivery outcome, claim or credit note exists.
+- **Not ordered.** An invoiced item the customer did not order is settled on the comparison itself.
+- **Route command.** `db:route-invoices` re-matches invoices verified earlier, takes off those marked `unlink` in the file, and prints each pairing and each line to check before anything is written.

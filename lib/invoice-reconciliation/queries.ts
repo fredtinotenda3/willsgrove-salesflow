@@ -1,4 +1,5 @@
 import "server-only";
+import { invoicedInOrderUnits } from "@/lib/invoice-differences/invoiced-quantities";
 import { invoiceCeilingByLine } from "@/lib/invoice-first/ceiling";
 import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
 import { Prisma } from "@prisma/client";
@@ -353,14 +354,8 @@ export async function getSapInvoiceDetail(id: string): Promise<SapInvoiceDetail 
 
   const invoicedByOrderLineId = new Map<string, string>();
   if (orderLineIds.length > 0) {
-    const sums = await prisma.sapInvoiceLine.groupBy({
-      by: ["matchedOrderLineId"],
-      where: { matchedOrderLineId: { in: orderLineIds }, matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] }, sapInvoice: { isCancelledOrReversed: false } },
-      _sum: { quantityInvoiced: true },
-    });
-    for (const row of sums) {
-      invoicedByOrderLineId.set(row.matchedOrderLineId as string, (row._sum.quantityInvoiced ?? new Prisma.Decimal(0)).toString());
-    }
+    const sums = await invoicedInOrderUnits(prisma, { matchedOrderLineId: { in: orderLineIds }, matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] } });
+    for (const [lineId, quantity] of sums) invoicedByOrderLineId.set(lineId, quantity.toFixed(4));
   }
 
   return {
@@ -521,14 +516,8 @@ export async function getCandidateOrderLinesForCustomer(customerId: string): Pro
   const allOrderLineIds = [...ceilings.keys()];
   const invoicedByOrderLineId = new Map<string, string>();
   if (allOrderLineIds.length > 0) {
-    const sums = await prisma.sapInvoiceLine.groupBy({
-      by: ["matchedOrderLineId"],
-      where: { matchedOrderLineId: { in: allOrderLineIds }, matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] }, sapInvoice: { isCancelledOrReversed: false } },
-      _sum: { quantityInvoiced: true },
-    });
-    for (const row of sums) {
-      invoicedByOrderLineId.set(row.matchedOrderLineId as string, (row._sum.quantityInvoiced ?? new Prisma.Decimal(0)).toString());
-    }
+    const sums = await invoicedInOrderUnits(prisma, { matchedOrderLineId: { in: allOrderLineIds }, matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] } });
+    for (const [lineId, quantity] of sums) invoicedByOrderLineId.set(lineId, quantity.toFixed(4));
   }
 
   const results: CandidateOrderLineForMatching[] = [];
@@ -618,14 +607,8 @@ export async function getInvoiceReconciliationReports(options?: { includeDemo?: 
   const allOrderLineIds = orders.flatMap((order) => (order.pickingSessions[0]?.lines ?? []).map((line) => line.orderLineId));
   const invoicedByOrderLineId = new Map<string, string>();
   if (allOrderLineIds.length > 0) {
-    const sums = await prisma.sapInvoiceLine.groupBy({
-      by: ["matchedOrderLineId"],
-      where: { matchedOrderLineId: { in: allOrderLineIds }, matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] }, sapInvoice: { isCancelledOrReversed: false } },
-      _sum: { quantityInvoiced: true },
-    });
-    for (const row of sums) {
-      invoicedByOrderLineId.set(row.matchedOrderLineId as string, (row._sum.quantityInvoiced ?? new Prisma.Decimal(0)).toString());
-    }
+    const sums = await invoicedInOrderUnits(prisma, { matchedOrderLineId: { in: allOrderLineIds }, matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] } });
+    for (const [lineId, quantity] of sums) invoicedByOrderLineId.set(lineId, quantity.toFixed(4));
   }
 
   const buckets: Record<OrderLineInvoiceStatusValue, ReconciliationReportOrderLine[]> = {

@@ -1,4 +1,5 @@
 import "server-only";
+import { invoicedInOrderUnits } from "@/lib/invoice-differences/invoiced-quantities";
 import { loadOrderProgress } from "@/lib/order-progress";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -89,7 +90,7 @@ export async function getOrderFulfilmentStatus(orderId: string): Promise<OrderFu
   });
   if (!order) return null;
 
-  const [authorizedPickingLines, dispatchLines, invoiceLines] = await Promise.all([
+  const [authorizedPickingLines, dispatchLines, invoiced] = await Promise.all([
     prisma.pickingLine.findMany({
       where: { pickingSession: { orderId, status: "AUTHORIZED" }, foundQuantity: { not: null } },
       select: { orderLineId: true, foundQuantity: true },
@@ -98,22 +99,10 @@ export async function getOrderFulfilmentStatus(orderId: string): Promise<OrderFu
       where: { orderLine: { orderId }, dispatchRecord: { status: { not: "CANCELLED" } } },
       select: { orderLineId: true, dispatchedQuantity: true },
     }),
-    prisma.sapInvoiceLine.findMany({
-      where: { matchedOrderLine: { orderId }, sapInvoice: { isCancelledOrReversed: false } },
-      select: { matchedOrderLineId: true, quantityInvoiced: true },
-    }),
+    invoicedInOrderUnits(prisma, { matchedOrderLine: { orderId } }),
   ]);
 
-  const invoicedByLine = new Map<string, string[]>();
-  for (const line of invoiceLines) {
-    if (!line.matchedOrderLineId) continue;
-    const existing = invoicedByLine.get(line.matchedOrderLineId);
-    if (existing) {
-      existing.push(line.quantityInvoiced.toString());
-    } else {
-      invoicedByLine.set(line.matchedOrderLineId, [line.quantityInvoiced.toString()]);
-    }
-  }
+  const invoicedByLine = new Map([...invoiced].map(([id, quantity]) => [id, [quantity.toString()]]));
 
   const foundByLine = new Map<string, string[]>();
   for (const line of authorizedPickingLines) {

@@ -6,6 +6,7 @@
  * reversed supply nothing; superseded shortages are not counted twice. Credit notes are not deducted (labelled).
  */
 import "server-only";
+import { inOrderUnits } from "@/lib/invoice-differences/order-units";
 import { prisma } from "@/lib/prisma";
 import { aggregateShortfall, type ShortfallRow, type ShortfallTotals } from "./supply-shortfall-core";
 
@@ -48,7 +49,7 @@ export async function getSupplyShortfall({ dateFrom, dateTo }: { dateFrom: strin
       order: { select: { currency: true, comparedAt: true, customerId: true } },
       matchedSapInvoiceLines: {
         where: { sapInvoice: { isDemo: false, isCancelledOrReversed: false } },
-        select: { quantityInvoiced: true, unitOfMeasure: true, netAmount: true, lineTotal: true, sapInvoice: { select: { currencyCode: true } } },
+        select: { quantityInvoiced: true, unitOfMeasure: true, sapItemDescription: true, netAmount: true, lineTotal: true, sapInvoice: { select: { currencyCode: true } } },
       },
       unfulfilledDemands: {
         where: { isDemo: false, status: { not: "SUPERSEDED" } },
@@ -74,7 +75,8 @@ export async function getSupplyShortfall({ dateFrom, dateTo }: { dateFrom: strin
         unitPrice: price === null ? null : Number(price),
         invoiceLines: l.matchedSapInvoiceLines.map((m) => {
           const value = m.netAmount ?? m.lineTotal;
-          return { quantity: Number(m.quantityInvoiced), unit: m.unitOfMeasure, value: value === null ? null : Number(value), currency: m.sapInvoice.currencyCode };
+          const own = inOrderUnits({ quantity: m.quantityInvoiced, unit: m.unitOfMeasure, description: m.sapItemDescription }, l.requestedUnitCode);
+          return { quantity: Number(own.quantity), unit: own.unit, value: value === null ? null : Number(value), currency: m.sapInvoice.currencyCode };
         }),
         shortages: l.unfulfilledDemands.filter((d) => Number(d.confirmedLostQuantity) > 0).map((d) => ({ quantity: Number(d.confirmedLostQuantity), unitPrice: d.estimatedUnitPrice === null ? null : Number(d.estimatedUnitPrice) })),
       };

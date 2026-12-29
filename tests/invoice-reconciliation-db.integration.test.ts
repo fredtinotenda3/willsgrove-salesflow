@@ -409,9 +409,10 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 5: SAP invoice reconciliat
     // stays null; the line-level matches remain the authoritative record.
     expect(invoice.matchedOrderId).toBeNull();
 
-    const lines = await prisma.sapInvoiceLine.findMany({ where: { sapInvoiceId: invoice.id }, orderBy: { lineNumber: "asc" } });
-    expect(lines[0]?.matchedOrderId).toBe(orderA.orderId);
-    expect(lines[1]?.matchedOrderId).toBe(orderB.orderId);
+    // By item code: SAP counts lines from 0, so lines 0 and 1 share a line number and have no order between them.
+    const lines = await prisma.sapInvoiceLine.findMany({ where: { sapInvoiceId: invoice.id } });
+    expect(lines.find((l) => l.sapItemCode === itemE)?.matchedOrderId).toBe(orderA.orderId);
+    expect(lines.find((l) => l.sapItemCode === itemF)?.matchedOrderId).toBe(orderB.orderId);
   });
 
   it("scenarios 15/16: an ambiguous match is left for manual reconciliation, resolved by hand, reopened, and fully audited", async () => {

@@ -1,5 +1,8 @@
 import "server-only";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
+import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
+import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
+import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { recomputeInvoiceHeaderStatus, runAutoMatchForInvoice } from "@/lib/invoice-reconciliation/match-invoice";
 
 /**
@@ -204,10 +207,10 @@ export async function reopenInvoiceLineMatch(lineId: string, actorId: string, re
  */
 export async function rerunAutoMatchForInvoice(sapInvoiceId: string, actorId: string): Promise<ManualActionResult> {
   return prisma.$transaction(async (tx) => {
-    const invoice = await tx.sapInvoice.findUnique({ where: { id: sapInvoiceId }, select: { id: true } });
+    const invoice = await tx.sapInvoice.findUnique({ where: { id: sapInvoiceId }, select: { id: true, assignedOrder: { select: { reference: true } } } });
     if (!invoice) return { ok: false, status: 404, message: "Invoice not found." };
 
-    await runAutoMatchForInvoice(tx, sapInvoiceId, actorId);
+    await runAutoMatchForInvoice(tx, sapInvoiceId, actorId, invoice.assignedOrder?.reference);
     await recomputeInvoiceHeaderStatus(tx, sapInvoiceId);
 
     return { ok: true };
@@ -241,4 +244,45 @@ export async function setInvoiceReconciliationNote(sapInvoiceId: string, actorId
 
     return { ok: true };
   }, { timeout: TRANSACTION_TIMEOUT_MS, maxWait: TRANSACTION_MAX_WAIT_MS });
+}
+
+/**
+ * Milestone 77 -- moves a verified invoice to the order it really belongs to, or to none ("its PO is not in SalesFlow").
+ * Every line is matched again from nothing against the new order; the invoice's own figures are not touched. Refused
+ * once either order was compared with its invoice, or a delivery outcome, claim or credit note depends on the invoice.
+ */
+export async function setInvoiceOrder(sapInvoiceId: string, orderId: string | null, reasonRaw: string, actor: { id: string; role: string }): Promise<{ ok: true; matchedLines: number } | { ok: false; status: number; message: string }> {
+  const no = (status: number, message: string) => ({ ok: false as const, status, message });
+  if (!(await mayVerifyInvoices(actor))) return no(403, "Only managers, administrators or users allowed to verify invoices can change an invoice's order.");
+  const reason = reasonRaw.trim();
+  if (reason.length < 5) return no(400, "Say why, in a few words.");
+  return prisma.$transaction(async (tx) => {
+    const inv = await tx.sapInvoice.findUnique({
+      where: { id: sapInvoiceId },
+      select: { sapDocNum: true, source: true, currencyCode: true, isCancelledOrReversed: true, matchedCustomerId: true, assignedOrderId: true, deliveryRecord: { select: { id: true } }, _count: { select: { claims: true, creditNotes: true } }, lines: { select: { id: true, matchedOrderId: true, matchedOrderLineId: true, matchStatus: true, matchNote: true } } },
+    });
+    if (!inv) return no(404, "Invoice not found.");
+    if (inv.isCancelledOrReversed) return no(409, "This invoice is cancelled.");
+    if (inv.source === "SALESFLOW_RECORD") return no(409, "This was typed in SalesFlow for its order and cannot be moved.");
+    if (inv.deliveryRecord || inv._count.claims > 0 || inv._count.creditNotes > 0) return no(409, "A delivery outcome, claim or credit note is recorded against this invoice, so its order cannot change.");
+    const before = [...new Set([inv.assignedOrderId, ...inv.lines.map((l) => l.matchedOrderId)].filter((v): v is string => v !== null))];
+    if (inv.assignedOrderId === orderId && before.every((id) => id === orderId)) return no(409, orderId ? "The invoice is already on that order." : "The invoice is not on any order.");
+    // Lock both orders in one order of ids, as every other path takes one at a time.
+    for (const id of [...new Set([...before, ...(orderId ? [orderId] : [])])].sort()) await tx.$queryRaw`SELECT "id" FROM "CustomerOrder" WHERE "id" = ${id} FOR UPDATE`;
+    const compared = await tx.customerOrder.findFirst({ where: { id: { in: [...before, ...(orderId ? [orderId] : [])] }, comparedAt: { not: null } }, select: { reference: true } });
+    if (compared) return no(409, `${compared.reference} was already compared with its invoice. Reopen that comparison first.`);
+    const order = orderId ? await tx.customerOrder.findFirst({ where: { id: orderId, customerId: inv.matchedCustomerId ?? "" }, select: { id: true, reference: true, currency: true, status: true } }) : null;
+    if (orderId && !order) return no(400, "That order does not belong to this invoice's customer.");
+    if (order && !(COMPARABLE_STATUSES as readonly string[]).includes(order.status)) return no(400, "That order is a draft, not accepted yet, or cancelled.");
+    if (order && inv.currencyCode && order.currency !== inv.currencyCode) return no(400, `That order is in ${order.currency}; the invoice is in ${inv.currencyCode}.`);
+
+    await tx.sapInvoiceLine.updateMany({ where: { sapInvoiceId }, data: { matchStatus: "UNMATCHED", matchMethod: null, matchedOrderId: null, matchedOrderLineId: null, matchNote: null, matchedById: actor.id, matchedAt: new Date() } });
+    await tx.sapInvoice.update({ where: { id: sapInvoiceId }, data: { assignedOrderId: order?.id ?? null } });
+    const matchedLines = order ? (await runAutoMatchForInvoice(tx, sapInvoiceId, actor.id, order.reference)).matchedCount : 0;
+    await recomputeInvoiceHeaderStatus(tx, sapInvoiceId);
+    await tx.auditEvent.create({
+      data: { actorId: actor.id, action: "SAP_INVOICE_ORDER_CHANGED", entityType: "SapInvoice", entityId: sapInvoiceId, beforeData: { assignedOrderId: inv.assignedOrderId, lines: inv.lines }, afterData: { sapDocNum: inv.sapDocNum, assignedOrderId: order?.id ?? null, reason, matchedLines } },
+    });
+    return { ok: true as const, matchedLines };
+  }, TRANSACTION_OPTIONS);
 }

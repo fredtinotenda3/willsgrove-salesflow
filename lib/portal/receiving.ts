@@ -1,4 +1,5 @@
 import "server-only";
+import { inOrderUnits, orderUnitsPerInvoiced } from "@/lib/invoice-differences/order-units";
 import { Prisma } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
@@ -47,7 +48,7 @@ const ownOrder = (p: PortalPrincipal, orderId: string): Prisma.CustomerOrderWher
 const LIVE_INVOICE = { isCancelledOrReversed: false, source: { not: "SALESFLOW_RECORD" as const } } satisfies Prisma.SapInvoiceWhereInput;
 
 const INVOICE_LINE = {
-  id: true, sapInvoiceId: true, quantityInvoiced: true, unitOfMeasure: true, unitPrice: true, netAmount: true, lineTotal: true, sapItemDescription: true, matchedOrderLineId: true,
+  id: true, sapInvoiceId: true, quantityInvoiced: true, unitOfMeasure: true, unitPrice: true, netAmount: true, lineTotal: true, sapItemDescription: true, matchedOrderLineId: true, matchedOrderLine: { select: { requestedUnitCode: true } },
   sapInvoice: { select: { sapDocNum: true, invoiceDate: true, currencyCode: true } },
 } satisfies Prisma.SapInvoiceLineSelect;
 type InvoiceLineRow = Prisma.SapInvoiceLineGetPayload<{ select: typeof INVOICE_LINE }>;
@@ -138,13 +139,14 @@ export async function loadReceiving(p: PortalPrincipal, orderId: string): Promis
       orderId: o.id, reference: o.reference, customerName: p.customerName, customerPoReference: o.customerPoReference, currency: o.currency, invoiceDate: "", invoiceNumbers: [], compared: true, stage: "NO_TRIP", trip: null,
       lines: o.lines.map((l) => {
         const own = byOrderLine.get(l.id) ?? [];
+        const units = own.map((m) => inOrderUnits({ quantity: m.quantityInvoiced, unit: m.unitOfMeasure, description: m.sapItemDescription }, l.requestedUnitCode));
         return {
           ...{ product: names.get(l.id)!.name, unit: names.get(l.id)!.unit },
           ordered: l.requestedQuantity.toString(),
           orderPrice: (l.approvedUnitPrice ?? l.customerUnitPrice)?.toString() ?? null,
-          invoiced: own.reduce((s, m) => s.plus(m.quantityInvoiced), ZERO).toString(),
+          invoiced: units.reduce((s, m) => s.plus(m.quantity), ZERO).toString(),
           invoicedValue: own.reduce((s, m) => s.plus(m.netAmount ?? m.lineTotal ?? 0), ZERO).toString(),
-          invoiceUnits: own.map((m) => m.unitOfMeasure ?? ""),
+          invoiceUnits: units.map((m) => m.unit ?? ""),
           reason: null, // the reason staff recorded is internal
         };
       }),
@@ -174,14 +176,16 @@ export async function loadReceiving(p: PortalPrincipal, orderId: string): Promis
       departedAt: d.departedAt?.toISOString() ?? null,
       lines: d.lines.map((l) => {
         const inv = byOrderLine.get(l.orderLineId)?.[0] ?? null;
-        const price = inv ? chargedPrice(inv) : null;
-        return { key: l.id, name: names.get(l.orderLineId)?.name ?? "", unit: names.get(l.orderLineId)?.unit ?? "", quantity: l.dispatchedQuantity.toString(), max: l.dispatchedQuantity.toString(), invoiceNumber: inv?.sapInvoice.sapDocNum ?? null, price: shown(price), canClaimPrice: price !== null };
+        // Invoiced by the box, delivered per kg: the price is shown per kg, and disputed from the invoice line afterwards.
+        const per = inv ? orderUnitsPerInvoiced({ unit: inv.unitOfMeasure, description: inv.sapItemDescription }, names.get(l.orderLineId)?.unit ?? null) : ZERO;
+        const price = inv ? (chargedPrice(inv)?.dividedBy(per).toDecimalPlaces(4) ?? null) : null;
+        return { key: l.id, name: names.get(l.orderLineId)?.name ?? "", unit: names.get(l.orderLineId)?.unit ?? "", quantity: l.dispatchedQuantity.toString(), max: l.dispatchedQuantity.toString(), invoiceNumber: inv?.sapInvoice.sapDocNum ?? null, price: shown(price), canClaimPrice: price !== null && per.equals(1) };
       }),
     })),
     delivered: o.dispatchRecords.flatMap((d) => (d.deliveryRecord ? [{ at: d.deliveryRecord.recordedAt.toISOString(), confirmedAt: d.deliveryRecord.confirmedByCustomerAt?.toISOString() ?? null }] : [])),
     claimable: invoiceLines.flatMap((l) => {
       if (!l.matchedOrderLineId || !deliveredLines.has(l.matchedOrderLineId)) return [];
-      const left = Prisma.Decimal.max(l.quantityInvoiced.minus(rejected.get(l.matchedOrderLineId) ?? ZERO).minus(claimedLater.quantity.get(l.id) ?? ZERO), ZERO);
+      const left = Prisma.Decimal.max(l.quantityInvoiced.minus((rejected.get(l.matchedOrderLineId) ?? ZERO).dividedBy(orderUnitsPerInvoiced({ unit: l.unitOfMeasure, description: l.sapItemDescription }, names.get(l.matchedOrderLineId)?.unit ?? null))).minus(claimedLater.quantity.get(l.id) ?? ZERO), ZERO);
       const price = chargedPrice(l);
       const canClaimPrice = price !== null && !claimedLater.price.has(l.id) && left.greaterThan(0);
       if (left.isZero()) return [];
@@ -291,10 +295,11 @@ export async function confirmDelivery(p: PortalPrincipal, orderId: string, dispa
           }
           const priced = input.lines.filter((l) => l.expectedPrice);
           if (priced.length > 0) {
-            const first = await tx.sapInvoiceLine.findMany({ where: { matchedOrderLineId: { in: priced.map((l) => own.get(l.dispatchLineId)!.orderLineId) }, sapInvoice: LIVE_INVOICE }, orderBy: [{ sapInvoice: { invoiceDate: "asc" } }, { lineNumber: "asc" }], select: { id: true, matchedOrderLineId: true } });
+            const first = await tx.sapInvoiceLine.findMany({ where: { matchedOrderLineId: { in: priced.map((l) => own.get(l.dispatchLineId)!.orderLineId) }, sapInvoice: LIVE_INVOICE }, orderBy: [{ sapInvoice: { invoiceDate: "asc" } }, { lineNumber: "asc" }], select: { id: true, matchedOrderLineId: true, unitOfMeasure: true, sapItemDescription: true, matchedOrderLine: { select: { requestedUnitCode: true } } } });
             const items = priced.map((l) => {
               const inv = first.find((f) => f.matchedOrderLineId === own.get(l.dispatchLineId)!.orderLineId);
               if (!inv) throw new Refused(409, "A price can only be claimed on a line that is on an invoice.");
+              if (!orderUnitsPerInvoiced({ unit: inv.unitOfMeasure, description: inv.sapItemDescription }, inv.matchedOrderLine?.requestedUnitCode ?? null).equals(1)) throw new Refused(409, `${inv.sapItemDescription ?? "This line"} is invoiced by the box: confirm the delivery first, then claim its price from the invoice line.`);
               return { invoiceLineId: inv.id, expectedPrice: l.expectedPrice!, note: l.note ?? null };
             });
             await claimPricesTx(tx, p, dispatch.order, systemUserId, `delivery:${dispatchId}`, items);
@@ -387,7 +392,7 @@ async function loadInvoiceLinesTx(tx: PrismaTransactionClient, orderId: string, 
   const later = await laterClaims(tx, ids);
   return new Map(rows.map((row) => {
     const atDelivery = refused.filter((d) => d.dispatchLine.orderLineId === row.matchedOrderLineId).reduce((s, d) => s.plus(d.rejectedQuantity), ZERO);
-    return [row.id, { row, left: Prisma.Decimal.max(row.quantityInvoiced.minus(atDelivery).minus(later.quantity.get(row.id) ?? ZERO), ZERO), priceClaimed: later.price.has(row.id) }];
+    return [row.id, { row, left: Prisma.Decimal.max(row.quantityInvoiced.minus(atDelivery.dividedBy(orderUnitsPerInvoiced({ unit: row.unitOfMeasure, description: row.sapItemDescription }, row.matchedOrderLine?.requestedUnitCode ?? null))).minus(later.quantity.get(row.id) ?? ZERO), ZERO), priceClaimed: later.price.has(row.id) }];
   }));
 }
 

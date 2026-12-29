@@ -1,4 +1,5 @@
 import "server-only";
+import { inOrderUnits } from "@/lib/invoice-differences/order-units";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { loadContribution } from "@/lib/contribution/queries";
@@ -91,15 +92,16 @@ export async function getInsight(filters: InsightFilters, options: { includeCost
       trip: trip ? { id: trip.id, reference: trip.reference } : null,
       lines: o.lines.map((l) => {
         const reason = l.invoiceDifferences[0];
+        const own = l.matchedSapInvoiceLines.map((m) => inOrderUnits({ quantity: m.quantityInvoiced, unit: m.unitOfMeasure, description: m.sapItemDescription }, l.requestedUnitCode));
         const price = l.approvedUnitPrice ?? l.customerUnitPrice;
         return {
           product: l.product?.itemName ?? l.originalProductDescription,
           unit: l.requestedUnitCode ?? "",
           ordered: l.requestedQuantity.toString(),
           orderPrice: price?.toString() ?? null,
-          invoiced: l.matchedSapInvoiceLines.reduce((s, m) => s.plus(m.quantityInvoiced), new Prisma.Decimal(0)).toString(),
+          invoiced: own.reduce((s, m) => s.plus(m.quantity), new Prisma.Decimal(0)).toString(),
           invoicedValue: l.matchedSapInvoiceLines.reduce((s, m) => s.plus(money(m.netAmount ?? m.lineTotal)), new Prisma.Decimal(0)).toString(),
-          invoiceUnits: l.matchedSapInvoiceLines.map((m) => m.unitOfMeasure ?? ""),
+          invoiceUnits: own.map((m) => m.unit ?? ""),
           reason: reason ? [REASON_LABELS[reason.reason as DifferenceReason], reason.note].filter(Boolean).join(": ") : null,
         };
       }),

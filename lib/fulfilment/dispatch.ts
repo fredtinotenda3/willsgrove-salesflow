@@ -1,4 +1,5 @@
 import "server-only";
+import { invoicedInOrderUnits } from "@/lib/invoice-differences/invoiced-quantities";
 import { Prisma } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
@@ -42,11 +43,11 @@ export async function assertDispatchableTx(
   for (const requestedLine of lines) {
     const [picked, invoiced, dispatched] = await Promise.all([
       tx.pickingLine.aggregate({ where: { orderLineId: requestedLine.orderLineId, foundQuantity: { not: null }, pickingSession: { status: "AUTHORIZED" } }, _sum: { foundQuantity: true } }),
-      tx.sapInvoiceLine.aggregate({ where: { matchedOrderLineId: requestedLine.orderLineId, sapInvoice: { isCancelledOrReversed: false } }, _sum: { quantityInvoiced: true } }),
+      invoicedInOrderUnits(tx, { matchedOrderLineId: requestedLine.orderLineId }),
       tx.dispatchLine.aggregate({ where: { orderLineId: requestedLine.orderLineId, dispatchRecord: { status: { not: "CANCELLED" } } }, _sum: { dispatchedQuantity: true } }),
     ]);
     const pickedQty = picked._sum.foundQuantity ?? new Prisma.Decimal(0);
-    const invoicedQty = invoiced._sum.quantityInvoiced ?? new Prisma.Decimal(0);
+    const invoicedQty = invoiced.get(requestedLine.orderLineId) ?? new Prisma.Decimal(0);
     const covered =
       basis === "AWAITING_COMPARISON" ? new Prisma.Decimal(0) : basis === "COMPARED_INVOICE" ? invoicedQty : invoicedQty.lessThan(pickedQty) ? invoicedQty : pickedQty;
     const available = covered.minus(dispatched._sum.dispatchedQuantity ?? new Prisma.Decimal(0));

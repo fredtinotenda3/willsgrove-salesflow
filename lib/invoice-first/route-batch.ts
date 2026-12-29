@@ -7,7 +7,9 @@ import { explainShortLines, loadOrderComparison } from "@/lib/invoice-difference
 import { scaled } from "@/lib/invoice-differences/core";
 import { BLOCKING_LINE_STATUSES } from "./core";
 import { confirmComparison } from "./compare";
-import { misfits, openByItem, takeOff, type RouteFile } from "./route-batch-core";
+import { rerunAutoMatchForInvoice, setInvoiceOrder } from "@/lib/invoice-reconciliation/manual-actions";
+import { orderCatalogue } from "@/lib/matching/order-matcher";
+import { misfits, openByItem, previewOrder, takeOff, type OrderPreview, type PreviewInvoiceLine, type RouteFile } from "./route-batch-core";
 
 /**
  * Milestone 75 -- verifies a route's uploaded invoices, links each to its order and finishes the comparison, through
@@ -22,19 +24,25 @@ export type InvoicePlan = {
   customer: string;
   total: string | null;
   order: { id: string; reference: string } | null;
-  /** LINK: will be verified against the order. DONE: already verified. LEFT: nothing is done, see why. */
-  action: "LINK" | "DONE" | "LEFT";
+  /**
+   * LINK: will be verified against the order. MOVE: already verified; will be put on the order (or taken off one it does
+   * not belong to). DONE: already verified, nothing to change. LEFT: nothing is done, see why.
+   */
+  action: "LINK" | "MOVE" | "DONE" | "LEFT";
   why: string;
   documentId?: string;
+  sapInvoiceId?: string;
   reading?: InvoiceReading;
 };
-export type OrderPlan = { id: string; reference: string; customer: string; ordered: string; unpriced: number; invoices: string[]; shortLines: number; lines: number; shortValue: string; keepOpen: string | null };
+export type OrderPlan = { id: string; reference: string; customer: string; invoices: string[]; sapInvoiceIds: string[]; lines: number; preview: OrderPreview; keepOpen: string | null };
+
+const LINE = { id: true, sapItemCode: true, sapItemDescription: true, unitOfMeasure: true, quantityInvoiced: true, matchedOrderLineId: true, matchStatus: true } as const;
 
 export async function planRoute(file: RouteFile): Promise<{ invoices: InvoicePlan[]; orders: OrderPlan[] }> {
   const [docs, recorded, named] = await Promise.all([
     prisma.invoiceDocument.findMany({ where: { status: { in: ["UPLOADED", "READ", "READ_FAILED"] }, isDemo: false }, orderBy: { createdAt: "desc" }, select: { id: true, extraction: true } }),
-    prisma.sapInvoice.findMany({ where: { isCancelledOrReversed: false, isDemo: false, OR: file.invoices.map((i) => ({ sapDocNum: { endsWith: i.invoice } })) }, select: { sapDocNum: true, total: true, assignedOrder: { select: { id: true, reference: true, comparedAt: true } } } }),
-    prisma.customerOrder.findMany({ where: { reference: { in: [...file.invoices.flatMap((i) => (i.order ? [i.order] : [])), ...file.keepOpen.map((k) => k.order)] }, isDemo: false }, select: { id: true, reference: true } }),
+    prisma.sapInvoice.findMany({ where: { isCancelledOrReversed: false, isDemo: false, OR: file.invoices.map((i) => ({ sapDocNum: { endsWith: i.invoice } })) }, select: { id: true, sapDocNum: true, total: true, matchedCustomerId: true, assignedOrder: { select: { id: true, reference: true, comparedAt: true, customerPoReference: true } }, lines: { select: LINE } } }),
+    prisma.customerOrder.findMany({ where: { reference: { in: [...file.invoices.flatMap((i) => (i.order ? [i.order] : [])), ...file.keepOpen.map((k) => k.order)] }, isDemo: false }, select: { id: true, reference: true, customerId: true, customerPoReference: true, status: true, comparedAt: true, customer: { select: { name: true } } } }),
   ]);
   const docOf = new Map<string, (typeof docs)[number]>();
   for (const d of docs) {
@@ -52,14 +60,40 @@ export async function planRoute(file: RouteFile): Promise<{ invoices: InvoicePla
   };
 
   const invoices: InvoicePlan[] = [];
-  const invoicesOf = new Map<string, string[]>();
+  const onOrder = new Map<string, { numbers: string[]; ids: string[]; lines: PreviewInvoiceLine[] }>();
+  const putOn = (orderId: string, number: string, lines: PreviewInvoiceLine[], id?: string) => {
+    const e = onOrder.get(orderId) ?? { numbers: [], ids: [], lines: [] };
+    e.numbers.push(number);
+    if (id) e.ids.push(id);
+    e.lines.push(...lines);
+    onOrder.set(orderId, e);
+  };
   for (const want of file.invoices) {
     const base = { invoice: want.invoice, customer: want.customer };
     const left = (why: string, total: string | null = null) => invoices.push({ ...base, total, order: null, action: "LEFT", why });
     const done = recorded.find((r) => digits(r.sapDocNum) === want.invoice);
     if (done) {
-      if (done.assignedOrder && !done.assignedOrder.comparedAt) invoicesOf.set(done.assignedOrder.id, [...(invoicesOf.get(done.assignedOrder.id) ?? []), want.invoice]);
-      invoices.push({ ...base, total: done.total?.toFixed(2) ?? null, order: done.assignedOrder, action: "DONE", why: done.assignedOrder ? "already verified" : "already verified, with no order" });
+      const total = done.total?.toFixed(2) ?? null;
+      const at = done.assignedOrder;
+      if (want.unlink && at && !at.comparedAt) {
+        invoices.push({ ...base, total, order: null, action: "MOVE", why: `taken off ${at.reference}: ${want.unlink}`, sapInvoiceId: done.id });
+        continue;
+      }
+      const target = !at && want.order ? named.find((o) => o.reference === want.order) : undefined;
+      if (target) {
+        const lines = done.lines.map((l) => ({ itemCode: l.sapItemCode, description: l.sapItemDescription, quantity: l.quantityInvoiced.toString() }));
+        const wrong = target.customerId !== done.matchedCustomerId ? [describeOrder(target)] : target.comparedAt ? [`${target.reference} was already compared`] : misfits(lines, await openOf(target.id));
+        if (wrong.length === 0) {
+          open.set(target.id, takeOff(await openOf(target.id), lines));
+          putOn(target.id, want.invoice, done.lines.map((l) => ({ ...toPreview(want.invoice)(l), orderLineId: null })));
+          invoices.push({ ...base, total, order: { id: target.id, reference: target.reference }, action: "MOVE", why: "already verified with no order; every line on it was ordered here", sapInvoiceId: done.id });
+          continue;
+        }
+        invoices.push({ ...base, total, order: null, action: "DONE", why: `already verified, with no order; not put on ${want.order}: ${wrong.slice(0, 4).join("; ")}` });
+        continue;
+      }
+      if (at && !at.comparedAt) putOn(at.id, want.invoice, done.lines.filter((l) => l.matchStatus !== "CANNOT_LINK").map(toPreview(want.invoice)), done.id);
+      invoices.push({ ...base, total, order: at, action: "DONE", why: at ? (at.comparedAt ? "already compared" : "already verified") : "already verified, with no order" });
       continue;
     }
     const doc = docOf.get(want.invoice);
@@ -74,36 +108,30 @@ export async function planRoute(file: RouteFile): Promise<{ invoices: InvoicePla
     if (!orderId) {
       if (!want.order) { left(row.reading.reference ? `no order in SalesFlow has PO ${row.reading.reference}` : "no PO on the invoice and no order named for it", total); continue; }
       const target = named.find((o) => o.reference === want.order);
-      if (!target || !row.orders.some((o) => o.id === target.id)) { left(`order ${want.order} is not an open order of this customer`, total); continue; }
+      if (!target || !row.orders.some((o) => o.id === target.id)) { left(target ? describeOrder(target) : `order ${want.order} is not in SalesFlow`, total); continue; }
       const wrong = misfits(row.reading.lines, await openOf(target.id));
       if (wrong.length > 0) { left(`does not fit order ${want.order}: ${wrong.slice(0, 4).join("; ")}${wrong.length > 4 ? `; and ${wrong.length - 4} more` : ""}`, total); continue; }
       orderId = target.id;
       why = "every line and quantity on it was ordered";
     }
     open.set(orderId, takeOff(await openOf(orderId), row.reading.lines));
-    invoicesOf.set(orderId, [...(invoicesOf.get(orderId) ?? []), want.invoice]);
+    putOn(orderId, want.invoice, row.reading.lines.map((l, n) => ({ id: `${want.invoice}:${n}`, invoice: want.invoice, code: l.itemCode, description: l.description, unit: l.unit, quantity: l.quantity ?? "0", orderLineId: null })));
     const order = await prisma.customerOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, reference: true } });
     invoices.push({ ...base, total, order, action: "LINK", why, documentId: doc.id, reading: row.reading });
   }
 
   const orders: OrderPlan[] = [];
-  for (const o of await prisma.customerOrder.findMany({ where: { id: { in: [...invoicesOf.keys()] } }, orderBy: { createdAt: "asc" }, select: { id: true, reference: true, customer: { select: { name: true } }, lines: { select: { requestedQuantity: true, approvedUnitPrice: true, customerUnitPrice: true, product: { select: { sapItemCode: true } } } } } })) {
-    // Preview only: what is still open per item after these invoices, spread over the lines that ordered it.
-    const rest = new Map(await openOf(o.id));
-    let ordered = 0, short = 0, shortLines = 0, unpriced = 0;
-    for (const l of o.lines) {
-      const price = l.approvedUnitPrice ?? l.customerUnitPrice;
-      const code = (l.product?.sapItemCode ?? "").toUpperCase();
-      const missing = Math.min(Number(rest.get(code) ?? (code ? 0 : l.requestedQuantity)), Number(l.requestedQuantity));
-      if (code) rest.set(code, String(Number(rest.get(code) ?? 0) - missing));
-      if (missing > 0) shortLines += 1;
-      if (price === null) unpriced += 1;
-      else { ordered += Number(price) * Number(l.requestedQuantity); short += Number(price) * missing; }
-    }
-    orders.push({ id: o.id, reference: o.reference, customer: o.customer.name, ordered: ordered.toFixed(2), unpriced, invoices: invoicesOf.get(o.id)!, shortLines, lines: o.lines.length, shortValue: short.toFixed(2), keepOpen: file.keepOpen.find((k) => k.order === o.reference)?.why ?? null });
+  const index = await orderCatalogue();
+  for (const o of await prisma.customerOrder.findMany({ where: { id: { in: [...onOrder.keys()] } }, orderBy: { createdAt: "asc" }, select: { id: true, reference: true, customer: { select: { name: true } }, lines: { orderBy: { lineNumber: "asc" }, select: { id: true, originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, product: { select: { sapItemCode: true, itemName: true } } } } } })) {
+    const e = onOrder.get(o.id)!;
+    const lines = o.lines.map((l) => ({ id: l.id, code: l.product?.sapItemCode ?? null, productName: l.product?.itemName ?? null, wording: l.originalProductDescription, unit: l.requestedUnitCode, ordered: l.requestedQuantity.toString(), price: (l.approvedUnitPrice ?? l.customerUnitPrice)?.toString() ?? null }));
+    orders.push({ id: o.id, reference: o.reference, customer: o.customer.name, invoices: e.numbers, sapInvoiceIds: e.ids, lines: lines.length, preview: previewOrder(index, lines, e.lines), keepOpen: file.keepOpen.find((k) => k.order === o.reference)?.why ?? null });
   }
   return { invoices, orders };
 }
+
+const toPreview = (invoice: string) => (l: { id: string; sapItemCode: string | null; sapItemDescription: string | null; unitOfMeasure: string | null; quantityInvoiced: { toString(): string }; matchedOrderLineId: string | null }): PreviewInvoiceLine => ({ id: l.id, invoice, code: l.sapItemCode, description: l.sapItemDescription, unit: l.unitOfMeasure, quantity: l.quantityInvoiced.toString(), orderLineId: l.matchedOrderLineId });
+const describeOrder = (o: { reference: string; customerPoReference: string | null; status: string; customer: { name: string } }) => `${o.reference} is an order of ${o.customer.name.replace(/\s+/g, " ")} (PO ${o.customerPoReference ?? "none"}, ${o.status.toLowerCase().replace(/_/g, " ")}), not an open order of this invoice's customer`;
 
 export type StepResult = { what: string; ok: boolean; message: string };
 
@@ -113,6 +141,13 @@ export async function applyRoute(plan: Awaited<ReturnType<typeof planRoute>>, ac
   // An order is compared only if every invoice meant for it went in: otherwise its lost sales would be overstated.
   const failed = new Set<string>();
   for (const i of plan.invoices) {
+    if (i.action === "MOVE") {
+      const r = await setInvoiceOrder(i.sapInvoiceId!, i.order?.id ?? null, i.why, actor).catch((error: unknown) => ({ ok: false as const, status: 500, message: error instanceof Error ? error.message.trim().split("\n").at(-1)! : String(error) }));
+      add(`invoice ${i.invoice}`, r.ok, r.ok ? (i.order ? `put on ${i.order.reference}, ${r.matchedLines} line(s) matched` : i.why) : r.message);
+      // An invoice still on the wrong order would hide what that order is short of.
+      if (!r.ok) for (const o of plan.orders) if (i.order ? o.id === i.order.id : i.why.includes(o.reference)) failed.add(o.id);
+      continue;
+    }
     if (i.action !== "LINK") continue;
     try {
       const r = await verifyInvoiceDocument(i.documentId!, { reading: i.reading, orderId: i.order!.id, acknowledgeMismatches: false, note: null }, actor);
@@ -126,8 +161,12 @@ export async function applyRoute(plan: Awaited<ReturnType<typeof planRoute>>, ac
   for (const o of plan.orders) {
     const what = `order ${o.reference}`;
     if (failed.has(o.id)) { add(what, false, "not compared: one of its invoices was not verified"); continue; }
-    if (o.keepOpen) { add(what, true, `left open on To compare: ${o.keepOpen}`); continue; }
     try {
+      for (const id of o.sapInvoiceIds) {
+        const again = await rerunAutoMatchForInvoice(id, actor.id);
+        if (!again.ok) throw new Error(again.message);
+      }
+      if (o.keepOpen) { add(what, true, `left open on To compare: ${o.keepOpen}`); continue; }
       const c = await loadOrderComparison(o.id);
       if (!c || c.comparedAt) { add(what, true, "already compared"); continue; }
       const hard = c.lines.filter((l) => BLOCKING_LINE_STATUSES.has(l.status) && !(l.status === "UNEXPLAINED" && scaled(l.invoiceGap) > BigInt(0)));

@@ -46,6 +46,35 @@ const SHORTAGE_STATUS: Record<string, string> = {
 const q = (v: string | null) => (v === null ? "—" : Number(v).toLocaleString("en-GB", { maximumFractionDigits: 4 }));
 const money = (v: string | null, c: string | null) => (v === null ? "—" : `${c ?? ""} ${Number(v).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim());
 
+/** M77: an invoiced item the customer did not order (a substitute or an extra) is settled where it is seen. */
+function NotOrdered({ lineId }: { lineId: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function settle() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/invoice-reconciliation/lines/${lineId}/cannot-link`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: "Not ordered: a substitute or an added product on the invoice." }) });
+      const d = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string };
+      if (!res.ok || !d.success) return setError(d.message ?? "Could not record this.");
+      router.refresh();
+    } catch {
+      setError("Could not reach the server.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button type="button" onClick={settle} disabled={busy} className="ml-2 rounded border border-[#D9E2D3] px-1.5 py-0.5 text-[11px] font-semibold text-[#173D2E] hover:bg-[#EEF3EF] disabled:opacity-50">
+        {busy ? "Saving" : "Not ordered, keep it"}
+      </button>
+      {error ? <span role="alert" className="ml-1 text-[11px] text-red-800">{error}</span> : null}
+    </>
+  );
+}
+
 function ReasonForm({ line, onDone }: { line: OrderLineComparison; onDone: () => void }) {
   const router = useRouter();
   const [reason, setReason] = useState<DifferenceReason | "">(line.latest?.reason ?? "");
@@ -187,10 +216,11 @@ export function InvoiceComparisonPanel({ comparison, canExplain }: { comparison:
                   {e.sapDocNum}
                 </Link>{" "}
                 line {e.lineNumber}: {e.sapItemCode ?? "no code"} {e.description} · {q(e.quantity)} {e.unit} ({e.why === "not matched" ? "not matched to an order line" : "matched to another order"})
+                {canExplain && !c.comparedAt && e.why === "not matched" ? <NotOrdered lineId={e.invoiceLineId} /> : null}
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-[11px] text-[#5E6B63]">Match these on the invoice page, or confirm there that they belong to no order line (a substitute or an added product).</p>
+          <p className="mt-1 text-[11px] text-[#5E6B63]">An invoice with many of these is usually on the wrong order: open it and change its order. A single one that the customer did not order is settled with the button; one that answers an order line is matched on the invoice page.</p>
         </div>
       ) : null}
 

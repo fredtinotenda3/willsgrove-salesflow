@@ -1,4 +1,5 @@
 import "server-only";
+import { inOrderUnits, orderUnitsPerInvoiced } from "@/lib/invoice-differences/order-units";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveProductCosts, costForLine } from "@/lib/order-cost-resolution";
@@ -260,9 +261,9 @@ export async function getInvoicedRevenueReport(opts: ReportOptions): Promise<Inv
   for (const { inv, line, net, currency } of netLines) {
     const ol = line.matchedOrderLine;
     const cmp = comparePrice({
-      invoicedQuantity: line.quantityInvoiced,
+      invoicedQuantity: own(line).quantity,
       invoicedNet: net,
-      invoiceUnit: line.unitOfMeasure,
+      invoiceUnit: own(line).unit,
       invoiceCurrency: inv.currencyCode,
       orderLine: ol ? { unit: ol.requestedUnitCode, currency: ol.order.currency, unitPrice: ol.approvedUnitPrice ?? ol.customerUnitPrice } : null,
     });
@@ -340,9 +341,9 @@ function exportLines(
   return netLines.map(({ inv, line, net, currency }) => {
     const ol = line.matchedOrderLine;
     const cmp = comparePrice({
-      invoicedQuantity: line.quantityInvoiced,
+      invoicedQuantity: own(line).quantity,
       invoicedNet: net,
-      invoiceUnit: line.unitOfMeasure,
+      invoiceUnit: own(line).unit,
       invoiceCurrency: inv.currencyCode,
       orderLine: ol ? { unit: ol.requestedUnitCode, currency: ol.order.currency, unitPrice: ol.approvedUnitPrice ?? ol.customerUnitPrice } : null,
     });
@@ -399,8 +400,12 @@ async function attachPriceListPrices(rows: VarianceRow[], netLines: { line: { id
   }
 }
 
+/** An invoice line in its order line's unit (M77). */
+const own = (l: { quantityInvoiced: Prisma.Decimal; unitOfMeasure: string | null; sapItemDescription: string | null; matchedOrderLine: { requestedUnitCode: string } | null }) =>
+  inOrderUnits({ quantity: l.quantityInvoiced, unit: l.unitOfMeasure, description: l.sapItemDescription }, l.matchedOrderLine?.requestedUnitCode ?? null);
+
 async function computeProfit(
-  netLines: { inv: { invoiceDate: Date | null; currencyCode: string | null }; line: { id: string; quantityInvoiced: Prisma.Decimal; unitOfMeasure: string | null; sapItemCode: string | null; matchedOrderLine: { requestedUnitCode: string; unitCost: Prisma.Decimal | null; productId: string | null; order: { currency: string } } | null }; net: Prisma.Decimal; currency: string }[],
+  netLines: { inv: { invoiceDate: Date | null; currencyCode: string | null }; line: { id: string; quantityInvoiced: Prisma.Decimal; unitOfMeasure: string | null; sapItemCode: string | null; sapItemDescription: string | null; matchedOrderLine: { requestedUnitCode: string; unitCost: Prisma.Decimal | null; productId: string | null; order: { currency: string } } | null }; net: Prisma.Decimal; currency: string }[],
   invoicesWithoutLineValues: Map<string, number>
 ): Promise<{ profit: CurrencyProfit[]; costByLine: Map<string, string> }> {
   // Product ids for lines without a cost frozen on their order line: by the order line's product, else by SAP code.
@@ -412,8 +417,10 @@ async function computeProfit(
     const ol = l.line.matchedOrderLine;
     if (!ol || ol.unitCost === null) return null;
     if (norm(ol.order.currency) !== l.currency) return null;
-    if (norm(l.line.unitOfMeasure) !== "" && norm(l.line.unitOfMeasure) !== norm(ol.requestedUnitCode)) return null;
-    return ol.unitCost;
+    // M77: an 18 kg box costs 18 times the order line's cost per kg.
+    const mine = own(l.line);
+    if (norm(mine.unit) !== "" && norm(mine.unit) !== norm(ol.requestedUnitCode)) return null;
+    return ol.unitCost.times(orderUnitsPerInvoiced({ unit: l.line.unitOfMeasure, description: l.line.sapItemDescription }, ol.requestedUnitCode));
   };
   const needs: Need[] = [];
   for (const l of netLines) {
@@ -534,7 +541,7 @@ async function invoicedUnitPrices(orderLineIds: string[]): Promise<Map<string, s
   const invoices = await prisma.sapInvoice.findMany({
     where: { isCancelledOrReversed: false, lines: { some: { matchedOrderLineId: { in: orderLineIds } } } },
     orderBy: [{ invoiceDate: "asc" }, { createdAt: "asc" }],
-    select: { source: true, subtotal: true, taxTotal: true, total: true, lines: { select: { matchedOrderLineId: true, quantityInvoiced: true, lineTotal: true, netAmount: true } } },
+    select: { source: true, subtotal: true, taxTotal: true, total: true, lines: { select: { matchedOrderLineId: true, matchedOrderLine: { select: { requestedUnitCode: true } }, sapItemDescription: true, unitOfMeasure: true, quantityInvoiced: true, lineTotal: true, netAmount: true } } },
   });
   const wanted = new Set(orderLineIds);
   for (const inv of invoices) {
@@ -542,7 +549,7 @@ async function invoicedUnitPrices(orderLineIds: string[]): Promise<Map<string, s
     if (b.basis !== "ACTUAL" || !b.lineNetKnown) continue;
     for (const l of inv.lines) {
       if (!l.matchedOrderLineId || !wanted.has(l.matchedOrderLineId) || D(l.quantityInvoiced).lessThanOrEqualTo(0)) continue;
-      out.set(l.matchedOrderLineId, D((l.netAmount ?? l.lineTotal)!).dividedBy(D(l.quantityInvoiced)).toFixed(4));
+      out.set(l.matchedOrderLineId, D((l.netAmount ?? l.lineTotal)!).dividedBy(own(l).quantity).toFixed(4));
     }
   }
   return out;

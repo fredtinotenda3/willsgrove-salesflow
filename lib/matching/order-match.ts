@@ -430,6 +430,19 @@ export function sameItem(index: OrderIndex, a: string, b: string): boolean {
   return a === b || (x !== undefined && y !== undefined && x.family === y.family);
 }
 
+/**
+ * Milestone 77: is this SAP item what the order asked for? True only when nothing but a detail differs (LOCAL, net
+ * against packet). With `boxOfLoose`, a box of known weight answers for the same item ordered per kg.
+ */
+export function fitsProduct(index: OrderIndex, wording: string, orderUnit: string | null, product: { name: string; unit: string | null }, boxOfLoose = false): boolean {
+  const w = readOrder(index, { text: wording, unit: orderUnit });
+  if (w.core.length === 0) return false;
+  const e = indexForOrders([{ id: "x", code: "x", category: null, ...product }]).entries[0]!;
+  if (boxOfLoose && w.a.perKg && !w.a.size) w.a = { ...w.a, perKg: false, form: "BOX", size: e.a.size };
+  const c = against(w, e);
+  return c.missing.length === 0 && c.extra.length === 0 && c.clash.length === 0 && c.open.length === 0;
+}
+
 /** Products that fit the words, one of which will be chosen: the ones worth reading a price for. */
 export function fittingIds(index: OrderIndex, wording: OrderWording): string[] {
   const w = readOrder(index, wording);

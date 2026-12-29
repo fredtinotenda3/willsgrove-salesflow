@@ -1,4 +1,5 @@
 import "server-only";
+import { invoicedInOrderUnits } from "@/lib/invoice-differences/invoiced-quantities";
 import { Prisma } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
@@ -33,9 +34,9 @@ const MAX_CANDIDATES = 300;
 /** Dispatchable quantity per order line, inside or outside a transaction. */
 export async function dispatchableLines(db: PrismaTransactionClient, orderLineIds: string[]): Promise<Map<string, Prisma.Decimal>> {
   if (orderLineIds.length === 0) return new Map();
-  const [picked, invoiced, dispatched, owners] = await Promise.all([
+  const [picked, invoicedBy, dispatched, owners] = await Promise.all([
     db.pickingLine.groupBy({ by: ["orderLineId"], where: { orderLineId: { in: orderLineIds }, foundQuantity: { not: null }, pickingSession: { status: "AUTHORIZED" } }, _sum: { foundQuantity: true } }),
-    db.sapInvoiceLine.groupBy({ by: ["matchedOrderLineId"], where: { matchedOrderLineId: { in: orderLineIds }, sapInvoice: { isCancelledOrReversed: false } }, _sum: { quantityInvoiced: true } }),
+    invoicedInOrderUnits(db, { matchedOrderLineId: { in: orderLineIds } }),
     db.dispatchLine.groupBy({ by: ["orderLineId"], where: { orderLineId: { in: orderLineIds }, dispatchRecord: { status: { not: "CANCELLED" } } }, _sum: { dispatchedQuantity: true } }),
     db.orderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, order: { select: { sentToInvoicingAt: true, comparedAt: true } } } }),
   ]);
@@ -43,7 +44,6 @@ export async function dispatchableLines(db: PrismaTransactionClient, orderLineId
   // invoice-first order is compared, nothing before that.
   const basisBy = new Map(owners.map((l) => [l.id, dispatchBasis(l.order)]));
   const pickedBy = new Map(picked.map((r) => [r.orderLineId, r._sum.foundQuantity ?? D(0)]));
-  const invoicedBy = new Map(invoiced.filter((r) => r.matchedOrderLineId !== null).map((r) => [r.matchedOrderLineId as string, r._sum.quantityInvoiced ?? D(0)]));
   const dispatchedBy = new Map(dispatched.map((r) => [r.orderLineId, r._sum.dispatchedQuantity ?? D(0)]));
   const out = new Map<string, Prisma.Decimal>();
   for (const id of orderLineIds) {

@@ -110,7 +110,7 @@ describe.skipIf(!RUN)("M75 route invoices", () => {
     expect(plan.invoices.map((i) => [i.action, i.order?.reference ?? null])).toEqual([["LINK", refs[0]], ["LINK", refs[1]], ["LEFT", null], ["LINK", refs[2]], ["LEFT", null], ["LEFT", null]]);
     expect(plan.invoices[2]!.why).toContain("invoiced 7, still open 6");
     expect(plan.invoices[5]!.why).toContain("not uploaded");
-    expect(plan.orders.find((o) => o.id === orderIds[0])).toMatchObject({ ordered: "40.00", shortLines: 1, shortValue: "20.00" });
+    expect(plan.orders.find((o) => o.id === orderIds[0])).toMatchObject({ preview: { ordered: "40.00", shortLines: 1, short: "20.00" } });
     expect(await prisma.sapInvoice.count({ where: { customerSapCode: `${TAG}-C` } })).toBe(0); // a preview writes nothing
 
     const results = await applyRoute(plan, actor(), "Not on the invoice.", () => {});
