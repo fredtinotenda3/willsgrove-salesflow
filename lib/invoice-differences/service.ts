@@ -45,6 +45,8 @@ export type OrderComparison = {
   hasInvoice: boolean;
   lines: OrderLineComparison[];
   extras: ExtraInvoiceLine[];
+  /** M84: invoiced but not ordered, settled as such (a substitute or an added product). */
+  notOrdered: (Omit<ExtraInvoiceLine, "why"> & { note: string | null })[];
   invoices: OrderInvoiceSummary[];
   needsAttention: number;
 };
@@ -106,7 +108,7 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
         deliveryRecord: { select: { id: true } },
         creditNotes: { select: { amount: true } },
         _count: { select: { claims: true } },
-        lines: { orderBy: { lineNumber: "asc" }, select: { id: true, lineNumber: true, sapItemCode: true, sapItemDescription: true, quantityInvoiced: true, unitOfMeasure: true, matchedOrderLineId: true, matchedOrderId: true, matchStatus: true, netAmount: true, lineTotal: true } },
+        lines: { orderBy: { lineNumber: "asc" }, select: { id: true, lineNumber: true, sapItemCode: true, sapItemDescription: true, quantityInvoiced: true, unitOfMeasure: true, matchedOrderLineId: true, matchedOrderId: true, matchStatus: true, matchNote: true, netAmount: true, lineTotal: true } },
       },
     }),
     db.orderLineInvoiceDifference.findMany({
@@ -122,6 +124,7 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
 
   const invoicedBy = new Map<string, { qty: Prisma.Decimal; units: Set<string> }>();
   const extras: ExtraInvoiceLine[] = [];
+  const notOrdered: OrderComparison["notOrdered"] = [];
   const lineIdSet = new Set(lineIds);
   const unitByLine = new Map(order.lines.map((l) => [l.id, l.requestedUnitCode]));
   for (const inv of invoices) {
@@ -146,6 +149,8 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
           unit: l.unitOfMeasure,
           why: l.matchedOrderId ? "matched to another order" : "not matched",
         });
+      } else if (inv.assignedOrderId === orderId) {
+        notOrdered.push({ invoiceId: inv.id, invoiceLineId: l.id, sapDocNum: inv.sapDocNum, lineNumber: l.lineNumber, sapItemCode: l.sapItemCode, description: l.sapItemDescription, quantity: l.quantityInvoiced.toString(), unit: l.unitOfMeasure, note: l.matchNote });
       }
     }
   }
@@ -221,6 +226,7 @@ export async function loadOrderComparison(orderId: string, db: PrismaTransaction
     hasInvoice,
     lines,
     extras: extrasHere,
+    notOrdered,
     invoices: summaries,
     needsAttention: lines.filter((l) => NEEDS_ATTENTION.has(l.status)).length + extrasHere.length,
   };

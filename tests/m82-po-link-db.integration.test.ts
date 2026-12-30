@@ -40,6 +40,9 @@ describe.skipIf(!RUN)("M82 PO number links", () => {
     await prisma.sapInvoiceLine.deleteMany({ where: { sapInvoiceId: { in: inv } } });
     await prisma.sapInvoice.deleteMany({ where: { id: { in: inv } } });
     await prisma.sapInvoiceImportBatch.deleteMany({ where: { id: ids.batch } });
+    await prisma.lostSaleRecord.deleteMany({ where: { unfulfilledDemand: { orderId: { in: orders } } } });
+    await prisma.unfulfilledDemand.deleteMany({ where: { orderId: { in: orders } } });
+    await prisma.orderLineInvoiceDifference.deleteMany({ where: { orderId: { in: orders } } });
     await prisma.orderStatusHistory.deleteMany({ where: { orderId: { in: orders } } });
     await prisma.orderLine.deleteMany({ where: { orderId: { in: orders } } });
     await prisma.customerOrder.deleteMany({ where: { id: { in: orders } } });

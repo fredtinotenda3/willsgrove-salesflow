@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { poDigits, poKey, samePo } from "@/lib/invoice-documents/reference";
+import { matchesPo, poDigits, poKey, samePo } from "@/lib/invoice-documents/reference";
 
 describe("M82 the PO number ties an order to its SAP invoice", () => {
   it("reads the references printed on real invoices", () => {
@@ -16,6 +16,14 @@ describe("M82 the PO number ties an order to its SAP invoice", () => {
     expect(samePo("10768", "107687")).toBe(false);
     expect(samePo("PO 107687", "107687")).toBe(true);
     expect(samePo("107687-2", "107687")).toBe(false);
+  });
+  it("M84: words after the number do not hide it, another number does", () => {
+    expect(matchesPo("115819 ADDITION", "115819")).toBe(true);
+    expect(matchesPo("PO 115819 (extra)", "order no 115819")).toBe(true);
+    expect(matchesPo("107687-2", "107687")).toBe(false);
+    expect(matchesPo("115819 ADDITION", "115797")).toBe(false);
+    expect(matchesPo("ALLOCATION", "ALLOCATION")).toBe(false);
+    expect(samePo("115819 ADDITION", "115819")).toBe(false); // an addition is its own order, not a duplicate
   });
   it("searches by the longest run of digits", () => {
     expect(poDigits("AB12-204918")).toBe("204918");

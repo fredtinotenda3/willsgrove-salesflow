@@ -56,7 +56,7 @@ export default async function CompareOrderPage({ params }: RouteParams) {
         <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-8">
           <PageHeader
             title={`${order.customer.name}${order.customerPoReference ? ` · PO ${order.customerPoReference}` : ""}`}
-            purpose="Check each line against the SAP invoice. Where the invoice differs from the order, record why. A difference is never assumed to be a stock shortage: only lines you mark 'not available when invoicing' become lost sales."
+            purpose="When the PO number on the order and the invoice is the same, the comparison is made by itself and what is not on the invoice becomes lost sales. Otherwise, record why each line differs: only lines marked 'not available when invoicing' become lost sales."
           />
           <p className="flex flex-wrap gap-3 text-xs">
             <Link href={`/orders/${order.id}`} className="font-semibold text-[#173D2E] hover:underline">Open the order</Link>

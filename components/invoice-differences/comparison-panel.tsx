@@ -224,6 +224,20 @@ export function InvoiceComparisonPanel({ comparison, canExplain }: { comparison:
         </div>
       ) : null}
 
+      {c.notOrdered.length > 0 ? (
+        <div className="border-t border-[#E8EBE6] px-5 py-3">
+          <p className="text-xs font-semibold text-[#17251E]">Invoiced but not ordered ({c.notOrdered.length})</p>
+          <ul className="mt-1 space-y-0.5 text-xs text-[#17251E]">
+            {c.notOrdered.map((e) => (
+              <li key={e.invoiceLineId}>
+                <Link href={`/invoice-reconciliation/${e.invoiceId}`} className="font-mono hover:underline">{e.sapDocNum}</Link> {e.sapItemCode ?? "no code"} {e.description} · {q(e.quantity)} {e.unit}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-[#5E6B63]">A substitute or an added product. If one of these stood in for a short line above, that line is still counted as not supplied.</p>
+        </div>
+      ) : null}
+
       {c.invoices.length > 0 ? (
         <div className="border-t border-[#E8EBE6] px-5 py-3">
           <p className="text-xs font-semibold text-[#17251E]">SAP invoices for this order</p>

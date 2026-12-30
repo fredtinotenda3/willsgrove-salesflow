@@ -36,6 +36,8 @@ export function BatchVerify({ rows }: { rows: BatchRow[] }) {
     setResult(null);
     const failed: string[] = [];
     let ok = 0;
+    const compared = new Set<string>();
+    const open: string[] = [];
     for (const r of chosen) {
       const orderId = orderFor[r.id] === "none" ? null : orderFor[r.id]!;
       try {
@@ -44,15 +46,19 @@ export function BatchVerify({ rows }: { rows: BatchRow[] }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reading: r.reading, orderId, acknowledgeMismatches: false, note: null }),
         });
-        const d = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string };
-        if (res.ok && d.success) ok += 1;
+        const d = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; comparison?: { state: string; reference: string; why?: string } | null };
+        if (res.ok && d.success) {
+          ok += 1;
+          if (d.comparison?.state === "COMPARED") compared.add(d.comparison.reference);
+          if (d.comparison?.state === "OPEN") open.push(`${d.comparison.reference} is still to compare: ${d.comparison.why}`);
+        }
         else failed.push(`${r.reading.invoiceNumber}: ${d.message ?? "not saved"}`);
       } catch {
         failed.push(`${r.reading.invoiceNumber}: could not reach the server`);
       }
     }
     setBusy(false);
-    setResult(`${ok} invoice${ok === 1 ? "" : "s"} verified.${failed.length > 0 ? ` ${failed.join(" · ")}` : ""}`);
+    setResult(`${ok} invoice${ok === 1 ? "" : "s"} verified, ${compared.size} order${compared.size === 1 ? "" : "s"} compared.${open.length > 0 ? ` ${open.join(" · ")}` : ""}${failed.length > 0 ? ` ${failed.join(" · ")}` : ""}`);
     router.refresh();
   }
 
@@ -63,7 +69,7 @@ export function BatchVerify({ rows }: { rows: BatchRow[] }) {
     <section aria-labelledby="batch" className="space-y-3 rounded-xl border border-[#E8EBE6] bg-white p-4">
       <h3 id="batch" className="text-sm font-bold text-[#17251E]">Verify together ({rows.length})</h3>
       <p className="text-xs text-[#5E6B63]">
-        Check the number, customer and total against your paper. The order is chosen by the PO number: Reference (or Vendor Inv#) on the invoice is the customer&apos;s PO on the order. For the others, choose the order; several invoices can go on the same order.
+        Check the number, customer and total against your paper. The order is chosen by the PO number: Reference (or Vendor Inv#) on the invoice is the customer&apos;s PO on the order. For the others, choose the order; several invoices can go on the same order. When the PO is the same, the order is compared at once and what is not on the invoice becomes lost sales.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] border-collapse text-xs tabular-nums">

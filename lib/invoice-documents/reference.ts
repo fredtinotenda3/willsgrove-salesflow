@@ -24,3 +24,15 @@ export const samePo = (a: string | null | undefined, b: string | null | undefine
 
 /** The longest run of digits in a key, to narrow a database search before comparing keys exactly. */
 export const poDigits = (key: string): string => (key.match(/\d+/g) ?? [""]).reduce((a, b) => (b.length > a.length ? b : a));
+
+/**
+ * M84: "115819 ADDITION" on the order, "115819" on the invoice. The number alone, when the text holds exactly one number
+ * of four digits or more and otherwise only words; null for "107687-2", which is another number.
+ */
+export function poNumber(v: string | null | undefined): string | null {
+  const runs = (v ?? "").match(/\d+/g) ?? [];
+  return runs.length === 1 && runs[0]!.length >= 4 ? runs[0]! : null;
+}
+
+/** The PO of an order and the reference of an invoice name the same purchase order. Not for finding duplicate orders: an addition is its own order. */
+export const matchesPo = (a: string | null | undefined, b: string | null | undefined): boolean => samePo(a, b) || (poNumber(a) !== null && poNumber(a) === poNumber(b));

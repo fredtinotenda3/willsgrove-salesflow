@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
-import { poDigits, poKey, samePo } from "@/lib/invoice-documents/reference";
+import { matchesPo, poDigits, poKey, samePo } from "@/lib/invoice-documents/reference";
 
 /**
  * Milestone 82 -- the PO number ties an order to its SAP invoice. One rule for "the same PO" (lib/invoice-documents/
@@ -26,7 +26,10 @@ export async function findOrderByPo(db: Db, customerId: string, printed: string 
   const digits = poDigits(po);
   const select = { id: true, reference: true, customerPoReference: true, status: true, comparedAt: true, customer: { select: { name: true, sapCustomerCode: true } } } as const;
   const live = { isDemo: false, status: { notIn: ["DRAFT", "CANCELLED", "REJECTED"] as ("DRAFT" | "CANCELLED" | "REJECTED")[] }, customerPoReference: { contains: digits } };
-  const mine = (await db.customerOrder.findMany({ where: { ...live, customerId }, orderBy: { createdAt: "desc" }, select })).filter((o) => samePo(o.customerPoReference, po));
+  const near = (await db.customerOrder.findMany({ where: { ...live, customerId }, orderBy: { createdAt: "desc" }, select })).filter((o) => matchesPo(o.customerPoReference, printed));
+  // The very same PO first; "115819 ADDITION" answers for 115819 only when no order has 115819 itself.
+  const exact = near.filter((o) => samePo(o.customerPoReference, po));
+  const mine = exact.length > 0 ? exact : near;
   const open = mine.filter((o) => o.comparedAt === null && (COMPARABLE_STATUSES as readonly string[]).includes(o.status));
   if (open.length === 1) return { kind: "one", po, order: open[0]! };
   if (open.length > 1) return { kind: "many", po, orders: open };

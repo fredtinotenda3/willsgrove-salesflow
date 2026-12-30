@@ -1,8 +1,9 @@
 import "server-only";
+import { compareByPo, ordersToCompareByPo } from "@/lib/invoice-first/compare-by-po";
 import { prisma } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
 import { findOrderByPo, poNotice } from "@/lib/invoice-documents/po-search";
-import { poDigits, poKey, samePo } from "@/lib/invoice-documents/reference";
+import { matchesPo, poDigits, poKey } from "@/lib/invoice-documents/reference";
 import { moveInvoiceToOrder } from "@/lib/invoice-reconciliation/manual-actions";
 
 /** Milestone 82 -- links verified invoices to orders by PO number, whichever of the two arrived first. */
@@ -23,7 +24,7 @@ export async function linkWaitingInvoices(actorId: string, orderId?: string): Pr
     select: { id: true, sapDocNum: true, sapOrderReference: true, matchedCustomerId: true, customerName: true },
   });
   for (const inv of invoices) {
-    if (only && !samePo(inv.sapOrderReference, key)) continue;
+    if (only && !matchesPo(inv.sapOrderReference, only.customerPoReference)) continue;
     const found = await findOrderByPo(prisma, inv.matchedCustomerId!, inv.sapOrderReference);
     const leave = (why: string) => void out.left.push({ id: inv.id, invoice: inv.sapDocNum, customer: inv.customerName ?? "", why });
     if (found.kind !== "one") { leave(poNotice(found)!); continue; }
@@ -42,10 +43,33 @@ export async function linkWaitingInvoices(actorId: string, orderId?: string): Pr
   return out;
 }
 
+export type PoRun = PoLinkResult & { compared: { order: string; lostSaleLines: number; corrected: number; notOrdered: number }[]; open: { orderId: string; order: string; why: string }[]; more: boolean };
+
+/** "Link and compare by PO number": every waiting invoice, then every order that holds an invoice with its own PO. */
+export async function linkAndCompare(actorId: string, budgetMs = 40_000): Promise<PoRun> {
+  const start = Date.now();
+  const run: PoRun = { ...(await linkWaitingInvoices(actorId)), compared: [], open: [], more: false };
+  for (const orderId of await ordersToCompareByPo()) {
+    if (Date.now() - start > budgetMs) { run.more = true; break; }
+    try {
+      const r = await compareByPo(orderId, { id: actorId });
+      if (r.state === "COMPARED") run.compared.push({ order: r.reference, lostSaleLines: r.lostSaleLines, corrected: r.corrected, notOrdered: r.notOrdered });
+      else if (r.state === "OPEN") run.open.push({ orderId, order: r.reference, why: r.why });
+    } catch (error) {
+      console.error("[po-compare] failed", error instanceof Error ? error.message : "unknown error");
+      const o = await prisma.customerOrder.findUnique({ where: { id: orderId }, select: { reference: true } });
+      run.open.push({ orderId, order: o?.reference ?? orderId, why: "it could not be saved; nothing on it changed. Try again." });
+    }
+  }
+  return run;
+}
+
 /** After an order is entered, accepted, or its PO or customer corrected. The order is already saved: a failure here is only logged. */
 export async function linkInvoicesOfOrder(orderId: string, actorId: string): Promise<void> {
   try {
     await linkWaitingInvoices(actorId, orderId);
+    // M84: once both are here, they are compared.
+    await compareByPo(orderId, { id: actorId });
   } catch (error) {
     console.error("[po-link] linking waiting invoices failed", error instanceof Error ? error.message : "unknown error");
   }

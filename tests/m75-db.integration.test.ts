@@ -117,11 +117,11 @@ describe.skipIf(!RUN)("M75 route invoices", () => {
     expect(results.filter((r) => !r.ok)).toEqual([]);
     const orders = await prisma.customerOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, comparedAt: true } });
     const compared = (i: number) => orders.find((o) => o.id === orderIds[i])!.comparedAt !== null;
-    expect([compared(0), compared(1), compared(2)]).toEqual([true, false, false]);
-    expect(results.at(-1)!.message + results.at(-2)!.message).toContain("over invoiced");
+    expect([compared(0), compared(1), compared(2)]).toEqual([true, false, true]); // the second is held in the file
+    expect(results.filter((r) => r.message.includes("compared by PO number"))).toHaveLength(2); // M84: more than ordered is noted, not stopped
     const lost = await prisma.lostSaleRecord.findMany({ where: { unfulfilledDemand: { orderId: { in: orderIds } } }, select: { quantity: true, confirmedById: true } });
     expect(lost.map((l) => [l.quantity.toString(), l.confirmedById])).toEqual([["10", ids.admin]]);
-    expect(await prisma.orderLineInvoiceDifference.count({ where: { orderId: { in: orderIds } } })).toBe(1);
+    expect(await prisma.orderLineInvoiceDifference.count({ where: { orderId: { in: orderIds } } })).toBe(2);
 
     const again = await planRoute(file());
     expect(again.invoices.filter((i) => i.action === "LINK")).toEqual([]);

@@ -997,3 +997,13 @@ Import pages (M63, second part):
 ## M83 -- the invoice list names the order
 
 - Invoice reconciliation said "Spans multiple orders" whenever a line was still unmatched. It now lists the order or orders the invoice is on, with the PO printed on it.
+
+## M84 -- the same PO number compares the order with its invoice
+
+- **Rule (Stanley, 30 December):** the PO on the order and the Reference / Vendor Inv# on the invoice are the key. When they are the same, the two are compared without a person (`lib/invoice-first/compare-by-po.ts`), as soon as both are in the system: verifying an invoice, entering or accepting an order, correcting its PO or customer, "Link and compare", and `db:route-invoices`.
+- Short lines become lost sales ("not available when invoicing"). Items invoiced but not ordered are settled as that and listed on the comparison. More than ordered is recorded with a note.
+- An order line on the wrong SAP product takes the invoice's product and unit when the customer's words, the quantity and the price (within 1.5x) agree and there is one candidate on each side. The price on the order does not change. The wording is remembered for that customer.
+- Another invoice with the same PO: the comparison is reopened and made again with both, unless the order is already on a trip.
+- Left open, because a figure would be false: a unit that cannot be counted, an invoice with nothing of the order on it, a line marked as still to be invoiced. Without the same PO number nothing is automatic.
+- A substitute is counted twice on purpose: the item ordered is a lost sale and the item supplied is listed as not ordered. A person can reopen and mark the line "Replaced by another product".
+- "115819 ADDITION" on the order answers for 115819 on the invoice, only while no order of that customer has 115819 itself.

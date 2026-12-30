@@ -40,3 +40,28 @@ export function pairByMeaning(index: OrderIndex, invoiceLines: readonly LooseInv
   }
   return pairs;
 }
+
+export type WordedOrderLine = { orderLineId: string; wording: string; ordered: Prisma.Decimal; open: Prisma.Decimal; price: Prisma.Decimal | null };
+export type PricedInvoiceLine = LooseInvoiceLine & { price: Prisma.Decimal | null };
+
+/**
+ * Milestone 84 -- the order line itself points at the wrong SAP product: the customer wrote "APPLES CRISP PINK 1.5KG",
+ * 32 of them, somebody chose the case of eight, and SAP invoiced 32 packets. Only for an order and invoice with the
+ * same PO number, and only when the customer's words are that item, the quantity is the same, the price is close, and
+ * neither side has another candidate. The order line is then corrected from the invoice. Pure.
+ */
+export function wrongProducts(index: OrderIndex, invoiceLines: readonly PricedInvoiceLine[], orderLines: readonly WordedOrderLine[]): { invoiceLineId: string; orderLineId: string }[] {
+  const fits = (i: PricedInvoiceLine, o: WordedOrderLine) => {
+    if (!i.description || !o.open.equals(o.ordered) || !i.quantity.equals(o.ordered)) return false;
+    if (i.price?.greaterThan(0) && o.price?.greaterThan(0)) {
+      const ratio = i.price.dividedBy(o.price);
+      if (ratio.greaterThan(1.5) || ratio.times(1.5).lessThan(1)) return false;
+    }
+    return fitsProduct(index, o.wording, null, { name: i.description, unit: i.unit });
+  };
+  return invoiceLines.flatMap((i) => {
+    const lines = orderLines.filter((o) => fits(i, o));
+    if (lines.length !== 1 || invoiceLines.filter((x) => fits(x, lines[0]!)).length !== 1) return [];
+    return [{ invoiceLineId: i.id, orderLineId: lines[0]!.orderLineId }];
+  });
+}

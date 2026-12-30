@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { scaled, unscaled } from "@/lib/invoice-differences/core";
 import { inOrderUnits } from "@/lib/invoice-differences/order-units";
-import { pairByMeaning } from "@/lib/invoice-reconciliation/pair-by-meaning";
+import { pairByMeaning, wrongProducts } from "@/lib/invoice-reconciliation/pair-by-meaning";
 import { coreWords, fitsProduct, type OrderIndex } from "@/lib/matching/order-match";
 
 /**
@@ -76,8 +76,8 @@ export function openByItem(lines: readonly { itemCode: string | null; open: stri
 }
 
 export type PreviewOrderLine = { id: string; /** Its number on the order, to say which line is meant. */ lineNumber?: number; code: string | null; productName: string | null; wording: string; unit: string | null; ordered: string; price: string | null };
-export type PreviewInvoiceLine = { id: string; invoice: string; code: string | null; description: string | null; unit: string | null; quantity: string; /** Linked already, and staying so. */ orderLineId: string | null };
-export type OrderPreview = { ordered: string; short: string; shortLines: number; unpriced: number; paired: string[]; extras: string[]; over: string[] };
+export type PreviewInvoiceLine = { id: string; invoice: string; code: string | null; description: string | null; unit: string | null; quantity: string; price?: string | null; /** Linked already, and staying so. */ orderLineId: string | null };
+export type OrderPreview = { ordered: string; short: string; shortLines: number; unpriced: number; paired: string[]; /** M84: order lines that will take the invoice's product. */ corrected: string[]; extras: string[]; over: string[] };
 
 /** M78: the order lines an unmatched invoice line may really be, so nobody settles as "not ordered" what was ordered. */
 function closest(index: OrderIndex, i: PreviewInvoiceLine, lines: readonly PreviewOrderLine[], open: ReadonlyMap<string, Prisma.Decimal>): string {
@@ -98,7 +98,7 @@ function closest(index: OrderIndex, i: PreviewInvoiceLine, lines: readonly Previ
 }
 
 /** M77: what the comparison will say once these invoices are on the order, worked out the way the matcher does it. */
-export function previewOrder(index: OrderIndex, lines: readonly PreviewOrderLine[], invoiceLines: readonly PreviewInvoiceLine[]): OrderPreview {
+export function previewOrder(index: OrderIndex, lines: readonly PreviewOrderLine[], invoiceLines: readonly PreviewInvoiceLine[], samePoNumber = false): OrderPreview {
   const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
   const open = new Map(lines.map((l) => [l.id, D(l.ordered)]));
   const unitOf = new Map(lines.map((l) => [l.id, l.unit]));
@@ -120,6 +120,15 @@ export function previewOrder(index: OrderIndex, lines: readonly PreviewOrderLine
     open.set(p.orderLineId, open.get(p.orderLineId)!.minus(p.quantity));
     return `${i.invoice}: ${Number(i.quantity)} ${i.unit ?? ""} ${i.description} = ${p.quantity} ${unitOf.get(p.orderLineId) ?? ""} of "${wordingOf.get(p.orderLineId)}"`;
   });
+  const corrected: string[] = [];
+  if (samePoNumber) {
+    for (const p of wrongProducts(index, [...byId.values()].map((i) => ({ id: i.id, description: i.description, unit: i.unit, quantity: D(i.quantity), price: i.price ? D(i.price) : null })), lines.map((l) => ({ orderLineId: l.id, wording: l.wording, ordered: D(l.ordered), open: open.get(l.id)!, price: l.price === null ? null : D(l.price) })))) {
+      const i = byId.get(p.invoiceLineId)!;
+      byId.delete(p.invoiceLineId);
+      open.set(p.orderLineId, D(0));
+      corrected.push(`"${wordingOf.get(p.orderLineId)}" becomes ${i.code} ${i.description}, ${Number(i.quantity)} ${i.unit ?? ""} (${i.invoice})`);
+    }
+  }
   let ordered = D(0), short = D(0), shortLines = 0, unpriced = 0;
   const over: string[] = [];
   for (const l of lines) {
@@ -130,5 +139,5 @@ export function previewOrder(index: OrderIndex, lines: readonly PreviewOrderLine
     ordered = ordered.plus(D(l.price).times(l.ordered));
     if (rest.greaterThan(0)) short = short.plus(D(l.price).times(rest));
   }
-  return { ordered: ordered.toFixed(2), short: short.toFixed(2), shortLines, unpriced, paired, extras: [...byId.values()].map((i) => `${i.description ?? i.code ?? "a line"} (${Number(i.quantity)} ${i.unit ?? ""}, ${i.invoice})${closest(index, i, lines, open)}`), over };
+  return { ordered: ordered.toFixed(2), short: short.toFixed(2), shortLines, unpriced, paired, corrected, extras: [...byId.values()].map((i) => `${i.description ?? i.code ?? "a line"} (${Number(i.quantity)} ${i.unit ?? ""}, ${i.invoice})${closest(index, i, lines, open)}`), over };
 }

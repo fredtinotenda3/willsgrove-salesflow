@@ -222,7 +222,7 @@ export async function proposeMatch(reading: InvoiceReading): Promise<{ customer:
     customerPoReference: o.customerPoReference,
     status: o.status,
     createdAt: o.createdAt.toISOString(),
-    matchesReference: samePo(o.customerPoReference, printedPo) || (ref !== "" && normRef(o.reference) === ref),
+    matchesReference: hitIds.includes(o.id) || samePo(o.customerPoReference, printedPo) || (ref !== "" && normRef(o.reference) === ref),
   }));
   const hits = options.filter((o) => o.matchesReference);
   return {

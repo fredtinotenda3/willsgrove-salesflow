@@ -1,8 +1,10 @@
 import "server-only";
+import { matchesPo } from "@/lib/invoice-documents/reference";
+import { compareByPo } from "./compare-by-po";
 import { prisma } from "@/lib/prisma";
 import { buildBatchRows } from "@/lib/invoice-documents/batch";
 import type { InvoiceReading } from "@/lib/invoice-documents/reading";
-import { verifyInvoiceDocument } from "@/lib/invoice-documents/service";
+import { printedReference, verifyInvoiceDocument } from "@/lib/invoice-documents/service";
 import { explainShortLines, loadOrderComparison } from "@/lib/invoice-differences/service";
 import { scaled } from "@/lib/invoice-differences/core";
 import { BLOCKING_LINE_STATUSES } from "./core";
@@ -34,14 +36,14 @@ export type InvoicePlan = {
   sapInvoiceId?: string;
   reading?: InvoiceReading;
 };
-export type OrderPlan = { id: string; reference: string; customer: string; invoices: string[]; sapInvoiceIds: string[]; lines: number; preview: OrderPreview; keepOpen: string | null };
+export type OrderPlan = { id: string; reference: string; customer: string; invoices: string[]; sapInvoiceIds: string[]; lines: number; preview: OrderPreview; /** M84: an invoice on it prints the order's own PO number. */ samePo: boolean; keepOpen: string | null };
 
-const LINE = { id: true, sapItemCode: true, sapItemDescription: true, unitOfMeasure: true, quantityInvoiced: true, matchedOrderLineId: true, matchStatus: true } as const;
+const LINE = { id: true, sapItemCode: true, sapItemDescription: true, unitOfMeasure: true, quantityInvoiced: true, unitPrice: true, matchedOrderLineId: true, matchStatus: true } as const;
 
 export async function planRoute(file: RouteFile): Promise<{ invoices: InvoicePlan[]; orders: OrderPlan[] }> {
   const [docs, recorded, named] = await Promise.all([
     prisma.invoiceDocument.findMany({ where: { status: { in: ["UPLOADED", "READ", "READ_FAILED"] }, isDemo: false }, orderBy: { createdAt: "desc" }, select: { id: true, extraction: true } }),
-    prisma.sapInvoice.findMany({ where: { isCancelledOrReversed: false, isDemo: false, OR: file.invoices.map((i) => ({ sapDocNum: { endsWith: i.invoice } })) }, select: { id: true, sapDocNum: true, total: true, matchedCustomerId: true, assignedOrder: { select: { id: true, reference: true, comparedAt: true, customerPoReference: true } }, lines: { select: LINE } } }),
+    prisma.sapInvoice.findMany({ where: { isCancelledOrReversed: false, isDemo: false, OR: file.invoices.map((i) => ({ sapDocNum: { endsWith: i.invoice } })) }, select: { id: true, sapDocNum: true, sapOrderReference: true, total: true, matchedCustomerId: true, assignedOrder: { select: { id: true, reference: true, comparedAt: true, customerPoReference: true } }, lines: { select: LINE } } }),
     prisma.customerOrder.findMany({ where: { reference: { in: [...file.invoices.flatMap((i) => (i.order ? [i.order] : [])), ...file.keepOpen.map((k) => k.order)] }, isDemo: false }, select: { id: true, reference: true, customerId: true, customerPoReference: true, status: true, comparedAt: true, customer: { select: { name: true } } } }),
   ]);
   const docOf = new Map<string, (typeof docs)[number]>();
@@ -60,9 +62,10 @@ export async function planRoute(file: RouteFile): Promise<{ invoices: InvoicePla
   };
 
   const invoices: InvoicePlan[] = [];
-  const onOrder = new Map<string, { numbers: string[]; ids: string[]; lines: PreviewInvoiceLine[] }>();
-  const putOn = (orderId: string, number: string, lines: PreviewInvoiceLine[], id?: string) => {
-    const e = onOrder.get(orderId) ?? { numbers: [], ids: [], lines: [] };
+  const onOrder = new Map<string, { numbers: string[]; ids: string[]; lines: PreviewInvoiceLine[]; pos: (string | null)[] }>();
+  const putOn = (orderId: string, number: string, po: string | null, lines: PreviewInvoiceLine[], id?: string) => {
+    const e = onOrder.get(orderId) ?? { numbers: [], ids: [], lines: [], pos: [] };
+    e.pos.push(po);
     e.numbers.push(number);
     if (id) e.ids.push(id);
     e.lines.push(...lines);
@@ -85,14 +88,14 @@ export async function planRoute(file: RouteFile): Promise<{ invoices: InvoicePla
         const wrong = target.customerId !== done.matchedCustomerId ? [describeOrder(target)] : target.comparedAt ? [`${target.reference} was already compared`] : misfits(lines, await openOf(target.id));
         if (wrong.length === 0) {
           open.set(target.id, takeOff(await openOf(target.id), lines));
-          putOn(target.id, want.invoice, done.lines.map((l) => ({ ...toPreview(want.invoice)(l), orderLineId: null })));
+          putOn(target.id, want.invoice, done.sapOrderReference, done.lines.map((l) => ({ ...toPreview(want.invoice)(l), orderLineId: null })));
           invoices.push({ ...base, total, order: { id: target.id, reference: target.reference }, action: "MOVE", why: "already verified with no order; every line on it was ordered here", sapInvoiceId: done.id });
           continue;
         }
         invoices.push({ ...base, total, order: null, action: "DONE", why: `already verified, with no order; not put on ${want.order}: ${wrong.slice(0, 4).join("; ")}` });
         continue;
       }
-      if (at && !at.comparedAt) putOn(at.id, want.invoice, done.lines.filter((l) => l.matchStatus !== "CANNOT_LINK").map(toPreview(want.invoice)), done.id);
+      if (at && !at.comparedAt) putOn(at.id, want.invoice, done.sapOrderReference, done.lines.filter((l) => l.matchStatus !== "CANNOT_LINK").map(toPreview(want.invoice)), done.id);
       invoices.push({ ...base, total, order: at, action: "DONE", why: at ? (at.comparedAt ? "already compared" : "already verified") : "already verified, with no order" });
       continue;
     }
@@ -115,7 +118,7 @@ export async function planRoute(file: RouteFile): Promise<{ invoices: InvoicePla
       why = "every line and quantity on it was ordered";
     }
     open.set(orderId, takeOff(await openOf(orderId), row.reading.lines));
-    putOn(orderId, want.invoice, row.reading.lines.map((l, n) => ({ id: `${want.invoice}:${n}`, invoice: want.invoice, code: l.itemCode, description: l.description, unit: l.unit, quantity: l.quantity ?? "0", orderLineId: null })));
+    putOn(orderId, want.invoice, printedReference(row.reading), row.reading.lines.map((l, n) => ({ id: `${want.invoice}:${n}`, invoice: want.invoice, code: l.itemCode, description: l.description, unit: l.unit, quantity: l.quantity ?? "0", price: l.unitPrice, orderLineId: null })));
     const order = await prisma.customerOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, reference: true } });
     invoices.push({ ...base, total, order, action: "LINK", why, documentId: doc.id, reading: row.reading });
   }
@@ -125,12 +128,12 @@ export async function planRoute(file: RouteFile): Promise<{ invoices: InvoicePla
   for (const o of await prisma.customerOrder.findMany({ where: { id: { in: [...onOrder.keys()] } }, orderBy: { createdAt: "asc" }, select: { id: true, reference: true, customerPoReference: true, customer: { select: { name: true } }, lines: { orderBy: { lineNumber: "asc" }, select: { id: true, lineNumber: true, originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, product: { select: { sapItemCode: true, itemName: true } } } } } })) {
     const e = onOrder.get(o.id)!;
     const lines = o.lines.map((l) => ({ id: l.id, lineNumber: l.lineNumber, code: l.product?.sapItemCode ?? null, productName: l.product?.itemName ?? null, wording: l.originalProductDescription, unit: l.requestedUnitCode, ordered: l.requestedQuantity.toString(), price: (l.approvedUnitPrice ?? l.customerUnitPrice)?.toString() ?? null }));
-    orders.push({ id: o.id, reference: o.reference, customer: `${o.customer.name}, PO ${o.customerPoReference ?? "none"}`, invoices: e.numbers, sapInvoiceIds: e.ids, lines: lines.length, preview: previewOrder(index, lines, e.lines), keepOpen: file.keepOpen.find((k) => k.order === o.reference)?.why ?? null });
+    orders.push({ id: o.id, reference: o.reference, customer: `${o.customer.name}, PO ${o.customerPoReference ?? "none"}`, invoices: e.numbers, sapInvoiceIds: e.ids, lines: lines.length, preview: previewOrder(index, lines, e.lines, e.pos.some((po) => matchesPo(po, o.customerPoReference))), samePo: e.pos.some((po) => matchesPo(po, o.customerPoReference)), keepOpen: file.keepOpen.find((k) => k.order === o.reference)?.why ?? null });
   }
   return { invoices, orders };
 }
 
-const toPreview = (invoice: string) => (l: { id: string; sapItemCode: string | null; sapItemDescription: string | null; unitOfMeasure: string | null; quantityInvoiced: { toString(): string }; matchedOrderLineId: string | null }): PreviewInvoiceLine => ({ id: l.id, invoice, code: l.sapItemCode, description: l.sapItemDescription, unit: l.unitOfMeasure, quantity: l.quantityInvoiced.toString(), orderLineId: l.matchedOrderLineId });
+const toPreview = (invoice: string) => (l: { id: string; sapItemCode: string | null; sapItemDescription: string | null; unitOfMeasure: string | null; quantityInvoiced: { toString(): string }; unitPrice: { toString(): string } | null; matchedOrderLineId: string | null }): PreviewInvoiceLine => ({ id: l.id, invoice, code: l.sapItemCode, description: l.sapItemDescription, unit: l.unitOfMeasure, quantity: l.quantityInvoiced.toString(), price: l.unitPrice?.toString() ?? null, orderLineId: l.matchedOrderLineId });
 const describeOrder = (o: { reference: string; customerPoReference: string | null; status: string; customer: { name: string } }) => `${o.reference} is an order of ${o.customer.name.replace(/\s+/g, " ")} (PO ${o.customerPoReference ?? "none"}, ${o.status.toLowerCase().replace(/_/g, " ")}), not an open order of this invoice's customer`;
 
 export type StepResult = { what: string; ok: boolean; message: string };
@@ -167,6 +170,11 @@ export async function applyRoute(plan: Awaited<ReturnType<typeof planRoute>>, ac
         if (!again.ok) throw new Error(again.message);
       }
       if (o.keepOpen) { add(what, true, `left open on To compare: ${o.keepOpen}`); continue; }
+      if (o.samePo) {
+        const r = await compareByPo(o.id, actor);
+        if (r.state === "COMPARED") { add(what, true, `compared by PO number: ${r.lostSaleLines} short line(s) recorded as lost sales${r.corrected ? `, ${r.corrected} product(s) corrected from the invoice` : ""}${r.notOrdered ? `, ${r.notOrdered} invoiced item(s) were not ordered` : ""}; ready to dispatch`); continue; }
+        if (r.state === "OPEN") { add(what, true, `left open: ${r.why}`); continue; }
+      }
       const c = await loadOrderComparison(o.id);
       if (!c || c.comparedAt) { add(what, true, "already compared"); continue; }
       const hard = c.lines.filter((l) => BLOCKING_LINE_STATUSES.has(l.status) && !(l.status === "UNEXPLAINED" && scaled(l.invoiceGap) > BigInt(0)));

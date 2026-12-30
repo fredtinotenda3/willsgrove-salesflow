@@ -47,8 +47,9 @@ async function main() {
       const check = [...p.extras.map((e) => `on the invoice, not on the order: ${e}`), ...p.over];
       console.log(`  ${o.reference}  ${o.customer}\n    ordered ${p.ordered}, invoices ${o.invoices.join(", ")}; ${p.shortLines} of ${o.lines} lines short, worth ${p.short}${p.unpriced ? ` (${p.unpriced} line(s) without a price not counted)` : ""}`);
       for (const x of p.paired) console.log(`    same item  ${x}`);
-      for (const x of check) console.log(`    TO CHECK   ${x}`);
-      console.log(o.keepOpen ? `    STAYS OPEN: ${o.keepOpen}` : check.length > 0 ? "    STAYS OPEN until the line(s) to check are settled on To compare" : "    WILL BE COMPARED: the short lines become lost sales, ready to dispatch");
+      for (const x of p.corrected) console.log(`    CORRECTED  ${x}`);
+      for (const x of check) console.log(`    ${o.samePo && !o.keepOpen ? "NOTED     " : "TO CHECK  "} ${x}`);
+      console.log(o.keepOpen ? `    STAYS OPEN: ${o.keepOpen}` : o.samePo ? "    WILL BE COMPARED: the PO number is the same on the order and the invoice. Short lines become lost sales, ready to dispatch" : check.length > 0 ? "    STAYS OPEN until the line(s) to check are settled on To compare" : "    WILL BE COMPARED: the short lines become lost sales, ready to dispatch");
     }
     if (plan.orders.length === 0) console.log("  none");
     const count = (a: string) => plan.invoices.filter((i) => i.action === a).length;
