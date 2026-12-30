@@ -89,7 +89,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
             )}
             <Field label="Category" value={CLAIM_CATEGORY_LABELS[claim.category] ?? claim.category} />
             <Field label="Priority" value={CLAIM_PRIORITY_LABELS[claim.priority] ?? claim.priority} badgeClass={CLAIM_PRIORITY_STYLES[claim.priority]} />
-            <Field label="Claim date" value={new Date(claim.claimDate).toLocaleDateString()} />
+            <Field label="Claim date" value={new Date(claim.claimDate).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })} />
             <Field label="Reported by" value={claim.reportedByPortalAccount ? `${claim.reportedByPortalAccount.name}, the customer (portal)` : claim.reportedBy.name} />
             <Field label="Assigned to" value={claim.assignedTo?.name ?? "Unassigned"} />
             <Field label="SalesFlow order" value={claim.order?.reference ?? "Not linked"} link={claim.order ? `/orders/${claim.order.id}` : undefined} />
@@ -207,7 +207,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                       {attachment.originalFileName}
                     </a>
                     <span className="text-[10px] text-gray-500">
-                      {attachment.uploadedBy.name} · {new Date(attachment.uploadedAt).toLocaleString()}
+                      {attachment.uploadedBy.name} · {new Date(attachment.uploadedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                     </span>
                   </li>
                 ))}
@@ -244,7 +244,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                     {resolution.customerResponse && <p className="mt-1 text-gray-600">Customer response: {resolution.customerResponse}</p>}
                     {resolution.decisionDetail && <p className="mt-1 text-gray-600">Detail: {resolution.decisionDetail}</p>}
                     <p className="mt-2 text-[10px] text-gray-500">
-                      Recorded by {resolution.recordedBy.name} · {new Date(resolution.recordedAt).toLocaleString()}
+                      Recorded by {resolution.recordedBy.name} · {new Date(resolution.recordedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                       {resolution.approvedBy && <> · Approved by {resolution.approvedBy.name}{resolution.approvedCreditAmount ? ` (credit: ${resolution.approvedCreditAmount.toString()})` : ""}</>}
                       {resolution.rejectedBy && <> · Rejected by {resolution.rejectedBy.name}: {resolution.rejectionReason}</>}
                     </p>
@@ -284,7 +284,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                       </p>
                     ) : null}
                     <p className="mt-2 text-[10px] text-gray-500">
-                      Received {new Date(ret.receivedDate).toLocaleDateString()} by {ret.receivedBy.name} · recorded {new Date(ret.receivedAt).toLocaleString()}
+                      Received {new Date(ret.receivedDate).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })} by {ret.receivedBy.name} · recorded {new Date(ret.receivedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                     </p>
                   </li>
                 ))}
@@ -309,7 +309,7 @@ export default async function InvoiceClaimDetailPage({ params }: RouteParams) {
                     <p className="mt-1 text-gray-600">Amount: {formatCurrencyAmount(cn.currencyCode, cn.amount.toString())}</p>
                     {cn.notes && <p className="mt-1 text-gray-600">Notes: {cn.notes}</p>}
                     <p className="mt-2 text-[10px] text-gray-500">
-                      Recorded by {cn.recordedBy.name} · {new Date(cn.recordedAt).toLocaleString()}
+                      Recorded by {cn.recordedBy.name} · {new Date(cn.recordedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                       {cn.importBatch && <> · imported from {cn.importBatch.originalFileName}</>}
                       {cn.matchedBy && <> · matched by {cn.matchedBy.name}</>}
                     </p>

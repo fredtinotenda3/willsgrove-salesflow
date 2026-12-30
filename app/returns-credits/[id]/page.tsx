@@ -68,8 +68,8 @@ export default async function CreditNoteDetailPage({ params }: RouteParams) {
           <section className="grid grid-cols-1 gap-4 rounded-xl border border-[#E8EBE6] bg-white p-5 sm:grid-cols-4">
             <Field label="DocEntry" value={creditNote.sapCreditNoteDocEntry ?? "-"} />
             <Field label="Amount" value={formatCurrencyAmount(creditNote.currencyCode, creditNote.amount)} />
-            <Field label="Credit note date" value={creditNote.creditNoteDate ? new Date(creditNote.creditNoteDate).toLocaleDateString() : "-"} />
-            <Field label="Recorded" value={`${creditNote.recordedBy.name} · ${new Date(creditNote.recordedAt).toLocaleString()}`} />
+            <Field label="Credit note date" value={creditNote.creditNoteDate ? new Date(creditNote.creditNoteDate).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" }) : "-"} />
+            <Field label="Recorded" value={`${creditNote.recordedBy.name} · ${new Date(creditNote.recordedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}`} />
             <Field
               label="Base invoice"
               value={creditNote.sapInvoice ? creditNote.sapInvoice.sapDocNum : "Unresolved"}
@@ -82,7 +82,7 @@ export default async function CreditNoteDetailPage({ params }: RouteParams) {
               sub={creditNote.claim ? creditNote.claim.status : undefined}
             />
             <Field label="Import batch" value={creditNote.importBatch ? creditNote.importBatch.originalFileName : "Manual entry"} />
-            <Field label="Matched by" value={creditNote.matchedBy ? `${creditNote.matchedBy.name} · ${creditNote.matchedAt ? new Date(creditNote.matchedAt).toLocaleString() : ""}` : "-"} />
+            <Field label="Matched by" value={creditNote.matchedBy ? `${creditNote.matchedBy.name} · ${creditNote.matchedAt ? new Date(creditNote.matchedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" }) : ""}` : "-"} />
           </section>
 
           {(creditNote.notes || creditNote.matchNote) && (

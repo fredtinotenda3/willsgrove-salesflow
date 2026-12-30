@@ -532,7 +532,7 @@ export default async function LostSalesAnalyticsPage({ searchParams }: RoutePara
                             {LOST_SALE_SOURCE_LABELS[row.source] ?? row.source}
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-[#17251E]">{new Date(row.date).toLocaleDateString()}</td>
+                        <td className="whitespace-nowrap px-5 py-3 text-[#17251E]">{new Date(row.date).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })}</td>
                         <td className="px-5 py-3 font-medium text-[#17251E]">
                           <Link href={drillHref(basePath, baseQuery, { customerId: row.customerId })} className="hover:text-[#173D2E] hover:underline" title="Drill into this customer">
                             {row.customerName}

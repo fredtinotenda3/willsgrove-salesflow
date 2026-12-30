@@ -60,7 +60,7 @@ function formatDate(value: string | null) {
 
   return new Date(value).toLocaleString("en-GB", {
     dateStyle: "medium",
-    timeStyle: "short",
+    timeZone: "Africa/Harare", timeStyle: "short",
   });
 }
 

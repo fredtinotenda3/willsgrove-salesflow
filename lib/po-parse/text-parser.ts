@@ -217,7 +217,9 @@ const NOISE_PATTERNS: RegExp[] = [
   /^(?:thanks?|thank\s*you|regards|kind\s*regards|best\s*regards|cheers|sent\s*from|many\s*thanks|appreciated?|yours|sincerely|ok|okay|noted|please\s*confirm|pls\s*confirm|confirm)\b[^\d]*$/i,
   /\b(?:deliver(?:y|ed)?|date|po\s*(?:no|number|#)|order\s*(?:no|number|#|status|date)|purchase\s*order|tel|fax|phone|cell|mobile|whatsapp|e-?mail|www\.|address|total|vat|subtotal|signature|signed|invoice|account|supplier|page\s*\d|requested\s*by|authori[sz]ed)\b/i,
   /@|https?:\/\//i,
-  /^\s*(?:from|to|cc|subject|sent|date)\s*:/i,
+  /^\s*(?:from|to|cc|subject|sent|date|customer|shop|branch)\s*:/i,
+  // M86: a line that is only the PO ("PO 1011", "Order 268947") is not a product.
+  /^\s*(?:p\.?\s?o\.?|order)\s*[-:#]?\s*\d[\w\-/]*\s*$/i,
 ];
 
 function isNoiseLine(line: string): boolean {

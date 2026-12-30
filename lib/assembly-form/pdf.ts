@@ -116,7 +116,7 @@ const COLS = [
   { key: "no", label: "#", w: 24, align: "left" },
   { key: "code", label: "SAP Item Code", w: 82, align: "left" },
   { key: "desc", label: "Official Product Description", w: 166, align: "left" },
-  { key: "qty", label: "Requested Qty", w: 58, align: "right" },
+  { key: "qty", label: "Ordered", w: 58, align: "right" },
   { key: "unit", label: "Unit", w: 33, align: "center" },
   { key: "found", label: "Qty Found", w: 76, align: "center" },
   { key: "unavail", label: "Qty Unavail.", w: 76, align: "center" },
@@ -234,7 +234,7 @@ export function buildAssemblyFormPdf(input: AssemblyPdfInput): Buffer {
     page.line(x, y + 24, x + third - 24, y + 24, 0.7, 0.5);
   });
   y += 56;
-  const footer = "Return this completed form to the salesperson. Found and unavailable quantities will be recorded in SalesFlow's Fulfilment section exactly as written here.";
+  const footer = "Give this completed form to the invoicing team. The SAP invoice is made from the quantities found, and SalesFlow compares it with the order.";
   wrapText(footer, 7.5, CONTENT_W).forEach((t, i) => page.text(MARGIN, y + i * 9, t, 7.5, false, 0.5));
 
   // Page numbers.

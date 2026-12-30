@@ -53,7 +53,7 @@ export const ERROR_CATEGORY_LABELS: Record<string, string> = {
 
 export function formatLastSyncAt(date: Date | null): string {
   if (!date) return "Never run";
-  return new Date(date).toLocaleString();
+  return new Date(date).toLocaleString("en-GB", { timeZone: "Africa/Harare" });
 }
 
 export function mockModeBannerText(isMockMode: boolean): string | null {

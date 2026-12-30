@@ -49,7 +49,7 @@ type Params = { params: Promise<{ id: string }> };
 
 function fmt(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Harare", hour: "2-digit", minute: "2-digit" });
 }
 
 const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
@@ -209,7 +209,7 @@ export default async function TripPage({ params }: Params) {
           <section className={card}>
             <div className="px-6 py-4">
               <h3 className="text-sm font-bold text-[#17251E]">Drops and orders</h3>
-              <p className="mt-1 text-xs text-gray-500">In the order they were added. Route order and distances per leg come with maps (Stage 17B).</p>
+              <p className="mt-1 text-xs text-gray-500">In the order they were added.</p>
             </div>
             {trip.status === "PLANNED" && (
               <div className="px-6 pb-4">

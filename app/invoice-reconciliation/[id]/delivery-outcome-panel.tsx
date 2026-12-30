@@ -298,7 +298,7 @@ export default function DeliveryOutcomePanel({
           <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${badge.style}`}>{badge.label}</span>
         </div>
         <p className="mt-2 text-[11px] text-gray-500">
-          Recorded by {record.recordedByName} · {new Date(record.recordedAt).toLocaleString()}
+          Recorded by {record.recordedByName} · {new Date(record.recordedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
         </p>
         {/* Part 3: once a delivery outcome exists, this invoice has moved
             to the dedicated Delivered Orders page (lib/delivered-orders/

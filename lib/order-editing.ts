@@ -91,7 +91,7 @@ export function computeOrderEditPolicy(f: OrderEditFacts): OrderEditPolicy {
   if (f.sentToInvoicing && f.status === "READY_TO_INVOICE") {
     return {
       editable: true,
-      lockedReason: "Sent to invoicing: after a correction, use Reprint forms so the warehouse and the invoicing team work from the corrected order.",
+      lockedReason: "Sent to invoicing: after a correction, use Send again so the warehouse and the invoicing team work from the corrected order.",
       canEditHeader: true,
       canChangeCustomer: !f.invoiceTouched,
       canAddLines: true,

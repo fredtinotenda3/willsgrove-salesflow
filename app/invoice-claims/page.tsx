@@ -175,7 +175,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
                           </td>
                           <td className="whitespace-nowrap px-6 py-3 text-right text-xs font-semibold text-amber-700">{row.rejectedQuantity}</td>
                           <td className="whitespace-nowrap px-6 py-3 text-xs text-gray-700">{row.rejectionReason ?? "Not recorded"}</td>
-                          <td className="whitespace-nowrap px-6 py-3 text-xs text-gray-500">{new Date(row.deliveredAt).toLocaleDateString()}</td>
+                          <td className="whitespace-nowrap px-6 py-3 text-xs text-gray-500">{new Date(row.deliveredAt).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })}</td>
                           <td className="whitespace-nowrap px-6 py-3 text-right">
                             <Link
                               href={`/invoice-claims/new?${claimParams.toString()}`}
@@ -243,7 +243,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
                       <tr key={claim.id} className="border-b border-gray-50">
                         <td className="whitespace-nowrap px-6 py-4">
                           <p className="text-xs font-semibold text-[#173D2E]">{claim.claimReference}</p>
-                          <p className="text-[10px] text-gray-500">{new Date(claim.claimDate).toLocaleDateString()}</p>
+                          <p className="text-[10px] text-gray-500">{new Date(claim.claimDate).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })}</p>
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">

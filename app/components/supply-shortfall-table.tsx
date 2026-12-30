@@ -23,12 +23,12 @@ export default function SupplyShortfallTable({ rows, totals, showMoney, caption 
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 z-10">
           <tr>
-            <th scope="col" rowSpan={2} className={`${th} text-left`}>Product</th>
+            <th scope="col" rowSpan={2} className={`${th} min-w-44 text-left`}>Product</th>
             <th scope="col" rowSpan={2} className={`${th} w-20`}>Unit</th>
             {showMoney ? <th scope="col" rowSpan={2} className={`${th} w-32 text-right`}>Unit price</th> : null}
             <th scope="colgroup" colSpan={showMoney ? 2 : 1} className={th}>Ordered</th>
-            <th scope="colgroup" colSpan={showMoney ? 2 : 1} className={`${th} !bg-[#D8EEDD]`}>Supplied (invoiced)</th>
-            <th scope="colgroup" colSpan={showMoney ? 2 : 1} className={`${th} !bg-[#F8DEDB]`}>Short (lost sales)</th>
+            <th scope="colgroup" colSpan={showMoney ? 2 : 1} className={`${th} !bg-[#2C6B4F]`}>Supplied (invoiced)</th>
+            <th scope="colgroup" colSpan={showMoney ? 2 : 1} className={`${th} !bg-[#9A3B2E]`}>Short (lost sales)</th>
             <th scope="col" rowSpan={2} className={`${th} w-24 text-right`}>Not compared yet</th>
           </tr>
           <tr>

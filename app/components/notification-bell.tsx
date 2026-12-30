@@ -174,7 +174,7 @@ export default function NotificationBell({ placement = "up" }: { placement?: "up
                       {unread && <span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D7F36B]" />}
                     </div>
                     <p className="mt-0.5 text-white/50">{notification.message}</p>
-                    <p className="mt-1 text-[10px] text-white/30">{new Date(notification.createdAt).toLocaleString()}</p>
+                    <p className="mt-1 text-[10px] text-white/30">{new Date(notification.createdAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}</p>
                   </div>
                 );
                 // A link to a place inside a page is a plain link, so the browser scrolls to it and marks it.

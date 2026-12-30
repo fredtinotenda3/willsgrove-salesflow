@@ -91,7 +91,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
 
           {quotation.supersededAt && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-              This revision was superseded on {new Date(quotation.supersededAt).toLocaleString()}
+              This revision was superseded on {new Date(quotation.supersededAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
               {quotation.supersededBy && <> by {quotation.supersededBy.name}</>}.
               {quotation.nextRevision && (
                 <>
@@ -118,7 +118,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
 
           {eligibleForExpiry && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
-              This quotation&rsquo;s validity date ({new Date(quotation.validUntil).toLocaleDateString()}) has passed and it has not yet been marked expired.
+              This quotation&rsquo;s validity date ({new Date(quotation.validUntil).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })}) has passed and it has not yet been marked expired.
             </div>
           )}
 
@@ -127,8 +127,8 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
             {quotation.customerContact && <Field label="Contact" value={quotation.customerContact.name} />}
             <Field label="Prepared by" value={quotation.preparedBy.name} />
             <Field label="Salesperson" value={quotation.salesperson.name} />
-            <Field label="Quotation date" value={new Date(quotation.quotationDate).toLocaleDateString()} />
-            <Field label="Valid until" value={new Date(quotation.validUntil).toLocaleDateString()} />
+            <Field label="Quotation date" value={new Date(quotation.quotationDate).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })} />
+            <Field label="Valid until" value={new Date(quotation.validUntil).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })} />
             <Field label="Currency" value={quotation.currency} />
             {quotation.customerReference && <Field label="Customer's own reference" value={quotation.customerReference} />}
             {quotation.convertedOrder && <Field label="Converted order" value={quotation.convertedOrder.reference} link={`/orders/${quotation.convertedOrder.id}`} />}
@@ -224,7 +224,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
             <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
               <h2 className="text-sm font-bold text-[#17251E]">Customer response</h2>
               <p className="mt-2 text-xs text-gray-600">
-                {quotation.status === "ACCEPTED" ? "Accepted" : "Rejected"} on {new Date(quotation.respondedAt).toLocaleString()}
+                {quotation.status === "ACCEPTED" ? "Accepted" : "Rejected"} on {new Date(quotation.respondedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                 {quotation.respondedBy && <> by {quotation.respondedBy.name}</>}.
               </p>
               {quotation.rejectionReason && <p className="mt-1 text-xs text-gray-600">Rejection reason: {quotation.rejectionReason}</p>}
@@ -237,7 +237,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
             <section className="rounded-xl border border-[#E8EBE6] bg-white p-5">
               <h2 className="text-sm font-bold text-[#17251E]">Cancellation</h2>
               <p className="mt-2 text-xs text-gray-600">
-                Cancelled on {new Date(quotation.cancelledAt).toLocaleString()}
+                Cancelled on {new Date(quotation.cancelledAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                 {quotation.cancelledBy && <> by {quotation.cancelledBy.name}</>}.
               </p>
               {quotation.cancellationReason && <p className="mt-1 text-xs text-gray-600">Reason: {quotation.cancellationReason}</p>}
@@ -279,7 +279,7 @@ export default async function QuotationDetailPage({ params }: RouteParams) {
                       {event.notes && <p className="mt-0.5 text-gray-500">{event.notes}</p>}
                     </div>
                     <p className="whitespace-nowrap text-[10px] text-gray-500">
-                      {event.actor ? `${event.actor.name} · ` : ""}{new Date(event.createdAt).toLocaleString()}
+                      {event.actor ? `${event.actor.name} · ` : ""}{new Date(event.createdAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                     </p>
                   </li>
                 ))}

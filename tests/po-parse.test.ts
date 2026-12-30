@@ -49,6 +49,8 @@ describe("free-text order lines", () => {
     expect(skipped).toEqual(["Hi team", "Thanks"]);
     expect(lines[0]!.packSize).toBe("125G");
     expect(parseFreeText("Clean cauliflower heads x 2").lines[0]!.unit).toBe("HEAD");
+    // M86: a line that is only the PO or the customer is not a product.
+    expect(parseFreeText("Customer: Example Shop\nPO 1011\nOrder 268947\nP.O. 77-12\ntomatoes x 5").lines.map((l) => l.quantity)).toHaveLength(1);
   });
 
   it("never invents a quantity", () => {

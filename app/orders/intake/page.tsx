@@ -406,7 +406,7 @@ export default function PoIntakePage() {
                             <span className="block truncate font-medium">{document.originalFileName}</span>
                             <span className="block text-xs text-[#5E6B63]">
                               {document.sourceChannel ?? "—"} · {formatBytes(document.fileSize)} ·{" "}
-                              {document.uploadedBy.name} · {new Date(document.createdAt).toLocaleString()}
+                              {document.uploadedBy.name} · {new Date(document.createdAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                             </span>
                           </span>
                         </span>

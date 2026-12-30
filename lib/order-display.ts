@@ -296,7 +296,10 @@ export function getOrderLifecycleSteps(input: OrderLifecycleInput): OrderLifecyc
   };
 
   let stageIndex = statusStageIndex[status] ?? 0;
-  if (input.sentToInvoicing) {
+  // M86: picking is only shown for an order that went through it (before M57). Every other order follows the invoice-first steps from the start.
+  const picked = !input.sentToInvoicing && !input.compared && stageIndex > 0;
+  if (!picked && !input.sentToInvoicing) stageIndex = input.compared ? 3 : hasMatchedInvoice ? 2 : 0;
+  else if (input.sentToInvoicing) {
     // Received(0) -> Sent to invoicing(1) -> Invoiced(2) -> Compared(3); Dispatched/Delivered share the indexes below.
     stageIndex = input.compared ? 3 : hasMatchedInvoice ? 2 : 1;
   } else if (hasMatchedInvoice) stageIndex = Math.max(stageIndex, 3);
@@ -321,7 +324,7 @@ export function getOrderLifecycleSteps(input: OrderLifecycleInput): OrderLifecyc
   // completed, terminal fact, not a step still underway, so it must
   // render as "done" (ticked) exactly like every earlier stage, not as
   // the same "current" highlight a merely-in-progress stage gets.
-  const labels: readonly string[] = input.sentToInvoicing ? INVOICE_FIRST_STAGE_LABELS : LIFECYCLE_STAGE_LABELS;
+  const labels: readonly string[] = picked ? LIFECYCLE_STAGE_LABELS : INVOICE_FIRST_STAGE_LABELS;
   const lastIndex = labels.length - 1;
 
   return labels.map((label, index) => ({
@@ -416,6 +419,7 @@ export function formatOrderDateTime(iso: string | null): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Africa/Harare",
   });
 }
 

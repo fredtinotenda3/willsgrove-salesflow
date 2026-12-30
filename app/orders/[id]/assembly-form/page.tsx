@@ -214,8 +214,7 @@ export default async function AssemblyFormPage({ params }: RouteParams) {
           </section>
 
           <footer className="mt-10 border-t border-gray-100 pt-3 text-[10px] text-gray-500">
-            Return this completed form to the salesperson. Found and unavailable quantities will be recorded in
-            SalesFlow&apos;s Fulfilment section exactly as written here.
+            Give this completed form to the invoicing team. The SAP invoice is made from the quantities found, and SalesFlow compares it with the order.
           </footer>
         </article>
       </main>

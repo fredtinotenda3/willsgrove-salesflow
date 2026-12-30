@@ -155,7 +155,7 @@ function formatCellValue(value: unknown): string {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) {
     const date = new Date(value);
     if (!Number.isNaN(date.getTime())) {
-      return date.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      return date.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Harare", hour: "2-digit", minute: "2-digit" });
     }
   }
   return String(value);

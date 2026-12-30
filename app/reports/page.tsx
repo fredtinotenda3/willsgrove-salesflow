@@ -59,7 +59,7 @@ const SEVERITY_STYLES: Record<string, { icon: typeof AlertTriangle; color: strin
 function formatAsOf(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString("en-GB", { day: "2-digit", month: "short", timeZone: "Africa/Harare", hour: "2-digit", minute: "2-digit" });
 }
 
 export default async function ReportsHubPage() {

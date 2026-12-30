@@ -210,7 +210,7 @@ export function DraftEditor({ draft, pricesVisible, frequent = [] }: { draft: Dr
       const res = await fetch(`/api/portal/drafts/${draft.id}/submit`, { method: "POST" });
       const body = (await res.json().catch(() => null)) as Saved | null;
       if (!res.ok || !body?.success || !body.orderId) return void toast.error(body?.message ?? "Could not submit the order.");
-      toast.success(`Order ${body.reference} submitted. Willsgrove will accept it before picking.`);
+      toast.success(`Order ${body.reference} submitted. Willsgrove will accept it before anything is packed.`);
       router.replace(`/portal/orders/${body.orderId}`);
     } catch {
       toast.error("Something went wrong. Check your connection and try again.");

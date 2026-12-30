@@ -45,7 +45,7 @@ function formatDuration(ms: number | null): string {
 
 function formatDate(value: string | null): string {
   if (!value) return "Not Available";
-  return new Date(value).toLocaleString();
+  return new Date(value).toLocaleString("en-GB", { timeZone: "Africa/Harare" });
 }
 
 function Field({ label, value }: { label: string; value: string | null }) {

@@ -36,7 +36,7 @@ const CHANNEL_LABEL: Record<string, string> = { EMAIL: "Email", WHATSAPP: "Whats
 
 function formatDateTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Harare" });
   } catch {
     return iso;
   }

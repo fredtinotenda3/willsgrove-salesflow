@@ -1017,3 +1017,10 @@ Import pages (M63, second part):
 - The customer's own order with the same PO replaces it (entered, accepted from the portal, or its PO corrected). It can also be undone by hand. Neither once it is on a trip. The copy is cancelled, not deleted, and the customer does not see it as a cancelled order.
 - Migration `20270104090000_m85_order_from_invoice` adds the enum value. Run it before deploying: the reports name the value.
 - Fixed from M82: "Create follow-up order" reused the PO, which the one-order-per-PO rule refused. Its PO is now "107687 ADDITION" (then "ADDITION 2"); once 107687 itself is compared, the next invoice with that number is the addition's.
+
+## M86 -- found while writing the user guides
+
+- Date-times are shown in Harare time everywhere. Pages rendered on the server used the server's own clock (UTC on Vercel, two hours behind) or its US date format.
+- The order's steps show "Sent to invoicing" and "Compared" from the start. A received order used to show the removed Picking step until it was sent.
+- A line that is only the PO ("PO 1011") or the customer is no longer read as a product.
+- Assembly form, the note after sending and the portal's message say what happens now (no picking screens, "Send again").

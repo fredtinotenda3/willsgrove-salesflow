@@ -192,7 +192,7 @@ export default async function ApprovalsPage({ searchParams }: RouteParams) {
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{request.requestedBy.name}</td>
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{request.requiredApproverRole}</td>
-                        <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{new Date(request.submittedAt).toLocaleString()}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">{new Date(request.submittedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}</td>
                         <td className="whitespace-nowrap px-6 py-4">
                           <div className="flex items-center gap-1.5">
                             <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-semibold ${APPROVAL_STATUS_STYLES[request.status] ?? "bg-gray-100 text-gray-500"}`}>

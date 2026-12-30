@@ -104,13 +104,13 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
 
           <section className="grid grid-cols-1 gap-4 rounded-xl border border-[#E8EBE6] bg-white p-5 sm:grid-cols-4">
             <Field label="Customer" value={invoice.matchedCustomerName ?? invoice.customerName ?? "Unknown"} sub={invoice.customerSapCode} />
-            <Field label="Invoice date" value={invoice.invoiceDate ? new Date(invoice.invoiceDate).toLocaleDateString() : "-"} />
+            <Field label="Invoice date" value={invoice.invoiceDate ? new Date(invoice.invoiceDate).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" }) : "-"} />
             <Field label="SalesFlow order" value={invoice.matchedOrderReference ?? "Not fully resolved"} link={invoice.matchedOrderId ? `/orders/${invoice.matchedOrderId}` : undefined} />
             <Field label="Total" value={invoice.total ? formatCurrencyAmount(invoice.currencyCode, invoice.total) : "-"} />
             <Field label="PO number (Reference / Vendor Inv#)" value={invoice.sapOrderReference ?? "-"} />
             <Field label="Document status (raw)" value={invoice.documentStatusRaw ?? "-"} />
             <Field label="Import batch" value={invoice.importBatchFileName} />
-            <Field label="Imported" value={new Date(invoice.createdAt).toLocaleString()} />
+            <Field label="Imported" value={new Date(invoice.createdAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })} />
           </section>
 
           {offer && <CreateOrderFromInvoice invoiceId={invoice.id} offer={offer} />}
@@ -166,7 +166,7 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
                         {line.matchNote && <p className="mt-1 text-[10px] text-gray-500">{line.matchNote}</p>}
                         {line.matchedByName && line.matchedAt && (
                           <p className="text-[10px] text-gray-300">
-                            {line.matchedByName} · {new Date(line.matchedAt).toLocaleString()}
+                            {line.matchedByName} · {new Date(line.matchedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                           </p>
                         )}
                       </td>

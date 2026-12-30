@@ -286,7 +286,7 @@ async function ImportTab() {
       <div className="border-t border-gray-100 px-6 py-4">
         <h4 className="text-xs font-semibold text-[#17251E]">Recent imports</h4>
         {imports.length === 0 ? <p className="mt-1 text-xs text-gray-500">None yet.</p> : (
-          <ul className="mt-1 space-y-0.5 text-xs text-gray-600">{imports.map((i) => <li key={i.id}>{new Date(i.importedAt).toLocaleString("en-GB")} · {i.originalFileName} · {i.importedCount} imported, {i.skippedCount} skipped of {i.rowCount} · {i.importedBy}</li>)}</ul>
+          <ul className="mt-1 space-y-0.5 text-xs text-gray-600">{imports.map((i) => <li key={i.id}>{new Date(i.importedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })} · {i.originalFileName} · {i.importedCount} imported, {i.skippedCount} skipped of {i.rowCount} · {i.importedBy}</li>)}</ul>
         )}
       </div>
     </section>

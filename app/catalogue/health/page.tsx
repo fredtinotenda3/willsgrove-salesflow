@@ -114,7 +114,7 @@ export default function CatalogueHealthPage() {
             <>
               <p className="mb-4 text-xs text-[#5E6B63]">
                 {formatNumber(report.totalProducts)} products checked · generated{" "}
-                {new Date(report.generatedAt).toLocaleString()}
+                {new Date(report.generatedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
               </p>
 
               <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">

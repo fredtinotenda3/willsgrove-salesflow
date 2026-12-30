@@ -177,8 +177,8 @@ export default async function SapIntegrationPage() {
                             {job.status}
                           </span>
                         </td>
-                        <td className="px-5 py-3 text-gray-500">{job.startedAt ? new Date(job.startedAt).toLocaleString() : "-"}</td>
-                        <td className="px-5 py-3 text-gray-500">{job.completedAt ? new Date(job.completedAt).toLocaleString() : "-"}</td>
+                        <td className="px-5 py-3 text-gray-500">{job.startedAt ? new Date(job.startedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" }) : "-"}</td>
+                        <td className="px-5 py-3 text-gray-500">{job.completedAt ? new Date(job.completedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" }) : "-"}</td>
                       </tr>
                     ))}
                   </tbody>

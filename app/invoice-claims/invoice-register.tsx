@@ -76,7 +76,7 @@ export default function InvoiceRegister({
                   Order {group.orderReference}
                 </Link>
                 <span className="text-xs text-gray-600">{group.customerName}</span>
-                <span className="text-[10px] text-gray-500">Delivered {new Date(group.deliveredAt).toLocaleDateString()}</span>
+                <span className="text-[10px] text-gray-500">Delivered {new Date(group.deliveredAt).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })}</span>
                 <Badge variant="outline">{group.rows.length} rejected line{group.rows.length === 1 ? "" : "s"}</Badge>
               </div>
               <Table className="text-xs">

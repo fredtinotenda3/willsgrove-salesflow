@@ -225,7 +225,7 @@ export default async function DeliveredOrdersPage({ searchParams }: RouteParams)
                           {row.driverNames.length > 0 ? row.driverNames.join(", ") : "-"}
                           {row.vehicleRegistrations.length > 0 && <span className="text-gray-500"> · {row.vehicleRegistrations.join(", ")}</span>}
                         </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-[#17251E]">{new Date(row.recordedAt).toLocaleString()}</td>
+                        <td className="whitespace-nowrap px-5 py-3 text-[#17251E]">{new Date(row.recordedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}</td>
                         <td className="whitespace-nowrap px-5 py-3">
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${

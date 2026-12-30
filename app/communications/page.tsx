@@ -34,7 +34,7 @@ const STATUS_TABS = ["ALL", "FAILED", "QUEUED", "SENT"] as const;
 function formatDateTime(iso: string | null): string {
   if (!iso) return "—";
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Harare" });
   } catch {
     return iso;
   }

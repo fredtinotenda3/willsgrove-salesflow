@@ -539,7 +539,7 @@ export default function NewClaimForm({ prefill }: { prefill?: NewClaimFormPrefil
                       <p className="font-semibold text-[#173D2E]">{result.sapDocNum}</p>
                       <p className="text-gray-500">
                         {result.matchedCustomerName ?? result.customerName ?? "Unknown customer"} ·{" "}
-                        {result.invoiceDate ? new Date(result.invoiceDate).toLocaleDateString() : "no date"}
+                        {result.invoiceDate ? new Date(result.invoiceDate).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" }) : "no date"}
                         {result.isCancelledOrReversed && <span className="ml-1 text-amber-600">(cancelled/reversed)</span>}
                       </p>
                     </div>

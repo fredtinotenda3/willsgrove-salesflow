@@ -74,7 +74,6 @@ describe("getEffectiveOrderStatus", () => {
  */
 describe("getOrderLifecycleSteps", () => {
   // Milestone 43: no "Approval" step -- SalesFlow records no order approval.
-  const LIFECYCLE_STAGE_LABELS = ["Received", "Picking", "Ready for Invoice", "Invoiced", "Dispatched", "Delivered"];
 
   it("returns null for DRAFT, CANCELLED and REJECTED -- these never progress through a linear stepper", () => {
     for (const status of ["DRAFT", "CANCELLED", "REJECTED"]) {
@@ -85,7 +84,7 @@ describe("getOrderLifecycleSteps", () => {
   it("always returns all 6 stages, in the spec's fixed order, for a progressing order", () => {
     const steps = getOrderLifecycleSteps({ status: "RECEIVED", dispatchStatuses: [], hasMatchedInvoice: false, delivered: false });
     expect(steps).not.toBeNull();
-    expect(steps!.map((s) => s.label)).toEqual(LIFECYCLE_STAGE_LABELS);
+    expect(steps!.map((s) => s.label)).toEqual(["Received", "Sent to invoicing", "Invoiced", "Compared", "Dispatched", "Delivered"]); // M86: picking is only shown for an order that went through it
   });
 
   it("marks every stage before the current one 'done' and every stage after it 'upcoming', for each of steps 0-3", () => {

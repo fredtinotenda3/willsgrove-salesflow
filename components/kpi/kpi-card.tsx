@@ -102,7 +102,7 @@ function formatAsOf(asOf: string | Date | null | undefined): string | null {
   if (!asOf) return null;
   const date = typeof asOf === "string" ? new Date(asOf) : asOf;
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString("en-GB", { day: "2-digit", month: "short", timeZone: "Africa/Harare", hour: "2-digit", minute: "2-digit" });
 }
 
 export function KpiDelta({ change, polarity = "neutral", comparisonLabel }: { change: number | null | undefined; polarity?: KpiPolarity; comparisonLabel?: string }) {

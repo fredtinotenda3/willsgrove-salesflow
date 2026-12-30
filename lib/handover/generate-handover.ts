@@ -238,7 +238,7 @@ export async function buildExcelBuffer(order: HandoverOrderInfo, rows: HandoverR
   }
 
   const footer = sheet.addRow([]);
-  const note = sheet.addRow([`Generated ${new Date().toLocaleString("en-GB")} by Willsgrove SalesFlow. ${order.quantitiesFrom === "ORDER" ? "Quantities are as ordered." : ""}`.trim()]);
+  const note = sheet.addRow([`Generated ${new Date().toLocaleString("en-GB", { timeZone: "Africa/Harare" })} by Willsgrove SalesFlow. ${order.quantitiesFrom === "ORDER" ? "Quantities are as ordered." : ""}`.trim()]);
   sheet.mergeCells(`A${note.number}:${lastCol}${note.number}`);
   note.getCell(1).font = { italic: true, size: 8, color: { argb: XL_MUTED } };
   void footer;

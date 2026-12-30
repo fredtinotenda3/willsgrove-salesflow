@@ -81,7 +81,7 @@ export default async function CreditNoteImportHistoryPage({ searchParams }: Rout
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{batch.importedCreditNoteCount}</td>
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{batch.duplicateRowCount}</td>
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">{batch.invalidRowCount}</td>
-                        <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-500">{new Date(batch.createdAt).toLocaleString()}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-500">{new Date(batch.createdAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}</td>
                       </tr>
                     ))}
                   </tbody>

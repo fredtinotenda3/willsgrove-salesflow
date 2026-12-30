@@ -37,7 +37,7 @@ type RouteParams = { searchParams: Promise<{ page?: string; status?: string }> }
 
 function fmt(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", timeZone: "Africa/Harare", hour: "2-digit", minute: "2-digit" });
 }
 
 function hours(h: number | null): string {

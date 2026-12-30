@@ -82,7 +82,7 @@ function formatNumber(value: number | undefined): string {
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return "Never";
-  return new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeZone: "Africa/Harare", timeStyle: "short" });
 }
 
 async function readJson(response: Response): Promise<ApiBody | null> {

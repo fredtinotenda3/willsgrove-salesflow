@@ -111,9 +111,9 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
             <Field label="Target" value={targetLabel} link={targetHref ?? undefined} />
             <Field label="Requested by" value={request.requestedBy.name} />
             <Field label="Required approver role" value={request.requiredApproverRole} />
-            <Field label="Submitted" value={new Date(request.submittedAt).toLocaleString()} />
+            <Field label="Submitted" value={new Date(request.submittedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })} />
             {request.decidedBy && <Field label={request.status === "REJECTED" ? "Rejected by" : "Decided by"} value={request.decidedBy.name} />}
-            {request.decidedAt && <Field label="Decided at" value={new Date(request.decidedAt).toLocaleString()} />}
+            {request.decidedAt && <Field label="Decided at" value={new Date(request.decidedAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })} />}
           </section>
 
           {request.reason && (
@@ -185,7 +185,7 @@ export default async function ApprovalDetailPage({ params }: RouteParams) {
                       {event.notes && <p className="mt-0.5 text-gray-500">{event.notes}</p>}
                     </div>
                     <p className="whitespace-nowrap text-[10px] text-gray-500">
-                      {event.actorName ? `${event.actorName} · ` : ""}{new Date(event.createdAt).toLocaleString()}
+                      {event.actorName ? `${event.actorName} · ` : ""}{new Date(event.createdAt).toLocaleString("en-GB", { timeZone: "Africa/Harare" })}
                     </p>
                   </li>
                 ))}
