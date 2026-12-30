@@ -12,11 +12,11 @@ import {
 
 describe("M48 change customer -- rules", () => {
   it("lets managers and admins change any order, a salesperson only their own", () => {
-    expect(mayChangeCustomer("SALES_MANAGER", "u1", "u2")).toBe(true);
-    expect(mayChangeCustomer("ADMINISTRATOR", "u1", "u2")).toBe(true);
-    expect(mayChangeCustomer("SALESPERSON", "u1", "u1")).toBe(true);
-    expect(mayChangeCustomer("SALESPERSON", "u1", "u2")).toBe(false);
-    expect(mayChangeCustomer("SOMETHING_ELSE", "u1", "u1")).toBe(false);
+    expect(mayChangeCustomer("SALES_MANAGER", "u1", "u2", false)).toBe(true);
+    expect(mayChangeCustomer("ADMINISTRATOR", "u1", "u2", false)).toBe(true);
+    expect(mayChangeCustomer("SALESPERSON", "u1", "u1", false)).toBe(true);
+    expect(mayChangeCustomer("SALESPERSON", "u1", "u2", false)).toBe(false);
+    expect(mayChangeCustomer("SOMETHING_ELSE", "u1", "u1", false)).toBe(false);
   });
 
   it("locks the customer once SAP has, or may have, the order", () => {
@@ -58,7 +58,7 @@ describe("M48 change customer -- rules", () => {
   });
 
   it("always asks for an assembly-form reprint and names what intake will learn", () => {
-    const w = previewWarnings({ currencyNote: null, creditHold: true, termsChange: null, linkedQuotation: "Q-1", pendingApprovals: 2, aliasText: "TM Borrowdale", linesWithoutNewPrice: 1, targetHasLocations: false });
+    const w = previewWarnings({ currencyNote: null, creditHold: true, termsChange: null, linkedQuotation: "Q-1", pendingApprovals: 2, sentToInvoicing: false, aliasText: "TM Borrowdale", linesWithoutNewPrice: 1, targetHasLocations: false });
     expect(w).toContain("The new customer is on credit hold.");
     expect(w.some((x) => x.includes("quotation Q-1"))).toBe(true);
     expect(w.some((x) => x.includes("2 approval requests are"))).toBe(true);

@@ -50,7 +50,11 @@ describe("the comparison worked out before anything is written", () => {
     ]);
     expect(p.paired).toHaveLength(4);
     expect(p.paired[0]).toBe('677485: 1 BOX Apples Fuji Mk4 18Kg Box = 18 KG of "APPLE FUJI P/KG"');
-    expect(p).toMatchObject({ shortLines: 1, short: "4.00", extras: ["Apples C/Red 1.5Kg Pks (5 PKT, 677485)"], over: [] });
+    expect(p).toMatchObject({ shortLines: 1, short: "4.00", extras: ["Apples C/Red 1.5Kg Pks (5 PKT, 677485); nothing like it on the order"], over: [] });
+  });
+  it("names the order line an unmatched item may be, when its unit is what stands in the way", () => {
+    const p = previewOrder(index, [{ ...line("a", "0557", "Grapes R/Seedless 10 X 500G Pnt", "GRAPES RED SEEDLESS 500G", "BOX", "20"), lineNumber: 7 }], [inv("1", "0558", "Grapes R/Seedless 500G Pnt", "20", "PNT")]);
+    expect(p.extras).toEqual(['Grapes R/Seedless 500G Pnt (20 PNT, 677485); closest on the order: line 7 "GRAPES RED SEEDLESS 500G", 20 BOX of 0557 Grapes R/Seedless 10 X 500G Pnt']);
   });
   it("never pairs another variety, a line that is already filled, or one of two that fit alike", () => {
     const boxFuji = inv("1", "0626", "Apples Fuji Mk4 18Kg Box", "1", "BOX");

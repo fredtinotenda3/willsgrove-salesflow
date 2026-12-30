@@ -163,6 +163,32 @@ describe.skipIf(!RUN)("M48 change customer on the database", () => {
     expect(await applyCustomerChange(sap.id, { ...base(sap), deliveryAddress: "x" }, admin)).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/SAP/) });
   });
 
+  it("M79: after sending to invoicing a manager may still move it, until an invoice is linked", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const { applyCustomerChange, previewCustomerChange } = await import("@/lib/order-customer-change");
+    const admin = { id: ids.admin, role: "ADMINISTRATOR" };
+    const sent = { status: "READY_TO_INVOICE", sentToInvoicingAt: new Date() };
+    const input = (o: { updatedAt: Date }) => ({ customerId: ids.right, customerLocationId: ids.location, deliveryAddress: null, reprice: false, reason: "Taken under a duplicate customer record", expectedUpdatedAt: o.updatedAt.toISOString() });
+
+    const free = await makeOrder("RECEIVED", sent);
+    expect(await applyCustomerChange(free.id, input(free), { id: ids.capturer, role: "SALESPERSON" })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/sent to invoicing/) });
+    const p = await previewCustomerChange(free.id, ids.right, admin);
+    expect(p.ok && p.preview.blocked).toBeNull();
+    expect(p.ok && p.preview.warnings.at(-1)).toMatch(/tell the invoicing team/);
+    expect(await applyCustomerChange(free.id, input(free), admin)).toMatchObject({ ok: true, changed: true });
+    expect(await prisma.customerOrder.findUniqueOrThrow({ where: { id: free.id }, select: { customerId: true, status: true, sentToInvoicingAt: true } })).toMatchObject({ customerId: ids.right, status: "READY_TO_INVOICE", sentToInvoicingAt: expect.any(Date) });
+
+    const invoiced = await makeOrder("RECEIVED", sent);
+    const batch = await prisma.sapInvoiceImportBatch.create({ data: { originalFileName: TAG, uploadedById: ids.admin, columnMapping: {}, totalRows: 1, importedInvoiceCount: 1, importedLineCount: 0, duplicateRowCount: 0, invalidRowCount: 0 } });
+    const inv = await prisma.sapInvoice.create({ data: { importBatchId: batch.id, sapDocNum: TAG, customerSapCode: `${TAG}-AV`, rawSourceData: {}, assignedOrderId: invoiced.id } });
+    try {
+      expect(await applyCustomerChange(invoiced.id, input(invoiced), admin)).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/invoice is already linked/) });
+    } finally {
+      await prisma.sapInvoice.delete({ where: { id: inv.id } });
+      await prisma.sapInvoiceImportBatch.delete({ where: { id: batch.id } });
+    }
+  });
+
   it("no longer lets Edit details move the customer", async () => {
     const { updateOrderHeader } = await import("@/lib/order-editing");
     const o = await makeOrder();

@@ -153,7 +153,7 @@ describe.skipIf(!RUN)("M57 invoice-first flow on the database", () => {
   it("keeps the order fully editable until an invoice exists, and lets nothing leave before the comparison", async () => {
     const { getOrderEditPolicy } = await import("@/lib/order-editing");
     const policy = await getOrderEditPolicy(orderId);
-    expect(policy).toMatchObject({ editable: true, canEditHeader: true, canAddLines: true, lineMode: "full", canChangeCustomer: false });
+    expect(policy).toMatchObject({ editable: true, canEditHeader: true, canAddLines: true, lineMode: "full", canChangeCustomer: true });
 
     const { getOrderFulfilmentStatus } = await import("@/lib/fulfilment/queries");
     const f = await getOrderFulfilmentStatus(orderId);

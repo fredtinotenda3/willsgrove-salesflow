@@ -443,6 +443,9 @@ export function fitsProduct(index: OrderIndex, wording: string, orderUnit: strin
   return c.missing.length === 0 && c.extra.length === 0 && c.clash.length === 0 && c.open.length === 0;
 }
 
+/** The words that name the item, without size, pack or grade. */
+export const coreWords = (index: OrderIndex, text: string): string[] => readOrder(index, { text }).core;
+
 /** Products that fit the words, one of which will be chosen: the ones worth reading a price for. */
 export function fittingIds(index: OrderIndex, wording: OrderWording): string[] {
   const w = readOrder(index, wording);

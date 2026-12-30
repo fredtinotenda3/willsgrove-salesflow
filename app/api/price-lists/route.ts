@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { readJsonObject } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
+import { guardPrices } from "@/lib/pricing/guard";
 import { createPriceList, getPriceListStats, listPriceLists } from "@/lib/price-list-queries";
 
 /**
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ success: false, message: csrf.message }, { status: 403 });
   }
 
-  const auth = await requireUserOrResponse();
+  const auth = await guardPrices(request, "edit");
   if (!auth.ok) return auth.response;
 
   try {
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const created = await createPriceList({ code, name, currencyCode }, auth.user.id);
+    const created = await createPriceList({ code, name, currencyCode }, auth.actor.id);
 
     if (!created.ok) {
       return Response.json(

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { scaled, unscaled } from "@/lib/invoice-differences/core";
 import { inOrderUnits } from "@/lib/invoice-differences/order-units";
 import { pairByMeaning } from "@/lib/invoice-reconciliation/pair-by-meaning";
-import type { OrderIndex } from "@/lib/matching/order-match";
+import { coreWords, fitsProduct, type OrderIndex } from "@/lib/matching/order-match";
 
 /**
  * Milestone 75 -- finishing a route's print run of SAP invoices in one go: which invoice belongs to which order. Pure.
@@ -75,9 +75,27 @@ export function openByItem(lines: readonly { itemCode: string | null; open: stri
   return out;
 }
 
-export type PreviewOrderLine = { id: string; code: string | null; productName: string | null; wording: string; unit: string | null; ordered: string; price: string | null };
+export type PreviewOrderLine = { id: string; /** Its number on the order, to say which line is meant. */ lineNumber?: number; code: string | null; productName: string | null; wording: string; unit: string | null; ordered: string; price: string | null };
 export type PreviewInvoiceLine = { id: string; invoice: string; code: string | null; description: string | null; unit: string | null; quantity: string; /** Linked already, and staying so. */ orderLineId: string | null };
 export type OrderPreview = { ordered: string; short: string; shortLines: number; unpriced: number; paired: string[]; extras: string[]; over: string[] };
+
+/** M78: the order lines an unmatched invoice line may really be, so nobody settles as "not ordered" what was ordered. */
+function closest(index: OrderIndex, i: PreviewInvoiceLine, lines: readonly PreviewOrderLine[], open: ReadonlyMap<string, Prisma.Decimal>): string {
+  if (!i.description) return "";
+  const words = new Set(coreWords(index, i.description));
+  const near = lines
+    .map((l) => {
+      const mine = [l.wording, l.productName ?? ""].map((t) => coreWords(index, t));
+      const shared = Math.max(...mine.map((m) => (m.length === 0 ? 0 : m.filter((w) => words.has(w)).length / Math.max(m.length, words.size))));
+      const same = [l.wording, l.productName].some((t) => t !== null && fitsProduct(index, t, null, { name: i.description!, unit: i.unit }));
+      return { l, score: same ? 2 : shared };
+    })
+    .filter((x) => x.score > 0.5)
+    .sort((a, b) => b.score - a.score || (a.l.lineNumber ?? 0) - (b.l.lineNumber ?? 0))
+    .slice(0, 3);
+  if (near.length === 0) return "; nothing like it on the order";
+  return `; closest on the order: ${near.map(({ l }) => `line ${l.lineNumber ?? "?"} "${l.wording}", ${Number(l.ordered)} ${l.unit ?? ""}${l.code ? ` of ${l.code} ${l.productName}` : ""}${open.get(l.id)!.greaterThan(0) ? "" : ", already invoiced"}`).join(" | ")}`;
+}
 
 /** M77: what the comparison will say once these invoices are on the order, worked out the way the matcher does it. */
 export function previewOrder(index: OrderIndex, lines: readonly PreviewOrderLine[], invoiceLines: readonly PreviewInvoiceLine[]): OrderPreview {
@@ -112,5 +130,5 @@ export function previewOrder(index: OrderIndex, lines: readonly PreviewOrderLine
     ordered = ordered.plus(D(l.price).times(l.ordered));
     if (rest.greaterThan(0)) short = short.plus(D(l.price).times(rest));
   }
-  return { ordered: ordered.toFixed(2), short: short.toFixed(2), shortLines, unpriced, paired, extras: [...byId.values()].map((i) => `${i.description ?? i.code ?? "a line"} (${Number(i.quantity)} ${i.unit ?? ""}, ${i.invoice})`), over };
+  return { ordered: ordered.toFixed(2), short: short.toFixed(2), shortLines, unpriced, paired, extras: [...byId.values()].map((i) => `${i.description ?? i.code ?? "a line"} (${Number(i.quantity)} ${i.unit ?? ""}, ${i.invoice})${closest(index, i, lines, open)}`), over };
 }

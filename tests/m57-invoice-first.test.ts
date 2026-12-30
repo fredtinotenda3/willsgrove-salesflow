@@ -75,7 +75,8 @@ describe("M57 editing after sending", async () => {
   const { computeOrderEditPolicy } = await import("@/lib/order-editing");
   const facts = { status: "READY_TO_INVOICE", completed: false, liveDispatchCount: 0, invoiced: false, pickingSessionStatus: null, pickedLineIds: [] };
   it("stays fully editable (not the customer) until an invoice exists", () => {
-    expect(computeOrderEditPolicy({ ...facts, sentToInvoicing: true })).toMatchObject({ editable: true, lineMode: "full", canAddLines: true, canChangeCustomer: false });
+    expect(computeOrderEditPolicy({ ...facts, sentToInvoicing: true })).toMatchObject({ editable: true, lineMode: "full", canAddLines: true, canChangeCustomer: true });
+    expect(computeOrderEditPolicy({ ...facts, sentToInvoicing: true, invoiceTouched: true })).toMatchObject({ lineMode: "full", canChangeCustomer: false });
     expect(computeOrderEditPolicy({ ...facts, sentToInvoicing: true, invoiced: true }).editable).toBe(false);
     // An order picked before M57 keeps its rule.
     expect(computeOrderEditPolicy({ ...facts, pickingSessionStatus: "AUTHORIZED" }).lineMode).toBe("priceAndNotes");

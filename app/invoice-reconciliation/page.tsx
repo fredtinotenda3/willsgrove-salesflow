@@ -1,3 +1,4 @@
+import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
 import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -46,6 +47,7 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
     redirect("/login");
   }
 
+  const canImport = await mayVerifyInvoices(user);
   const resolved = await searchParams;
   const requestedPage = Number(resolved.page);
   const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
@@ -91,12 +93,14 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
             >
               Invoice ageing
             </Link>
-            <Link
-              href="/invoice-reconciliation/import"
-              className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50"
-            >
-              Import SAP CSV
-            </Link>
+            {canImport && (
+              <Link
+                href="/invoice-reconciliation/import"
+                className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+              >
+                Import SAP CSV
+              </Link>
+            )}
             {/* Milestone 50: the everyday way in -- the SAP invoice PDF, read and verified. */}
             <Link
               href="/invoice-reconciliation/uploads"

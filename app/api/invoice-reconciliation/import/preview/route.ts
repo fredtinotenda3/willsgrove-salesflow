@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
+import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
 import {
   applyColumnMapping,
   groupIntoInvoices,
@@ -24,12 +25,15 @@ const ERROR_LIMIT = 100;
  *  - a `mapping` field present (the operator's confirmed mapping, as a
  *    JSON string): applies it, groups rows into invoices, and runs the
  *    full duplicate/customer-match plan against the database -- still no
- *    write. Any authenticated user may run this (same "no dedicated
- *    role" convention as the existing master-data importers).
+ *    write. Milestone 79: only who may verify invoices,
+ *    because an imported invoice counts at once.
  */
 export async function POST(request: NextRequest) {
   const auth = await requireUserOrResponse();
   if (!auth.ok) return auth.response;
+  if (!(await mayVerifyInvoices(auth.user))) {
+    return Response.json({ success: false, message: "Only managers, administrators or users allowed to verify invoices can import SAP invoices." }, { status: 403 });
+  }
 
   try {
     const formData = await request.formData();

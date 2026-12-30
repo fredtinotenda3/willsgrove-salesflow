@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
+import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
 import {
   applyColumnMapping,
   groupIntoInvoices,
@@ -24,10 +25,8 @@ function readCount(value: FormDataEntryValue | null): number | null {
  * what the operator's preview showed (expectedNewInvoiceCount /
  * expectedDuplicateInvoiceCount) as a double-submit guard, mirroring
  * app/api/customers/master-import/route.ts's own
- * expectedNewCustomers/expectedChangedCustomers check. Any authenticated
- * user may import (no dedicated role -- same convention as the existing
- * master-data importers; manual match/cannot-link actions are the ones
- * gated to SALES_MANAGER/ADMINISTRATOR, not the import itself).
+ * expectedNewCustomers/expectedChangedCustomers check. Milestone 79:
+ * only who may verify invoices, because an imported invoice counts at once.
  */
 export async function POST(request: NextRequest) {
   const csrf = verifyCsrfOrigin(request);
@@ -37,6 +36,9 @@ export async function POST(request: NextRequest) {
 
   const auth = await requireUserOrResponse();
   if (!auth.ok) return auth.response;
+  if (!(await mayVerifyInvoices(auth.user))) {
+    return Response.json({ success: false, message: "Only managers, administrators or users allowed to verify invoices can import SAP invoices." }, { status: 403 });
+  }
   const { user } = auth;
 
   try {

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
-import { requireUserOrResponse } from "@/lib/auth/current-user";
+import { guardPrices } from "@/lib/pricing/guard";
 import { parseSapPriceListCsv } from "@/lib/sap-price-list-csv";
 import { parseSapPriceListXlsxBuffer } from "@/lib/sap-price-list-xlsx";
 import {
@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ success: false, message: csrf.message }, { status: 403 });
   }
 
-  const auth = await requireUserOrResponse();
+  const auth = await guardPrices(request, "edit");
   if (!auth.ok) return auth.response;
 
   try {

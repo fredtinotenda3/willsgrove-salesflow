@@ -112,6 +112,7 @@ async function loadOrder(db: Tx | typeof prisma, orderId: string) {
       customerId: true,
       deliveryAddress: true,
       handedToSapAt: true,
+      sentToInvoicingAt: true,
       customer: { select: customerCardSelect },
       customerLocation: { select: { id: true, label: true } },
       integrationOperation: { select: { status: true } },
@@ -140,9 +141,10 @@ function poHeaderText(order: LoadedOrder): string | null {
 
 /** Everything that refuses the change, in the order a person would want to hear it. Null when allowed. */
 async function blockReason(db: Tx | typeof prisma, order: LoadedOrder, target: CustomerRow | null, actor: Actor): Promise<string | null> {
-  if (!mayChangeCustomer(actor.role, actor.id, order.createdById)) return "Only a sales manager, an administrator or the salesperson who captured this order can change its customer.";
+  const sent = order.sentToInvoicingAt !== null;
+  if (!mayChangeCustomer(actor.role, actor.id, order.createdById, sent)) return sent ? "This order was sent to invoicing: only a sales manager or an administrator can change its customer now." : "Only a sales manager, an administrator or the salesperson who captured this order can change its customer.";
   const policy = await getOrderEditPolicyTx(db as Tx, order.id);
-  if (!policy || !policy.canChangeCustomer) return policy?.lockedReason && !policy.canEditHeader ? policy.lockedReason : "The customer can only be changed before picking starts.";
+  if (!policy || !policy.canChangeCustomer) return policy?.lockedReason && !policy.canEditHeader ? policy.lockedReason : sent ? "An invoice is already linked to this order. Take the invoice off it first (on the invoice's page), then change the customer." : "The customer can only be changed before picking starts.";
   if (sapLocksCustomer({ handedToSapAt: order.handedToSapAt?.toISOString() ?? null, integrationStatus: order.integrationOperation?.status ?? null })) {
     return "This order has been sent to SAP (or a submission is in progress), so its customer cannot change here. Cancel it in SAP and here, then enter it again.";
   }
@@ -194,6 +196,7 @@ export async function previewCustomerChange(orderId: string, targetCustomerId: s
         linkedQuotation: order.sourceQuotation?.quotationNumber ?? null,
         pendingApprovals: order.approvalRequests.length,
         aliasText,
+        sentToInvoicing: order.sentToInvoicingAt !== null,
         linesWithoutNewPrice: lines.filter((l) => l.kind === "no-new-price" || l.kind === "no-product").length,
         targetHasLocations: locations.length > 0,
       }),

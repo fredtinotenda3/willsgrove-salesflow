@@ -121,7 +121,8 @@ export interface TaxCodeImportResult {
 
 export async function executeTaxCodeImport(
   plan: TaxCodeImportPlan,
-  fileName: string
+  fileName: string,
+  actorId: string
 ): Promise<TaxCodeImportResult> {
   const importId = randomUUID();
   const operations: Prisma.PrismaPromise<unknown>[] = [];
@@ -166,7 +167,7 @@ export async function executeTaxCodeImport(
   operations.push(
     prisma.auditEvent.create({
       data: {
-        actorId: null,
+        actorId,
         action: "TAX_CODE_IMPORT",
         entityType: "TaxCodeImport",
         entityId: importId,

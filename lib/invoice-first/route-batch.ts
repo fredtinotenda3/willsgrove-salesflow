@@ -122,10 +122,10 @@ export async function planRoute(file: RouteFile): Promise<{ invoices: InvoicePla
 
   const orders: OrderPlan[] = [];
   const index = await orderCatalogue();
-  for (const o of await prisma.customerOrder.findMany({ where: { id: { in: [...onOrder.keys()] } }, orderBy: { createdAt: "asc" }, select: { id: true, reference: true, customer: { select: { name: true } }, lines: { orderBy: { lineNumber: "asc" }, select: { id: true, originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, product: { select: { sapItemCode: true, itemName: true } } } } } })) {
+  for (const o of await prisma.customerOrder.findMany({ where: { id: { in: [...onOrder.keys()] } }, orderBy: { createdAt: "asc" }, select: { id: true, reference: true, customerPoReference: true, customer: { select: { name: true } }, lines: { orderBy: { lineNumber: "asc" }, select: { id: true, lineNumber: true, originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, product: { select: { sapItemCode: true, itemName: true } } } } } })) {
     const e = onOrder.get(o.id)!;
-    const lines = o.lines.map((l) => ({ id: l.id, code: l.product?.sapItemCode ?? null, productName: l.product?.itemName ?? null, wording: l.originalProductDescription, unit: l.requestedUnitCode, ordered: l.requestedQuantity.toString(), price: (l.approvedUnitPrice ?? l.customerUnitPrice)?.toString() ?? null }));
-    orders.push({ id: o.id, reference: o.reference, customer: o.customer.name, invoices: e.numbers, sapInvoiceIds: e.ids, lines: lines.length, preview: previewOrder(index, lines, e.lines), keepOpen: file.keepOpen.find((k) => k.order === o.reference)?.why ?? null });
+    const lines = o.lines.map((l) => ({ id: l.id, lineNumber: l.lineNumber, code: l.product?.sapItemCode ?? null, productName: l.product?.itemName ?? null, wording: l.originalProductDescription, unit: l.requestedUnitCode, ordered: l.requestedQuantity.toString(), price: (l.approvedUnitPrice ?? l.customerUnitPrice)?.toString() ?? null }));
+    orders.push({ id: o.id, reference: o.reference, customer: `${o.customer.name}, PO ${o.customerPoReference ?? "none"}`, invoices: e.numbers, sapInvoiceIds: e.ids, lines: lines.length, preview: previewOrder(index, lines, e.lines), keepOpen: file.keepOpen.find((k) => k.order === o.reference)?.why ?? null });
   }
   return { invoices, orders };
 }

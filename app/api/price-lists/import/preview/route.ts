@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireUserOrResponse } from "@/lib/auth/current-user";
+import { guardPrices } from "@/lib/pricing/guard";
 import { parseSapPriceListCsv } from "@/lib/sap-price-list-csv";
 import { parseSapPriceListXlsxBuffer } from "@/lib/sap-price-list-xlsx";
 import { planPriceListImport, readPriceListFileUpload } from "@/lib/price-list-import";
@@ -8,7 +8,7 @@ const SAMPLE_LIMIT = 20;
 const ERROR_LIMIT = 100;
 
 export async function POST(request: NextRequest) {
-  const auth = await requireUserOrResponse();
+  const auth = await guardPrices(null, "edit");
   if (!auth.ok) return auth.response;
 
   try {

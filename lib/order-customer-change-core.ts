@@ -23,8 +23,10 @@ export const MAX_REASON_LENGTH = 500;
 export type ChangeRole = "SALESPERSON" | "SALES_MANAGER" | "ADMINISTRATOR" | string;
 
 /** Who may change the customer on this order (decision 1). */
-export function mayChangeCustomer(role: ChangeRole, actorId: string, capturedById: string): boolean {
+export function mayChangeCustomer(role: ChangeRole, actorId: string, capturedById: string, sentToInvoicing: boolean): boolean {
   if (role === "SALES_MANAGER" || role === "ADMINISTRATOR") return true;
+  // M79: the invoicing team may already be working from its forms.
+  if (sentToInvoicing) return false;
   return role === "SALESPERSON" && actorId === capturedById;
 }
 
@@ -94,6 +96,7 @@ export function previewWarnings(input: {
   linkedQuotation: string | null;
   pendingApprovals: number;
   aliasText: string | null;
+  sentToInvoicing: boolean;
   linesWithoutNewPrice: number;
   targetHasLocations: boolean;
 }): string[] {
@@ -106,6 +109,6 @@ export function previewWarnings(input: {
   if (input.linesWithoutNewPrice > 0) w.push(`${input.linesWithoutNewPrice} line${input.linesWithoutNewPrice === 1 ? " has" : "s have"} no price for the new customer and will keep the current price.`);
   if (!input.targetHasLocations) w.push("The new customer has no delivery location on record: type the delivery address.");
   if (input.aliasText) w.push(`PO intake will learn that "${input.aliasText}" means the new customer.`);
-  w.push("Re-print the warehouse assembly form after saving.");
+  w.push(input.sentToInvoicing ? "This order was already sent to invoicing: tell the invoicing team, and reprint its forms after saving." : "Re-print the warehouse assembly form after saving.");
   return w;
 }

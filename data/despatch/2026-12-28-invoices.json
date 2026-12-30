@@ -7,7 +7,7 @@
     {"invoice": "676506", "customer": "TM Chinhoyi North"},
     {"invoice": "676475", "customer": "TM Chinhoyi South"},
     {"invoice": "676463", "customer": "TM Chinhoyi South"},
-    {"invoice": "676433", "customer": "TM Karoi", "order": "ORD-20261228-60FEB6AD"},
+    {"invoice": "676433", "customer": "TM Karoi"},
     {"invoice": "676413", "customer": "TM Karoi", "unlink": "its PO 115797 is another order, which is not in SalesFlow"},
     {"invoice": "677485", "customer": "TM Chipinge"},
     {"invoice": "676868", "customer": "TM Rusape"},
@@ -17,6 +17,7 @@
     {"invoice": "676451", "customer": "TM Sakubva"}
   ],
   "keepOpen": [
+    {"order": "ORD-20261228-60FEB6AD", "why": "SAP printed PO 115819 on invoice 676433, which is not this order's PO: check that they belong together, then remove this line and run again"},
     {"order": "ORD-20261228-C897A9C8", "why": "invoice 677945 (Nyaradzo) is on the despatch sheet but its PDF is not here; upload it, then remove this line and run again"}
   ]
 }

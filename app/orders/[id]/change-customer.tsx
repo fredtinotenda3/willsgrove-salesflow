@@ -157,7 +157,7 @@ export function ChangeCustomerButton({ orderId, currentCustomerName }: { orderId
               <div className="relative">
                 <Input value={query} onChange={(e) => search(e.target.value)} placeholder={`Currently ${currentCustomerName}`} className="h-9 text-xs md:text-xs" aria-label="Search customers" />
                 {(hits.length > 0 || searching) && (
-                  <div className="absolute left-0 top-full z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
+                  <div className="mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
                     {searching && hits.length === 0 ? <p className="px-3 py-2 text-xs text-[#5E6B63]">Searching…</p> : null}
                     {hits.map((c) => (
                       <button key={c.id} type="button" onClick={() => void choose(c)} className="block w-full border-b border-gray-50 px-3 py-2 text-left text-xs hover:bg-[#EEF3EF] focus-visible:bg-[#EEF3EF] focus-visible:outline-none">

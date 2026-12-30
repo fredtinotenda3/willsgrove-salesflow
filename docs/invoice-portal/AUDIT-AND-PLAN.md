@@ -961,3 +961,14 @@ Import pages (M63, second part):
 - **Wrong order.** `setInvoiceOrder` moves a verified invoice to another order of the same customer, or to none, with a reason and an audit record. On screen: the invoice's page, "Order this invoice belongs to". Refused once an order was compared, or a delivery outcome, claim or credit note exists.
 - **Not ordered.** An invoiced item the customer did not order is settled on the comparison itself.
 - **Route command.** `db:route-invoices` re-matches invoices verified earlier, takes off those marked `unlink` in the file, and prints each pairing and each line to check before anything is written.
+
+## M78 -- which order line an unmatched item may be
+
+- `db:route-invoices` prints the closest order lines beside each line to check, and the PO of each order, so nobody settles as "not ordered" what was ordered in another unit.
+- Karoi (60FEB6AD) is held in the route file: the PO printed on its invoice (115819) is not the order's.
+
+## M79 -- closed imports, and the customer of an order already sent to invoicing
+
+- **Imports.** Tax codes, price lists and the SAP invoice CSV could be imported by any signed-in user. Now: tax codes, managers and administrators; price lists (and adding one), the Prices permission; SAP invoice CSV, who may verify invoices. Routes and pages both check. `tests/m79-import-permissions.test.ts` fails if an import route has no named guard. The tax-code import now records who ran it.
+- **Customer.** An order sent to invoicing can move to another customer while no invoice is linked to it, by a manager or administrator only. Reason: an order taken under a duplicate customer record could never meet its invoice. Once an invoice is linked or compared, the invoice comes off first.
+- The customer list in that dialog is no longer cut off.

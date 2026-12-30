@@ -207,7 +207,7 @@ export default async function OrderDetailPage({ params }: RouteParams) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {editPolicy?.canChangeCustomer && order.customer && user && mayChangeCustomer(user.role, user.id, order.createdBy.id) && (
+              {editPolicy?.canChangeCustomer && order.customer && user && mayChangeCustomer(user.role, user.id, order.createdBy.id, order.status === "READY_TO_INVOICE") && (
                 <ChangeCustomerButton orderId={order.id} currentCustomerName={order.customer.name} />
               )}
               {editPolicy?.canEditHeader && order.customer && (

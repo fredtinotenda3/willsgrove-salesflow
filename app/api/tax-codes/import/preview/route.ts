@@ -9,7 +9,7 @@ const ERROR_LIMIT = 100;
 // Read-only (no database writes) -- CSRF protection in this codebase is
 // reserved for state-changing requests, same as /api/products/import/preview.
 export async function POST(request: NextRequest) {
-  const auth = await requireUserOrResponse();
+  const auth = await requireUserOrResponse(["SALES_MANAGER", "ADMINISTRATOR"]);
   if (!auth.ok) return auth.response;
 
   try {

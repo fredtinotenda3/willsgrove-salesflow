@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ success: false, message: csrf.message }, { status: 403 });
   }
 
-  const auth = await requireUserOrResponse();
+  const auth = await requireUserOrResponse(["SALES_MANAGER", "ADMINISTRATOR"]);
   if (!auth.ok) return auth.response;
 
   try {
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const result = await executeTaxCodeImport(plan, upload.fileName);
+    const result = await executeTaxCodeImport(plan, upload.fileName, auth.user.id);
 
     return Response.json({
       success: true,

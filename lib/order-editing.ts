@@ -58,6 +58,8 @@ export type OrderEditFacts = {
   pickedLineIds: string[];
   /** M57: sent to invoicing (invoice-first). Omitted = false. */
   sentToInvoicing?: boolean;
+  /** M79: an invoice is linked to the order in any way, or it was compared with one. Omitted = false. */
+  invoiceTouched?: boolean;
 };
 
 const PRE_PICKING = new Set(["AWAITING_ACCEPTANCE", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "DRAFT"]);
@@ -81,14 +83,15 @@ export function computeOrderEditPolicy(f: OrderEditFacts): OrderEditPolicy {
   if (PRE_PICKING.has(String(f.status))) {
     return { editable: true, lockedReason: null, canEditHeader: true, canChangeCustomer: true, canAddLines: true, lineMode: "full", pickedLineIds: f.pickedLineIds };
   }
-  // M57: sent to invoicing, no invoice recorded yet -- the order can still be corrected in full (except the customer,
-  // which SAP invoicing may already be using). The forms must then be printed again.
+  // M57: sent to invoicing, no invoice recorded yet -- the order can still be corrected in full. The forms must then be
+  // printed again. M79: the customer too (by a manager), until an invoice is linked: an order taken under a duplicate
+  // customer record could otherwise never meet its invoice.
   if (f.sentToInvoicing && f.status === "READY_TO_INVOICE") {
     return {
       editable: true,
       lockedReason: "Sent to invoicing: after a correction, use Reprint forms so the warehouse and the invoicing team work from the corrected order.",
       canEditHeader: true,
-      canChangeCustomer: false,
+      canChangeCustomer: !f.invoiceTouched,
       canAddLines: true,
       lineMode: "full",
       pickedLineIds: [],
@@ -134,12 +137,14 @@ async function loadFacts(db: Tx | typeof prisma, orderId: string): Promise<(Orde
       isDemo: true,
       customerId: true,
       sentToInvoicingAt: true,
+      comparedAt: true,
       dispatchRecords: { select: { status: true } },
       pickingSessions: { select: { status: true, createdAt: true, lines: { select: { orderLineId: true, foundQuantity: true, pickedAt: true } } }, orderBy: { createdAt: "desc" }, take: 1 },
     },
   });
   if (!order) return null;
   const invoiced = (await db.sapInvoice.count({ where: { matchedOrderId: orderId, isCancelledOrReversed: false } })) > 0;
+  const linked = await db.sapInvoice.count({ where: { isCancelledOrReversed: false, OR: [{ assignedOrderId: orderId }, { lines: { some: { OR: [{ matchedOrderId: orderId }, { matchedOrderLine: { orderId } }] } } }] } });
   const session = order.pickingSessions[0] ?? null;
   return {
     id: order.id,
@@ -153,6 +158,7 @@ async function loadFacts(db: Tx | typeof prisma, orderId: string): Promise<(Orde
     invoiced,
     pickingSessionStatus: (session?.status as OrderEditFacts["pickingSessionStatus"]) ?? null,
     sentToInvoicing: order.sentToInvoicingAt !== null,
+    invoiceTouched: linked > 0 || order.comparedAt !== null,
     pickedLineIds: session ? session.lines.filter((l) => l.foundQuantity !== null || l.pickedAt !== null).map((l) => l.orderLineId) : [],
   };
 }

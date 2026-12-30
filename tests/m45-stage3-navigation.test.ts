@@ -19,7 +19,7 @@ const BEFORE: Record<string, string[] | null> = {
   "/reports/outlook": MANAGERS,
   "/returns-credits": null, "/lost-sales": null, "/communications": null, "/reports": null,
   "/reports/director": MANAGERS, "/reports/profitability": MANAGERS, "/routes-costs": MANAGERS, "/trips/planner": MANAGERS,
-  "/catalogue/health": null, "/tax-codes/import": null, "/item-master/import": MANAGERS, "/prices": null, "/price-lists": null,
+  "/catalogue/health": null, "/tax-codes/import": MANAGERS, "/item-master/import": MANAGERS, "/prices": null, "/price-lists": null,
   "/price-lists/import": null, "/price-lists/customers": null, "/customers/master-import": MANAGERS,
   "/integrations/sap": MANAGERS, "/admin": ["ADMINISTRATOR"],
 };
