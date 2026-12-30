@@ -9,6 +9,7 @@ import { NextRequest } from "next/server";
  * OFF BY DEFAULT: RUN_DB_INTEGRATION_TESTS=1 (never against production).
  */
 const RUN = Boolean(process.env.DATABASE_URL) && process.env.RUN_DB_INTEGRATION_TESTS === "1";
+let poNo = 0; // M82: one order per customer PO
 const TAG = `M54T${Date.now().toString(36).toUpperCase()}`;
 const tag = TAG.toLowerCase();
 const GOOD_PASSWORD = "Green butternut basket 2026";
@@ -45,7 +46,7 @@ describe.skipIf(!RUN)("M54 customer portal on the database", () => {
     const { createDraft, saveDraft, submitDraft } = await import("@/lib/portal/ordering");
     const d = await createDraft(p);
     if (!d.ok) throw new Error(d.message);
-    const s = await saveDraft(p, d.id, { customerPoReference: `PO-${TAG}`, deliveryInstructions: "Back gate, before 10am", requestedDeliveryDate: "2099-01-05", deliveryAddress: "Stand 24, Cnr Manda, Rusape", lines });
+    const s = await saveDraft(p, d.id, { customerPoReference: `PO-${TAG}-${++poNo}`, deliveryInstructions: "Back gate, before 10am", requestedDeliveryDate: "2099-01-05", deliveryAddress: "Stand 24, Cnr Manda, Rusape", lines });
     if (!s.ok) throw new Error(s.message);
     const r = await submitDraft(p, d.id);
     if (!r.ok) throw new Error(r.message);
@@ -286,7 +287,7 @@ describe.skipIf(!RUN)("M54 customer portal on the database", () => {
       expect(await prisma.customerOrder.count({ where: { idempotencyKey: `portal-draft:${r.draftId}` } })).toBe(1);
 
       const o = await prisma.customerOrder.findUniqueOrThrow({ where: { id: r.orderId }, select: { status: true, source: true, portalAccountId: true, customerId: true, customerPoReference: true, originalSourceText: true, lines: { select: { requestedQuantity: true } } } });
-      expect(o).toMatchObject({ status: "AWAITING_ACCEPTANCE", source: "CUSTOMER_PORTAL", portalAccountId: accounts.a, customerId: ids.custA, customerPoReference: `PO-${TAG}` });
+      expect(o).toMatchObject({ status: "AWAITING_ACCEPTANCE", source: "CUSTOMER_PORTAL", portalAccountId: accounts.a, customerId: ids.custA, customerPoReference: expect.stringContaining(`PO-${TAG}`) });
       expect(o.originalSourceText).toContain("Back gate");
       expect(o.lines).toHaveLength(2);
 

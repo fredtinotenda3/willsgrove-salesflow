@@ -23,6 +23,8 @@
  * Line numbers are never reused or renumbered (a deleted line leaves a gap),
  * so printed forms and the audit trail keep pointing at the same line.
  */
+import { poTaken, poTakenMessage } from "@/lib/invoice-documents/po-search";
+import { samePo } from "@/lib/invoice-documents/reference";
 import "server-only";
 import { Prisma, type OrderStatus } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
@@ -406,6 +408,11 @@ export async function updateOrderHeader(orderId: string, patch: HeaderPatch, act
     if (patch.deliveryAddress !== undefined) data.deliveryAddress = patch.deliveryAddress;
     if (patch.internalNotes !== undefined) data.internalNotes = patch.internalNotes;
     if (Object.keys(data).length === 0) return { ok: false as const, status: 400, message: "Nothing to change." };
+
+    if (patch.customerPoReference && !samePo(patch.customerPoReference, order.customerPoReference)) {
+      const taken = await poTaken(tx, order.customerId, patch.customerPoReference, orderId);
+      if (taken) return { ok: false as const, status: 409, message: poTakenMessage(taken) };
+    }
 
     const updated = await tx.customerOrder.update({
       where: { id: orderId },

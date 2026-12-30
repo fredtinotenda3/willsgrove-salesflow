@@ -1,3 +1,4 @@
+import { poTaken, poTakenMessage } from "@/lib/invoice-documents/po-search";
 import { getEffectiveOrderStatus, type EffectiveOrderStatusInput } from "@/lib/order-display";
 import { loadOrderProgress, loadSingleOrderProgress } from "@/lib/order-progress";
 import "server-only";
@@ -143,11 +144,15 @@ export async function updateOrderDetails(id: string, patch: OrderPatch, actorId:
     if (!facts) return fail(404, "Order not found.");
     const guard = checkOrderEditable(facts);
     if (!guard.ok) return fail(409, guard.message);
-    const existing = await tx.customerOrder.findUniqueOrThrow({ where: { id }, select: { customerPoReference: true, requestedDeliveryDate: true, deliveryAddress: true, internalNotes: true } });
+    const existing = await tx.customerOrder.findUniqueOrThrow({ where: { id }, select: { customerId: true, customerPoReference: true, requestedDeliveryDate: true, deliveryAddress: true, internalNotes: true } });
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
     const data: Prisma.CustomerOrderUpdateInput = {};
-    if (patch.customerPoReference !== undefined && patch.customerPoReference !== existing.customerPoReference) { before.customerPoReference = existing.customerPoReference; after.customerPoReference = patch.customerPoReference; data.customerPoReference = patch.customerPoReference; }
+    if (patch.customerPoReference !== undefined && patch.customerPoReference !== existing.customerPoReference) {
+      const taken = await poTaken(tx, existing.customerId, patch.customerPoReference, id);
+      if (taken) return fail(409, poTakenMessage(taken));
+      before.customerPoReference = existing.customerPoReference; after.customerPoReference = patch.customerPoReference; data.customerPoReference = patch.customerPoReference;
+    }
     if (patch.deliveryAddress !== undefined && patch.deliveryAddress !== existing.deliveryAddress) { before.deliveryAddress = existing.deliveryAddress; after.deliveryAddress = patch.deliveryAddress; data.deliveryAddress = patch.deliveryAddress; }
     if (patch.internalNotes !== undefined && patch.internalNotes !== existing.internalNotes) { before.internalNotes = existing.internalNotes; after.internalNotes = patch.internalNotes; data.internalNotes = patch.internalNotes; }
     if (patch.requestedDeliveryDate !== undefined) {

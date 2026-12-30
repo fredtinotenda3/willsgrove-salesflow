@@ -1,4 +1,5 @@
 import "server-only";
+import { poTaken } from "@/lib/invoice-documents/po-search";
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
@@ -330,6 +331,8 @@ export async function submitDraft(p: PortalPrincipal, draftId: string): Promise<
         // is today and the salesperson is the customer's account manager -- see below).
         const today = harareToday();
         if (!draft.customerPoReference) return { ok: false as const, status: 400, message: "Enter your PO number." };
+        const taken = await poTaken(tx, p.customerId, draft.customerPoReference);
+        if (taken) return { ok: false as const, status: 409, message: `You already sent us an order with PO number ${taken.po} (${taken.reference}). Check the number, or ask us to change that order.` };
         if (!draft.requestedDeliveryDate) return { ok: false as const, status: 400, message: "Enter the delivery date you want." };
         const deliveryDate = draft.requestedDeliveryDate.toISOString().slice(0, 10);
         if (deliveryDate < today) return { ok: false as const, status: 400, message: "The delivery date cannot be in the past." };

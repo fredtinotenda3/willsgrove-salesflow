@@ -20,6 +20,7 @@
  */
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { poDigits, poKey, samePo } from "@/lib/invoice-documents/reference";
 
 export type DuplicateWarning =
   | { kind: "SAME_DOCUMENT_CHECKSUM"; existingOrderId: string; existingOrderReference: string; message: string }
@@ -55,15 +56,15 @@ export async function checkForDuplicates(params: {
 
   const trimmedPoReference = params.customerPoReference?.trim() ?? "";
   if (params.customerId && trimmedPoReference !== "") {
-    const sameReferenceOrder = await prisma.customerOrder.findFirst({
-      where: {
-        customerId: params.customerId,
-        customerPoReference: trimmedPoReference,
-        status: { notIn: ["REJECTED", "CANCELLED"] },
-      },
-      select: { id: true, reference: true },
-      orderBy: { createdAt: "desc" },
-    });
+    // M82: "PO 107687" and "107687" are the same PO.
+    const key = poKey(trimmedPoReference);
+    const sameReferenceOrder = (
+      await prisma.customerOrder.findMany({
+        where: { customerId: params.customerId, customerPoReference: key ? { contains: poDigits(key) } : trimmedPoReference, status: { notIn: ["REJECTED", "CANCELLED"] } },
+        select: { id: true, reference: true, customerPoReference: true },
+        orderBy: { createdAt: "desc" },
+      })
+    ).find((o) => o.customerPoReference?.trim() === trimmedPoReference || samePo(o.customerPoReference, trimmedPoReference));
     if (sameReferenceOrder) {
       warnings.push({
         kind: "SAME_CUSTOMER_PO_REFERENCE",

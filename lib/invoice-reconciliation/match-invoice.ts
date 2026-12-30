@@ -1,4 +1,5 @@
 import "server-only";
+import { samePo } from "@/lib/invoice-documents/reference";
 import { invoicedInOrderUnits } from "@/lib/invoice-differences/invoiced-quantities";
 import { Prisma } from "@prisma/client";
 import type { PrismaTransactionClient } from "@/lib/prisma";
@@ -59,7 +60,7 @@ async function gatherCandidateOrders(
       ? new Map<string, Prisma.Decimal>()
       : await invoicedInOrderUnits(tx, { matchedOrderLineId: { in: allOrderLineIds }, matchStatus: { in: ["AUTO_MATCHED", "MANUALLY_MATCHED"] } });
 
-  const named = (order: (typeof orders)[number]) => orderReference !== null && (order.reference === orderReference || order.customerPoReference === orderReference);
+  const named = (order: (typeof orders)[number]) => orderReference !== null && (order.reference === orderReference || order.customerPoReference === orderReference || samePo(order.customerPoReference, orderReference));
 
   return orders.filter((order) => order.status === "READY_TO_INVOICE" || named(order)).map((order) => {
     const referenceMatches = named(order);

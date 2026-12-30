@@ -1,3 +1,4 @@
+import { poTaken, poTakenMessage } from "@/lib/invoice-documents/po-search";
 import { randomBytes } from "node:crypto";
 import { Prisma, OrderStatus } from "@prisma/client";
 import type { OrderSource } from "@prisma/client";
@@ -335,9 +336,19 @@ export async function createOrder(
 
     try {
       const order = await prisma.$transaction(
-        (tx) => createOrderCore(tx, reference, input, createdById, isDemo),
+        async (tx) => {
+          // M82: one order per customer PO, because the PO is what ties the order to its SAP invoice.
+          const taken = isDemo ? null : await poTaken(tx, input.customerId, input.customerPoReference);
+          return taken ? { taken } : createOrderCore(tx, reference, input, createdById, isDemo);
+        },
         TRANSACTION_OPTIONS
       );
+      if ("taken" in order) {
+        // A retry of the very same submission is that order, not a second one.
+        const replay = input.idempotencyKey ? await prisma.customerOrder.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true } }) : null;
+        if (replay) return { ok: true, id: replay.id, idempotentReplay: true };
+        return { ok: false, status: 409, message: poTakenMessage(order.taken), fieldErrors: { customerPoReference: poTakenMessage(order.taken) } };
+      }
 
       return { ok: true, id: order.id, idempotentReplay: false };
     } catch (error) {

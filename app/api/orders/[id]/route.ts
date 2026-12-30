@@ -1,3 +1,4 @@
+import { linkInvoicesOfOrder } from "@/lib/invoice-reconciliation/po-link";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isValidId, readJsonObject } from "@/lib/http";
@@ -70,6 +71,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     const result = await updateOrderHeader(id, patch, auth.user.id);
     if (!result.ok) return NextResponse.json({ success: false, message: result.message }, { status: result.status });
+    if (patch.customerPoReference) await linkInvoicesOfOrder(id, auth.user.id);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Order details update failed:", error);

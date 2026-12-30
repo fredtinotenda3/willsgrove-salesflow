@@ -15,7 +15,8 @@ import { splitPdf } from "./split";
 import { invoiceReadingSchema, emptyReading, type InvoiceReading } from "./reading";
 import { checkReading, computeMoney, parseInvoiceDate, toScaled, fromScaled, type InvoiceChecks } from "./checks";
 import { mayVerifyInvoices } from "./access";
-import { normRef } from "./reference";
+import { normRef, samePo } from "./reference";
+import { findOrderByPo, poNotice } from "./po-search";
 export { normRef };
 
 /**
@@ -183,17 +184,22 @@ export type OrderProposal = {
   strength: "strong" | "ambiguous" | "none" | "no-customer";
   proposedOrderId: string | null;
   options: OrderOption[];
+  /** M82: why no order was found by the PO number, in one sentence; null when one was. */
+  notice: string | null;
 };
 export type NativeRecord = { id: string; sapDocNum: string; replaceable: boolean; whyNot: string | null };
 
+/** SAP prints the customer's PO in both fields; when Reference is empty, Vendor Inv# is used. */
+export const printedReference = (r: Pick<InvoiceReading, "reference" | "vendorInvoiceNumber">): string | null => r.reference?.trim() || r.vendorInvoiceNumber?.trim() || null;
+
 export async function proposeMatch(reading: InvoiceReading): Promise<{ customer: CustomerProposal; orders: OrderProposal }> {
   const code = reading.customerCode?.trim() ?? null;
-  if (!code) return { customer: { found: false, code: null }, orders: { strength: "no-customer", proposedOrderId: null, options: [] } };
+  if (!code) return { customer: { found: false, code: null }, orders: { strength: "no-customer", proposedOrderId: null, options: [], notice: null } };
   const customer = await prisma.customer.findFirst({
     where: { sapCustomerCode: { equals: code, mode: "insensitive" }, isDemo: false },
     select: { id: true, sapCustomerCode: true, name: true, currencyCode: true },
   });
-  if (!customer) return { customer: { found: false, code }, orders: { strength: "no-customer", proposedOrderId: null, options: [] } };
+  if (!customer) return { customer: { found: false, code }, orders: { strength: "no-customer", proposedOrderId: null, options: [], notice: null } };
 
   const printed = reading.customerName ? normalizeMatchText(reading.customerName) : null;
   const nameAgrees = printed === null ? null : normalizeMatchText(customer.name) === printed;
@@ -204,14 +210,19 @@ export async function proposeMatch(reading: InvoiceReading): Promise<{ customer:
     take: 30,
     select: { id: true, reference: true, customerPoReference: true, status: true, createdAt: true },
   });
-  const ref = normRef(reading.reference);
+  const printedPo = printedReference(reading);
+  const found = await findOrderByPo(prisma, customer.id, printedPo);
+  const hitIds = found.kind === "one" ? [found.order.id] : found.kind === "many" ? found.orders.map((o) => o.id) : [];
+  const older = hitIds.filter((id) => !orders.some((o) => o.id === id));
+  if (older.length > 0) orders.push(...(await prisma.customerOrder.findMany({ where: { id: { in: older } }, select: { id: true, reference: true, customerPoReference: true, status: true, createdAt: true } })));
+  const ref = normRef(printedPo);
   const options = orders.map((o) => ({
     id: o.id,
     reference: o.reference,
     customerPoReference: o.customerPoReference,
     status: o.status,
     createdAt: o.createdAt.toISOString(),
-    matchesReference: ref !== "" && (normRef(o.customerPoReference) === ref || normRef(o.reference) === ref),
+    matchesReference: samePo(o.customerPoReference, printedPo) || (ref !== "" && normRef(o.reference) === ref),
   }));
   const hits = options.filter((o) => o.matchesReference);
   return {
@@ -220,6 +231,7 @@ export async function proposeMatch(reading: InvoiceReading): Promise<{ customer:
       strength: hits.length === 1 ? "strong" : hits.length > 1 ? "ambiguous" : "none",
       proposedOrderId: hits.length === 1 ? hits[0]!.id : null,
       options: [...hits, ...options.filter((o) => !o.matchesReference)],
+      notice: hits.length === 1 ? null : poNotice(found),
     },
   };
 }
@@ -347,7 +359,7 @@ export async function verifyInvoiceDocument(docId: string, input: VerifyInput, a
         invoiceDate: new Date(`${invoiceDate}T00:00:00Z`),
         currencyCode: reading.currency,
         documentStatusRaw: reading.documentType,
-        sapOrderReference: reading.reference,
+        sapOrderReference: printedReference(reading),
         subtotal: subtotal === null ? null : new Prisma.Decimal(subtotal),
         taxTotal: reading.vatTotal === null ? null : new Prisma.Decimal(reading.vatTotal),
         discountTotal: reading.discountTotal === null ? null : new Prisma.Decimal(reading.discountTotal),

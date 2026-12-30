@@ -11,6 +11,7 @@ import { costForLine, resolveProductCosts } from "@/lib/order-cost-resolution";
 import { lookupLineCosts } from "@/lib/costs/line-cost-lookup";
 import { costUnitMatches } from "@/lib/costs/line-cost-math";
 import { prisma } from "@/lib/prisma";
+import { linkInvoicesOfOrder } from "@/lib/invoice-reconciliation/po-link";
 import { saveTypedCostsToBook } from "@/lib/costs/save-typed-cost";
 
 export async function GET(request: NextRequest) {
@@ -128,6 +129,8 @@ export async function POST(request: NextRequest) {
         { status: result.status }
       );
     }
+
+    if (!result.idempotentReplay && result.order) await linkInvoicesOfOrder(result.order.id, user.id);
 
     // Typed costs the person asked to keep become the products' new Buying costs. This runs after the order is saved and
     // never undoes it: a cost that cannot be saved (another unit, not a valid cost) stays on the order and is reported.

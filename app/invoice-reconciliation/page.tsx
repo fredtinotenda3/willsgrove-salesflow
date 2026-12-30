@@ -1,3 +1,4 @@
+import { LinkByPo } from "./link-by-po";
 import { mayVerifyInvoices } from "@/lib/invoice-documents/access";
 import { Trail } from "@/components/system/trail";
 import Link from "next/link";
@@ -121,6 +122,8 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
               invoice numbers, prices, VAT and totals -- this is a reconciliation view, not a replacement for it.
             </p>
           </section>
+
+          {canImport ? <LinkByPo /> : null}
 
           <section className="flex flex-wrap items-center gap-2">
             <Link

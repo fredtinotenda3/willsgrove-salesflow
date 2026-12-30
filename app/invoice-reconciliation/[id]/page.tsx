@@ -100,7 +100,7 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
             <Field label="Invoice date" value={invoice.invoiceDate ? new Date(invoice.invoiceDate).toLocaleDateString() : "-"} />
             <Field label="SalesFlow order" value={invoice.matchedOrderReference ?? "Not fully resolved"} link={invoice.matchedOrderId ? `/orders/${invoice.matchedOrderId}` : undefined} />
             <Field label="Total" value={invoice.total ? formatCurrencyAmount(invoice.currencyCode, invoice.total) : "-"} />
-            <Field label="SAP order reference" value={invoice.sapOrderReference ?? "-"} />
+            <Field label="PO number (Reference / Vendor Inv#)" value={invoice.sapOrderReference ?? "-"} />
             <Field label="Document status (raw)" value={invoice.documentStatusRaw ?? "-"} />
             <Field label="Import batch" value={invoice.importBatchFileName} />
             <Field label="Imported" value={new Date(invoice.createdAt).toLocaleString()} />

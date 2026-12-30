@@ -1,3 +1,4 @@
+import { linkInvoicesOfOrder } from "@/lib/invoice-reconciliation/po-link";
 import { NextRequest } from "next/server";
 import { adminMutation, failure, invalidId, ok, routeId } from "@/lib/admin/route";
 import { orderUpdateSchema } from "@/lib/admin/validation";
@@ -13,6 +14,7 @@ export async function PATCH(request: NextRequest, context: Ctx) {
   if (!id) return invalidId();
   return adminMutation(request, orderUpdateSchema, async (input, actor) => {
     const result = await updateOrderDetails(id, input, actor.id);
+    if (result.ok && result.changed && input.customerPoReference) await linkInvoicesOfOrder(id, actor.id);
     return result.ok ? ok({ changed: result.changed }) : failure(result);
   });
 }

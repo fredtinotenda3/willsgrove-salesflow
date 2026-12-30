@@ -1,3 +1,4 @@
+import { linkInvoicesOfOrder } from "@/lib/invoice-reconciliation/po-link";
 import { NextRequest } from "next/server";
 import { isValidId, readJsonObject, MAX_LINE_ITEMS_JSON_BODY_CHARS } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
@@ -55,6 +56,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         { status: result.status }
       );
     }
+    for (const o of result.orders) await linkInvoicesOfOrder(o.orderId, user.id);
 
     return Response.json(
       {

@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { tx, prismaMock, revokeAll } = vi.hoisted(() => {
   const model = () => ({ findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn(), create: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn(), createMany: vi.fn(), findUniqueOrThrow: vi.fn(), delete: vi.fn() });
   const tx = { user: model(), customerOrder: model(), quotation: model(), customer: model(), invoiceClaim: model(), managementAction: model(), product: model(), priceList: model(), priceListEntry: model(), priceLink: model(), approvalRequest: model(), orderStatusHistory: model(), systemSetting: model(), auditEvent: model() };
-  const prismaMock = { ...tx, $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx) };
+  const prismaMock = { ...tx, $transaction: async (fn: (t: typeof tx) => unknown) => fn({ ...tx, $executeRaw: async () => 0 } as typeof tx) };
   return { tx, prismaMock, revokeAll: vi.fn() };
 });
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
@@ -245,12 +245,17 @@ describe("order administration", () => {
     tx.customerOrder.findUnique.mockResolvedValueOnce(orderRow({ status: "PICKING" }));
     expect(await updateOrderDetails("o1", { internalNotes: "x", reason: "fix" }, "a1")).toMatchObject({ ok: false, status: 409 });
     tx.customerOrder.findUnique.mockResolvedValueOnce(orderRow());
-    tx.customerOrder.findUniqueOrThrow.mockResolvedValue({ customerPoReference: "PO-1", requestedDeliveryDate: null, deliveryAddress: "A", internalNotes: null });
+    tx.customerOrder.findMany.mockResolvedValueOnce([]);
+    tx.customerOrder.findUniqueOrThrow.mockResolvedValue({ customerId: "c1", customerPoReference: "PO-1", requestedDeliveryDate: null, deliveryAddress: "A", internalNotes: null });
     const r = await updateOrderDetails("o1", { customerPoReference: "PO-2", deliveryAddress: "A", requestedDeliveryDate: "2026-12-01", reason: "PO typo" }, "a1");
     expect(r).toEqual({ ok: true, changed: true });
     const data = tx.customerOrder.update.mock.calls[0][0].data;
     expect(Object.keys(data).sort()).toEqual(["customerPoReference", "requestedDeliveryDate"]);
     expect(audit()[0]).toMatchObject({ action: "ORDER_ADMIN_UPDATE", beforeData: { customerPoReference: "PO-1" }, afterData: { customerPoReference: "PO-2", reason: "PO typo" } });
+    // M82: a PO another order of the customer has is refused.
+    tx.customerOrder.findUnique.mockResolvedValueOnce(orderRow());
+    tx.customerOrder.findMany.mockResolvedValueOnce([{ reference: "ORD-9", customerPoReference: "PO 3" }]);
+    expect(await updateOrderDetails("o1", { customerPoReference: "PO-3", reason: "PO typo" }, "a1")).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/already on ORD-9/) });
   });
 });
 

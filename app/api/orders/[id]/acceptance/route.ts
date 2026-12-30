@@ -1,3 +1,4 @@
+import { linkInvoicesOfOrder } from "@/lib/invoice-reconciliation/po-link";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
@@ -25,5 +26,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const parsed = schema.safeParse(body.body);
   if (!parsed.success) return fail({ status: 400, message: "Invalid request." });
   const r = parsed.data.decision === "accept" ? await acceptPortalOrder(id, auth.user, { salespersonId: parsed.data.salespersonId }) : await rejectPortalOrder(id, parsed.data.reason, auth.user, parsed.data.lines ?? []);
+  if (r.ok && parsed.data.decision === "accept") await linkInvoicesOfOrder(id, auth.user.id);
   return r.ok ? ok() : fail(r);
 }

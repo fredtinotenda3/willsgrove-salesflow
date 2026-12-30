@@ -1,4 +1,5 @@
 import "server-only";
+import { poTaken, poTakenMessage } from "@/lib/invoice-documents/po-search";
 import { Prisma, type OrderStatus } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
@@ -239,6 +240,11 @@ export async function applyCustomerChange(orderId: string, input: ApplyCustomerC
     const resolved = await resolveCustomerPriceListPrices(tx, to.id, productIds, new Date());
     const currency = checkCurrency(order.currency, resolved.currencyCode);
     if (!currency.ok) return { ok: false as const, status: 409, message: currency.message };
+
+    // M82: the target customer's order may already have this PO (the same order entered twice).
+    const po = await tx.customerOrder.findUniqueOrThrow({ where: { id: orderId }, select: { customerPoReference: true } });
+    const taken = await poTaken(tx, to.id, po.customerPoReference, orderId);
+    if (taken) return { ok: false as const, status: 409, message: poTakenMessage(taken) };
 
     let location: { id: string; label: string; address: string } | null = null;
     if (input.customerLocationId) {

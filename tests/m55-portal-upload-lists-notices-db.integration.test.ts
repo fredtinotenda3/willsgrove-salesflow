@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
  * OFF BY DEFAULT: RUN_DB_INTEGRATION_TESTS=1 (never against production).
  */
 const RUN = Boolean(process.env.DATABASE_URL) && process.env.RUN_DB_INTEGRATION_TESTS === "1";
+let poNo = 0; // M82: one order per customer PO
 const TAG = `M55T${Date.now().toString(36).toUpperCase()}`;
 const tag = TAG.toLowerCase();
 const PASSWORD = "Green butternut basket 2026";
@@ -52,7 +53,7 @@ describe.skipIf(!RUN)("M55 portal upload, saved lists and notifications on the d
     const { getDraft, saveDraft } = await import("@/lib/portal/ordering");
     const d = (await getDraft(p, draftId))!;
     const s = await saveDraft(p, draftId, {
-      customerPoReference: d.customerPoReference ?? `PO-${TAG}`,
+      customerPoReference: d.customerPoReference ?? `PO-${TAG}-${++poNo}`,
       requestedDeliveryDate: "2099-01-05",
       deliveryAddress: d.deliveryAddress ?? "12 Test Road, Harare",
       lines: d.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unit: l.unit, description: l.description, customerPrice: l.customerPrice })),

@@ -28,6 +28,7 @@ export async function buildBatchRows(docs: readonly { id: string; extraction: un
         matches: o.matchesReference,
       })),
       proposedOrderId: orders.proposedOrderId,
+      notice: orders.notice,
     });
   }
   return rows;

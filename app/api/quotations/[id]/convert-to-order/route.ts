@@ -1,3 +1,4 @@
+import { linkInvoicesOfOrder } from "@/lib/invoice-reconciliation/po-link";
 import { NextRequest, NextResponse } from "next/server";
 import { isValidId, readJsonObject } from "@/lib/http";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
@@ -59,6 +60,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // queueOrderConfirmationMessage's own idempotencyKey would no-op a
     // second call anyway, so this is purely to avoid redundant work.
     if (!result.alreadyConverted) {
+      await linkInvoicesOfOrder(result.orderId, user.id);
       try {
         await queueOrderConfirmationMessage(result.orderId, user.id);
       } catch (notifyError) {

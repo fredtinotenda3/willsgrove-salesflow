@@ -14,6 +14,8 @@ export type BatchRow = {
   problem: string | null;
   orders: { id: string; label: string; matches: boolean }[];
   proposedOrderId: string | null;
+  /** Why no order was found by the PO number, or null. */
+  notice: string | null;
 };
 
 /**
@@ -61,13 +63,13 @@ export function BatchVerify({ rows }: { rows: BatchRow[] }) {
     <section aria-labelledby="batch" className="space-y-3 rounded-xl border border-[#E8EBE6] bg-white p-4">
       <h3 id="batch" className="text-sm font-bold text-[#17251E]">Verify together ({rows.length})</h3>
       <p className="text-xs text-[#5E6B63]">
-        Check the number, customer and total against your paper. An order is pre-selected only when the invoice Reference equals that customer&apos;s PO. For the others, choose the order; several invoices can go on the same order.
+        Check the number, customer and total against your paper. The order is chosen by the PO number: Reference (or Vendor Inv#) on the invoice is the customer&apos;s PO on the order. For the others, choose the order; several invoices can go on the same order.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] border-collapse text-xs tabular-nums">
           <thead>
             <tr className="bg-[#173D2E] text-left text-white">
-              {["", "Invoice", "Customer", "Reference", "Lines", "Total", "Order", "Check"].map((h, i) => <th key={i} scope="col" className="px-2.5 py-2">{h}</th>)}
+              {["", "Invoice", "Customer", "PO (Reference)", "Lines", "Total", "Order", "Check"].map((h, i) => <th key={i} scope="col" className="px-2.5 py-2">{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -79,7 +81,7 @@ export function BatchVerify({ rows }: { rows: BatchRow[] }) {
                   <span className="block text-[#5E6B63]">{r.reading.invoiceDate}</span>
                 </td>
                 <td className={cell}>{r.reading.customerName}<span className="block font-mono text-[#5E6B63]">{r.reading.customerCode}</span></td>
-                <td className={`${cell} font-mono`}>{r.reading.reference ?? "—"}</td>
+                <td className={`${cell} font-mono`}>{r.reading.reference || r.reading.vendorInvoiceNumber || "—"}</td>
                 <td className={`${cell} text-right`}>{r.reading.lines.length}</td>
                 <td className={`${cell} whitespace-nowrap text-right font-semibold`}>{r.reading.currency} {r.reading.total}</td>
                 <td className={cell}>
@@ -88,6 +90,7 @@ export function BatchVerify({ rows }: { rows: BatchRow[] }) {
                     {r.orders.map((o) => <option key={o.id} value={o.id}>{o.matches ? "✓ PO match · " : ""}{o.label}</option>)}
                     <option value="none">No order (keep unassigned)</option>
                   </select>
+                  {r.notice ? <span className="mt-1 block max-w-[260px] text-amber-900">{r.notice}</span> : null}
                 </td>
                 <td className={cell}>
                   {r.problem ? (

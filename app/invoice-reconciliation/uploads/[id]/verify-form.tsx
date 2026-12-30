@@ -330,8 +330,9 @@ export function VerifyForm({ docId, fileUrl, mimeType, initial, readError, canVe
                   ? "One order of this customer has this PO reference (proposed):"
                   : orders.strength === "ambiguous"
                     ? "Several orders have this PO reference: choose the right one."
-                    : "No open order of this customer has this PO reference. Choose one only if you are sure, or leave it unlinked."}
+                    : "No open order of this customer was found by the PO number. Choose one only if you are sure, or leave it unlinked: it is linked by itself when an order with this PO arrives."}
               </legend>
+              {orders.notice ? <p className="text-xs text-amber-900">{orders.notice}</p> : null}
               <label className="flex items-center gap-2 text-xs">
                 <input type="radio" name="order" checked={orderId === null} onChange={() => setOrderId(null)} /> Do not link an order (reconcile by hand later)
               </label>

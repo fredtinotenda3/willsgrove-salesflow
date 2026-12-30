@@ -1,3 +1,4 @@
+import { linkInvoicesOfOrder } from "@/lib/invoice-reconciliation/po-link";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isValidId, readJsonObject } from "@/lib/http";
@@ -64,6 +65,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   try {
     const result = await applyCustomerChange(id, parsed.data, { id: auth.user.id, role: auth.user.role });
     if (!result.ok) return NextResponse.json({ success: false, message: result.message }, { status: result.status });
+    if (result.changed) await linkInvoicesOfOrder(id, auth.user.id);
     return NextResponse.json({ success: true, changed: result.changed, repricedLines: result.repricedLines, aliasTaught: result.aliasTaught });
   } catch (error) {
     console.error("Customer change failed:", error);

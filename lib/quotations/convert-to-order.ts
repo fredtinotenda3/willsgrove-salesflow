@@ -1,4 +1,5 @@
 import "server-only";
+import { poTaken, poTakenMessage } from "@/lib/invoice-documents/po-search";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { createOrderCore, generateOrderReference, isUniqueViolation, TRANSACTION_OPTIONS, type OrderCreationInput } from "@/lib/orders";
@@ -132,6 +133,8 @@ export async function convertQuotationToOrder(
         if (!fresh || !isConvertibleStatus(fresh.status)) {
           throw new NoLongerConvertibleError();
         }
+        const taken = await poTaken(tx, quotation.customerId, input.customerPoReference);
+        if (taken) throw new PoTakenError(poTakenMessage(taken));
 
         const order = await createOrderCore(tx, reference, orderInput, actorId, false);
 
@@ -161,6 +164,7 @@ export async function convertQuotationToOrder(
         }
         return { ok: false, status: 409, message: "This quotation has already been converted into an order." };
       }
+      if (error instanceof PoTakenError) return { ok: false, status: 409, message: error.message };
       if (error instanceof NoLongerConvertibleError) {
         return { ok: false, status: 409, message: "This quotation is no longer in a convertible state." };
       }
@@ -182,5 +186,6 @@ export async function convertQuotationToOrder(
   return { ok: false, status: 500, message: "Could not generate a unique order reference after several attempts." };
 }
 
+class PoTakenError extends Error {}
 class AlreadyConvertedError extends Error {}
 class NoLongerConvertibleError extends Error {}

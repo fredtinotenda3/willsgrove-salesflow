@@ -6,6 +6,7 @@ import type { PortalPrincipal } from "@/lib/portal/session";
  * next order fetches it. OFF BY DEFAULT: RUN_DB_INTEGRATION_TESTS=1 (never against production).
  */
 const RUN = Boolean(process.env.DATABASE_URL) && process.env.RUN_DB_INTEGRATION_TESTS === "1";
+let poNo = 0; // M82: one order per customer PO
 const TAG = `M66T${Date.now().toString(36).toUpperCase()}`;
 
 describe.skipIf(!RUN)("M66 customer-written prices on the database", () => {
@@ -61,7 +62,7 @@ describe.skipIf(!RUN)("M66 customer-written prices on the database", () => {
     const { createDraft, harareToday, saveDraft, submitDraft } = await import("@/lib/portal/ordering");
     const d = await createDraft(p);
     if (!d.ok) throw new Error(d.message);
-    const s = await saveDraft(p, d.id, { customerPoReference: "PO-1", requestedDeliveryDate: harareToday(), deliveryAddress: "Somewhere", lines: lines.map((l) => ({ productId: l.productId, quantity: "3", unit: l.unit ?? "KG", customerPrice: l.customerPrice ?? null })) });
+    const s = await saveDraft(p, d.id, { customerPoReference: `PO-${++poNo}`, requestedDeliveryDate: harareToday(), deliveryAddress: "Somewhere", lines: lines.map((l) => ({ productId: l.productId, quantity: "3", unit: l.unit ?? "KG", customerPrice: l.customerPrice ?? null })) });
     if (!s.ok) throw new Error(s.message);
     const r = await submitDraft(p, d.id);
     if (!r.ok) throw new Error(r.message);

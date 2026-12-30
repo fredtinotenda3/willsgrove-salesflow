@@ -985,3 +985,11 @@ Import pages (M63, second part):
 
 - `db:sap-catalogue --apply` without `--only products|prices|orders` changes nothing. The preview used to print a save command without `--only`, which would also have changed order lines.
 - Saving prices shows progress. Each price is its own transaction: a stopped run is finished by running it again.
+
+## M82 -- the PO number ties an order to its SAP invoice
+
+- The customer's PO on the order is the **Reference** (and Vendor Inv#) on the SAP invoice. On 42 invoices of 19 to 29 December both fields were always equal; 21 held a number, 6 held only a word ("ALLOCATION", "KADOMA", "TIGER RESORT") and 15 were empty. No number was on two invoices.
+- **One rule** for the same PO (`poKey`, `samePo` in `lib/invoice-documents/reference.ts`): labels, spaces and case do not matter ("order no 268947" = "PO-268947"); a word without a number is never a PO.
+- **Unique per customer, not across customers** (each shop numbers its own). A second live order with the same PO for a customer is refused on New order, the portal, quotations, Edit details and Change customer, under a lock. PO intake still asks a person to confirm. It is not a database constraint, because older orders may already repeat one.
+- **Whichever comes first.** An invoice verified before its order is linked when the order is entered, accepted, or its PO or customer corrected (`lib/invoice-reconciliation/po-link.ts`). "Link by PO number" on Invoice reconciliation does the same for all waiting invoices and says why any is left.
+- Never linked: more than one order with the PO, an order already compared, or an invoice a person took off that order. An order under another customer record is named, not linked.
