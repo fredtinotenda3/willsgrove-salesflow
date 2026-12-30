@@ -993,3 +993,7 @@ Import pages (M63, second part):
 - **Unique per customer, not across customers** (each shop numbers its own). A second live order with the same PO for a customer is refused on New order, the portal, quotations, Edit details and Change customer, under a lock. PO intake still asks a person to confirm. It is not a database constraint, because older orders may already repeat one.
 - **Whichever comes first.** An invoice verified before its order is linked when the order is entered, accepted, or its PO or customer corrected (`lib/invoice-reconciliation/po-link.ts`). "Link by PO number" on Invoice reconciliation does the same for all waiting invoices and says why any is left.
 - Never linked: more than one order with the PO, an order already compared, or an invoice a person took off that order. An order under another customer record is named, not linked.
+
+## M83 -- the invoice list names the order
+
+- Invoice reconciliation said "Spans multiple orders" whenever a line was still unmatched. It now lists the order or orders the invoice is on, with the PO printed on it.

@@ -218,18 +218,16 @@ export default async function InvoiceReconciliationPage({ searchParams }: RouteP
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">
-                          {invoice.invoiceDate ? new Date(invoice.invoiceDate).toLocaleDateString() : "-"}
+                          {invoice.invoiceDate ? new Date(invoice.invoiceDate).toLocaleDateString("en-GB", { timeZone: "UTC" }) : "-"}
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-xs text-gray-600">
-                          {invoice.matchedOrderReference ? (
-                            <Link href={`/orders/${invoice.matchedOrderId}`} className="font-semibold text-[#173D2E] hover:underline">
-                              {invoice.matchedOrderReference}
+                          {invoice.orders.length === 0 ? <span className="text-gray-500">-</span> : null}
+                          {invoice.orders.map((o) => (
+                            <Link key={o.id} href={`/orders/${o.id}`} className="block font-semibold text-[#173D2E] hover:underline">
+                              {o.reference}
                             </Link>
-                          ) : (
-                            <span className="text-gray-500">
-                              {invoice.lineCount > invoice.unresolvedLineCount ? "Spans multiple orders" : "-"}
-                            </span>
-                          )}
+                          ))}
+                          <span className="block text-[10px] text-gray-500">{invoice.poNumber ? `PO ${invoice.poNumber}` : "No PO printed"}</span>
                         </td>
                         <td className="whitespace-nowrap px-6 py-4 text-right text-xs text-gray-600">
                           {invoice.total ? `${invoice.currencyCode ?? ""} ${invoice.total}` : "-"}

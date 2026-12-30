@@ -49,3 +49,8 @@ export const INVOICE_LINE_MATCH_STATUS_STYLES: Record<string, string> = {
   MANUALLY_MATCHED: "bg-cyan-50 text-cyan-700",
   CANNOT_LINK: "bg-gray-100 text-gray-600",
 };
+
+/** Every order an invoice is on, once each: the one it was put on, then any other a line is matched to. */
+export function invoiceOrderList(assigned: { id: string; reference: string } | null, lineOrders: readonly ({ id: string; reference: string } | null)[]): { id: string; reference: string }[] {
+  return [...new Map([assigned, ...lineOrders].filter((o) => o !== null).map((o) => [o.id, o])).values()];
+}

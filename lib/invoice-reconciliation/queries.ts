@@ -1,4 +1,5 @@
 import "server-only";
+import { invoiceOrderList } from "@/lib/invoice-reconciliation/display";
 import { invoicedInOrderUnits } from "@/lib/invoice-differences/invoiced-quantities";
 import { invoiceCeilingByLine } from "@/lib/invoice-first/ceiling";
 import { COMPARABLE_STATUSES } from "@/lib/invoice-first/core";
@@ -107,6 +108,9 @@ export type SapInvoiceSummary = {
   isCancelledOrReversed: boolean;
   lineCount: number;
   unresolvedLineCount: number;
+  /** M83: the PO printed on the invoice, and every order it is on (also while some lines are still unmatched). */
+  poNumber: string | null;
+  orders: { id: string; reference: string }[];
   isDemo: boolean;
   createdAt: string;
   /** Final Operational Enhancements (spec Part 5): derived, never a stored field -- see this file's own import comment. Filled in by listSapInvoices/getSapInvoiceDetail after the base row is read; defaults to "READY_FOR_INVOICE" wherever a caller constructs this type without it. */
@@ -130,7 +134,9 @@ const INVOICE_SUMMARY_SELECT = {
   isCancelledOrReversed: true,
   isDemo: true,
   createdAt: true,
-  lines: { select: { matchStatus: true } },
+  sapOrderReference: true,
+  assignedOrder: { select: { id: true, reference: true } },
+  lines: { select: { matchStatus: true, matchedOrder: { select: { id: true, reference: true } } } },
 } as const;
 
 type InvoiceSummaryRow = {
@@ -150,7 +156,9 @@ type InvoiceSummaryRow = {
   isCancelledOrReversed: boolean;
   isDemo: boolean;
   createdAt: Date;
-  lines: { matchStatus: string }[];
+  sapOrderReference: string | null;
+  assignedOrder: { id: string; reference: string } | null;
+  lines: { matchStatus: string; matchedOrder: { id: string; reference: string } | null }[];
 };
 
 function toInvoiceSummary(row: InvoiceSummaryRow, deliveryStatus: InvoiceDeliveryStatusValue = "READY_FOR_INVOICE"): SapInvoiceSummary {
@@ -171,6 +179,8 @@ function toInvoiceSummary(row: InvoiceSummaryRow, deliveryStatus: InvoiceDeliver
     isCancelledOrReversed: row.isCancelledOrReversed,
     lineCount: row.lines.length,
     unresolvedLineCount: row.lines.filter((line) => line.matchStatus === "UNMATCHED").length,
+    poNumber: row.sapOrderReference?.trim() || null,
+    orders: invoiceOrderList(row.assignedOrder, row.lines.map((l) => l.matchedOrder)),
     isDemo: row.isDemo,
     createdAt: row.createdAt.toISOString(),
     deliveryStatus,
