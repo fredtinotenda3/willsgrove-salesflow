@@ -349,6 +349,7 @@ export const ORDER_SOURCE_LABELS: Record<OrderSourceValue, string> = {
 export function orderSourceLabel(source: string): string {
   // Milestone 54: portal orders are not a manual-entry source, so they are not in ORDER_SOURCES.
   if (source === "CUSTOMER_PORTAL") return "Customer portal";
+  if (source === "SAP_INVOICE") return "Created from invoice";
   return (ORDER_SOURCE_LABELS as Record<string, string>)[source] ?? source;
 }
 

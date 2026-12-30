@@ -1,4 +1,5 @@
 import "server-only";
+import { replaceCopiesOf } from "@/lib/invoice-first/order-from-invoice";
 import { compareByPo, ordersToCompareByPo } from "@/lib/invoice-first/compare-by-po";
 import { prisma } from "@/lib/prisma";
 import { TRANSACTION_OPTIONS } from "@/lib/orders";
@@ -67,6 +68,8 @@ export async function linkAndCompare(actorId: string, budgetMs = 40_000): Promis
 /** After an order is entered, accepted, or its PO or customer corrected. The order is already saved: a failure here is only logged. */
 export async function linkInvoicesOfOrder(orderId: string, actorId: string): Promise<void> {
   try {
+    // M85: a copy made from the invoice gives way first, which frees the invoice for this order.
+    await replaceCopiesOf(orderId, actorId);
     await linkWaitingInvoices(actorId, orderId);
     // M84: once both are here, they are compared.
     await compareByPo(orderId, { id: actorId });

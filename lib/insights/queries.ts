@@ -1,4 +1,5 @@
 import "server-only";
+import { REAL_DEMAND } from "@/lib/order-demand";
 import { inOrderUnits } from "@/lib/invoice-differences/order-units";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -35,6 +36,8 @@ export async function getInsight(filters: InsightFilters, options: { includeCost
   const found = await prisma.customerOrder.findMany({
     where: {
       isDemo: false,
+      // One trip shows everything it carried; every other view is about what customers really ordered.
+      ...(filters.tripId ? {} : REAL_DEMAND),
       currency: filters.currency,
       status: { notIn: ["DRAFT", "CANCELLED", "REJECTED"] },
       ...(filters.customerId ? { customerId: filters.customerId } : {}),

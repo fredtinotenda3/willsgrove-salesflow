@@ -1,3 +1,4 @@
+import { REAL_DEMAND } from "@/lib/order-demand";
 import "server-only";
 import { Prisma, OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -183,6 +184,7 @@ export async function getSalesPipelineReport(filters: ReportFilters): Promise<Sa
   // --- Orders cohort: receivedAt in range (the rate's anchor) ---
   const orderReceivedWhere: Prisma.CustomerOrderWhereInput = {
     ...demo,
+    ...REAL_DEMAND,
     receivedAt: { not: null, ...range },
     ...customerFilter,
     ...salespersonFilter,

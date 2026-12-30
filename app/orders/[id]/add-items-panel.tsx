@@ -54,7 +54,7 @@ export default function AddItemsPanel(props: { orderId: string; amendable: boole
         <h2 className="text-sm font-bold text-[#17251E]">Customer added more items?</h2>
         <p className="text-xs text-gray-500">
           This order was already compared with its invoice, so its lines are fixed. Record the extra
-          items on a follow-up order for the same customer and PO.
+          items on a follow-up order for the same customer. Its PO gets the word ADDITION, so the two orders stay apart.
         </p>
         <div>
           <a href={`/orders/new?repeatFrom=${props.orderId}&followUp=1`} className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50">

@@ -6,6 +6,7 @@
  * reversed supply nothing; superseded shortages are not counted twice. Credit notes are not deducted (labelled).
  */
 import "server-only";
+import { REAL_DEMAND } from "@/lib/order-demand";
 import { inOrderUnits } from "@/lib/invoice-differences/order-units";
 import { prisma } from "@/lib/prisma";
 import { aggregateShortfall, type ShortfallRow, type ShortfallTotals } from "./supply-shortfall-core";
@@ -32,7 +33,7 @@ export async function getSupplyShortfall({ dateFrom, dateTo }: { dateFrom: strin
   const to = new Date(new Date(`${dateTo}T00:00:00+02:00`).getTime() + DAY_MS);
 
   const lines = await prisma.orderLine.findMany({
-    where: { order: { isDemo: false, status: { notIn: ["DRAFT", "AWAITING_ACCEPTANCE", "CANCELLED", "REJECTED"] }, createdAt: { gte: from, lt: to } } },
+    where: { order: { isDemo: false, ...REAL_DEMAND, status: { notIn: ["DRAFT", "AWAITING_ACCEPTANCE", "CANCELLED", "REJECTED"] }, createdAt: { gte: from, lt: to } } },
     orderBy: { createdAt: "desc" },
     take: LINE_LIMIT,
     select: {

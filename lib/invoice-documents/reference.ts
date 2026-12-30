@@ -30,9 +30,16 @@ export const poDigits = (key: string): string => (key.match(/\d+/g) ?? [""]).red
  * of four digits or more and otherwise only words; null for "107687-2", which is another number.
  */
 export function poNumber(v: string | null | undefined): string | null {
-  const runs = (v ?? "").match(/\d+/g) ?? [];
+  const runs = (v ?? "").replace(/\bADDITION\s*\d*\s*$/i, "").match(/\d+/g) ?? [];
   return runs.length === 1 && runs[0]!.length >= 4 ? runs[0]! : null;
 }
 
 /** The PO of an order and the reference of an invoice name the same purchase order. Not for finding duplicate orders: an addition is its own order. */
 export const matchesPo = (a: string | null | undefined, b: string | null | undefined): boolean => samePo(a, b) || (poNumber(a) !== null && poNumber(a) === poNumber(b));
+
+/** M85: the PO of a follow-up order: "107687 ADDITION", then "107687 ADDITION 2". Its own order, and still the customer's PO 107687. */
+export function additionPo(po: string): string {
+  if (poKey(po) === null) return po;
+  const m = /^(.*?)\s+ADDITION(?:\s+(\d+))?\s*$/i.exec(po);
+  return m ? `${m[1]} ADDITION ${Number(m[2] ?? 1) + 1}` : `${po.trim()} ADDITION`;
+}

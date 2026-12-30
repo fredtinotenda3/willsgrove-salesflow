@@ -1,4 +1,5 @@
 import "server-only";
+import { NOT_A_REMOVED_COPY } from "@/lib/order-demand";
 import type { PortalNotificationKind, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { invoiceOrders, invoicesFor, tracking, TRACKING_SELECT } from "./ordering";
@@ -56,7 +57,7 @@ export async function syncPortalNotifications(p: PortalPrincipal, opts: { force?
   if (claimed.count !== 1 && !opts.force) return 0;
 
   const orders = await prisma.customerOrder.findMany({
-    where: { customerId: p.customerId, isDemo: false, status: { not: "DRAFT" }, createdAt: { gte: account.createdAt } },
+    where: { customerId: p.customerId, isDemo: false, ...NOT_A_REMOVED_COPY, status: { not: "DRAFT" }, createdAt: { gte: account.createdAt } },
     orderBy: { updatedAt: "desc" },
     take: SYNC_ORDERS,
     select: { id: true, ...TRACKING_SELECT, statusHistory: { where: { toStatus: { in: ["REJECTED", "CANCELLED"] } }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } },

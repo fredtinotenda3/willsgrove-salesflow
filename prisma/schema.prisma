@@ -47,6 +47,9 @@ enum OrderSource {
   QUOTATION
   // Milestone 54: placed by the customer in the customer portal (createOrderCore, portal session's customer only).
   CUSTOMER_PORTAL
+  // Milestone 85: created from a SAP invoice that never had an order (lib/invoice-first/order-from-invoice.ts). It copies
+  // the invoice, so it is not demand: reports of what customers ordered leave it out (lib/order-demand.ts).
+  SAP_INVOICE
 }
 
 enum OrderStatus {

@@ -1,4 +1,5 @@
 import "server-only";
+import { REAL_DEMAND } from "@/lib/order-demand";
 import { prisma } from "@/lib/prisma";
 import { bucketKeyForDate, bucketLabelForKey, type LostSalesAnalyticsPeriod } from "@/lib/lost-sales/analytics-validation";
 
@@ -48,6 +49,7 @@ export async function getOrderVsInvoiceTrend(f: TrendFilters): Promise<OrderVsIn
   const orders = await prisma.customerOrder.findMany({
     where: {
       isDemo: false,
+      ...REAL_DEMAND,
       currency: f.currency,
       status: { notIn: ["DRAFT", "AWAITING_ACCEPTANCE", "CANCELLED", "REJECTED"] },
       createdAt: { gte: new Date(`${f.dateFrom}T00:00:00+02:00`), lt: new Date(new Date(`${f.dateTo}T00:00:00+02:00`).getTime() + 86_400_000) },

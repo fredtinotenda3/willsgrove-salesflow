@@ -198,6 +198,11 @@ export default async function OrderDetailPage({ params }: RouteParams) {
                 <span className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${statusStyle}`}>
                   {statusLabel}
                 </span>
+                {order.source === "SAP_INVOICE" && (
+                  <span className="rounded-full bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900" title="Copied from its SAP invoice because no order was entered. Not counted in lost sales or supply reports.">
+                    Created from invoice
+                  </span>
+                )}
                 {order.isDemo && (
                   <span className="rounded-full bg-gray-100 px-3 py-1.5 text-[11px] font-semibold text-gray-500">
                     Demo

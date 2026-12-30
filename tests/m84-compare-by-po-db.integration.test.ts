@@ -93,6 +93,9 @@ describe.skipIf(!RUN)("M84 compare by PO number", () => {
     expect(await findOrderByPo(prisma, ids.shop, `8${N}`)).toMatchObject({ kind: "one", order: { id: addition } });
     const itself = await order(`8${N}`, line);
     expect(await findOrderByPo(prisma, ids.shop, `8${N}`)).toMatchObject({ kind: "one", order: { id: itself } });
+    // M85: the PO itself is compared, so the next invoice with that number is the addition's.
+    await prisma.customerOrder.update({ where: { id: itself }, data: { comparedAt: new Date() } });
+    expect(await findOrderByPo(prisma, ids.shop, `8${N}`)).toMatchObject({ kind: "one", order: { id: addition } });
   });
 
   it("more than ordered is recorded, not stopped", async () => {

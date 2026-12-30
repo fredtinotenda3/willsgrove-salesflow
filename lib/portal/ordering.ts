@@ -1,4 +1,5 @@
 import "server-only";
+import { NOT_A_REMOVED_COPY } from "@/lib/order-demand";
 import { poTaken } from "@/lib/invoice-documents/po-search";
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -484,6 +485,7 @@ export async function listOrders(p: PortalPrincipal, opts: { q?: string; page?: 
   const where: Prisma.CustomerOrderWhereInput = {
     customerId: p.customerId,
     isDemo: false,
+    ...NOT_A_REMOVED_COPY,
     status: { not: "DRAFT" },
     ...(q ? { OR: [{ reference: { contains: q, mode: "insensitive" } }, { customerPoReference: { contains: q, mode: "insensitive" } }] } : {}),
   };
@@ -544,7 +546,7 @@ export type OrderDetail = {
 
 export async function getOrder(p: PortalPrincipal, orderId: string): Promise<OrderDetail | null> {
   const o = await prisma.customerOrder.findFirst({
-    where: { id: orderId, customerId: p.customerId, isDemo: false, status: { not: "DRAFT" } },
+    where: { id: orderId, customerId: p.customerId, isDemo: false, ...NOT_A_REMOVED_COPY, status: { not: "DRAFT" } },
     select: {
       id: true, reference: true, customerPoReference: true, currency: true, requestedDeliveryDate: true, returnedLineNumbers: true, ...TRACKING_SELECT,
       lines: { orderBy: { lineNumber: "asc" }, select: { originalProductDescription: true, requestedQuantity: true, lineNumber: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true, customerWrittenPrice: true, priceCheck: true, product: { select: { itemName: true, status: true, isDemo: true, unitOfMeasure: true } } } },

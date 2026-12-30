@@ -24,19 +24,24 @@ export async function findOrderByPo(db: Db, customerId: string, printed: string 
   const po = poKey(printed);
   if (po === null) return { kind: "no-number", printed: printed?.trim() || null };
   const digits = poDigits(po);
-  const select = { id: true, reference: true, customerPoReference: true, status: true, comparedAt: true, customer: { select: { name: true, sapCustomerCode: true } } } as const;
+  const select = { id: true, reference: true, customerPoReference: true, status: true, comparedAt: true, source: true, customer: { select: { name: true, sapCustomerCode: true } } } as const;
   const live = { isDemo: false, status: { notIn: ["DRAFT", "CANCELLED", "REJECTED"] as ("DRAFT" | "CANCELLED" | "REJECTED")[] }, customerPoReference: { contains: digits } };
-  const near = (await db.customerOrder.findMany({ where: { ...live, customerId }, orderBy: { createdAt: "desc" }, select })).filter((o) => matchesPo(o.customerPoReference, printed));
+  const all = (await db.customerOrder.findMany({ where: { ...live, customerId }, orderBy: { createdAt: "desc" }, select })).filter((o) => matchesPo(o.customerPoReference, printed));
+  // M85: an order copied from an invoice only stands in until the customer's own order is here.
+  const real = all.filter((o) => o.source !== "SAP_INVOICE");
+  const near = real.length > 0 ? real : all;
   // The very same PO first; "115819 ADDITION" answers for 115819 only when no order has 115819 itself.
   const exact = near.filter((o) => samePo(o.customerPoReference, po));
   const mine = exact.length > 0 ? exact : near;
-  const open = mine.filter((o) => o.comparedAt === null && (COMPARABLE_STATUSES as readonly string[]).includes(o.status));
+  const isOpen = (o: (typeof all)[number]) => o.comparedAt === null && (COMPARABLE_STATUSES as readonly string[]).includes(o.status);
+  // M85: the PO itself is compared and an addition to it is waiting: the next invoice is the addition's.
+  const open = mine.some(isOpen) ? mine.filter(isOpen) : near.filter(isOpen);
   if (open.length === 1) return { kind: "one", po, order: open[0]! };
   if (open.length > 1) return { kind: "many", po, orders: open };
   if (mine.length > 0) return { kind: "closed", po, order: mine[0]!, why: mine[0]!.status === "AWAITING_ACCEPTANCE" ? "it is waiting to be accepted" : "it was already compared with its invoice" };
   // Short numbers repeat between shops, so only a longer one says the order may be under the wrong customer.
   if (digits.length >= 4) {
-    const other = (await db.customerOrder.findMany({ where: { ...live, customerId: { not: customerId }, comparedAt: null }, orderBy: { createdAt: "desc" }, take: 20, select })).find((o) => samePo(o.customerPoReference, po));
+    const other = (await db.customerOrder.findMany({ where: { ...live, customerId: { not: customerId }, comparedAt: null, source: { not: "SAP_INVOICE" } }, orderBy: { createdAt: "desc" }, take: 20, select })).find((o) => samePo(o.customerPoReference, po));
     if (other) return { kind: "elsewhere", po, order: other, customer: `${other.customer.name} (${other.customer.sapCustomerCode ?? "no SAP code"})` };
   }
   return { kind: "none", po };
@@ -61,17 +66,19 @@ export function poNotice(r: PoSearch): string | null {
 }
 
 /** Why a PO cannot be used for this customer, or null. Holds a lock so two people cannot save the same PO at once. */
-export async function poTaken(tx: PrismaTransactionClient, customerId: string, printed: string | null | undefined, exceptOrderId?: string): Promise<{ po: string; reference: string } | null> {
+export async function poTaken(tx: PrismaTransactionClient, customerId: string, printed: string | null | undefined, exceptOrderId?: string): Promise<{ po: string; reference: string; copied: boolean } | null> {
   const po = poKey(printed);
   if (po === null) return null;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`po:${customerId}:${po}`}))`;
   const rows = await tx.customerOrder.findMany({
     where: { customerId, isDemo: false, status: { notIn: ["CANCELLED", "REJECTED"] }, customerPoReference: { contains: poDigits(po) }, ...(exceptOrderId ? { id: { not: exceptOrderId } } : {}) },
-    select: { reference: true, customerPoReference: true },
+    select: { reference: true, customerPoReference: true, source: true, _count: { select: { dispatchRecords: { where: { status: { not: "CANCELLED" } } } } } },
   });
-  const hit = rows.find((o) => samePo(o.customerPoReference, po));
-  return hit ? { po, reference: hit.reference } : null;
+  // M85: a copy made from the invoice gives way to the customer's order, until its goods are on a trip.
+  const hit = rows.find((o) => samePo(o.customerPoReference, po) && !(o.source === "SAP_INVOICE" && o._count.dispatchRecords === 0));
+  return hit ? { po, reference: hit.reference, copied: hit.source === "SAP_INVOICE" } : null;
 }
 
-export const poTakenMessage = (t: { po: string; reference: string }) =>
+export const poTakenMessage = (t: { po: string; reference: string; copied?: boolean }) =>
+  t.copied ? `PO ${t.po} is on ${t.reference}, which was created from its SAP invoice, and its goods are already on a trip or delivered. It can no longer be replaced.` :
   `PO ${t.po} is already on ${t.reference} for this customer. Open that order to correct it or add items, or check the PO number.`;

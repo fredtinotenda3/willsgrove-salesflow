@@ -1007,3 +1007,13 @@ Import pages (M63, second part):
 - Left open, because a figure would be false: a unit that cannot be counted, an invoice with nothing of the order on it, a line marked as still to be invoiced. Without the same PO number nothing is automatic.
 - A substitute is counted twice on purpose: the item ordered is a lost sale and the item supplied is listed as not ordered. A person can reopen and mark the line "Replaced by another product".
 - "115819 ADDITION" on the order answers for 115819 on the invoice, only while no order of that customer has 115819 itself.
+
+## M85 -- an order from an invoice that never had one
+
+- **Decision (Stanley, 30 December):** a button on the invoice's page, never automatic. A copied order always equals its invoice, so doing it for every invoice would hide lost sales and orders nobody entered.
+- `lib/invoice-first/order-from-invoice.ts`: the order is created, matched line by line and compared in one transaction, so it is at once ready to dispatch. Quantity, unit and price come from the invoice; the delivery address only from the customer's saved default location (the printed address is an office).
+- Asked for a reason: the invoice has a PO with no order, or the customer has open orders with no invoice (they are listed). Blocked: the PO is on an order, here or under another customer.
+- Marked with the new source `SAP_INVOICE` ("Created from invoice"). `REAL_DEMAND` (`lib/order-demand.ts`) leaves it out of supply, order vs invoice, orders by day, forecast, product demand and the sales pipeline. Revenue, trips, contribution, claims and dispatch include it.
+- The customer's own order with the same PO replaces it (entered, accepted from the portal, or its PO corrected). It can also be undone by hand. Neither once it is on a trip. The copy is cancelled, not deleted, and the customer does not see it as a cancelled order.
+- Migration `20270104090000_m85_order_from_invoice` adds the enum value. Run it before deploying: the reports name the value.
+- Fixed from M82: "Create follow-up order" reused the PO, which the one-order-per-PO rule refused. Its PO is now "107687 ADDITION" (then "ADDITION 2"); once 107687 itself is compared, the next invoice with that number is the addition's.

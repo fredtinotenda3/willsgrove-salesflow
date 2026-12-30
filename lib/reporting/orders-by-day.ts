@@ -1,4 +1,5 @@
 import "server-only";
+import { REAL_DEMAND } from "@/lib/order-demand";
 import { prisma } from "@/lib/prisma";
 import { harareWindow } from "./supply-shortfall";
 
@@ -8,7 +9,7 @@ export type OrderDay = { day: string; orders: number; value: number; /** Lines w
 export async function getOrdersByDay(days: number, currency = "USD", now = new Date()): Promise<OrderDay[]> {
   const { dateFrom } = harareWindow(days, now);
   const orders = await prisma.customerOrder.findMany({
-    where: { isDemo: false, currency, status: { notIn: ["DRAFT", "AWAITING_ACCEPTANCE", "CANCELLED", "REJECTED"] }, createdAt: { gte: new Date(`${dateFrom}T00:00:00+02:00`) } },
+    where: { isDemo: false, ...REAL_DEMAND, currency, status: { notIn: ["DRAFT", "AWAITING_ACCEPTANCE", "CANCELLED", "REJECTED"] }, createdAt: { gte: new Date(`${dateFrom}T00:00:00+02:00`) } },
     select: { createdAt: true, lines: { select: { requestedQuantity: true, approvedUnitPrice: true, customerUnitPrice: true } } },
   });
   return bucketByDay(orders.map((o) => ({ at: o.createdAt, lines: o.lines.map((l) => ({ quantity: Number(l.requestedQuantity), price: (l.approvedUnitPrice ?? l.customerUnitPrice) === null ? null : Number(l.approvedUnitPrice ?? l.customerUnitPrice) })) })), dateFrom, days);

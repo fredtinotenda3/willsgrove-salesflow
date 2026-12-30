@@ -1,4 +1,5 @@
 import "server-only";
+import { REAL_DEMAND } from "@/lib/order-demand";
 import type { LostSaleReason, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sumDecimalStrings, formatScaledDecimal } from "@/lib/fulfilment/decimal";
@@ -140,7 +141,7 @@ export async function getProductRequestedDemand(sapItemCode: string, productId: 
   const orderLines = await prisma.orderLine.findMany({
     where: {
       ...(productMatchWhere(sapItemCode, productId) as Prisma.OrderLineWhereInput),
-      order: { ...demo, orderDate: dateOnlyRange },
+      order: { ...demo, ...REAL_DEMAND, orderDate: dateOnlyRange },
     },
     select: { requestedQuantity: true, requestedUnitCode: true, order: { select: { customerId: true } } },
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import { additionPo } from "@/lib/invoice-documents/reference";
 import { Trail } from "@/components/system/trail";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { costAbovePrice, costUnitMatches, totalCost, unitCostFromTotal } from "@/lib/costs/line-cost-math";
@@ -824,7 +825,8 @@ export default function NewOrderPage() {
         setDeliveryAddress(original.deliveryAddress ?? "");
 
         if (followUp) {
-          if (original.customerPoReference) setCustomerPoReference(original.customerPoReference);
+          // M85: one order per PO number, so the extra items are an addition to it; the invoice's number still finds it.
+          if (original.customerPoReference) setCustomerPoReference(additionPo(original.customerPoReference));
           setInternalNotes(`Additional items for order ${original.reference} (added after it was compared with its invoice).`);
           setRepeatBannerText(`Follow-up to order ${original.reference} -- add only the extra items the customer asked for, then submit.`);
           return;

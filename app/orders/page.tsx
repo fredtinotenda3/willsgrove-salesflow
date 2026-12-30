@@ -19,7 +19,7 @@ import {
   avatarColorFor,
 } from "@/lib/order-display";
 
-import { Search, Plus, FileText, MessageCircle, Mail, Clock3, Scale, Truck, ListChecks, PackageCheck, ShoppingCart, ArrowUpRight, AlertCircle, Loader2, Globe } from "lucide-react";
+import { Search, Plus, FileText, MessageCircle, Mail, Clock3, Scale, Truck, ListChecks, PackageCheck, ShoppingCart, ArrowUpRight, AlertCircle, Loader2, Globe, Receipt } from "lucide-react";
 
 /** Day and month; the year only when it is not this one. */
 function shortDate(value: string | null): string {
@@ -33,6 +33,7 @@ function SourceIcon({ source }: { source: string }) {
   if (source === "EMAIL") return <Mail size={14} className="text-blue-500" />;
   if (source === "WHATSAPP") return <MessageCircle size={14} className="text-green-600" />;
   if (source === "CUSTOMER_PORTAL") return <Globe size={14} className="text-emerald-700" />;
+  if (source === "SAP_INVOICE") return <Receipt size={14} className="text-amber-700" />;
   return <FileText size={14} className="text-gray-500" />;
 }
 

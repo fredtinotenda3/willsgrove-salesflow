@@ -1,4 +1,5 @@
 import "server-only";
+import { REAL_DEMAND } from "@/lib/order-demand";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { getSettingValues } from "@/lib/admin/settings-store";
@@ -69,7 +70,7 @@ export async function getBusinessOutlook(currency: string, now: Date = new Date(
       },
     }),
     prisma.customerOrder.findMany({
-      where: { isDemo: false, status: { notIn: ["DRAFT", "AWAITING_ACCEPTANCE", "CANCELLED", "REJECTED"] }, OR: [{ orderDate: dateRange }, { orderDate: null, createdAt: timeRange }] },
+      where: { isDemo: false, ...REAL_DEMAND, status: { notIn: ["DRAFT", "AWAITING_ACCEPTANCE", "CANCELLED", "REJECTED"] }, OR: [{ orderDate: dateRange }, { orderDate: null, createdAt: timeRange }] },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MAX_ORDERS + 1,
       select: {

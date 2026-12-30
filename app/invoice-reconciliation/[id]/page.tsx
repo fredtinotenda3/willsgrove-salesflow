@@ -1,3 +1,5 @@
+import { offerOrderFromInvoice } from "@/lib/invoice-first/order-from-invoice";
+import { CreateOrderFromInvoice, UndoOrderFromInvoice } from "./order-from-invoice";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -55,8 +57,13 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
   const canReconcile = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
   const [canVerify, meta] = await Promise.all([
     mayVerifyInvoices(user),
-    prisma.sapInvoice.findUnique({ where: { id: invoice.id }, select: { source: true, assignedOrder: { select: { id: true, reference: true, customerPoReference: true, comparedAt: true } }, cancelledAt: true, cancelledBy: { select: { name: true } } } }),
+    prisma.sapInvoice.findUnique({ where: { id: invoice.id }, select: { source: true, assignedOrder: { select: { id: true, reference: true, customerPoReference: true, comparedAt: true, source: true, _count: { select: { dispatchRecords: { where: { status: { not: "CANCELLED" } } } } } } }, cancelledAt: true, cancelledBy: { select: { name: true } } } }),
   ]);
+
+  // M85: an invoice on no order may get one made from it.
+  const free = canVerify && meta !== null && !meta.assignedOrder && meta.source !== "SALESFLOW_RECORD" && !invoice.isCancelledOrReversed && invoice.lines.every((l) => l.matchedOrderId === null);
+  const offer = free ? await offerOrderFromInvoice(invoice.id) : null;
+  const copy = canVerify && meta?.assignedOrder?.source === "SAP_INVOICE" && meta.assignedOrder._count.dispatchRecords === 0 ? meta.assignedOrder : null;
 
   const canMove = canVerify && meta !== null && !invoice.isCancelledOrReversed && meta.source !== "SALESFLOW_RECORD" && !meta.assignedOrder?.comparedAt && invoice.matchedCustomerId !== null;
   const orders = canMove
@@ -105,6 +112,9 @@ export default async function InvoiceDetailPage({ params }: RouteParams) {
             <Field label="Import batch" value={invoice.importBatchFileName} />
             <Field label="Imported" value={new Date(invoice.createdAt).toLocaleString()} />
           </section>
+
+          {offer && <CreateOrderFromInvoice invoiceId={invoice.id} offer={offer} />}
+          {copy && <UndoOrderFromInvoice invoiceId={invoice.id} orderId={copy.id} reference={copy.reference} />}
 
           {canMove && <ChangeOrder key={meta?.assignedOrder?.id ?? "none"} invoiceId={invoice.id} current={meta?.assignedOrder?.id ?? null} choices={orders.map((o) => ({ id: o.id, label: `PO ${o.customerPoReference ?? "none"} · ${o.reference}` }))} />}
 
