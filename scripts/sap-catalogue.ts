@@ -2,7 +2,7 @@
  * Milestone 63 -- products, units, selling prices and orders as SAP invoices have them. See lib/sap-catalogue.
  *
  *   npm run db:sap-catalogue                                  (preview: changes nothing)
- *   npm run db:sap-catalogue -- --apply --confirm <db-host>   (saves products, then prices, then orders)
+ *   npm run db:sap-catalogue -- --only products --apply --confirm <db-host>   (saves one part; saving needs --only)
  *   npm run db:fix-orders                                     (the orders only; add -- --apply --confirm <db-host>)
  *   npm run db:sap-catalogue -- --export                      (adds the invoices verified in SalesFlow to the two files)
  *   ... --only products|prices|orders   --list WILLSGROVE-USD   --actor admin@example.com
@@ -44,9 +44,11 @@ async function main() {
     }
 
     const apply = process.argv.includes("--apply");
-    if (apply && arg("confirm") !== host) throw new Error(`Nothing changed. To go ahead run:\n  ${command} -- --apply --confirm ${host}`);
+    if (apply && arg("confirm") !== host) throw new Error(`Nothing changed. To save, add: --confirm ${host}`);
     const only = arg("only");
     if (process.argv.includes("--only") && !PARTS.includes(only ?? "")) throw new Error(`--only takes one of: ${PARTS.join(", ")}.`);
+    // M81: one part is saved at a time, so nobody changes orders while meaning to save prices.
+    if (apply && !only) throw new Error(`Nothing changed. Say which part to save:\n${PARTS.map((p) => `  ${command} -- --only ${p} --apply --confirm ${host}`).join("\n")}`);
     const wants = (p: string) => !only || only === p;
     const email = arg("actor");
     const actor = await prisma.user.findFirst({ where: { role: "ADMINISTRATOR", status: "ACTIVE", ...(email ? { email: { equals: email, mode: "insensitive" as const } } : {}) }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } });
@@ -90,13 +92,14 @@ async function main() {
     }
     console.log(`\nSUMMARY: ${wants("products") ? products.length : 0} product(s), ${prices?.changes.filter((c) => !c.problem).length ?? 0} price(s), ${lines} order line(s) to correct; ${asks} order line(s) for you to check.`);
     if (!apply) {
-      console.log(`\nPreview only: nothing changed. To save:\n  ${command} -- --apply --confirm ${host}`);
+      const save = (p: string) => `  ${command}${command.endsWith("fix-orders") ? " --" : ` -- --only ${p}`} --apply --confirm ${host}`;
+      console.log(`\nPreview only: nothing changed. To save${only ? "" : " one part"}:\n${(only ? [only] : PARTS).map(save).join("\n")}`);
       return;
     }
 
     if (wants("products")) { await s.applyProducts(products, actor.id); console.log(`Products saved: ${products.length}.`); }
     const failed: string[] = [];
-    if (prices) { const r = await s.applyPrices(prices, actor.id); failed.push(...r.failed); console.log(`Prices saved: ${r.done}.`); }
+    if (prices) { const r = await s.applyPrices(prices, actor.id, (n, of) => console.log(`  saved ${n} of ${of} prices...`)); failed.push(...r.failed); console.log(`Prices saved: ${r.done}.`); }
     if (wants("orders")) { const r = await s.applyOrders(orders, cat, await s.loadOrderContext(cat), actor.id); failed.push(...r.failed); console.log(`Orders saved: ${r.lines} line(s) on ${r.orders} order(s); ${r.matched} more invoice line(s) now match their order.`); }
     if (failed.length) { console.log(`\nNOT SAVED (${failed.length}):`); for (const f of failed) console.log(`  ${f}`); process.exitCode = 1; }
     console.log(`Done by ${actor.name}.`);

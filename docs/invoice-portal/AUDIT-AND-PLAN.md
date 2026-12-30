@@ -796,7 +796,7 @@ Decisions:
 
 ## Milestone 63 -- products, units, prices and orders from SAP invoices
 
-`npm run db:sap-catalogue` (preview; `--apply --confirm <db-host>` saves; `--export` adds newly verified invoices to the files;
+`npm run db:sap-catalogue` (preview; `--only <part> --apply --confirm <db-host>` saves that part; `--export` adds newly verified invoices to the files;
 `--only products|prices|orders`). Files: `data/sap-catalogue/products.csv`, `selling-prices.csv`. Logic: `lib/sap-catalogue/`.
 
 - `products.csv` has the company list's five columns only (CODE, ITEM DESCRIPTION, BARCODE, ITEM GROUP, UNIT); the proving
@@ -980,3 +980,8 @@ Import pages (M63, second part):
 - Item 6456 prints no unit on the invoice; PNT comes from its description and the company list.
 - The newest invoice sets the price. On 29 December the last two TM invoices charge more for broccoli and cauliflower (0052, 0148, 0149, 0150) than the earlier ones.
 - `db:sap-catalogue` prints how many products are already in the system, to add and to correct.
+
+## M81 -- the catalogue command saves one part at a time
+
+- `db:sap-catalogue --apply` without `--only products|prices|orders` changes nothing. The preview used to print a save command without `--only`, which would also have changed order lines.
+- Saving prices shows progress. Each price is its own transaction: a stopped run is finished by running it again.

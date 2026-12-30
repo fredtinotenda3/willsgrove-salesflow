@@ -132,7 +132,7 @@ export async function planPrices(cat: Catalogue, listCode: string): Promise<Pric
   return { listCode: list.code, listId: list.id, customers: list._count.customers, changes, same, followersToo };
 }
 
-export async function applyPrices(plan: PricePlan, actorId: string): Promise<{ done: number; failed: string[] }> {
+export async function applyPrices(plan: PricePlan, actorId: string, progress: (n: number, of: number) => void = () => {}): Promise<{ done: number; failed: string[] }> {
   const failed: string[] = [];
   let done = 0;
   const todo = plan.changes.filter((c) => !c.problem);
@@ -144,7 +144,8 @@ export async function applyPrices(plan: PricePlan, actorId: string): Promise<{ d
   // First the links that no longer hold, so that changing a leader does not overwrite a price set below.
   for (const c of todo) if (c.unlinkFrom && productId.has(c.row.code)) await unlinkPrice({ priceListId: plan.listId, productId: productId.get(c.row.code)! }, actorId);
   const today = businessToday();
-  for (const c of todo) {
+  for (const [n, c] of todo.entries()) {
+    if (n > 0 && n % 10 === 0) progress(n, todo.length);
     const id = productId.get(c.row.code);
     const label = `${c.row.code} ${c.row.description} (${c.row.priceFor})`;
     if (!id) { failed.push(`${label}: product not found`); continue; }
