@@ -30,7 +30,7 @@ describe("M63 catalogue from invoices", () => {
 
   it("reads its own files back, and codes Excel stripped of zeros", () => {
     const c = parseCatalogue(readFileSync("data/sap-catalogue/products.csv", "utf8"), readFileSync("data/sap-catalogue/selling-prices.csv", "utf8"));
-    expect([c.products.length, c.prices.length]).toEqual([83, 96]);
+    expect([c.products.length, c.prices.length]).toEqual([114, 152]);
     expect(parseCatalogue(productsCsv(c.products), pricesCsv(c.prices))).toEqual(c);
     expect(readFileSync("data/sap-catalogue/products.csv", "utf8").split(/\r?\n/)[0]).toBe("CODE,ITEM DESCRIPTION,BARCODE,ITEM GROUP,UNIT");
     expect(() => parseCatalogue(productsCsv([{ ...c.products[0]!, barcode: "6.02402E+11" }]), pricesCsv([]))).toThrow("Excel changed the barcode");

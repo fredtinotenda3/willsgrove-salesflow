@@ -972,3 +972,11 @@ Import pages (M63, second part):
 - **Imports.** Tax codes, price lists and the SAP invoice CSV could be imported by any signed-in user. Now: tax codes, managers and administrators; price lists (and adding one), the Prices permission; SAP invoice CSV, who may verify invoices. Routes and pages both check. `tests/m79-import-permissions.test.ts` fails if an import route has no named guard. The tax-code import now records who ran it.
 - **Customer.** An order sent to invoicing can move to another customer while no invoice is linked to it, by a manager or administrator only. Reason: an order taken under a duplicate customer record could never meet its invoice. Once an invoice is linked or compared, the invoice comes off first.
 - The customer list in that dialog is no longer cut off.
+
+## M80 -- every product on the invoices of 19 to 29 December
+
+- `data/sap-catalogue/products.csv` now holds 114 products (31 new) and `selling-prices.csv` 152 prices, from 42 invoices (538 lines). Each line was checked (quantity x price + VAT = total) and each invoice against its printed total.
+- A ZWG invoice now adds its products to the files, but never a USD price.
+- Item 6456 prints no unit on the invoice; PNT comes from its description and the company list.
+- The newest invoice sets the price. On 29 December the last two TM invoices charge more for broccoli and cauliflower (0052, 0148, 0149, 0150) than the earlier ones.
+- `db:sap-catalogue` prints how many products are already in the system, to add and to correct.

@@ -83,7 +83,7 @@ export function buildCatalogue(lines: readonly InvoiceEvidence[], base: Catalogu
   const seenOn = new Map<string, { date: string; invoice: string }>();
   for (const p of base.prices) if (!seenOn.has(p.code) || newer(p, seenOn.get(p.code)!)) seenOn.set(p.code, p);
   for (const l of lines) {
-    if (l.currency !== "USD" || !l.code) continue;
+    if (!l.code) continue;
     const description = squash(l.description);
     const known = products.get(l.code);
     const unit = soldUnit(description, l.unit) ?? "";
@@ -92,7 +92,8 @@ export function buildCatalogue(lines: readonly InvoiceEvidence[], base: Catalogu
       products.set(l.code, { code: l.code, description, barcode: known?.barcode ?? "", group: known?.group ?? "", unit: unit || (known?.unit ?? "") });
       seenOn.set(l.code, l);
     }
-    const price = pricePaid(l);
+    // M80: a ZWG invoice proves the product, never a USD price.
+    const price = l.currency === "USD" ? pricePaid(l) : null;
     if (price === null) continue;
     const priceFor = isStandardCustomer(l.customerName) ? ALL : l.customerCode;
     if (!priceFor) continue;

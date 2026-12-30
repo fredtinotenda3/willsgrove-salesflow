@@ -60,7 +60,8 @@ async function main() {
     const orders = ctx ? await s.planOrders(cat, ctx) : [];
 
     if (wants("products")) {
-      console.log(`\n=== PRODUCTS: ${cat.products.length} on the invoices, ${products.length} to correct`);
+      const added = products.filter((c) => !c.id).length;
+      console.log(`\n=== PRODUCTS: ${cat.products.length} on the invoices. ${cat.products.length - added} already in the system, ${added} to add, ${products.length - added} to correct`);
       for (const c of products) {
         const what = c.id ? [c.name ? `description "${c.oldName}" -> "${c.name}"` : "", c.unit ? `unit ${c.oldUnit ?? "none"} -> ${c.unit}` : "", c.barcode ? `barcode ${c.barcode}` : "", c.group ? `item group ${c.group}` : "", c.activate ? "made active" : ""].filter(Boolean).join("; ") : `NEW, ${c.unit ?? "no unit"}`;
         console.log(`  ${c.product.code} ${c.product.description}: ${what}${c.costUnit ? `  ! its buying cost is per ${c.costUnit}: enter it per ${c.unit}` : ""}`);
