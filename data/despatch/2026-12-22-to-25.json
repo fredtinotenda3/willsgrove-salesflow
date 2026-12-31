@@ -10,7 +10,7 @@
       "assistant": "Eria",
       "secondAssistant": "Wilbur",
       "loaderChecker": "Pastor",
-      "note": "Loader's name is hard to read.",
+      "note": "Loader's name is hard to read. 666928 is also on Shinard's sheet of 23/12, but went with Spencer.",
       "rows": [
         {"invoice": "666923", "customer": "TM Gweru"},
         {"invoice": "666905", "customer": "TM Kwekwe"},
@@ -22,14 +22,15 @@
         {"invoice": "666869", "customer": "TM Megawatt"},
         {"invoice": "666750", "customer": "TM Megawatt"},
         {"invoice": "666782", "customer": "TM Megawatt"},
-        {"invoice": "666656", "customer": "TM Shurugwi", "hold": "marked X and not ticked on the sheet: confirm it was loaded"},
-        {"invoice": "666435", "customer": "TM Shurugwi", "hold": "marked X and not ticked on the sheet: confirm it was loaded"},
-        {"invoice": "666378", "customer": "TM Shurugwi", "hold": "marked X and not ticked on the sheet: confirm it was loaded"},
-        {"invoice": "666925", "customer": "TM Shurugwi", "hold": "marked X and not ticked on the sheet: confirm it was loaded"},
+        {"invoice": "666656", "customer": "TM Shurugwi", "notDelivered": true},
+        {"invoice": "666435", "customer": "TM Shurugwi", "notDelivered": true},
+        {"invoice": "666378", "customer": "TM Shurugwi", "notDelivered": true},
+        {"invoice": "666925", "customer": "TM Shurugwi", "notDelivered": true},
         {"invoice": "666926", "customer": "TM Kwekwe"},
         {"invoice": "666927", "customer": "TM Kwekwe"},
         {"invoice": "666923", "customer": "TM Gweru"},
-        {"invoice": "666929", "customer": "TM Kwekwe"}
+        {"invoice": "666929", "customer": "TM Kwekwe"},
+        {"invoice": "666928", "customer": "TM Kwekwe"}
       ]
     },
     {
@@ -69,7 +70,7 @@
       "note": "Dated 22/12.",
       "rows": [
         {"invoice": "664448", "customer": "TM Chipinge"},
-        {"invoice": "664437", "customer": "TM Sakubva"},
+        {"invoice": "664457", "customer": "TM Sakubva"},
         {"invoice": "664453", "customer": "TM Chipinge"},
         {"invoice": "664474", "customer": "TM Mutare"},
         {"invoice": "664366", "customer": "TM Sakubva"},
@@ -83,19 +84,19 @@
       "driver": "Vincent",
       "assistant": "Ozwell",
       "loaderChecker": "M Makoroni",
-      "note": "Driver line reads Vincent & Oswell: Oswell is entered as Ozwell.",
+      "note": "Driver line reads Vincent & Oswell: Oswell is entered as Ozwell. The four rows marked X were not delivered.",
       "rows": [
         {"invoice": "668544", "customer": "TM Zvishavane"},
         {"invoice": "668406", "customer": "TM Zvishavane"},
         {"invoice": "668408", "customer": "TM Zvishavane"},
         {"invoice": "668441", "customer": "Balmain Spar"},
-        {"invoice": "668618", "customer": "TM Chivhu"},
-        {"invoice": "668486", "customer": "TM Chivhu"},
+        {"invoice": "668618", "customer": "TM Chivhu", "notDelivered": true},
+        {"invoice": "668486", "customer": "TM Chivhu", "notDelivered": true},
         {"invoice": "668838", "customer": "TM Masvingo"},
         {"invoice": "668865", "customer": "TM Masvingo"},
         {"invoice": "669633", "customer": "TM Zvishavane"},
-        {"invoice": "669631", "customer": "TM Chivhu"},
-        {"invoice": "669627", "customer": "TM Masvingo"}
+        {"invoice": "669631", "customer": "TM Chivhu", "notDelivered": true},
+        {"invoice": "669627", "customer": "TM Masvingo", "notDelivered": true}
       ]
     },
     {
@@ -151,7 +152,7 @@
       "assistant": "Munya",
       "loaderChecker": "M Makoroni",
       "rows": [
-        {"invoice": "673315", "customer": "TM Kwekwe"},
+        {"invoice": "673315", "customer": "TM Kwekwe", "reversed": true},
         {"invoice": "673692", "customer": "TM Shurugwi"},
         {"invoice": "673733", "customer": "TM Kadoma"},
         {"invoice": "673783", "customer": "TM Gweru"},
@@ -159,8 +160,64 @@
         {"invoice": "674156", "customer": "TM Megawatt"},
         {"invoice": "674142", "customer": "TM Kwekwe"},
         {"invoice": "", "customer": "TM Shurugwi"},
-        {"invoice": "674173", "customer": "TM Megawatt"}
-      ]
+        {"invoice": "674173", "customer": "TM Megawatt"},
+        {"invoice": "673850", "customer": "TM Megawatt"},
+        {"invoice": "673715", "customer": "TM Kwekwe"}
+      ],
+      "note": "673315 is crossed out and 673715 is written for Kwekwe instead."
+    },
+    {
+      "id": "2026-12-22-KUDA",
+      "date": "2026-12-22",
+      "vehicle": "AGC3794",
+      "driver": "Kuda",
+      "assistant": "Ozwell",
+      "loaderChecker": "Emso",
+      "note": "No truck and no assistant are written on the sheet.",
+      "rows": [
+        {"invoice": "664479", "customer": "TM Bindura"},
+        {"invoice": "", "customer": "Mt Darwin Barrack"},
+        {"invoice": "664530", "customer": "TM Bindura"}
+      ],
+      "assignedByOffice": "truck AGC3794, assistant Ozwell"
+    },
+    {
+      "id": "2026-12-22-AHB4156",
+      "date": "2026-12-22",
+      "vehicle": "AHB4156",
+      "driver": "Clive",
+      "assistant": "Talent",
+      "loaderChecker": "Bennett",
+      "note": "664009 is written over.",
+      "rows": [
+        {"invoice": "664480", "customer": "PnP Marondera"},
+        {"invoice": "664478", "customer": "Marondera", "reversed": true},
+        {"invoice": "664477", "customer": "Marondera"},
+        {"invoice": "", "customer": "Nyanga Barrack"},
+        {"invoice": "664009", "customer": "Rusape"},
+        {"invoice": "664442", "customer": "Rusape"},
+        {"invoice": "663977", "customer": "Rusape"},
+        {"invoice": "664444", "customer": "Troutbeck Resort"},
+        {"invoice": "665397", "customer": "TM Marondera"}
+      ],
+      "assignedByOffice": "assistant Talent"
+    },
+    {
+      "id": "2026-12-23-AGC3794",
+      "date": "2026-12-23",
+      "vehicle": "AGC3794",
+      "driver": "Shinard",
+      "assistant": "Talent",
+      "loaderChecker": "Mary",
+      "note": "The year reads 24, taken as 2026. Row 4, 666928 TM Kwekwe, went with Spencer on 22/12.",
+      "rows": [
+        {"invoice": "666602", "customer": "Heart Groove"},
+        {"invoice": "666903", "customer": "TM Kadoma"},
+        {"invoice": "666932", "customer": "Tribe Resorts"},
+        {"invoice": "666902", "customer": "TM Kadoma"},
+        {"invoice": "666885", "customer": "TM Kadoma"}
+      ],
+      "assignedByOffice": "assistant Talent"
     }
   ]
 }

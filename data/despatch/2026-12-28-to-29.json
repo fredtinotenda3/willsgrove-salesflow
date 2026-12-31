@@ -14,7 +14,7 @@
       "note": "Rusape 676839 and 676868 are also written here but went with Ashton (AGZ2127).",
       "rows": [
         {"invoice": "676451", "customer": "TM Sakubva"},
-        {"invoice": "676809", "customer": "TM Mutare"},
+        {"invoice": "676809", "customer": "TM Mutare", "noCopy": "its order ORD-20261228-18C97F6F is in SalesFlow under another Mutare account: change that order's customer, then choose it for this invoice"},
         {"invoice": "676802", "customer": "TM Mutare"},
         {"invoice": "677485", "customer": "TM Chipinge"},
         {"invoice": "", "customer": "Barracks Chipinge"}
@@ -35,12 +35,12 @@
         {"invoice": "676463", "customer": "TM Chinhoyi South"},
         {"invoice": "676506", "customer": "TM Chinhoyi North"},
         {"invoice": "677521", "customer": "Caribbea Bay"},
-        {"invoice": "677529", "customer": "Nyaradzo Sahwira Capital"},
+        {"invoice": "677529", "customer": "Nyaradzo Sahwira Capital", "noCopy": "Nyaradzo has an order (ORD-20261228-C897A9C8): settle on To compare whether this invoice belongs to it"},
         {"invoice": "677429", "customer": "Nyaradzo Sahwira Capital"},
         {"invoice": "677185", "customer": "TM Kariba"},
         {"invoice": "676413", "customer": "TM Karoi"},
         {"invoice": "676433", "customer": "TM Karoi"},
-        {"invoice": "677945", "customer": "Nyaradzo Sahwira Capital"},
+        {"invoice": "677945", "customer": "Nyaradzo Sahwira Capital", "noCopy": "Nyaradzo has an order (ORD-20261228-C897A9C8): settle on To compare whether this invoice belongs to it"},
         {"invoice": "", "customer": "ZDF, ZRP and ZPCS"}
       ]
     },
@@ -60,6 +60,48 @@
         {"invoice": "677648", "customer": "Troutbeck"},
         {"invoice": "", "customer": "Barracks Nyanga"}
       ]
+    },
+    {
+      "id": "2026-12-28-SPENCER",
+      "date": "2026-12-28",
+      "vehicle": "AFK5777",
+      "driver": "Spencer",
+      "assistant": "Eria",
+      "loaderChecker": "Tafadzwa",
+      "note": "No truck and no assistant are written on the sheet. 674785 is written over.",
+      "rows": [
+        {"invoice": "674727", "customer": "TM Masvingo"},
+        {"invoice": "674786", "customer": "TM Masvingo"},
+        {"invoice": "674802", "customer": "TM Chivhu"},
+        {"invoice": "674785", "customer": "TM Chivhu"},
+        {"invoice": "", "customer": "TM Masvingo"}
+      ],
+      "assignedByOffice": "truck AFK5777, assistant Eria"
+    },
+    {
+      "id": "2026-12-29-ANELKA",
+      "date": "2026-12-29",
+      "vehicle": "AFU0078",
+      "driver": "Anelka",
+      "assistant": "Sewell",
+      "loaderChecker": "Tafadzwa",
+      "onTheRoad": true,
+      "note": "No truck and no assistant are written on the sheet. Megawatt reads 679048 on the sheet; the SAP invoice is 679098.",
+      "rows": [
+        {"invoice": "679638", "customer": "TM Megawatt"},
+        {"invoice": "679635", "customer": "TM Kadoma"},
+        {"invoice": "678674", "customer": "TM Shurugwi"},
+        {"invoice": "678703", "customer": "TM Kwekwe"},
+        {"invoice": "679071", "customer": "Heart Groove"},
+        {"invoice": "678452", "customer": "OK Gweru"},
+        {"invoice": "679401", "customer": "TM Gweru"},
+        {"invoice": "679169", "customer": "TM Kadoma"},
+        {"invoice": "679050", "customer": "The Fog Kadoma"},
+        {"invoice": "679098", "customer": "TM Megawatt"},
+        {"invoice": "679384", "customer": "Tribe Resorts"},
+        {"invoice": "678624", "customer": "TM Kadoma"}
+      ],
+      "assignedByOffice": "truck AFU0078, assistant Sewell"
     }
   ]
 }

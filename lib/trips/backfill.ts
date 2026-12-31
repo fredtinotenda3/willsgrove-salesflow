@@ -125,7 +125,7 @@ export async function planSheets(file: SheetFile): Promise<{ plans: SheetPlan[];
     const existing = await prisma.trip.findFirst({ where: { notes: { contains: sheetMarker(sheet.id) }, status: { not: "CANCELLED" } }, select: { id: true, reference: true, status: true } });
     const blockers: string[] = [];
     const crewToAdd: SheetPlan["crewToAdd"] = [];
-    const vehicle = await findVehicle(sheet.vehicle);
+    const vehicle = sheet.vehicle ? await findVehicle(sheet.vehicle) : null;
     // A planned trip with nothing new still needs its departure recorded (for example after its cash was approved).
     // On the road, a departed trip is finished as far as the sheet goes: the customers or the office record the rest.
     const unfinished = existing?.status === "PLANNED" || (existing?.status === "DEPARTED" && !sheet.onTheRoad);
@@ -134,6 +134,7 @@ export async function planSheets(file: SheetFile): Promise<{ plans: SheetPlan[];
     if (!existing) {
       if (sheet.onTheRoad && departureInstant(sheet.date).getTime() > Date.now()) blockers.push("the sheet date has not come yet");
       if (!sheet.onTheRoad && deliveryInstant(sheet.date).getTime() > Date.now()) blockers.push("the sheet date is today or later: run again once the truck is back");
+      if (!sheet.vehicle) blockers.push("no truck named: fill in \"vehicle\" for this sheet, and add it to hiredTrucks if it is hired");
       if (!sheet.assistant) blockers.push("no assistant named: fill in \"assistant\" for this sheet");
       if (vehicle && vehicle.status !== "ACTIVE") blockers.push(`vehicle ${vehicle.registrationNumber} is inactive`);
       for (const [name, role] of [[sheet.driver, "DRIVER"], [sheet.assistant, "DRIVER_ASSISTANT"], [sheet.secondAssistant ?? "", "DRIVER_ASSISTANT"]] as const) {
@@ -183,7 +184,7 @@ export async function planSheets(file: SheetFile): Promise<{ plans: SheetPlan[];
       costs = { hire: hired ? Number(settings["trips.hiredTruckRateUsd"]).toFixed(2) : null, litres: diesel?.litres ?? null, cash, missing, routes: routes.filter((r) => routeIds.includes(r.id)).map((r) => r.name) };
     }
 
-    plans.push({ sheet, hired, orders: [...chosen.values()].map(({ id, reference, invoices: n, rows }) => ({ id, reference, invoices: n, ...rowDates(sheet, rows) })), left, blockers, existing, costs, crewToAdd, addVehicle: !existing && !vehicle });
+    plans.push({ sheet, hired, orders: [...chosen.values()].map(({ id, reference, invoices: n, rows }) => ({ id, reference, invoices: n, ...rowDates(sheet, rows) })), left, blockers, existing, costs, crewToAdd, addVehicle: !existing && !vehicle && sheet.vehicle !== "" });
   }
 
   const written = new Set(file.sheets.flatMap((s) => s.rows.map((r) => r.invoice)));
@@ -193,7 +194,14 @@ export async function planSheets(file: SheetFile): Promise<{ plans: SheetPlan[];
   return { plans, notOnAnySheet };
 }
 
-export type SheetResult = { sheetId: string; ok: boolean; message: string };
+export type SheetResult = { sheetId: string; ok: boolean; message: string; /** The connection failed, not a rule: worth another try. */ retry?: boolean };
+
+/** Prisma's codes for a lost or timed-out connection or transaction. */
+const CONNECTION_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024", "P2028", "P2034"]);
+export const isConnectionError = (error: unknown) => {
+  const e = error as { code?: unknown; errorCode?: unknown } | null;
+  return CONNECTION_CODES.has(String(e?.code ?? e?.errorCode));
+};
 
 /**
  * Gives each dispatch the dates written for it, records it delivered in full, and returns the trip -- so settlement is
@@ -222,68 +230,80 @@ async function finishTrip(tripId: string, plan: SheetPlan, actorId: string): Pro
   return { ok: true, message: `${open.length} delivery(ies) recorded, trip returned: only settlement is left` };
 }
 
-/** Records every sheet that has no blocker. One sheet failing does not stop the others. */
+/**
+ * Records every sheet that has no blocker. One sheet failing does not stop the others, a lost connection included.
+ * Each step is one transaction, and planSheets() finds a trip by its sheet marker, so planning and applying again
+ * carries on from what was saved and never makes a second trip.
+ */
 export async function applySheets(plans: readonly SheetPlan[], actorId: string): Promise<SheetResult[]> {
   const results: SheetResult[] = [];
   for (const plan of plans) {
     if (plan.blockers.length > 0) continue;
-    const { sheet } = plan;
-    const done = (ok: boolean, message: string) => results.push({ sheetId: sheet.id, ok, message });
-    const orderIds = plan.orders.map((o) => o.id);
-    const departedAt = departureInstant(sheet.date);
-
-    if (plan.existing) {
-      const trip = plan.existing;
-      if (trip.status === "PLANNED") {
-        const added = orderIds.length ? await addOrdersToTrip(trip.id, orderIds, actorId) : null;
-        if (added && !added.ok) { done(false, added.message); continue; }
-        const departed = await departTrip(trip.id, undefined, actorId, { odometerOptional: true, departedAt });
-        if (!departed.ok) { done(false, `${trip.reference} is planned but not departed: ${departed.message}`); continue; }
-      } else if (orderIds.length) {
-        const added = await addLateOrdersToTrip(trip.id, orderIds, actorId);
-        if (!added.ok) { done(false, added.message); continue; }
-      }
-      const finished = await finishTrip(trip.id, plan, actorId);
-      done(finished.ok, `${trip.reference}: ${finished.message}`);
-      continue;
+    try {
+      results.push(await applySheet(plan, actorId));
+    } catch (error) {
+      if (!isConnectionError(error)) throw error;
+      results.push({ sheetId: plan.sheet.id, ok: false, message: "the connection to the database was lost while saving", retry: true });
     }
-
-    for (const person of plan.crewToAdd) {
-      if (await findPerson(person.name, person.role)) continue; // added for an earlier sheet
-      const made = await createPersonnel({ name: person.name, role: person.role }, actorId);
-      if (!made.ok) throw new Error(made.message);
-    }
-    if (!(await findVehicle(sheet.vehicle))) {
-      const made = await createVehicle({ registrationNumber: plate(sheet.vehicle) }, actorId);
-      if (!made.ok) throw new Error(made.message);
-    }
-    const driverId = (await findPerson(sheet.driver, "DRIVER"))!.id;
-    const assistantId = (await findPerson(sheet.assistant, "DRIVER_ASSISTANT"))!.id;
-    const secondAssistantId = sheet.secondAssistant ? (await findPerson(sheet.secondAssistant, "DRIVER_ASSISTANT"))!.id : undefined;
-    const costs = plan.costs!;
-    const input = planTripSchema.safeParse({
-      vehicleId: (await findVehicle(sheet.vehicle))!.id,
-      driverId,
-      assistantId,
-      secondAssistantId,
-      plannedDepartureAt: departedAt.toISOString(),
-      orderIds,
-      nightsAway: sheet.nightsAway,
-      loaderChecker: sheet.loaderChecker,
-      plannedDieselLitres: costs.litres ?? undefined,
-      notes: `${sheetMarker(sheet.id)} Entered on ${businessDate(new Date())} from the paper despatch sheet dated ${sheet.date}.`,
-      vehicleHire: costs.hire ? { amount: costs.hire, hiredFrom: "Hired truck (owner not recorded)" } : undefined,
-      advances: costs.cash.length
-        ? costs.cash.map((c) => ({ currency: "USD", amount: c.amount, purpose: c.purpose, receivedById: c.to === "assistant" ? assistantId : driverId, standardRateId: c.standardRateId, standardQuantity: c.standardQuantity }))
-        : undefined,
-    });
-    if (!input.success) { done(false, input.error.issues.map((i) => i.message).join(" ")); continue; }
-    const planned = await planTrip(input.data, actorId);
-    if (!planned.ok) { done(false, planned.message); continue; }
-    const departed = await departTrip(planned.tripId, undefined, actorId, { odometerOptional: true, departedAt });
-    if (!departed.ok) { done(false, `${planned.reference} is planned but not departed: ${departed.message}`); continue; }
-    const finished = await finishTrip(planned.tripId, plan, actorId);
-    done(finished.ok, `${planned.reference}: ${finished.message}`);
   }
   return results;
+}
+
+async function applySheet(plan: SheetPlan, actorId: string): Promise<SheetResult> {
+  const { sheet } = plan;
+  const done = (ok: boolean, message: string): SheetResult => ({ sheetId: sheet.id, ok, message });
+  const orderIds = plan.orders.map((o) => o.id);
+  const departedAt = departureInstant(sheet.date);
+
+  if (plan.existing) {
+    const trip = plan.existing;
+    if (trip.status === "PLANNED") {
+      const added = orderIds.length ? await addOrdersToTrip(trip.id, orderIds, actorId) : null;
+      if (added && !added.ok) return done(false, added.message);
+      const departed = await departTrip(trip.id, undefined, actorId, { odometerOptional: true, departedAt });
+      if (!departed.ok) return done(false, `${trip.reference} is planned but not departed: ${departed.message}`);
+    } else if (orderIds.length) {
+      const added = await addLateOrdersToTrip(trip.id, orderIds, actorId);
+      if (!added.ok) return done(false, added.message);
+    }
+    const finished = await finishTrip(trip.id, plan, actorId);
+    return done(finished.ok, `${trip.reference}: ${finished.message}`);
+  }
+
+  for (const person of plan.crewToAdd) {
+    if (await findPerson(person.name, person.role)) continue; // added for an earlier sheet
+    const made = await createPersonnel({ name: person.name, role: person.role }, actorId);
+    if (!made.ok) throw new Error(made.message);
+  }
+  if (!(await findVehicle(sheet.vehicle))) {
+    const made = await createVehicle({ registrationNumber: plate(sheet.vehicle) }, actorId);
+    if (!made.ok) throw new Error(made.message);
+  }
+  const driverId = (await findPerson(sheet.driver, "DRIVER"))!.id;
+  const assistantId = (await findPerson(sheet.assistant, "DRIVER_ASSISTANT"))!.id;
+  const secondAssistantId = sheet.secondAssistant ? (await findPerson(sheet.secondAssistant, "DRIVER_ASSISTANT"))!.id : undefined;
+  const costs = plan.costs!;
+  const input = planTripSchema.safeParse({
+    vehicleId: (await findVehicle(sheet.vehicle))!.id,
+    driverId,
+    assistantId,
+    secondAssistantId,
+    plannedDepartureAt: departedAt.toISOString(),
+    orderIds,
+    nightsAway: sheet.nightsAway,
+    loaderChecker: sheet.loaderChecker,
+    plannedDieselLitres: costs.litres ?? undefined,
+    notes: `${sheetMarker(sheet.id)} Entered on ${businessDate(new Date())} from the paper despatch sheet dated ${sheet.date}.${sheet.assignedByOffice ? ` Not written on the sheet, assigned by the office: ${sheet.assignedByOffice}.` : ""}`,
+    vehicleHire: costs.hire ? { amount: costs.hire, hiredFrom: "Hired truck (owner not recorded)" } : undefined,
+    advances: costs.cash.length
+      ? costs.cash.map((c) => ({ currency: "USD", amount: c.amount, purpose: c.purpose, receivedById: c.to === "assistant" ? assistantId : driverId, standardRateId: c.standardRateId, standardQuantity: c.standardQuantity }))
+      : undefined,
+  });
+  if (!input.success) return done(false, input.error.issues.map((i) => i.message).join(" "));
+  const planned = await planTrip(input.data, actorId);
+  if (!planned.ok) return done(false, planned.message);
+  const departed = await departTrip(planned.tripId, undefined, actorId, { odometerOptional: true, departedAt });
+  if (!departed.ok) return done(false, `${planned.reference} is planned but not departed: ${departed.message}`);
+  const finished = await finishTrip(planned.tripId, plan, actorId);
+  return done(finished.ok, `${planned.reference}: ${finished.message}`);
 }

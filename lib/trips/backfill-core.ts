@@ -17,8 +17,12 @@ const rowSchema = z
     date: day.optional(),
     /** A delivery date written beside this row. */
     delivered: day.optional(),
+    /** Someone confirmed the goods did not reach the shop: never dispatched, and the trip no longer waits for it. */
+    notDelivered: z.boolean().optional(),
     /** A doubt about this row. Delete the line once checked and the row is used. */
     hold: z.string().trim().min(1).optional(),
+    /** M87: why no order may be made from this invoice by the command (its real order exists or is coming). */
+    noCopy: z.string().trim().min(1).optional(),
   })
   .strict();
 
@@ -26,7 +30,8 @@ const sheetSchema = z
   .object({
     id: z.string().trim().regex(/^[A-Za-z0-9-]{3,60}$/, "A sheet id is letters, digits and dashes."),
     date: day,
-    vehicle: z.string().trim().min(3),
+    /** Blank when no truck is written on the sheet: the trip waits until someone says which one it was. */
+    vehicle: z.string().trim().refine((v) => v === "" || v.length >= 3, "A registration number has at least 3 characters."),
     driver: name.min(1),
     /** Blank until someone says who it was: a trip cannot be recorded without an assistant. */
     assistant: name,
@@ -38,6 +43,8 @@ const sheetSchema = z
     /** The truck has left and nothing is known about the deliveries yet: only the departure is recorded. */
     onTheRoad: z.boolean().optional(),
     note: z.string().trim().max(500).optional(),
+    /** M88: what the paper does not say and the office filled in. Written in the trip's notes, so it is never taken for what the sheet says. */
+    assignedByOffice: z.string().trim().min(1).max(300).optional(),
     rows: z.array(rowSchema).min(1),
   })
   .strict();
@@ -67,7 +74,7 @@ export type RowDecision = { row: SheetRow; skip: string | null };
 /** Which rows of each sheet may be used, judged from the whole file: the same invoice on two sheets is used on neither. */
 export function decideRows(sheets: readonly Sheet[]): Map<string, RowDecision[]> {
   const sheetsOf = new Map<string, Set<string>>();
-  for (const s of sheets) for (const r of s.rows) if (r.invoice && !r.reversed) sheetsOf.set(r.invoice, (sheetsOf.get(r.invoice) ?? new Set()).add(s.id));
+  for (const s of sheets) for (const r of s.rows) if (r.invoice && !r.reversed && !r.notDelivered) sheetsOf.set(r.invoice, (sheetsOf.get(r.invoice) ?? new Set()).add(s.id));
   return new Map(
     sheets.map((s) => {
       const seen = new Set<string>();
@@ -77,11 +84,12 @@ export function decideRows(sheets: readonly Sheet[]): Map<string, RowDecision[]>
           let skip: string | null = null;
           const others = [...(sheetsOf.get(row.invoice) ?? [])].filter((id) => id !== s.id);
           if (row.reversed) skip = "marked reversed on the sheet";
+          else if (row.notDelivered) skip = "not delivered: not put on the trip (its invoice still needs reversing or crediting in SAP)";
           else if (!row.invoice) skip = "no invoice number on the sheet";
           else if (seen.has(row.invoice)) skip = "written twice on this sheet (counted once)";
           else if (others.length) skip = `also on sheet ${others.join(", ")}: delete it from the sheet that is wrong`;
           else if (row.hold) skip = `held: ${row.hold}`;
-          if (row.invoice && !row.reversed) seen.add(row.invoice);
+          if (row.invoice && !row.reversed && !row.notDelivered) seen.add(row.invoice);
           return { row, skip };
         }),
       ];

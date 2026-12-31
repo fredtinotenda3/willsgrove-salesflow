@@ -23,10 +23,10 @@ describe("M75 an invoice without its PO", () => {
 
 describe("M75 the typed files of 28 and 29 December", () => {
   const read = (f: string) => JSON.parse(readFileSync(`data/despatch/${f}`, "utf8"));
-  it("are valid, and every sheet is on the road with no invoice on two sheets", () => {
+  it("are valid, and every sheet but the ticked one (Spencer, M87) is on the road, with no invoice on two sheets", () => {
     routeFileSchema.parse(read("2026-12-28-invoices.json"));
     const { sheets } = sheetFileSchema.parse(read("2026-12-28-to-29.json"));
-    expect(sheets.every((s) => s.onTheRoad)).toBe(true);
+    expect(sheets.filter((s) => !s.onTheRoad).map((s) => s.id)).toEqual(["2026-12-28-SPENCER"]);
     const skipped = [...decideRows(sheets).values()].flat().filter((d) => d.skip).map((d) => d.skip);
     expect(new Set(skipped)).toEqual(new Set(["no invoice number on the sheet"]));
   });

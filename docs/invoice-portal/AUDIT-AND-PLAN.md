@@ -1024,3 +1024,20 @@ Import pages (M63, second part):
 - The order's steps show "Sent to invoicing" and "Compared" from the start. A received order used to show the removed Picking step until it was sent.
 - A line that is only the PO ("PO 1011") or the customer is no longer read as a product.
 - Assembly form, the note after sending and the portal's message say what happens now (no picking screens, "Send again").
+
+## M87 Finishing the paper despatch sheets of December 2026
+
+No migration. `npm run db:despatch-sheets` could record trips but left three steps by hand; each is now an explicit option, previewed first.
+
+- **`--orders-from-invoices`** makes the order for a verified invoice on a sheet that has none, through the same function as the button (M85). Refused when the invoice is for another shop than the sheet says, when the customer has an open order waiting, or when the row has `noCopy`.
+- **`--back all`** or **`--back id,id`** says that trucks typed as on the road are back and everything was accepted. The 28 and 29 December sheets have no ticks (Spencer's excepted), so this is the word of the person running it, not of the paper. Deliveries get the sheet's date unless the row has `delivered`.
+- **`--settle --all-cash-spent --override "why"`** settles returned trips. The sheets never show spend, so the person running it confirms that the cash given was spent and none returned. It is settled in that person's own name, who also recorded the cash, so the separation-of-duties override and its reason are stored. A trip with an invoice missing or held is left, because a settled trip takes no more orders; `--leave-missing` settles it anyway and writes the missing numbers in its notes.
+
+Data: five sheets were added (Kuda, Clive AHB4156, Shinard AGC3794, Spencer 28/12, Anelka 29/12). Truck and assistant are blank where the paper is blank, and such a sheet is not recorded. 673315 was crossed out and 673715 and 673850 added on 25/12; 664437 corrected to 664457; the four rows marked X on 23/12 are held; 666928, on two sheets, is taken from the one where it is ticked.
+
+## M88 Saving despatch sheets over a slow connection
+
+No migration. On 31 December the save stopped with "Transaction not found". Planning a trip had a fixed limit of 60 seconds, which overrode the five minutes this command asks for, and one lost connection ended the run with no report. The limit now follows the command (`PLAN_TRANSACTION`), a lost connection fails only its own sheet, and the command plans again and retries twice. A trip is found by its sheet marker, so a retry never makes a second one.
+
+- `notDelivered` on a row: the office confirmed the goods did not reach the shop. The eight rows marked X carry it. They stay off the trip and no longer hold it open; their SAP invoices still need reversing or crediting.
+- `assignedByOffice` on a sheet: the truck or assistant was not on the paper and the office said to assign anyone. It is written in the trip's notes. AHB4156 and AGC3794 are treated as company trucks until someone says they were hired.

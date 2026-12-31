@@ -253,6 +253,9 @@ export type PlanTripResult = TripResult<{ tripId: string; reference: string; dis
  * same vehicle and driver -- the same one-open-trip rule as order-by-order
  * dispatch -- and the refusal points at "Add invoice" on that trip.
  */
+/** A trip with many orders is many queries. At least a minute, and longer when a command run from an office PC asked for it (lib/orders.ts). */
+const PLAN_TRANSACTION = { maxWait: 20000, timeout: Math.max(60000, TRANSACTION_OPTIONS.timeout) };
+
 export async function planTrip(input: PlanTripInput, actorId: string): Promise<PlanTripResult> {
   try {
     // Trip cash and a vehicle hire cost are both money for the trip: the same people may record them.
@@ -307,7 +310,7 @@ export async function planTrip(input: PlanTripInput, actorId: string): Promise<P
       }
       await tx.auditEvent.create({ data: { actorId, action: "TRIP_PLANNED", entityType: "Trip", entityId: trip.id, afterData: { orders: dispatched, cashLines: input.advances?.length ?? 0, vehicleHire: input.vehicleHire ? { amount: input.vehicleHire.amount, hiredFrom: input.vehicleHire.hiredFrom } : null } } });
       return { tripId: trip.id, reference: trip.reference, dispatches: dispatched.length, approvalRequests };
-    }, { ...TRANSACTION_OPTIONS, maxWait: 20000, timeout: 60000 });
+    }, PLAN_TRANSACTION);
     return { ok: true, ...result };
   } catch (error) {
     if (error instanceof TripRuleError) return { ok: false, status: error.status, message: error.message };
@@ -334,7 +337,7 @@ export async function addOrdersToTrip(tripId: string, orderIds: string[], actorI
       }
       await tx.auditEvent.create({ data: { actorId, action: "TRIP_ORDERS_ADDED", entityType: "Trip", entityId: tripId, afterData: { orders: refs } } });
       return refs.length;
-    }, { ...TRANSACTION_OPTIONS, maxWait: 20000, timeout: 60000 });
+    }, PLAN_TRANSACTION);
     return { ok: true, added };
   } catch (error) {
     if (error instanceof TripRuleError) return { ok: false, status: error.status, message: error.message };
@@ -367,7 +370,7 @@ export async function addLateOrdersToTrip(tripId: string, orderIds: string[], ac
       }
       await tx.auditEvent.create({ data: { actorId, action: "TRIP_ORDERS_ADDED", entityType: "Trip", entityId: tripId, afterData: { orders: refs, enteredAfterTheFact: true } } });
       return refs.length;
-    }, { ...TRANSACTION_OPTIONS, maxWait: 20000, timeout: 60000 });
+    }, PLAN_TRANSACTION);
     return { ok: true, added };
   } catch (error) {
     if (error instanceof TripRuleError) return { ok: false, status: error.status, message: error.message };
