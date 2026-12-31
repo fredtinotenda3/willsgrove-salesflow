@@ -1,5 +1,7 @@
-import { producePicture } from "@/lib/insights/produce";
-import type { BridgeStep, ProductTotal, Summary } from "@/lib/insights/core";
+import { StepBars } from "@/components/money/step-bars";
+import { productRows } from "@/lib/insights/product-rows";
+import type { Summary } from "@/lib/insights/core";
+import { ProductTable } from "./product-table";
 
 /** Milestone 59 -- the order-vs-invoice charts. Server-rendered; every figure is written out, colour is never alone. */
 export const usd = (currency: string, v: string | number) => {
@@ -8,64 +10,44 @@ export const usd = (currency: string, v: string | number) => {
 };
 export const signedMoney = (currency: string, v: string) => (Number(v) > 0 ? `+${usd(currency, v)}` : usd(currency, v));
 
-export function Pic({ name, size = 28 }: { name: string; size?: number }) {
-  // Decorative: the product name is always next to it.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={producePicture(name)} alt="" width={size} height={size} loading="lazy" className="shrink-0 drop-shadow-sm" />;
+/** Order value to invoice value, one line per reason. The products behind each reason are in ProductTable. */
+export function Bridge({ summary, currency }: { summary: Summary; currency: string }) {
+  return (
+    <StepBars
+      label="From order value to invoice value"
+      money={(v) => usd(currency, v)}
+      steps={[
+        { key: "order", label: "Ordered", kind: "total", tone: "sales", amount: Number(summary.orderValue) },
+        ...summary.bridge.map((s) => ({ key: s.key, label: s.label, kind: "change" as const, amount: Number(s.amount), hint: `${s.items.length} product${s.items.length === 1 ? "" : "s"}` })),
+        { key: "invoice", label: "Invoiced", kind: "result", tone: "invoice", amount: Number(summary.invoiceValue) },
+      ]}
+    />
+  );
 }
 
-/** Order value to invoice value, with the products and quantities behind every step. */
-export function Bridge({ summary, currency, maxProducts }: { summary: Summary; currency: string; /** Summary views only; the full page lists every product. */ maxProducts?: number }) {
-  const start = Number(summary.orderValue);
-  const steps = summary.bridge.map((step, i) => {
-    const from = summary.bridge.slice(0, i).reduce((sum, s) => sum + Number(s.amount), start);
-    return { step, from, to: from + Number(step.amount) };
-  });
-  const scale = Math.max(start, Number(summary.invoiceValue), ...steps.map((s) => Math.max(s.from, s.to)), 1);
-  const bar = (from: number, to: number, colour: string) => (
-    <div className="relative h-5 w-full rounded bg-[#EEF1EE]" aria-hidden>
-      <div className="absolute inset-y-0 rounded" style={{ left: `${(Math.max(0, Math.min(from, to)) / scale) * 100}%`, width: `${Math.max(0.6, (Math.abs(to - from) / scale) * 100)}%`, background: colour }} />
-    </div>
-  );
-  const total = (label: string, value: string, colour: string) => (
-    <li className="grid grid-cols-1 items-center gap-2 py-3 sm:grid-cols-[180px_1fr_130px]">
-      <span className="text-sm font-bold text-[#17251E]">{label}</span>
-      {bar(0, Number(value), colour)}
-      <span className="text-right text-base font-extrabold tabular-nums text-[#17251E]">{usd(currency, value)}</span>
-    </li>
-  );
+/** The products table for a summary, ready to filter by reason. */
+export function Products({ summary, currency }: { summary: Summary; currency: string }) {
+  return <ProductTable rows={productRows(summary)} reasons={summary.bridge.map((s) => ({ key: s.key, label: s.label, amount: s.amount }))} totals={{ orderValue: summary.orderValue, invoiceValue: summary.invoiceValue, difference: summary.variance }} currency={currency} />;
+}
+
+/** The few products that cost the most in short supply. The rest are one click away. */
+export function TopShort({ summary, currency, max = 5 }: { summary: Summary; currency: string; max?: number }) {
+  const short = summary.bridge.find((s) => s.key === "short");
+  if (!short) return <p className="text-xs text-[#5E6B63]">Everything ordered was supplied.</p>;
+  const top = short.items.slice(0, max);
+  const most = Math.max(...top.map((i) => Math.abs(Number(i.amount))), 1);
   return (
-    <ol className="divide-y divide-[#EEF1EE]">
-      {total("Order value", summary.orderValue, "#173D2E")}
-      {steps.map(({ step, from, to }) => (
-        <li key={step.key} className="py-3">
-          <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[180px_1fr_130px]">
-            <span className="text-sm font-semibold text-[#17251E]">{Number(step.amount) < 0 ? "▼" : "▲"} {step.label}</span>
-            {bar(from, to, Number(step.amount) < 0 ? "#B42318" : "#B7791F")}
-            <span className={`text-right text-sm font-bold tabular-nums ${Number(step.amount) < 0 ? "text-red-800" : "text-amber-800"}`}>{signedMoney(currency, step.amount)}</span>
-          </div>
-          <StepProducts step={step} currency={currency} max={maxProducts} />
+    <ol className="space-y-2.5">
+      {top.map((i) => (
+        <li key={`${i.product}|${i.unit}`} className="text-xs text-[#17251E]">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 truncate font-semibold" title={i.product}>{i.product}</span>
+            <span className="shrink-0 tabular-nums"><span className="text-[#5E6B63]">{i.quantity.replace("-", "")} {i.unit}</span> <span className="ml-2 inline-block w-20 text-right font-semibold">{usd(currency, Math.abs(Number(i.amount)))}</span></span>
+          </span>
+          <span className="mt-1 block h-1.5 rounded-full bg-[#F1F4F1]" aria-hidden><span className="block h-full rounded-full bg-[#B42318]" style={{ width: `${(Math.abs(Number(i.amount)) / most) * 100}%` }} /></span>
         </li>
       ))}
-      {total("Invoice value", summary.invoiceValue, "#2563EB")}
     </ol>
-  );
-}
-
-function StepProducts({ step, currency, max }: { step: BridgeStep; currency: string; max?: number }) {
-  const shown = max ? step.items.slice(0, max) : step.items;
-  const rest = step.items.length - shown.length;
-  return (
-    <ul className="mt-2 flex flex-wrap gap-2 sm:pl-[188px]">
-      {shown.map((i) => (
-        <li key={`${i.product}|${i.unit}`} className="flex items-center gap-1.5 rounded-lg border border-[#E3E8E3] bg-white px-2 py-1 text-[11px] text-[#17251E]">
-          <Pic name={i.product} size={22} />
-          <span className="font-semibold">{i.product}</span>
-          <span className="tabular-nums text-[#4B5A50]">{step.key === "price" ? "" : `${i.quantity} ${i.unit} · `}{signedMoney(currency, i.amount)}</span>
-        </li>
-      ))}
-      {rest > 0 ? <li className="self-center text-[11px] font-semibold text-[#4B5A50]">and {rest} more product{rest === 1 ? "" : "s"} (full list on Order vs invoice)</li> : null}
-    </ul>
   );
 }
 
@@ -87,35 +69,6 @@ export function Donut({ summary, currency }: { summary: Summary; currency: strin
         <span className="block">Short supply: {usd(currency, short ? Math.abs(Number(short.amount)) : 0)}</span>
       </figcaption>
     </figure>
-  );
-}
-
-/** Ordered against invoiced, product by product: quantities and money written on every row. */
-export function ProductBars({ products, currency }: { products: ProductTotal[]; currency: string }) {
-  const max = Math.max(1, ...products.map((p) => Math.max(Number(p.orderValue), Number(p.invoiceValue))));
-  const row = (label: string, quantity: string, value: string, colour: string) => (
-    <div className="grid grid-cols-[64px_1fr_150px] items-center gap-2 text-[11px] text-[#17251E]">
-      <span className="text-[#4B5A50]">{label}</span>
-      <div className="h-3 rounded bg-[#EEF1EE]" aria-hidden><div className="h-3 rounded" style={{ width: `${(Number(value) / max) * 100}%`, background: colour }} /></div>
-      <span className="text-right font-semibold tabular-nums">{quantity} · {usd(currency, value)}</span>
-    </div>
-  );
-  return (
-    <ul className="grid gap-x-8 gap-y-4 lg:grid-cols-2">
-      {products.map((p) => (
-        <li key={`${p.product}|${p.unit}`} className="flex gap-3">
-          <Pic name={p.product} size={44} />
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-xs font-bold text-[#17251E]">
-              {p.product}
-              {Number(p.difference) !== 0 ? <span className={`ml-2 font-semibold ${Number(p.difference) < 0 ? "text-red-800" : "text-amber-800"}`}>{Number(p.difference) < 0 ? "▼" : "▲"} {signedMoney(currency, p.difference)}</span> : null}
-            </p>
-            {row("Ordered", `${p.ordered} ${p.unit}`, p.orderValue, "#173D2E")}
-            {row("Invoiced", `${p.invoiced} ${p.unit}`, p.invoiceValue, "#2563EB")}
-          </div>
-        </li>
-      ))}
-    </ul>
   );
 }
 

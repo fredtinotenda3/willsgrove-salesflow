@@ -1,6 +1,5 @@
 import type { UnavailableProduct } from "@/lib/reporting/supply-shortfall-core";
 import Link from "next/link";
-import { ProductPicture } from "@/components/product-picture";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 import type { OrderDay } from "@/lib/reporting/orders-by-day";
 
@@ -45,8 +44,7 @@ export function MostUnavailableChart({ rows, showMoney }: { rows: UnavailablePro
   return (
     <ol className="space-y-1.5">
       {rows.map((r) => (
-        <li key={r.key} className="grid grid-cols-[1.25rem_minmax(0,7.5rem)_minmax(0,1fr)] sm:grid-cols-[1.25rem_minmax(0,11rem)_minmax(0,1fr)] items-center gap-2 text-xs">
-          <ProductPicture name={r.name} size={20} className="rounded-md" />
+        <li key={r.key} className="grid grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] items-center gap-2 text-xs">
           <Link href={`/search?q=${encodeURIComponent(r.name)}`} className="truncate font-medium text-[#17251E] hover:underline" title={r.name}>{r.name}</Link>
           <span className="min-w-0">
             <span className="flex flex-wrap items-center gap-x-2">
@@ -76,8 +74,7 @@ export function TopProductsChart({ rows, showMoney }: { rows: DemandRow[]; showM
   return (
     <ol className="space-y-1">
       {rows.map((r) => (
-        <li key={r.key} className="grid grid-cols-[1.25rem_minmax(0,7.5rem)_minmax(0,1fr)] sm:grid-cols-[1.25rem_minmax(0,11rem)_minmax(0,1fr)] items-center gap-2 text-xs">
-          <ProductPicture name={r.name} size={20} className="rounded-md" />
+        <li key={r.key} className="grid grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] items-center gap-2 text-xs">
           <Link href={`/search?q=${encodeURIComponent(r.name)}`} className="truncate font-medium text-[#17251E] hover:underline" title={r.name}>{r.name}</Link>
           <span className="flex flex-wrap items-center gap-x-2">
             <span aria-hidden className="h-3 rounded-r" style={{ width: `${(size(r) / max) * 55}%`, minWidth: 2, background: BAR }} />

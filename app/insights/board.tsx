@@ -2,26 +2,22 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import type { InsightData, TripMoney } from "@/lib/insights/queries";
 import { ROW_STATUS_LABELS, STAGE_LABELS, type InsightOrder, type InsightRow } from "@/lib/insights/core";
-import { Bridge, Donut, Pic, ProductBars, Trend, signedMoney, usd } from "./charts";
+import { Figures } from "@/components/money/step-bars";
+import { Bridge, Donut, Products, Trend, signedMoney, usd } from "./charts";
 
 /** Milestone 59 -- headline figures, shared by the Order vs invoice page and the dashboard. */
 export function Headline({ data, currency }: { data: InsightData; currency: string }) {
   const s = data.summary;
-  const card = (label: string, value: string, hint: string, accent: string) => (
-    <div className="rounded-xl border border-[#E3E8E3] bg-white p-4" style={{ borderTopColor: accent, borderTopWidth: 3 }}>
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5E6B63]">{label}</p>
-      <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#17251E]">{value}</p>
-      <p className="mt-1 text-[11px] text-[#5E6B63]">{hint}</p>
-    </div>
-  );
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      {card("Order value", usd(currency, s.orderValue), `${data.orders.length} invoiced order${data.orders.length === 1 ? "" : "s"}, ${s.lines} lines`, "#173D2E")}
-      {card("Invoice value", usd(currency, s.invoiceValue), "SAP invoices, excl. VAT", "#2563EB")}
-      {card("Variance", signedMoney(currency, s.variance), s.variancePercent === null ? "No order value" : `${s.variancePercent}% against the order`, Number(s.variance) < 0 ? "#B42318" : "#B7791F")}
-      {card("Fulfilment", s.fulfilmentPercent === null ? "—" : `${s.fulfilmentPercent}%`, "By value, at order prices", "#1F7A4D")}
-      {card("Exceptions", String(s.exceptions), "Lines that differ", "#B42318")}
-    </div>
+    <Figures
+      items={[
+        { label: "Ordered", value: usd(currency, s.orderValue), hint: `${data.orders.length} invoiced order${data.orders.length === 1 ? "" : "s"}, ${s.lines} lines` },
+        { label: "Invoiced", value: usd(currency, s.invoiceValue), hint: "SAP invoices, before VAT" },
+        { label: "Difference", value: signedMoney(currency, s.variance), hint: s.variancePercent === null ? "No order value" : `${s.variancePercent}% against the order`, tone: Number(s.variance) < 0 ? "bad" : undefined },
+        { label: "Supplied", value: s.fulfilmentPercent === null ? "—" : `${s.fulfilmentPercent}%`, hint: "By value, at order prices" },
+        { label: "Lines that differ", value: String(s.exceptions), hint: `${s.linesSupplied} of ${s.lines} supplied in full` },
+      ]}
+    />
   );
 }
 
@@ -37,38 +33,35 @@ export function Board({ data, currency, canSeeCosts }: { data: InsightData; curr
   return (
     <div className="space-y-4">
       <Headline data={data} currency={currency} />
-      <div className="grid items-start gap-4 xl:grid-cols-[2fr_1fr]">
+      <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
         <section className={panel} aria-labelledby="bridge">
-          <h3 id="bridge" className={heading}>From order to invoice: which products made the difference</h3>
+          <h3 id="bridge" className={heading}>From order to invoice</h3>
           <Bridge summary={s} currency={currency} />
         </section>
-        <div className="space-y-4">
-          <section className={panel} aria-labelledby="fulfil">
-            <h3 id="fulfil" className={heading}>Fulfilment</h3>
-            <Donut summary={s} currency={currency} />
-          </section>
-          <section className={panel} aria-labelledby="top">
-            <h3 id="top" className={heading}>Biggest exceptions</h3>
-            {top.length === 0 ? <p className="text-xs text-[#5E6B63]">Every line matches.</p> : (
-              <ul className="grid gap-2">
-                {top.map(({ o, r }, i) => (
-                  <li key={i} className="flex items-center gap-3 rounded-lg border border-[#E3E8E3] p-2">
-                    <Pic name={r.product} size={40} />
-                    <div className="min-w-0 text-[11px] text-[#17251E]">
-                      <p className="font-bold">{r.product}</p>
-                      <p>{ROW_STATUS_LABELS[r.status]}{r.variance && Number(r.variance) !== 0 ? ` · ${r.variance} ${r.unit}` : ""} · {signedMoney(currency, (Number(r.invoiceValue) - Number(r.orderValue ?? 0)).toFixed(2))}</p>
-                      <p className="text-[#5E6B63]">{o.customerName}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
+        <section className={panel} aria-labelledby="fulfil">
+          <h3 id="fulfil" className={heading}>Fulfilment</h3>
+          <Donut summary={s} currency={currency} />
+        </section>
       </div>
-      <section className={panel} aria-labelledby="products">
-        <h3 id="products" className={heading}>Products: ordered against invoiced ({s.products.length})</h3>
-        <ProductBars products={s.products} currency={currency} />
+      <section className={panel} aria-labelledby="top">
+        <h3 id="top" className={heading}>Biggest exceptions</h3>
+        {top.length === 0 ? <p className="text-xs text-[#5E6B63]">Every line matches.</p> : (
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {top.map(({ o, r }, i) => (
+              <li key={i} className="flex items-center gap-3 rounded-lg border border-[#E3E8E3] p-2">
+                <div className="min-w-0 text-[11px] text-[#17251E]">
+                  <p className="font-bold">{r.product}</p>
+                  <p>{ROW_STATUS_LABELS[r.status]}{r.variance && Number(r.variance) !== 0 ? ` · ${r.variance} ${r.unit}` : ""} · {signedMoney(currency, (Number(r.invoiceValue) - Number(r.orderValue ?? 0)).toFixed(2))}</p>
+                  <p className="text-[#5E6B63]">{o.customerName}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="overflow-hidden rounded-xl border border-[#E3E8E3] bg-white" aria-labelledby="products">
+        <h3 id="products" className="px-4 pt-4 text-sm font-bold text-[#17251E]">Products: ordered against invoiced</h3>
+        <Products summary={s} currency={currency} />
       </section>
       <section className={panel} aria-labelledby="trend">
         <h3 id="trend" className={heading}>By invoice date: order value (dark) and invoice value (blue)</h3>
@@ -140,7 +133,7 @@ function OrderCard({ order: o, money, currency, canSeeCosts }: { order: InsightO
         </div>
       ) : null}
 
-      <details className="mt-3" open={differs > 0}>
+      <details className="mt-3">
         <summary className="cursor-pointer text-xs font-semibold text-[#173D2E]">Line by line ({o.rows.length})</summary>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[860px] border-collapse text-[11px] tabular-nums">
@@ -152,7 +145,7 @@ function OrderCard({ order: o, money, currency, canSeeCosts }: { order: InsightO
             <tbody>
               {o.rows.map((r, i) => (
                 <tr key={i} className="even:bg-[#F8FAF8]">
-                  <th scope="row" className={`${cell} text-left font-semibold`}><span className="flex items-center gap-2"><Pic name={r.product} size={22} />{r.product}</span></th>
+                  <th scope="row" className={`${cell} text-left font-semibold`}>{r.product}</th>
                   <td className={`${cell} text-right`}>{r.ordered === null ? "—" : `${r.ordered} ${r.unit}`}</td>
                   <td className={`${cell} text-right`}>{r.invoiced} {r.unit}</td>
                   <td className={`${cell} text-right font-semibold`}>{r.variance ?? "—"}</td>

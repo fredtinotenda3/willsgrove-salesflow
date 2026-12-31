@@ -1041,3 +1041,12 @@ No migration. On 31 December the save stopped with "Transaction not found". Plan
 
 - `notDelivered` on a row: the office confirmed the goods did not reach the shop. The eight rows marked X carry it. They stay off the trip and no longer hold it open; their SAP invoices still need reversing or crediting.
 - `assignedByOffice` on a sheet: the truck or assistant was not on the paper and the office said to assign anyone. It is written in the trip's notes. AHB4156 and AGC3794 are treated as company trucks until someone says they were hired.
+
+## M89 A calmer trip page and dashboard
+
+No migration. No figure is calculated differently; they are shown once instead of two or three times.
+
+- **Trip page.** One strip of key figures, then tabs: Overview, Products, Orders and profit, Cash and costs, Drops and route. The open tab is in the address (`#cash`), so links and refreshes keep it. Warnings stay above the tabs and are never folded. The former profit graphs, trip result panel and product pictures are gone; `trip-money.tsx` replaces the first two. Users without the price permission still get no cost, profit or Orders and profit tab.
+- **Order to invoice** (trip, dashboard, Order vs invoice page) is one chart line per reason (`StepBars`), the five biggest shortages, and a table of products to filter, search and page (`ProductTable`, rows from `lib/insights/product-rows.ts`). Product pictures are off on these pages and on the dashboard charts.
+- **Dashboard.** Order vs invoice first. Three time charts share one card, two product charts share another. "Needs attention" lists only what is above zero. The lost sales table is one link away (Lost sales).
+- Invoiced and Sales (TSP) can differ on a trip: TSP is the accepted quantity at the order's price. The notes under Orders and profit state both and the difference.

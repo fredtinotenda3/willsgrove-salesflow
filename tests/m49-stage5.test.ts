@@ -28,7 +28,7 @@ const MANAGEMENT_ONLY = [
 
 describe("M49 cost visibility", () => {
   it("every component mount or query that carries cost is decided per user", () => {
-    const COST_MARKERS = [/<ContributionPanel\b/, /<TripProfitVisual\b/, /<LineCostCells\b/, /\bloadContribution\(/];
+    const COST_MARKERS = [/<ContributionChart\b/, /<MoneyWarnings\b/, /<OrdersMoney\b/, /<MoneyNotes\b/, /<LineCostCells\b/, /\bloadContribution\(/];
     const offenders = files
       .filter((f) => !f.path.startsWith("app/admin/") && !f.path.startsWith("app/api/") && !MANAGEMENT_ONLY.includes(f.path))
       .filter((f) => COST_MARKERS.some((m) => m.test(f.src)))
@@ -42,7 +42,12 @@ describe("M49 cost visibility", () => {
     expect(list).toMatch(/const contribution = canSeeCosts \? await loadContribution/);
     expect(list).toMatch(/\{canSeeCosts \? \(\s*<>\s*<th[^>]*>Sales<\/th>/);
     const page = readFileSync(join(app, "trips", "[id]", "page.tsx"), "utf8");
-    expect(page).toMatch(/\{canSeeCosts \? \(\s*<>\s*<TripProfitVisual/);
+    // M89: the money is in several places on the trip page, each used once and each behind the permission.
+    for (const use of ["<ContributionChart", "<MoneyWarnings", "<OrdersMoney", "<MoneyNotes", '{ label: "Goods cost"', '{ label: "Trip cost"']) expect(page.split(use), use).toHaveLength(2);
+    expect(page).toMatch(/\{canSeeCosts && tripResult \? \(\s*<section[\s\S]{0,500}<ContributionChart/);
+    expect(page).toMatch(/\{canSeeCosts && tripResult \? <MoneyWarnings/);
+    expect(page).toMatch(/\.\.\.\(canSeeCosts\s*\? \[\{\s*key: "profit",[\s\S]{0,400}<OrdersMoney[\s\S]{0,250}<MoneyNotes/);
+    expect(page).toMatch(/if \(canSeeCosts && tripResult\) \{\s*figures\.push\(\{ label: "Goods cost"/);
   });
 
   it("management-only pages refuse other roles on the server", () => {

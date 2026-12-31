@@ -12,11 +12,10 @@ import { listOrders } from "@/lib/order-queries";
 import { getEffectiveOrderStatus, formatOrderDate, formatOrderAmountWithEstimate, initialsFor, avatarColorFor } from "@/lib/order-display";
 import type { ReportFilters } from "@/lib/reporting/types";
 import Sidebar from "./components/sidebar";
-import SupplyShortfallTable from "./components/supply-shortfall-table";
 import { getInsight } from "@/lib/insights/queries";
 import { parseInsightFilters } from "@/lib/insights/filters";
-import { Headline } from "./insights/board";
-import { Bridge } from "./insights/charts";
+import { Bridge, TopShort } from "./insights/charts";
+import { CardTabs } from "@/components/money/card-tabs";
 import PortalOrdersAlert from "./components/portal-orders-alert";
 import { getSupplyShortfall, harareWindow, harareWindowBefore } from "@/lib/reporting/supply-shortfall";
 import { mostUnavailable } from "@/lib/reporting/supply-shortfall-core";
@@ -272,6 +271,25 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     .sort((a, b) => b.orderedValue - a.orderedValue)
     .slice(0, 8)
     .map((row) => ({ key: row.key, name: row.description, unit: row.unit, quantity: row.orderedQty, value: row.orderedValue }));
+  // M89: only what is really waiting. Eight rows of zeros hid the one that was not.
+  const waiting = dashboard.exceptions.filter((item) => item.count > 0);
+  const periods = (
+    <div className="mb-3 flex gap-1" role="group" aria-label="Period">
+      {(["day", "week", "month"] as const).map((p) => (
+        <Link key={p} href={p === "day" ? "/" : `/?period=${p}`} scroll={false} aria-current={earnedPeriod === p ? "true" : undefined} className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${earnedPeriod === p ? "bg-[#173D2E] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>
+          {p === "day" ? "Daily" : p === "week" ? "Weekly" : "Monthly"}
+        </Link>
+      ))}
+    </div>
+  );
+  const note = (text: string) => <p className="mb-3 text-xs text-[#5E6B63]">{text}</p>;
+  const salesTabs = [
+    ...(trend ? [{ key: "invoiced", label: "Ordered and invoiced", content: <>{note("By the day of the order, USD before VAT")}{periods}<OrderVsInvoiceChart trend={trend} /></> }] : []),
+    ...(earnedVsLost && earnedVsLost.series.length > 0
+      ? [{ key: "lost", label: "Got and lost", content: <>{note("Invoiced in SAP against what was ordered but not supplied")}{periods}<EarnedVsLostChart series={earnedVsLost.series} height={200} /><ChartInsight insight={earnedVsLostInsight(earnedVsLost.series.map((x) => x.totals))} /></> }]
+      : []),
+    ...(canSeeMoney ? [{ key: "taken", label: "Orders taken", content: <>{note("Value of the orders received each day, last 14 days, USD before VAT")}<OrdersByDayChart days={ordersByDay} /></> }] : []),
+  ];
   const pipelineMax = Math.max(1, ...PIPELINE_STAGES.map((stage) => stageCounts[stage.key]));
 
   return (
@@ -281,7 +299,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       <main className="min-h-screen md:pl-[260px]">
 
         {/* Top navigation */}
-        <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
+        <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white pl-20 pr-4 md:px-8">
 
           <div>
             <Trail parts={["Overview", "Dashboard"]} />
@@ -304,7 +322,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 {initialsFor(user.name ?? user.email)}
               </div>
 
-              <div className="text-left">
+              <div className="hidden text-left sm:block">
                 <p className="text-xs font-semibold text-gray-800">
                   {user.name ?? user.email}
                 </p>
@@ -353,7 +371,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           {/* KPI cards: real, period-compared or point-in-time figures only --
               no fabricated targets, no metric shown merely because it exists. */}
           <section>
-            <div title={`${dashboard.dateFrom} to ${dashboard.dateTo}`} className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E8EBE6] bg-[#E8EBE6] sm:grid-cols-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
+            <div title={`${dashboard.dateFrom} to ${dashboard.dateTo}`} className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#E8EBE6] bg-white *:shadow-[0_0_0_0.5px_#E8EBE6] lg:grid-cols-4">
               {visibleKpis.map((kpi) => (
                 <KpiCard key={kpi.id} kpi={kpi} />
               ))}
@@ -362,98 +380,37 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
           {toFix && toFix.total > 0 ? <OrdersToFix total={toFix.total} orders={toFix.orders} /> : null}
 
-          {/* M67: what customers are asking for. Both read orders as taken, so they work before anything is invoiced. */}
-          <section className="grid gap-4 *:min-w-0 xl:grid-cols-2">
-            {canSeeMoney ? (
-              <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-                <h2 className="mb-3 text-sm font-bold text-[#17251E]">Orders taken each day <span className="font-normal text-[#5E6B63]">value before VAT, USD, last 14 days</span></h2>
-                <OrdersByDayChart days={ordersByDay} />
+          {/* M89: the money first, then two cards that each answer one question. Nothing is shown twice. */}
+          {insight && insight.orders.length > 0 ? (
+            <section aria-labelledby="order-invoice" className="rounded-xl border border-[#E8EBE6] bg-white p-5">
+              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="order-invoice" className="text-sm font-bold text-[#17251E]">Order vs invoice <span className="font-normal text-[#5E6B63]">{insight.orders.length} order{insight.orders.length === 1 ? "" : "s"} invoiced in the last 30 days, USD before VAT{insight.summary.fulfilmentPercent === null ? "" : `, ${insight.summary.fulfilmentPercent}% supplied`}</span></h2>
+                <Link href="/insights" className="text-xs font-semibold text-[#28583F] hover:underline">Every product and order</Link>
               </div>
-            ) : null}
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <h2 className="mb-3 text-sm font-bold text-[#17251E]">Most ordered products <span className="font-normal text-[#5E6B63]">by value, last 30 days: what to have in stock</span></h2>
-              <TopProductsChart rows={demand} showMoney={canSeeMoney} />
-            </div>
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <h2 className="mb-3 text-sm font-bold text-[#17251E]">Most unavailable products <span className="font-normal text-[#5E6B63]">share of what was asked for, last 30 days</span></h2>
-              <MostUnavailableChart rows={unavailable} showMoney={canSeeMoney} />
-            </div>
-            {trend ? (
-              <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold text-[#17251E]">Ordered against invoiced <span className="font-normal text-[#5E6B63]">by the day of the order, before VAT, USD</span></h2>
-                  <span className="flex gap-1">
-                    {(["day", "week", "month"] as const).map((p) => (
-                      <Link key={p} href={p === "day" ? "/" : `/?period=${p}`} scroll={false} aria-current={earnedPeriod === p ? "true" : undefined} className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${earnedPeriod === p ? "bg-[#173D2E] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>{p === "day" ? "Daily" : p === "week" ? "Weekly" : "Monthly"}</Link>
-                    ))}
-                    <Link href="/insights" className="px-2 py-1 text-[11px] font-semibold text-[#28583F] hover:underline">Filter</Link>
-                  </span>
+              <div className="grid gap-x-10 gap-y-6 xl:grid-cols-[1.5fr_1fr]">
+                <Bridge summary={insight.summary} currency="USD" />
+                <div className="xl:border-l xl:border-[#EEF1EE] xl:pl-10">
+                  <h3 className="mb-3 text-xs font-bold text-[#17251E]">Biggest short supply</h3>
+                  <TopShort summary={insight.summary} currency="USD" />
+                  <Link href="/lost-sales?short=1" className="mt-3 inline-block text-xs font-semibold text-[#28583F] hover:underline">All lost sales</Link>
                 </div>
-                <OrderVsInvoiceChart trend={trend} />
               </div>
-            ) : null}
-          </section>
-
-          {/* M58: what we supplied, against what we failed to supply. */}
-            {earnedVsLost && earnedVsLost.series.length > 0 ? (
-              <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-                <SectionHeading
-                  title="Sales we got vs. sales we lost"
-                  description={`Invoiced in SAP against what was ordered but not supplied, ${earnedPeriod === "day" ? "daily, last 30 days" : earnedPeriod === "week" ? "weekly, last 12 weeks" : "monthly, last 6 months"}`}
-                  action="Full analytics"
-                  actionHref="/lost-sales/analytics"
-                />
-                <div className="-mt-3 mb-3 flex gap-1" aria-label="Period">
-                  {(["day", "week", "month"] as const).map((p) => (
-                    <Link
-                      key={p}
-                      href={p === "day" ? "/" : `/?period=${p}`}
-                      scroll={false}
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${earnedPeriod === p ? "bg-[#173D2E] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
-                    >
-                      {p === "day" ? "Daily" : p === "week" ? "Weekly" : "Monthly"}
-                    </Link>
-                  ))}
-                </div>
-                <EarnedVsLostChart series={earnedVsLost.series} height={200} />
-                <ChartInsight insight={earnedVsLostInsight(earnedVsLost.series.map((s) => s.totals))} />
-              </div>
-            ) : null}
-
-          {lost.length > 0 ? (
-            <section className="rounded-xl border border-[#E8EBE6] bg-white">
-              <div className="flex items-center justify-between px-4 py-2.5">
-                <h2 className="text-sm font-bold text-[#17251E]">Products with the most lost sales <span className="font-normal text-[#5E6B63]">last 30 days</span></h2>
-                <Link href="/lost-sales?short=1" className="text-xs font-semibold text-[#28583F] hover:underline">All lost sales</Link>
-              </div>
-              <SupplyShortfallTable rows={lost.slice(0, 10)} totals={[]} showMoney={canSeeMoney} caption="Products with the most lost sales in the last 30 days" />
             </section>
-          ) : (
-            <p className="rounded-xl border border-[#E8EBE6] bg-white px-4 py-2.5 text-xs text-[#5E6B63]">
+          ) : lost.length === 0 ? (
+            <p className="rounded-xl border border-[#E8EBE6] bg-white px-5 py-3 text-xs text-[#5E6B63]">
               <span className="font-semibold text-[#17251E]">No lost sales in the last 30 days.</span> A lost sale is counted only when an order is compared with its SAP invoice.
               {stageCounts.received + stageCounts.awaitingComparison > 0 ? <> {stageCounts.received + stageCounts.awaitingComparison} orders are not compared yet: <Link href={stageCounts.awaitingComparison > 0 ? "/invoicing" : "/orders?view=RECEIVED"} className="font-semibold text-[#28583F] hover:underline">open them</Link>.</> : null}
             </p>
-          )}
-
-          {insight && insight.orders.length > 0 ? (
-            <section className="space-y-3">
-              <SectionHeading title="Order vs invoice" description="Orders invoiced in the last 30 days, USD: what was ordered, what SAP invoiced, and the products behind the difference" action="Full view" actionHref="/insights" />
-              <Headline data={insight} currency="USD" />
-              <div className="rounded-xl border border-[#E8EBE6] bg-white p-4 sm:p-5">
-                <Bridge summary={insight.summary} currency="USD" maxProducts={8} />
-              </div>
-            </section>
           ) : null}
 
-          {/* Pipeline and exceptions */}
-          <section className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-
+          <section className="grid gap-4 *:min-w-0 xl:grid-cols-[1.5fr_1fr]">
+            {salesTabs.length > 0 ? <CardTabs title="Sales over time" tabs={salesTabs} /> : null}
             {/* Order pipeline */}
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
+            <div className="rounded-xl border border-[#E8EBE6] bg-white p-5">
 
               <SectionHeading
-                title="Order Pipeline"
-                description="Real-time order counts across the fulfilment process"
+                title="Orders by step"
+                description="Each order is in one step only"
                 action="View all orders"
                 actionHref="/orders"
               />
@@ -494,9 +451,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
               </div>
 
-              <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
-
-                <p className="text-xs text-gray-500">Each order is in one step only.</p>
+              <div className="mt-3 flex items-center justify-end border-t border-gray-100 pt-3">
 
                 <Link href="/reports/pipeline" className="text-xs font-semibold text-[#173D2E] hover:text-[#28583F]">
                   Full pipeline report →
@@ -505,20 +460,30 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               </div>
 
             </div>
+          </section>
 
+          <section className="grid gap-4 *:min-w-0 xl:grid-cols-[1.5fr_1fr]">
+            <CardTabs
+              title="Products, last 30 days"
+              tabs={[
+                { key: "unavailable", label: "Most unavailable", content: <><p className="mb-3 text-xs text-[#5E6B63]">Share of what was asked for that could not be supplied</p><MostUnavailableChart rows={unavailable} showMoney={canSeeMoney} /></> },
+                { key: "ordered", label: "Most ordered", content: <><p className="mb-3 text-xs text-[#5E6B63]">By value: what to have in stock</p><TopProductsChart rows={demand} showMoney={canSeeMoney} /></> },
+              ]}
+            />
             {/* Exceptions & priorities */}
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
+            <div className="rounded-xl border border-[#E8EBE6] bg-white p-5">
 
               <SectionHeading
-                title="Exceptions & Priorities"
-                description="What needs attention right now, with a link to the underlying records"
-                action="View reports"
+                title="Needs attention"
+                description="Each opens the records behind it"
+                action="Reports"
                 actionHref="/reports"
               />
 
               <div className="space-y-1.5">
 
-                {dashboard.exceptions.map((item: ActionQueueItem) => {
+                {waiting.length === 0 ? <p className="flex items-center gap-2 py-2 text-xs text-[#1F7A4D]"><CheckCircle2 size={16} aria-hidden /> Nothing is waiting.</p> : null}
+                {waiting.map((item: ActionQueueItem) => {
                   const { icon: Icon, color } = SEVERITY_STYLES[item.severity];
 
                   return (
@@ -557,7 +522,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               </div>
 
             </div>
-
           </section>
 
           {/* Recent orders */}
