@@ -7,6 +7,7 @@ import { getReportFilterOptions } from "@/lib/reporting/filter-options";
 import { parseReportFilters } from "@/lib/reporting/filters";
 import { CLAIM_STATUS_LABELS } from "@/lib/invoice-claims/display";
 import { toFlatSearchParams, toURLSearchParams, type ReportSearchParams } from "../_components/search-params";
+import { openClaimCount } from "@/lib/metrics/definitions";
 import Sidebar from "../../components/sidebar";
 import { PageHeader, SectionCard, MetricCard, EmptyState } from "../_components/ui";
 import { ReportFilterBar } from "../_components/filter-bar";
@@ -56,8 +57,7 @@ export default async function FinancialExposureReportPage({ searchParams }: Rout
     getReportFilterOptions(),
   ]);
 
-  const openClaimStatuses = ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION"];
-  const openClaimsCount = openClaimStatuses.reduce((sum, status) => sum + (report.claims.statusCounts[status] ?? 0), 0);
+  const openClaimsCount = openClaimCount(report.claims.statusCounts);
   const reconciliationExceptionCount = report.reconciliation.unmatchedInvoices.length + report.reconciliation.reconciliationExceptions.length;
 
   return (
@@ -218,23 +218,27 @@ export default async function FinancialExposureReportPage({ searchParams }: Rout
                 <p className="text-xs font-semibold text-[#17251E]">{report.lostSalesBySource.sourceB.label}</p>
                 <p className="mt-1 text-[11px] text-[#5E6B63]">{report.lostSalesBySource.sourceB.description}</p>
                 <div className="mt-3 space-y-2 text-sm">
-                  <Row label="Estimated supply lost sales value" value={formatCurrencyAmount("USD", report.lostSalesBySource.sourceB.estimatedValue)} />
-                  <Row label="Lost-sale records priced" value={String(report.lostSalesBySource.sourceB.recordsWithEstimate)} />
-                  <Row label="Lost-sale records without a price (excluded)" value={String(report.lostSalesBySource.sourceB.recordsWithoutEstimate)} />
+                  {report.lostSalesBySource.sourceB.byCurrency.length === 0 ? <EmptyState message="Nothing was short in these dates." /> : null}
+                  {report.lostSalesBySource.sourceB.byCurrency.map((c) => (
+                    <div key={c.currencyCode} className="space-y-2">
+                      <Row label={`Not supplied, on ${c.ordersShort} order${c.ordersShort === 1 ? "" : "s"}`} value={formatCurrencyAmount(c.currencyCode, c.estimatedValue)} />
+                      {c.unpricedLines > 0 ? <Row label="Short lines without a price (not in the value)" value={String(c.unpricedLines)} /> : null}
+                    </div>
+                  ))}
                 </div>
               </div>
               <div>
                 <p className="text-xs font-semibold text-[#17251E]">{report.lostSalesBySource.sourceC.label}</p>
                 <p className="mt-1 text-[11px] text-[#5E6B63]">{report.lostSalesBySource.sourceC.description}</p>
                 {report.lostSalesBySource.sourceC.byCurrency.length === 0 ? (
-                  <EmptyState message="No confirmed-loss returns recorded." />
+                  <EmptyState message="Nothing came back." />
                 ) : (
                   <div className="mt-3 overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead className="text-[11px] uppercase tracking-wide text-[#5E6B63]">
                         <tr>
                           <th className="py-2 pr-4">Currency</th>
-                          <th className="py-2">Confirmed loss value</th>
+                          <th className="py-2">At selling price</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EEF1ED]">
@@ -249,9 +253,9 @@ export default async function FinancialExposureReportPage({ searchParams }: Rout
                   </div>
                 )}
                 <div className="mt-3 space-y-2 text-sm">
-                  <Row label="Confirmed-loss returns, total" value={String(report.lostSalesBySource.sourceC.totalLossRecords)} />
-                  <Row label="Confirmed-loss returns priced" value={String(report.lostSalesBySource.sourceC.recordsWithEstimate)} />
-                  <Row label="Confirmed-loss returns without a price (excluded)" value={String(report.lostSalesBySource.sourceC.recordsWithoutEstimate)} />
+                  <Row label="Lines that came back" value={String(report.lostSalesBySource.sourceC.totalLossRecords)} />
+                  <Row label="Lines thrown away (the loss)" value={String(report.lostSalesBySource.sourceC.thrownAway.thrownAwayLines)} />
+                  <Row label="Not recorded what happened to them" value={String(report.lostSalesBySource.sourceC.thrownAway.notRecordedLines)} />
                 </div>
               </div>
             </div>

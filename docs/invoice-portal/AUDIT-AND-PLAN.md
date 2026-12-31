@@ -1062,3 +1062,25 @@ No migration. `/lost-sales/analytics` went from about twenty sections to five qu
 - **The heat map** picks days, weeks or months to fit 16 columns, and appears from three dates up.
 - **Removed**: quantity totals across units, found/requested/unavailable charts, composition, percentiles and histogram, rate rankings, reason and source filters. Claims by reason stay on Invoice claims; returned goods keep their page and appear here as one linked figure.
 - The older export routes and `getLostSalesAnalytics` stay: the Director's brief and the dashboard use the latter.
+
+## Milestone 91 -- correct the figures (first milestone of the analytics rebuild)
+
+Approved by Stanley on 31 December 2026: shared trip cost per drop then by value; truck hire is trip cost; order date for
+orders, invoice date for sales, departure for trips; order price for contribution; only thrown away goods are a loss; six
+report pages in the end. Definitions: `docs/reports/KPI-DEFINITIONS.md`. No database change.
+
+- Orders stand on their order date in every report (`lib/metrics/order-day.ts`). Most reports already left out orders
+  copied from invoices (`REAL_DEMAND`); the Director's "Best customers" did not and now does.
+- One lost sales total: the lost sales page's report is used by the dashboard, Reports, got-and-lost, exposure and
+  Profitability. ZWG is never added as USD.
+- Goods thrown away are the loss, at purchase cost (`lib/lost-sales/write-offs.ts`); costs are read for managers only.
+- One rule for open claims; the claims list has "All open". The value card used to add closed claims too.
+- Approval and picking figures are gone from the dashboard and reports; the pipeline shows compared, left, delivered.
+- One contribution and one trip cost. `loadEconomics` no longer counts standard running cost lines as trip cost, which
+  also changes Forecast and advice and the printed brief wherever such lines exist.
+- Older reports use Harare days. Correction to the M90 note: the old lost sales analytics fed the dashboard and Reports
+  page, not the Director's brief.
+
+Known limits: the printed Director's brief still counts orders and shortages by the moment they were recorded, because it
+compares part-days; the per-line sales performance and customer reports still date a confirmed loss by its confirmation.
+Both are replaced in M92 to M95.

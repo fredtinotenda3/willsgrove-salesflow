@@ -15,6 +15,7 @@ import {
   CLAIM_PRIORITY_STYLES,
 } from "@/lib/invoice-claims/display";
 import { initialsFor, avatarColorFor } from "@/lib/order-display";
+import { OPEN_CLAIMS_FILTER } from "@/lib/metrics/definitions";
 import Sidebar from "../components/sidebar";
 import { FileWarning, ChevronRight, ChevronLeft, Plus, BarChart3, AlertTriangle } from "lucide-react";
 
@@ -32,6 +33,7 @@ export const instant = false;
 const PAGE_SIZE = 10;
 
 const STATUS_FILTERS = [
+  OPEN_CLAIMS_FILTER,
   "OPEN",
   "UNDER_INVESTIGATION",
   "AWAITING_CUSTOMER",
@@ -211,7 +213,7 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
                   status === value ? "bg-[#173D2E] text-white" : "bg-white text-gray-500 border border-gray-200"
                 }`}
               >
-                {CLAIM_STATUS_LABELS[value] ?? value}
+                {value === OPEN_CLAIMS_FILTER ? "All open" : value === "OPEN" ? "New" : (CLAIM_STATUS_LABELS[value] ?? value)}
               </Link>
             ))}
           </section>

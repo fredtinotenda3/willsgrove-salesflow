@@ -1,10 +1,11 @@
-import { REAL_DEMAND } from "@/lib/order-demand";
 import "server-only";
-import { Prisma, OrderStatus } from "@prisma/client";
+import { REAL_DEMAND } from "@/lib/order-demand";
+import { ACCEPTED_ORDER, orderDayWhere } from "@/lib/metrics/order-day";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sumDecimalStrings, formatScaledDecimal } from "@/lib/fulfilment/decimal";
 import type { ReportFilters } from "@/lib/reporting/types";
-import { demoWhere, dateRangeToTimestampFilter, defaultDateRange } from "@/lib/reporting/filters";
+import { demoWhere, dateRangeToDateOnlyFilter, dateRangeToTimestampFilter, defaultDateRange } from "@/lib/reporting/filters";
 
 /**
  * Milestone 11 (Operational BI), spec section 4: "movement of customer
@@ -30,9 +31,9 @@ import { demoWhere, dateRangeToTimestampFilter, defaultDateRange } from "@/lib/r
  *   - quotationToOrderConversionRate: of Quotation rows that were
  *     ACCEPTED (respondedAt in range), what fraction now have
  *     convertedAt set.
- *   - orderApprovalRate: of CustomerOrder rows with receivedAt in range,
- *     what fraction are now APPROVED or further along (PICKING,
- *     READY_TO_INVOICE) rather than REJECTED/CANCELLED/still pending.
+ *   - ordersCompared/Dispatched/DeliveredRate (M91): of the orders dated
+ *     in the period, what fraction have now been compared, have left on
+ *     a truck, have been delivered.
  *
  * Each rate's own cohort can still include records whose outcome hasn't
  * happened yet (a request received yesterday may not have been actioned
@@ -42,8 +43,8 @@ import { demoWhere, dateRangeToTimestampFilter, defaultDateRange } from "@/lib/r
  * orderStatus/quotationStatus are deliberately NOT applied anywhere in
  * this function, for the same reason as lib/reporting/
  * fulfilment-intelligence.ts's own fulfilmentStatus: this report's whole
- * output already IS a breakdown by status (ordersAwaitingApproval/
- * ordersConfirmed/ordersRejected/ordersCancelled; quotationsAccepted/
+ * output already IS a breakdown by status (ordersCompared/
+ * ordersDelivered/ordersRejected/ordersCancelled; quotationsAccepted/
  * quotationsRejected/quotationsExpired/quotationsCancelled) -- an
  * equality filter would just collapse the funnel down to a number
  * that's already visible in the unfiltered response. Both filters DO
@@ -53,9 +54,6 @@ import { demoWhere, dateRangeToTimestampFilter, defaultDateRange } from "@/lib/r
  * "awaiting-fulfilment" list reports, which apply orderStatus for real).
  */
 
-const ORDER_PROGRESSED_STATUSES: OrderStatus[] = [OrderStatus.APPROVED, OrderStatus.PICKING, OrderStatus.READY_TO_INVOICE];
-const ORDER_AWAITING_FULFILMENT_STATUSES: OrderStatus[] = [OrderStatus.APPROVED, OrderStatus.PICKING];
-
 export type SalesPipelineFunnel = {
   requestsReceived: number;
   requestsProcessed: number;
@@ -64,7 +62,8 @@ export type SalesPipelineFunnel = {
 
   quotationsCreated: number;
   quotationsIssued: number;
-  quotationsIssuedValue: string;
+  /** M91: one row per currency; it used to be every currency added into one number. */
+  quotationsIssuedValue: { currency: string; value: string }[];
   quotationsAccepted: number;
   quotationsRejected: number;
   quotationsExpired: number;
@@ -76,15 +75,18 @@ export type SalesPipelineFunnel = {
   quotationToOrderConversionRatePercent: number | null;
 
   ordersReceived: number;
-  ordersAwaitingApproval: number;
-  ordersConfirmed: number;
-  ordersAwaitingFulfilment: number;
+  /** M91: how far the orders of this period have come, each a share of the same orders. Approval and picking are no longer steps. */
+  ordersCompared: number;
+  ordersDispatched: number;
+  ordersDelivered: number;
   ordersRejected: number;
   ordersCancelled: number;
-  orderApprovalRatePercent: number | null;
+  ordersComparedRatePercent: number | null;
+  ordersDispatchedRatePercent: number | null;
+  ordersDeliveredRatePercent: number | null;
 
-  lostSalesConfirmedCount: number;
-  lostSalesConfirmedQuantity: string;
+  /** Order lines of these orders that were not fully supplied. Quantities are not added: kilograms and packets are different things. */
+  linesNotSupplied: number;
 };
 
 export type SalesPipelineBottleneck = {
@@ -113,6 +115,15 @@ function averageDaysBetween(rows: readonly { from: Date; to: Date }[]): number |
   return Math.round((totalMs / rows.length / (1000 * 60 * 60 * 24)) * 10) / 10;
 }
 
+/** Written on trips recorded from paper despatch sheets (lib/trips/backfill.ts sheetMarker). */
+const PAPER_TRIP_MARK = "[despatch-sheet:";
+
+/** Pairs without both times, or in the wrong order (a record corrected later), are left out and so not in the sample size. */
+function timing(transition: string, pairs: readonly (readonly [Date | null, Date | null])[]): SalesPipelineBottleneck {
+  const rows = pairs.flatMap(([from, to]) => (from && to && to >= from ? [{ from, to }] : []));
+  return { transition, averageDays: averageDaysBetween(rows), sampleSize: rows.length };
+}
+
 export async function getSalesPipelineReport(filters: ReportFilters): Promise<SalesPipelineReport> {
   const { dateFrom, dateTo } = defaultDateRange();
   const effectiveFrom = filters.dateFrom ?? dateFrom;
@@ -137,7 +148,7 @@ export async function getSalesPipelineReport(filters: ReportFilters): Promise<Sa
   const quotationCreatedWhere: Prisma.QuotationWhereInput = {
     ...demo,
     supersededAt: null,
-    quotationDate: { gte: range.gte, lt: range.lt },
+    quotationDate: dateRangeToDateOnlyFilter({ dateFrom: effectiveFrom, dateTo: effectiveTo }),
     ...customerFilter,
     ...salespersonFilter,
     ...quotationLineProductFilter,
@@ -155,10 +166,12 @@ export async function getSalesPipelineReport(filters: ReportFilters): Promise<Sa
   };
   const [quotationsIssued, quotationsIssuedValueRows, quotationsAcceptedFromIssuedCohort] = await Promise.all([
     prisma.quotation.count({ where: quotationIssuedWhere }),
-    prisma.quotation.findMany({ where: quotationIssuedWhere, select: { total: true } }),
+    prisma.quotation.findMany({ where: quotationIssuedWhere, select: { total: true, currency: true } }),
     prisma.quotation.count({ where: { ...quotationIssuedWhere, status: "ACCEPTED" } }),
   ]);
-  const quotationsIssuedValue = formatScaledDecimal(sumDecimalStrings(quotationsIssuedValueRows.map((q) => q.total.toString())));
+  const quotationsIssuedValue = [...new Set(quotationsIssuedValueRows.map((q) => q.currency))]
+    .sort()
+    .map((currency) => ({ currency, value: formatScaledDecimal(sumDecimalStrings(quotationsIssuedValueRows.filter((q) => q.currency === currency).map((q) => q.total.toString()))) }));
 
   // --- Quotations cohort C: respondedAt in range AND status=ACCEPTED (anchor for the accept->order rate) ---
   const quotationAcceptedWhere: Prisma.QuotationWhereInput = {
@@ -181,31 +194,18 @@ export async function getSalesPipelineReport(filters: ReportFilters): Promise<Sa
     prisma.quotation.count({ where: { ...demo, status: "CANCELLED", cancelledAt: { not: null, ...range }, ...customerFilter, ...salespersonFilter } }),
   ]);
 
-  // --- Orders cohort: receivedAt in range (the rate's anchor) ---
-  const orderReceivedWhere: Prisma.CustomerOrderWhereInput = {
-    ...demo,
-    ...REAL_DEMAND,
-    receivedAt: { not: null, ...range },
-    ...customerFilter,
-    ...salespersonFilter,
-    ...orderLineProductFilter,
-  };
-  const [ordersReceived, ordersAwaitingApproval, ordersConfirmed, ordersAwaitingFulfilment, ordersRejected, ordersCancelled] = await Promise.all([
+  // --- Orders of the period, by order date (M91), and how far those same orders have come ---
+  const orderScope: Prisma.CustomerOrderWhereInput = { ...demo, ...orderDayWhere(effectiveFrom, effectiveTo), ...customerFilter, ...salespersonFilter, ...orderLineProductFilter };
+  const orderReceivedWhere: Prisma.CustomerOrderWhereInput = { ...orderScope, ...ACCEPTED_ORDER };
+  const [ordersReceived, ordersCompared, ordersDispatched, ordersDelivered, ordersRejected, ordersCancelled, linesNotSupplied] = await Promise.all([
     prisma.customerOrder.count({ where: orderReceivedWhere }),
-    prisma.customerOrder.count({ where: { ...orderReceivedWhere, status: OrderStatus.READY_FOR_APPROVAL } }),
-    prisma.customerOrder.count({ where: { ...orderReceivedWhere, status: { in: ORDER_PROGRESSED_STATUSES } } }),
-    prisma.customerOrder.count({ where: { ...orderReceivedWhere, status: { in: ORDER_AWAITING_FULFILMENT_STATUSES } } }),
-    prisma.customerOrder.count({ where: { ...orderReceivedWhere, status: OrderStatus.REJECTED } }),
-    prisma.customerOrder.count({ where: { ...orderReceivedWhere, status: OrderStatus.CANCELLED } }),
+    prisma.customerOrder.count({ where: { ...orderReceivedWhere, comparedAt: { not: null } } }),
+    prisma.customerOrder.count({ where: { ...orderReceivedWhere, dispatchRecords: { some: { status: { in: ["DEPARTED", "DELIVERED"] } } } } }),
+    prisma.customerOrder.count({ where: { ...orderReceivedWhere, dispatchRecords: { some: { deliveryRecord: { isNot: null } } } } }),
+    prisma.customerOrder.count({ where: { ...orderScope, ...REAL_DEMAND, status: "REJECTED" } }),
+    prisma.customerOrder.count({ where: { ...orderScope, ...REAL_DEMAND, status: "CANCELLED" } }),
+    prisma.orderLine.count({ where: { ...(filters.productId ? { productId: filters.productId } : {}), order: orderReceivedWhere, unfulfilledDemands: { some: { status: { not: "SUPERSEDED" }, confirmedLostQuantity: { gt: 0 } } } } }),
   ]);
-
-  // --- Lost sales confirmed in this same window (cohorted by createdAt -- see this module's own top comment and docs/milestones/m11-metric-definitions.md for why createdAt, not a dedicated "confirmed lost" timestamp, which UnfulfilledDemand does not have) ---
-  const lostSaleWhere: Prisma.UnfulfilledDemandWhereInput = { ...demo, status: "CONFIRMED_LOST", createdAt: range, ...customerFilter };
-  const [lostSalesConfirmedCount, lostSalesRows] = await Promise.all([
-    prisma.unfulfilledDemand.count({ where: lostSaleWhere }),
-    prisma.unfulfilledDemand.findMany({ where: lostSaleWhere, select: { confirmedLostQuantity: true } }),
-  ]);
-  const lostSalesConfirmedQuantity = formatScaledDecimal(sumDecimalStrings(lostSalesRows.map((r) => r.confirmedLostQuantity.toString())));
 
   // --- Bottlenecks: average lag between consecutive lifecycle timestamps on the SAME record, over records in this window whose relevant stage actually happened (never padded with nulls as zero) ---
   const [quotationTimings, orderTimings] = await Promise.all([
@@ -215,7 +215,11 @@ export async function getSalesPipelineReport(filters: ReportFilters): Promise<Sa
     }),
     prisma.customerOrder.findMany({
       where: orderReceivedWhere,
-      select: { receivedAt: true, approvedAt: true, handedToSapAt: true },
+      select: {
+        createdAt: true, comparedAt: true,
+        // A paper trip was typed in later with a set departure and delivery hour, so its times say nothing about speed.
+        dispatchRecords: { where: { status: { in: ["DEPARTED", "DELIVERED"] }, OR: [{ tripId: null }, { trip: { OR: [{ notes: null }, { NOT: { notes: { contains: PAPER_TRIP_MARK } } }] } }] }, select: { departedAt: true, deliveryRecord: { select: { recordedAt: true } } } },
+      },
     }),
   ]);
 
@@ -232,14 +236,9 @@ export async function getSalesPipelineReport(filters: ReportFilters): Promise<Sa
       const rows = quotationTimings.filter((q) => q.respondedAt !== null && q.convertedAt !== null).map((q) => ({ from: q.respondedAt as Date, to: q.convertedAt as Date }));
       return { transition: "Quotation accepted to order conversion", averageDays: averageDaysBetween(rows), sampleSize: rows.length };
     })(),
-    (() => {
-      const rows = orderTimings.filter((o) => o.receivedAt !== null && o.approvedAt !== null).map((o) => ({ from: o.receivedAt as Date, to: o.approvedAt as Date }));
-      return { transition: "Order received to approved", averageDays: averageDaysBetween(rows), sampleSize: rows.length };
-    })(),
-    (() => {
-      const rows = orderTimings.filter((o) => o.approvedAt !== null && o.handedToSapAt !== null).map((o) => ({ from: o.approvedAt as Date, to: o.handedToSapAt as Date }));
-      return { transition: "Order approved to handed to SAP", averageDays: averageDaysBetween(rows), sampleSize: rows.length };
-    })(),
+    timing("Order entered to compared with its invoice", orderTimings.map((o) => [o.createdAt, o.comparedAt])),
+    timing("Compared to leaving on a truck", orderTimings.flatMap((o) => o.dispatchRecords.map((d) => [o.comparedAt, d.departedAt] as const))),
+    timing("Leaving to delivered", orderTimings.flatMap((o) => o.dispatchRecords.map((d) => [d.departedAt, d.deliveryRecord?.recordedAt ?? null] as const))),
   ];
 
   return {
@@ -262,14 +261,15 @@ export async function getSalesPipelineReport(filters: ReportFilters): Promise<Sa
       acceptedQuotationsConvertedToOrder,
       quotationToOrderConversionRatePercent: ratePercent(acceptedQuotationsConvertedToOrder, acceptedQuotationsInCohort),
       ordersReceived,
-      ordersAwaitingApproval,
-      ordersConfirmed,
-      ordersAwaitingFulfilment,
+      ordersCompared,
+      ordersDispatched,
+      ordersDelivered,
       ordersRejected,
       ordersCancelled,
-      orderApprovalRatePercent: ratePercent(ordersConfirmed, ordersReceived),
-      lostSalesConfirmedCount,
-      lostSalesConfirmedQuantity,
+      ordersComparedRatePercent: ratePercent(ordersCompared, ordersReceived),
+      ordersDispatchedRatePercent: ratePercent(ordersDispatched, ordersReceived),
+      ordersDeliveredRatePercent: ratePercent(ordersDelivered, ordersReceived),
+      linesNotSupplied,
     },
     bottlenecks,
   };

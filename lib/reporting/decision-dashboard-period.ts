@@ -1,5 +1,6 @@
 import type { ReportFilters } from "@/lib/reporting/types";
 import { utcDateToDateOnlyString } from "@/lib/dates";
+import { localDate } from "@/lib/director/period";
 
 /**
  * Final completion phase, section 3 (decision-support dashboard rebuild).
@@ -33,7 +34,7 @@ export type ComparisonRanges = {
  * Current period = the caller's own filters.dateFrom/dateTo when given
  * (so the dashboard's own date-range control, same filter bar every
  * other /reports page uses, genuinely changes what's compared); when no
- * range is given, defaults to the trailing 7 UTC calendar days (a week
+ * range is given, defaults to the last 7 Harare days (a week
  * being the smallest period a "period comparison" reads as meaningful
  * for a daily-operations business, as opposed to
  * lib/reporting/filters.ts's defaultDateRange()'s 30-day default used by
@@ -42,7 +43,7 @@ export type ComparisonRanges = {
  * overlapping comparison.
  */
 export function resolveComparisonRanges(filters: Pick<ReportFilters, "dateFrom" | "dateTo">): ComparisonRanges {
-  const today = new Date();
+  const today = new Date(`${localDate(new Date())}T00:00:00.000Z`);
   const toDate = filters.dateTo ? new Date(`${filters.dateTo}T00:00:00.000Z`) : today;
   const fromDate = filters.dateFrom ? new Date(`${filters.dateFrom}T00:00:00.000Z`) : new Date(toDate.getTime() - 6 * 24 * 60 * 60 * 1000);
 

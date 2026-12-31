@@ -28,7 +28,7 @@ import { getOrdersByDay } from "@/lib/reporting/orders-by-day";
 import { ordersToFix } from "@/lib/orders-to-fix";
 import { OrdersToFix } from "./components/orders-to-fix";
 
-import { Search, Plus, ShoppingCart, Clock3, Truck, MoreHorizontal, ChevronDown, ArrowRight, AlertTriangle, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Minus, Receipt, Wallet } from "lucide-react";
+import { Search, Plus, ShoppingCart, Clock3, Truck, MoreHorizontal, ChevronDown, ArrowRight, AlertTriangle, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Minus, Receipt, Wallet, PackageCheck, Trash2 } from "lucide-react";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 
 // Cache Components (next.config.ts: cacheComponents: true) can't prerender
@@ -58,12 +58,13 @@ export const instant = false;
  */
 const KPI_ICONS: Record<string, { icon: typeof ShoppingCart; color: string }> = {
   ordersReceived: { icon: ShoppingCart, color: "text-blue-600" },
-  orderApprovalRate: { icon: CheckCircle2, color: "text-indigo-600" },
+  suppliedRate: { icon: PackageCheck, color: "text-indigo-600" },
   ordersAwaitingComparison: { icon: Clock3, color: "text-amber-600" },
   deliveryAcceptanceRate: { icon: Truck, color: "text-green-600" },
   openInvoiceClaims: { icon: Receipt, color: "text-rose-600" },
   claimsFinancialExposure: { icon: Wallet, color: "text-orange-600" },
   estimatedLostSalesValue: { icon: TrendingDown, color: "text-red-600" },
+  returnedGoodsLostSalesValue: { icon: Trash2, color: "text-red-600" },
 };
 
 function ComparisonLine({ comparison }: { comparison: DashboardKpi["comparison"] }) {
@@ -170,8 +171,7 @@ function SectionHeading({
 
 // Earned vs lost window per period toggle: 30 days by day, 12 weeks by week, 6 months by month.
 function earnedVsLostWindow(period: "day" | "week" | "month"): { dateFrom: string; dateTo: string } {
-  const today = new Date();
-  const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  const end = new Date(`${harareWindow(1).dateTo}T00:00:00Z`);
   const start = new Date(end);
   if (period === "day") start.setUTCDate(start.getUTCDate() - 29);
   else if (period === "week") start.setUTCDate(start.getUTCDate() - 83);
@@ -263,7 +263,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   // page/route enforces its own access independently (see that file's
   // comment for why).
   const isManagement = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
-  const visibleKpis: DashboardKpi[] = dashboard.kpis.filter((kpi) => (kpi.visibility === "all" || isManagement) && kpi.id !== "pickingAvailabilityRate");
+  const visibleKpis: DashboardKpi[] = dashboard.kpis.filter((kpi) => (kpi.visibility === "all" || isManagement));
   // M67: only products that really were short. Before, every ordered product was listed, with zeros, after a reset.
   const lost = supply.rows.filter((row) => row.shortQty > 0);
   const demand = supply.rows
@@ -284,11 +284,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   );
   const note = (text: string) => <p className="mb-3 text-xs text-[#5E6B63]">{text}</p>;
   const salesTabs = [
-    ...(trend ? [{ key: "invoiced", label: "Ordered and invoiced", content: <>{note("By the day of the order, USD before VAT")}{periods}<OrderVsInvoiceChart trend={trend} /></> }] : []),
+    ...(trend ? [{ key: "invoiced", label: "Ordered and invoiced", content: <>{note(`By the date on the order, USD before VAT.${trend.unproven > 0 ? ` ${trend.unproven} imported invoice(s) do not show whether they include VAT.` : ""}`)}{periods}<OrderVsInvoiceChart trend={trend} /></> }] : []),
     ...(earnedVsLost && earnedVsLost.series.length > 0
-      ? [{ key: "lost", label: "Got and lost", content: <>{note("Invoiced in SAP against what was ordered but not supplied")}{periods}<EarnedVsLostChart series={earnedVsLost.series} height={200} /><ChartInsight insight={earnedVsLostInsight(earnedVsLost.series.map((x) => x.totals))} /></> }]
+      ? [{ key: "lost", label: "Got and lost", content: <>{note("By the date on the order: what SAP invoiced for it, and what could not be supplied")}{periods}<EarnedVsLostChart series={earnedVsLost.series} height={200} /><ChartInsight insight={earnedVsLostInsight(earnedVsLost.series.map((x) => x.totals))} /></> }]
       : []),
-    ...(canSeeMoney ? [{ key: "taken", label: "Orders taken", content: <>{note("Value of the orders received each day, last 14 days, USD before VAT")}<OrdersByDayChart days={ordersByDay} /></> }] : []),
+    ...(canSeeMoney ? [{ key: "taken", label: "Orders taken", content: <>{note("Value of the orders by order date, last 14 days, USD before VAT")}<OrdersByDayChart days={ordersByDay} /></> }] : []),
   ];
   const pipelineMax = Math.max(1, ...PIPELINE_STAGES.map((stage) => stageCounts[stage.key]));
 

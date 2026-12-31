@@ -1,4 +1,6 @@
 import "server-only";
+import { contributionSteps } from "@/lib/contribution/core";
+import { loadContribution } from "@/lib/contribution/queries";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { loadEconomics } from "@/lib/profitability/queries";
@@ -38,6 +40,9 @@ export async function getProfitabilityReport(period: ReturnType<typeof resolvePr
     loadLeakage(range(period.priorFrom, period.priorTo)),
     listUnsettledAdvances(false),
   ]);
+
+  // M91: the one profit figure: the same contribution as the trip page and the Director's brief.
+  const [contribution, contributionBefore] = await Promise.all([econ, prior].map(async (e) => contributionSteps((await loadContribution(e.trips.map((t) => t.tripId), { withInvoices: false })).trips)));
 
   const tripById = new Map(econ.trips.map((t) => [t.tripId, t]));
   const w = waterfallTotals(econ.orders);
@@ -81,6 +86,8 @@ export async function getProfitabilityReport(period: ReturnType<typeof resolvePr
       orders: { total: w.includedOrders, costed: w.costedOrders },
       excluded: { otherCurrencyOrders: econ.trips.reduce((s, t) => s + t.excludedOrders, 0), missingPriceOrders: econ.trips.reduce((s, t) => s + t.missingPriceOrders, 0), otherCostCurrencies: [...new Set(econ.trips.flatMap((t) => t.otherCostCurrencies))] },
     },
+    contribution: contribution!,
+    contributionBefore: contributionBefore!,
     waterfall: w,
     priorWaterfall: wp,
     tripCost: tripCost.toFixed(2),

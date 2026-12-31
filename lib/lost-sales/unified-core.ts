@@ -41,7 +41,7 @@ export const TERMINAL_CLAIM_STATUSES: readonly string[] = ["RESOLVED", "REJECTED
 export const RETAINED_DECISIONS: readonly string[] = ["NO_ACTION_REQUIRED", "CLAIM_REJECTED", "PRICING_CORRECTION_REQUIRED"];
 export const REPLACEMENT_DECISIONS: readonly string[] = ["REPLACEMENT_APPROVED"];
 
-/** Lost-sales values that carry no currency of their own (UnfulfilledDemand) are USD, the currency of the price lists they are estimated from. */
+/** Used only when a caller gives a shortage without its order's currency (M91: the queries always give it). */
 export const UNFULFILLED_VALUE_CURRENCY = "USD";
 
 const ZERO = BigInt(0);
@@ -108,6 +108,8 @@ export type DemandFact = {
   estimatedUnitPrice: string | null;
   /** estimatedValue for the whole unavailable quantity, null when never priced. */
   estimatedValue: string | null;
+  /** The order's currency (M91); USD when a caller does not say. */
+  currency?: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -226,12 +228,12 @@ export function aggregateUnifiedLostSales(input: { claimLines: ClaimLineFact[]; 
     unfulfilledQty.add(d.unit, big(d.unavailableQuantity));
     shortageLostQty.add(d.unit, big(d.confirmedLostQuantity));
     if (d.estimatedValue === null) demandsWithoutPrice += 1;
-    else unfulfilledVal.add(UNFULFILLED_VALUE_CURRENCY, big(d.estimatedValue));
+    else unfulfilledVal.add(d.currency ?? UNFULFILLED_VALUE_CURRENCY, big(d.estimatedValue));
     if (d.estimatedUnitPrice !== null && big(d.confirmedLostQuantity) !== ZERO) {
       // exact: quantity (4dp) x price (4dp) -> 8dp, rounded half-up to 4dp
       const product = big(d.confirmedLostQuantity) * big(d.estimatedUnitPrice);
       const scale = BigInt(10000);
-      shortageLostVal.add(UNFULFILLED_VALUE_CURRENCY, (product + scale / BigInt(2)) / scale);
+      shortageLostVal.add(d.currency ?? UNFULFILLED_VALUE_CURRENCY, (product + scale / BigInt(2)) / scale);
     }
   }
 

@@ -204,6 +204,7 @@ export async function loadDemandFacts(filters: Pick<ReportFilters, "includeDemo"
       estimatedUnitPrice: true,
       estimatedValue: true,
       orderLine: { select: { requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true } },
+      order: { select: { currency: true } },
     },
   });
   return demands.map((d) => {
@@ -228,6 +229,7 @@ export async function loadDemandFacts(filters: Pick<ReportFilters, "includeDemo"
       confirmedLostQuantity: d.confirmedLostQuantity.toDecimalPlaces(4).toString(),
       estimatedUnitPrice: effective.unitPrice,
       estimatedValue: effective.value,
+      currency: d.order.currency,
     };
   });
 }

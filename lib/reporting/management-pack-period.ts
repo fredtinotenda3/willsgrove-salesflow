@@ -11,7 +11,10 @@
  * A period that has not finished yet (the current week/month) is returned
  * with `isComplete: false` so the pack can say "to date" instead of
  * presenting a part-period as a full one.
+ * M91: "today" is the Harare day, so the pack does not stay on last week until 02:00 on Monday.
  */
+import { localDate } from "@/lib/director/period";
+
 export type PackPeriodKind = "week" | "month";
 
 export type PackPeriod = {
@@ -59,12 +62,12 @@ function monthLabel(from: Date): string {
  * @param now     injectable for tests.
  */
 export function resolvePackPeriod(kind: PackPeriodKind, anchor?: string | null, now: Date = new Date()): PackPeriod {
-  let anchorDate: Date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  let anchorDate: Date = new Date(`${localDate(now)}T00:00:00.000Z`);
   if (anchor) {
     const parsed = parseDateOnly(anchor) ?? (kind === "month" && /^\d{4}-\d{2}$/.test(anchor) ? parseDateOnly(`${anchor}-01`) : null);
     if (parsed) anchorDate = parsed;
   }
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = new Date(`${localDate(now)}T00:00:00.000Z`);
 
   let from: Date;
   let to: Date;

@@ -72,7 +72,7 @@ describe.skipIf(!RUN)("M53 invoiced revenue on the database", () => {
     // The customer's own price for A (the price list price shown beside the variance).
     await prisma.customerProductPrice.create({ data: { customerId: ids.customer, productId: ids.products[0]!, currencyCode: "USD", unitPrice: "1.9000" } });
     const order = await prisma.customerOrder.create({
-      data: {
+      data: { orderDate: new Date(`${DAY}T00:00:00Z`),
         reference: generateOrderReference(),
         customerPoReference: `PO-${TAG}`,
         customerId: ids.customer,

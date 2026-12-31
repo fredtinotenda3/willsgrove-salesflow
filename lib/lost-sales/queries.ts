@@ -522,7 +522,8 @@ export type SupplyShortageLostSalesValue = {
  */
 export async function getSupplyShortageLostSalesValue(options?: { includeDemo?: boolean }): Promise<SupplyShortageLostSalesValue> {
   const includeDemo = options?.includeDemo ?? false;
-  const where: Prisma.LostSaleRecordWhereInput = includeDemo ? {} : { unfulfilledDemand: { isDemo: false } };
+  // M91: USD orders only. A ZWG order was added here as if it were dollars.
+  const where: Prisma.LostSaleRecordWhereInput = { unfulfilledDemand: { ...(includeDemo ? {} : { isDemo: false }), order: { currency: "USD" } } };
 
   const [valueAggregate, totalCount, withEstimateCount] = await Promise.all([
     prisma.lostSaleRecord.aggregate({ where, _sum: { estimatedValue: true } }),
@@ -582,6 +583,8 @@ export async function getAutomaticLostSalesValue(options?: {
   const where: Prisma.UnfulfilledDemandWhereInput = {
     ...(includeDemo ? {} : { isDemo: false }),
     status: { not: "SUPERSEDED" },
+    // M91: USD orders only, never another currency added as dollars.
+    order: { currency: "USD" },
   };
 
   const demands = await prisma.unfulfilledDemand.findMany({

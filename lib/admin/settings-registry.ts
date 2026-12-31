@@ -45,8 +45,8 @@ const mgmt = (key: ThresholdKey, label: string, unit: SettingDefinition["unit"],
 
 export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
   mgmt("minSample", "Minimum records before a rate is acted on", "count", 1, 100, "Below this many records a rate or share is reported as insufficient evidence."),
-  mgmt("pickingAvailabilityLowPercent", "Picking availability: flag below", "percent", 1, 100, "Flag when less than this share of requested quantity is found at picking."),
-  mgmt("pickingAvailabilityCriticalPercent", "Picking availability: critical below", "percent", 1, 100, "Escalate to critical below this share. Must be lower than the flag line."),
+  mgmt("pickingAvailabilityLowPercent", "Supplied share: flag below", "percent", 1, 100, "Flag when less than this share of what customers ordered, by value, is supplied."),
+  mgmt("pickingAvailabilityCriticalPercent", "Supplied share: critical below", "percent", 1, 100, "Escalate to critical below this share. Must be lower than the flag line."),
   mgmt("deliveryAcceptanceLowPercent", "Delivery acceptance: flag below", "percent", 1, 100, "Flag when less than this share of delivered quantity is accepted."),
   mgmt("deliveryAcceptanceCriticalPercent", "Delivery acceptance: critical below", "percent", 1, 100, "Escalate to critical below this share. Must be lower than the flag line."),
   mgmt("outstandingOrderAgeDays", "Outstanding order: flag after", "days", 1, 365, "Flag outstanding orders older than this."),
@@ -302,7 +302,7 @@ function isValidNumber(def: SettingDefinition, value: unknown): boolean {
 
 /** Pairs where one value must stay strictly below/above another, so an escalation line can never invert. */
 const ORDERED_PAIRS: { lower: string; higher: string; message: string }[] = [
-  { lower: "management.pickingAvailabilityCriticalPercent", higher: "management.pickingAvailabilityLowPercent", message: "The critical picking availability line must be lower than the flag line." },
+  { lower: "management.pickingAvailabilityCriticalPercent", higher: "management.pickingAvailabilityLowPercent", message: "The critical supplied share line must be lower than the flag line." },
   { lower: "management.deliveryAcceptanceCriticalPercent", higher: "management.deliveryAcceptanceLowPercent", message: "The critical delivery acceptance line must be lower than the flag line." },
   { lower: "management.outstandingOrderAgeDays", higher: "management.outstandingOrderCriticalAgeDays", message: "The critical outstanding-order age must be longer than the flag age." },
   { lower: "management.awaitingFulfilmentAgeDays", higher: "management.awaitingFulfilmentCriticalAgeDays", message: "The critical awaiting-fulfilment age must be longer than the flag age." },

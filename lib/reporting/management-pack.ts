@@ -84,8 +84,8 @@ export async function getManagementPack(viewerId: string, viewerRole: string, pe
   const reasonLabels = CLAIM_LINE_REASON_CATEGORY_LABELS as Record<string, string>;
   const notes = [
     "Invoiced revenue is the sum of SAP invoice line values for invoices dated in the period, per currency. Currencies are never added together.",
-    "Lost-sales value carries no currency in the source data and is shown in USD, the currency of the price lists it is estimated from.",
-    "Unresolved claims, open orders awaiting fulfilment and the exceptions list are positions as at the time this pack was generated, not limited to the period.",
+    "Lost sales are what was ordered but not supplied, at order prices, by order date, on orders already compared with their invoice. An estimate.",
+    "Unresolved claims, orders waiting for comparison and the exceptions list are positions as at the time this pack was generated, not limited to the period.",
     "A claim is a customer dispute, not a SAP credit note. Unresolved claim exposure is the disputed value at invoice prices; credit notes recorded in SAP are reported separately.",
     "Comparisons are against the immediately preceding calendar week or month. Where a figure for the previous period does not exist, no change is shown.",
   ];

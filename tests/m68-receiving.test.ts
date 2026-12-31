@@ -35,7 +35,7 @@ describe("M68 what a customer may say about a delivery", () => {
 
 describe("M68 ordered against invoiced", () => {
   const f = { dateFrom: "2026-12-01", dateTo: "2026-12-03", period: "day" as const, currency: "USD" };
-  const order = (over: Partial<TrendOrder> = {}): TrendOrder => ({ at: new Date("2026-12-01T10:00:00Z"), compared: true, lines: [{ quantity: 10, price: 2, invoiced: 15 }], ...over });
+  const order = (over: Partial<TrendOrder> = {}): TrendOrder => ({ day: "2026-12-01", compared: true, lines: [{ quantity: 10, price: 2, invoiced: 15 }], ...over });
   it("keeps empty days, separates waiting from not invoiced, and counts unpriced lines without guessing", () => {
     const t = buildTrend([order(), order({ compared: false, lines: [{ quantity: 5, price: 2, invoiced: 0 }, { quantity: 4, price: null, invoiced: 0 }] })], f);
     expect(t.points).toHaveLength(3);
@@ -43,8 +43,8 @@ describe("M68 ordered against invoiced", () => {
     expect(t.points[1]).toMatchObject({ orders: 0, ordered: 0 });
     expect(t.totals).toMatchObject({ ordered: 30, invoiced: 15, waiting: 10 });
   });
-  it("puts an order taken after midnight in Harare on that day", () => {
-    expect(buildTrend([order({ at: new Date("2026-12-01T22:30:00Z") })], f).points[1]!.orders).toBe(1);
+  it("puts an order on its order date", () => {
+    expect(buildTrend([order({ day: "2026-12-02" })], f).points[1]!.orders).toBe(1);
   });
 });
 

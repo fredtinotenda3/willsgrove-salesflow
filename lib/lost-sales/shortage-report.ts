@@ -10,7 +10,7 @@ import { bucketKeyForDate, bucketLabelForKey, type LostSalesAnalyticsPeriod } fr
 export type ShortageLine = {
   orderId: string;
   reference: string;
-  /** The day the order was taken, Harare, YYYY-MM-DD. */
+  /** The order date, YYYY-MM-DD. */
   day: string;
   customerId: string;
   customer: string;
@@ -179,6 +179,9 @@ export function buildShortageReport(lines: readonly ShortageLine[], f: { from: s
       .sort((a, b) => (b.lost ?? 0) - (a.lost ?? 0) || a.day.localeCompare(b.day)),
   };
 }
+
+/** The other side of "not supplied", so the two always add up to 100. */
+export const suppliedPercent = (lostPercent: number | null) => (lostPercent === null ? null : Math.round((100 - lostPercent) * 10) / 10);
 
 /** How many products, costliest first, it takes to reach this share of the loss. */
 export const productsForShare = (products: readonly ShortProduct[], share: number) => {

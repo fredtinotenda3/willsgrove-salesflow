@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getInvoiceClaimsDashboard, type InvoiceClaimsDashboard } from "@/lib/invoice-claims/dashboard";
 import type { CurrencyExposureBucket } from "@/lib/invoice-claims/financial";
 import { getInvoiceReconciliationReports, type InvoiceReconciliationReports } from "@/lib/invoice-reconciliation/queries";
-import { getSupplyShortageLostSalesValue, type SupplyShortageLostSalesValue } from "@/lib/lost-sales/queries";
+import { getShortageReport } from "@/lib/lost-sales/shortage-report-queries";
+import { getWriteOffs, type WriteOffs } from "@/lib/lost-sales/write-offs";
 import { getReturnedGoodsLostSalesValue, type ReturnedGoodsLostSalesValue } from "@/lib/returns-credits/lost-sale-analytics";
 import type { ReportFilters } from "@/lib/reporting/types";
 import { demoWhere, dateRangeToTimestampFilter, defaultDateRange } from "@/lib/reporting/filters";
@@ -102,7 +103,8 @@ export type ReturnsAndCreditNotesSummary = {
  */
 export type LostSalesBySourceReport = {
   sourceA: { label: string; description: string; exposureByCurrency: CurrencyExposureBucket[] };
-  sourceB: { label: string; description: string } & SupplyShortageLostSalesValue;
+  /** M91: the lost sales page's own total for the dates of this report, one row per currency. */
+  sourceB: { label: string; description: string; byCurrency: { currencyCode: string; estimatedValue: string; ordersShort: number; unpricedLines: number }[] };
   // Real Business Data Onboarding round, Phase 7 (Claims analytics):
   // confirmed loss from returned goods (lib/returns-credits/
   // lost-sale-analytics.ts, backed by Phase 6's ClaimReturnLostSale).
@@ -111,7 +113,8 @@ export type LostSalesBySourceReport = {
   // concrete signal (physical ReturnCondition, not a dispute amount). See
   // getReturnedGoodsLostSalesValue's own module comment and this file's
   // note string below.
-  sourceC: { label: string; description: string } & ReturnedGoodsLostSalesValue;
+  // M91: what came back at selling price is not a loss; what was thrown away is. Costs are not in this report: it is open to all staff.
+  sourceC: { label: string; description: string; thrownAway: Omit<WriteOffs, "value" | "notValuedLines"> } & ReturnedGoodsLostSalesValue;
   note: string;
 };
 
@@ -172,12 +175,15 @@ export async function getFinancialExposureReport(filters: ReportFilters): Promis
   const effectiveTo = filters.dateTo ?? dateTo;
   const range = dateRangeToTimestampFilter({ dateFrom: effectiveFrom, dateTo: effectiveTo });
 
-  const [claims, reconciliation, returnsAndCreditNotes, supplyShortage, returnedGoodsLoss] = await Promise.all([
+  const shortageIn = (currency: "USD" | "ZWG") => getShortageReport({ from: effectiveFrom, to: effectiveTo, currency, customerId: filters.customerId, productId: filters.productId, period: "month" });
+  const [claims, reconciliation, returnsAndCreditNotes, usdShortage, zwgShortage, returnedGoodsLoss, writeOffs] = await Promise.all([
     getInvoiceClaimsDashboard({ includeDemo: filters.includeDemo }),
     getInvoiceReconciliationReports({ includeDemo: filters.includeDemo }),
     getReturnsAndCreditNotesSummary(filters, range),
-    getSupplyShortageLostSalesValue({ includeDemo: filters.includeDemo }),
+    shortageIn("USD"),
+    shortageIn("ZWG"),
     getReturnedGoodsLostSalesValue({ includeDemo: filters.includeDemo }),
+    getWriteOffs({ includeDemo: filters.includeDemo }, false),
   ]);
 
   const lostSalesBySource: LostSalesBySourceReport = {
@@ -188,12 +194,15 @@ export async function getFinancialExposureReport(filters: ReportFilters): Promis
     },
     sourceB: {
       label: "Unfulfilled demand (insufficient supply at fulfilment)",
-      description: "Estimated supply lost sales = unavailable quantity x applicable selling price, per lost-sale record -- only computed where a real price was available (never invented).",
-      ...supplyShortage,
+      description: "Ordered but not supplied, at the order price, by order date in the dates of this report. Only orders already compared with their invoice.",
+      byCurrency: [{ currencyCode: "USD", totals: usdShortage.totals }, { currencyCode: "ZWG", totals: zwgShortage.totals }]
+        .filter((c) => c.totals.ordersShort > 0)
+        .map((c) => ({ currencyCode: c.currencyCode, estimatedValue: c.totals.lost.toFixed(2), ordersShort: c.totals.ordersShort, unpricedLines: c.totals.unpriced })),
     },
     sourceC: {
-      label: "Confirmed loss from returned goods",
-      description: "Goods rejected at delivery and returned to Willsgrove (Record Delivery): returned quantity x the order line's unit price. Legacy manual returns on claims that did not come from a delivery are added only where their units are not already counted from a delivery. A confirmed outcome, not a dispute estimate. Lines with no unit price are counted but never valued as zero.",
+      label: "Goods that came back",
+      description: "Goods rejected at delivery and brought back, at the selling price, all dates. Not a loss by itself: only what was thrown away is lost, at its purchase cost.",
+      thrownAway: { returnedLines: writeOffs.returnedLines, notRecordedLines: writeOffs.notRecordedLines, thrownAwayLines: writeOffs.thrownAwayLines },
       ...returnedGoodsLoss,
     },
     note:

@@ -21,12 +21,11 @@ import { RESPONSIBLE_FUNCTIONS, TIMEFRAME_BY_PRIORITY, FINDING_PRIORITIES } from
 
 const operational = (over: Partial<OperationalFacts> = {}): OperationalFacts => ({
   periodLabel: "2026-11-01 to 2026-11-24",
-  pickingAvailabilityRatePercent: 96,
-  pickingLineSampleSize: 120,
+  suppliedRatePercent: 96,
+  suppliedOrderSampleSize: 120,
   deliveryAcceptanceRatePercent: 99,
   deliveryLineSampleSize: 80,
   dispatchesOverdueToDepart: 0,
-  ordersAwaitingPicking: 0,
   failedOutbound: 0,
   ordersWithFailedOutbound: 0,
   deliveryExceptionsWithNoSuccessfulNotification: 0,
@@ -37,7 +36,7 @@ const ages = (over: Partial<OrderAgeFacts> = {}): OrderAgeFacts => ({ totalOrder
 
 describe("every finding carries the full decision shape", () => {
   it("has finding, evidence, impact, action, function, priority, timeframe, outcome, measurement and a link", () => {
-    const intel = buildOperationalSummaryIntelligence(operational({ pickingAvailabilityRatePercent: 70, dispatchesOverdueToDepart: 2, failedOutbound: 3 }));
+    const intel = buildOperationalSummaryIntelligence(operational({ suppliedRatePercent: 70, dispatchesOverdueToDepart: 2, failedOutbound: 3 }));
     expect(intel.findings.length).toBe(3);
     for (const f of intel.findings) {
       expect(f.finding.length).toBeGreaterThan(10);
@@ -55,7 +54,7 @@ describe("every finding carries the full decision shape", () => {
   });
 
   it("sorts critical before high before medium", () => {
-    const intel = buildOperationalSummaryIntelligence(operational({ pickingAvailabilityRatePercent: 60, dispatchesOverdueToDepart: 1, failedOutbound: 1 }));
+    const intel = buildOperationalSummaryIntelligence(operational({ suppliedRatePercent: 60, dispatchesOverdueToDepart: 1, failedOutbound: 1 }));
     const ranks = intel.findings.map((f) => FINDING_PRIORITIES.indexOf(f.priority));
     expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
     expect(intel.findings[0].priority).toBe("CRITICAL");
@@ -63,12 +62,12 @@ describe("every finding carries the full decision shape", () => {
 });
 
 describe("1. operational summary", () => {
-  it("flags low picking availability to Purchasing, critical below the critical line", () => {
-    const low = buildOperationalSummaryIntelligence(operational({ pickingAvailabilityRatePercent: 85 }));
-    expect(low.findings.map((f) => f.key)).toEqual(["picking-availability-low"]);
+  it("flags a low supplied share to Purchasing, critical below the critical line", () => {
+    const low = buildOperationalSummaryIntelligence(operational({ suppliedRatePercent: 85 }));
+    expect(low.findings.map((f) => f.key)).toEqual(["supplied-low"]);
     expect(low.findings[0].priority).toBe("HIGH");
     expect(low.findings[0].responsibleFunction).toBe("PURCHASING");
-    const critical = buildOperationalSummaryIntelligence(operational({ pickingAvailabilityRatePercent: T.pickingAvailabilityCriticalPercent - 1 }));
+    const critical = buildOperationalSummaryIntelligence(operational({ suppliedRatePercent: T.pickingAvailabilityCriticalPercent - 1 }));
     expect(critical.findings[0].priority).toBe("CRITICAL");
   });
 
@@ -79,9 +78,9 @@ describe("1. operational summary", () => {
   });
 
   it("says insufficient evidence, and gives no advice, when the sample is too small", () => {
-    const intel = buildOperationalSummaryIntelligence(operational({ pickingAvailabilityRatePercent: 40, pickingLineSampleSize: T.minSample - 1 }));
-    expect(intel.findings.find((f) => f.key === "picking-availability-low")).toBeUndefined();
-    expect(intel.insufficientEvidence.some((n) => n.startsWith("Picking availability"))).toBe(true);
+    const intel = buildOperationalSummaryIntelligence(operational({ suppliedRatePercent: 40, suppliedOrderSampleSize: T.minSample - 1 }));
+    expect(intel.findings.find((f) => f.key === "supplied-low")).toBeUndefined();
+    expect(intel.insufficientEvidence.some((n) => n.startsWith("Supplied"))).toBe(true);
     expect(intel.noActionIndicated).toBe(false);
   });
 
@@ -93,7 +92,7 @@ describe("1. operational summary", () => {
   });
 
   it("does not invent a rate when none exists", () => {
-    const intel = buildOperationalSummaryIntelligence(operational({ pickingAvailabilityRatePercent: null, pickingLineSampleSize: 0, deliveryAcceptanceRatePercent: null, deliveryLineSampleSize: 0 }));
+    const intel = buildOperationalSummaryIntelligence(operational({ suppliedRatePercent: null, suppliedOrderSampleSize: 0, deliveryAcceptanceRatePercent: null, deliveryLineSampleSize: 0 }));
     expect(intel.findings).toEqual([]);
     expect(intel.insufficientEvidence.length).toBe(2);
   });

@@ -1,4 +1,5 @@
 import "server-only";
+import { orderDayWhere } from "@/lib/metrics/order-day";
 import { inOrderUnits, orderUnitsPerInvoiced } from "@/lib/invoice-differences/order-units";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -38,12 +39,6 @@ export const MAX_VARIANCE_ROWS = 200;
 const norm = (s: string | null | undefined) => (s ?? "").trim().toUpperCase();
 const currencyOf = (c: string | null | undefined) => norm(c) || "NOT RECORDED";
 
-/** Harare (UTC+2, no daylight saving) day boundaries for timestamp columns. */
-export function harareRange(from: string, to: string): { gte: Date; lt: Date } {
-  const end = new Date(`${to}T00:00:00+02:00`);
-  end.setUTCDate(end.getUTCDate() + 1);
-  return { gte: new Date(`${from}T00:00:00+02:00`), lt: end };
-}
 const dateOnly = (s: string) => new Date(`${s}T00:00:00Z`);
 
 export type CurrencyRevenue = {
@@ -468,12 +463,11 @@ async function computeProfit(
 }
 
 async function loadLost(opts: ReportOptions, demo: { isDemo?: false }): Promise<InvoicedRevenueReport["lost"]> {
-  const range = harareRange(opts.from, opts.to);
   const [demands, reasons, differences] = await Promise.all([
     prisma.unfulfilledDemand.findMany({
       // M57: a shortfall recorded at the invoice comparison is counted below from its reason (LOST_AT_INVOICING),
       // never a second time here as a picking loss.
-      where: { createdAt: range, status: { not: "SUPERSEDED" }, source: "PICKING", ...demo },
+      where: { order: orderDayWhere(opts.from, opts.to), status: { not: "SUPERSEDED" }, source: "PICKING", ...demo },
       select: {
         status: true,
         orderLineId: true,
@@ -486,7 +480,7 @@ async function loadLost(opts: ReportOptions, demo: { isDemo?: false }): Promise<
       },
     }),
     prisma.orderLineInvoiceDifference.findMany({
-      where: { createdAt: range, order: demo.isDemo === false ? { isDemo: false } : {} },
+      where: { order: { ...demo, ...orderDayWhere(opts.from, opts.to) } },
       orderBy: { createdAt: "desc" },
       select: {
         orderLineId: true,

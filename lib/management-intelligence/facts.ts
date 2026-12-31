@@ -27,16 +27,15 @@ export function reasonFacts(reasons: ReasonBreakdown): ReasonFact[] {
   return reasons.rows.map((r) => ({ reasonCategory: r.reasonCategory, label: r.label, claimCount: r.claimCount, claimSharePercent: r.claimSharePercent, openClaimCount: r.openClaimCount }));
 }
 
-export function operationalFacts(data: { dateFrom: string; dateTo: string; fulfilment: FulfilmentIntelligenceReport; communications: CommunicationsMonitoringReport }): OperationalFacts {
+export function operationalFacts(data: { dateFrom: string; dateTo: string; fulfilment: FulfilmentIntelligenceReport; communications: CommunicationsMonitoringReport; supplied: { ratePercent: number | null; orders: number } }): OperationalFacts {
   const { fulfilment, communications } = data;
   return {
     periodLabel: `${data.dateFrom} to ${data.dateTo}`,
-    pickingAvailabilityRatePercent: fulfilment.rates.pickingAvailabilityRatePercent,
-    pickingLineSampleSize: fulfilment.rates.pickingLineSampleSize,
+    suppliedRatePercent: data.supplied.ratePercent,
+    suppliedOrderSampleSize: data.supplied.orders,
     deliveryAcceptanceRatePercent: fulfilment.rates.deliveryAcceptanceRatePercent,
     deliveryLineSampleSize: fulfilment.rates.deliveryLineSampleSize,
     dispatchesOverdueToDepart: fulfilment.dispatchDelivery.dispatchesOverdueToDepart,
-    ordersAwaitingPicking: fulfilment.orders.ordersAwaitingPicking,
     failedOutbound: communications.outbound.failed,
     ordersWithFailedOutbound: communications.exceptions.ordersWithFailedOutboundMessage,
     deliveryExceptionsWithNoSuccessfulNotification: communications.exceptions.deliveryExceptionsWithNoSuccessfulNotification,

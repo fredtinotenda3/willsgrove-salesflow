@@ -25,7 +25,7 @@ export function UnifiedLostSalesSummary({ unified, periodLabel }: { unified: Uni
       body: (
         <>
           <p className="text-lg font-bold"><Qty rows={unified.unfulfilled.quantityByUnit} /></p>
-          <p className="text-xs text-[#5E6B63]">{unified.unfulfilled.demandCount} demand record(s) · <Money rows={unified.unfulfilled.value} /> estimated (USD)</p>
+          <p className="text-xs text-[#5E6B63]">{unified.unfulfilled.demandCount} demand record(s) · <Money rows={unified.unfulfilled.value} /> estimated</p>
         </>
       ),
       note: unified.unfulfilled.demandsWithoutPrice > 0 ? `${unified.unfulfilled.demandsWithoutPrice} record(s) have no price and carry no value.` : undefined,
@@ -48,11 +48,11 @@ export function UnifiedLostSalesSummary({ unified, periodLabel }: { unified: Uni
     },
     {
       title: "4. Confirmed lost",
-      meaning: "Shortage confirmed lost, plus goods returned from delivery (and any legacy manual non-resalable returns). A rejected quantity that was not returned is not confirmed lost.",
+      meaning: "Shortage confirmed lost. Goods that came back are shown beside it at selling price; they are a loss only if thrown away.",
       body: (
         <>
           <p className="text-xs"><span className="font-semibold">Shortage:</span> <Qty rows={unified.confirmedLost.shortage.quantityByUnit} /> · <Money rows={unified.confirmedLost.shortage.value} /></p>
-          <p className="text-xs"><span className="font-semibold">Returned goods:</span> <Qty rows={unified.confirmedLost.nonResalableReturns.quantityByUnit} /> · <Money rows={unified.confirmedLost.nonResalableReturns.valueByCurrency} /></p>
+          <p className="text-xs"><span className="font-semibold">Came back (not a loss by itself):</span> <Qty rows={unified.confirmedLost.nonResalableReturns.quantityByUnit} /> · <Money rows={unified.confirmedLost.nonResalableReturns.valueByCurrency} /></p>
         </>
       ),
     },

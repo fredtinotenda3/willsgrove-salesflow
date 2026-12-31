@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveClaimHeaderCategory, isPositiveQuantity, mapRejectionReasonToCategory, selectRejectedLines } from "@/lib/invoice-claims/delivery-claim-core";
 import { returnedLineValue } from "@/lib/lost-sales/delivery-returns";
-import { combineLostSales } from "@/lib/lost-sales/overall";
 import { chooseApplicablePrice, normalizePrice, parseCustomerPriceCsv, pricesEqual, validateUnitPrice } from "@/lib/pricing/price-core";
 import { pricingFromLines, summariseOrderTotal } from "@/lib/order-totals";
 import { CLAIM_LINE_REASON_CATEGORY_LABELS } from "@/lib/invoice-claims/validation";
@@ -41,21 +40,6 @@ describe("returned goods value", () => {
     expect(returnedLineValue("0.3333", "1.0001")).toBe("0.3333"); // 0.33333333 -> half-up at 4dp
     expect(returnedLineValue("0.0005", "1.0000")).toBe("0.0005");
     expect(returnedLineValue("1.0000", null)).toBeNull();
-  });
-});
-
-describe("overall lost sales: categories add per currency without mixing", () => {
-  it("keeps USD and ZWG separate and adds unfulfilled demand to USD only", () => {
-    const rows = combineLostSales([{ currencyCode: "USD", value: "10.0000" }, { currencyCode: "ZWG", value: "300.0000" }, { currencyCode: "USD", value: "5.5000" }], "20.0000");
-    expect(rows).toEqual([
-      { currencyCode: "USD", returnedGoods: "15.5", unfulfilledDemand: "20", total: "35.5" },
-      { currencyCode: "ZWG", returnedGoods: "300", unfulfilledDemand: "0", total: "300" },
-    ].map((r) => expect.objectContaining(r)));
-  });
-
-  it("unfulfilled demand alone yields a USD row; nothing yields no rows", () => {
-    expect(combineLostSales([], "7.0000")).toHaveLength(1);
-    expect(combineLostSales([], null)).toEqual([]);
   });
 });
 

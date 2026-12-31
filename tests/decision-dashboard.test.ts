@@ -65,9 +65,9 @@ describe("deltaPercent", () => {
 });
 
 describe("resolveComparisonRanges", () => {
-  it("defaults to the trailing 7 UTC calendar days ending today when no dateFrom/dateTo is given", () => {
+  it("defaults to the last 7 Harare days ending today when no dateFrom/dateTo is given", () => {
     const { current, prior } = resolveComparisonRanges(emptyFilters());
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date(Date.now() + 2 * 3_600_000).toISOString().slice(0, 10);
     expect(current.dateTo).toBe(today);
 
     const from = new Date(`${current.dateFrom}T00:00:00.000Z`);

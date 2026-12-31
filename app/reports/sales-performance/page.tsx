@@ -231,7 +231,7 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
                         <th className="py-2 pr-4">Salesperson</th>
                         <th className="py-2 pr-4">Quotations</th>
                         <th className="py-2 pr-4">Accept. rate</th>
-                        <th className="py-2">Order approval rate</th>
+                        <th className="py-2">Orders compared</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#EEF1ED]">
@@ -240,7 +240,7 @@ export default async function SalesPerformanceReportPage({ searchParams }: Route
                           <td className="py-2 pr-4">{row.salespersonName}</td>
                           <td className="py-2 pr-4 tabular-nums">{row.quotationsIssued}</td>
                           <td className="py-2 pr-4 tabular-nums">{row.quotationAcceptanceRatePercent === null ? "—" : `${row.quotationAcceptanceRatePercent}%`}</td>
-                          <td className="py-2 tabular-nums">{row.orderApprovalRatePercent === null ? "—" : `${row.orderApprovalRatePercent}%`}</td>
+                          <td className="py-2 tabular-nums">{row.ordersComparedRatePercent === null ? "—" : `${row.ordersComparedRatePercent}%`}</td>
                         </tr>
                       ))}
                     </tbody>

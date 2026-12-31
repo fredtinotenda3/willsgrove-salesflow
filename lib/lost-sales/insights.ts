@@ -119,7 +119,7 @@ export function lossReasonInsight(rows: LostSalesAnalyticsResult["lossReasonBrea
 // Earned vs lost (dashboard + analytics)
 // ---------------------------------------------------------------------------
 
-export type EarnedVsLostTotals = { currency: string; invoiced: number; estimatedLost: number; confirmedLost: number };
+export type EarnedVsLostTotals = { currency: string; invoiced: number; estimatedLost: number };
 
 export function earnedVsLostInsight(totals: EarnedVsLostTotals[]): Insight {
   const withActivity = totals.filter((t) => t.invoiced > 0 || t.estimatedLost > 0);
@@ -127,12 +127,11 @@ export function earnedVsLostInsight(totals: EarnedVsLostTotals[]): Insight {
   const main = [...withActivity].sort((a, b) => b.invoiced + b.estimatedLost - (a.invoiced + a.estimatedLost))[0]!;
   const potential = main.invoiced + main.estimatedLost;
   const lossShare = pct(main.estimatedLost, potential);
-  const open = Math.max(0, main.estimatedLost - main.confirmedLost);
   if (main.estimatedLost === 0) return { tone: "ok", text: `${main.currency} ${money(main.invoiced)} invoiced with no recorded shortages.` };
-  const text = `${main.currency}: ${money(main.invoiced)} invoiced vs ${money(main.estimatedLost)} lost to shortages (${lossShare}% of potential sales); ${money(main.confirmedLost)} confirmed lost.`;
+  const text = `${main.currency}: ${money(main.invoiced)} invoiced vs ${money(main.estimatedLost)} lost to shortages (${lossShare}% of potential sales).`;
   if (lossShare >= 10)
-    return { tone: "action", text: `${text} Shortages are a material revenue leak -- open Lost Sales analytics and fix the top shortage products.${open > 0 ? ` ${money(open)} is still recoverable.` : ""}` };
-  return { tone: open > 0 ? "watch" : "ok", text: `${text}${open > 0 ? ` Follow up the ${money(open)} not yet resolved.` : ""}` };
+    return { tone: "action", text: `${text} Shortages are a material revenue leak -- open Lost Sales analytics and fix the top shortage products.` };
+  return { tone: "watch", text };
 }
 
 /** Dashboard variant of trendInsight: works from the trend points alone. */

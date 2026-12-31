@@ -3,13 +3,13 @@ import type { Prisma } from "@prisma/client";
 import { isValidDateOnlyString } from "@/lib/dates";
 import { isValidId } from "@/lib/http";
 import type { LostSalesAnalyticsPeriod } from "@/lib/lost-sales/analytics-validation";
-import { REAL_DEMAND } from "@/lib/order-demand";
+import { ACCEPTED_ORDER, orderDay, orderDayWhere } from "@/lib/metrics/order-day";
 import { prisma } from "@/lib/prisma";
 import { buildShortageReport, type ShortageLine, type ShortageReport } from "./shortage-report";
 
 /**
  * Milestone 90 -- the lines behind the lost sales page. Same orders as the supply shortfall report (M58): real, accepted
- * orders by the day they were taken, copies made from invoices left out. Only compared orders are counted, because
+ * orders by order date (M91), copies made from invoices left out. Only compared orders are counted, because
  * before that nobody knows what was short; the others are reported as waiting.
  */
 export type ShortageFilters = { from: string; to: string; currency: "USD" | "ZWG"; customerId: string | null; productId: string | null; period: LostSalesAnalyticsPeriod };
@@ -33,30 +33,28 @@ export function parseShortageFilters(get: (key: string) => string | null | undef
 }
 
 export async function getShortageReport(f: ShortageFilters): Promise<ShortageData> {
-  const start = new Date(`${f.from}T00:00:00+02:00`);
-  const end = new Date(new Date(`${f.to}T00:00:00+02:00`).getTime() + DAY_MS);
+  const days = (Date.parse(f.to) - Date.parse(f.from)) / DAY_MS + 1;
   // The same number of days just before, to compare with.
-  const before = new Date(start.getTime() - (end.getTime() - start.getTime()));
+  const before = new Date(Date.parse(`${f.from}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
   const where = {
     isDemo: false,
-    ...REAL_DEMAND,
+    ...ACCEPTED_ORDER,
     currency: f.currency,
-    status: { notIn: ["DRAFT", "AWAITING_ACCEPTANCE", "CANCELLED", "REJECTED"] },
     ...(f.customerId ? { customerId: f.customerId } : {}),
   } satisfies Prisma.CustomerOrderWhereInput;
   const [rows, waiting] = await Promise.all([
     prisma.orderLine.findMany({
-      where: { ...(f.productId ? { productId: f.productId } : {}), order: { ...where, comparedAt: { not: null }, createdAt: { gte: before, lt: end } } },
+      where: { ...(f.productId ? { productId: f.productId } : {}), order: { ...where, comparedAt: { not: null }, ...orderDayWhere(before, f.to) } },
       orderBy: { createdAt: "desc" },
       take: LINE_LIMIT + 1,
       select: {
         productId: true, sapItemCodeSnapshot: true, originalProductDescription: true, requestedQuantity: true, requestedUnitCode: true, approvedUnitPrice: true, customerUnitPrice: true,
         product: { select: { itemName: true } },
-        order: { select: { id: true, reference: true, createdAt: true, customerId: true, customer: { select: { name: true } } } },
+        order: { select: { id: true, reference: true, orderDate: true, createdAt: true, customerId: true, customer: { select: { name: true } } } },
         unfulfilledDemands: { where: { isDemo: false, status: { not: "SUPERSEDED" } }, select: { confirmedLostQuantity: true, estimatedUnitPrice: true } },
       },
     }),
-    prisma.customerOrder.count({ where: { ...where, comparedAt: null, createdAt: { gte: start, lt: end }, ...(f.productId ? { lines: { some: { productId: f.productId } } } : {}) } }),
+    prisma.customerOrder.count({ where: { ...where, comparedAt: null, ...orderDayWhere(f.from, f.to), ...(f.productId ? { lines: { some: { productId: f.productId } } } : {}) } }),
   ]);
   const lines: ShortageLine[] = rows.slice(0, LINE_LIMIT).map((l) => {
     const price = l.approvedUnitPrice ?? l.customerUnitPrice;
@@ -65,7 +63,7 @@ export async function getShortageReport(f: ShortageFilters): Promise<ShortageDat
     // One line can hold more than one shortage; each keeps the price it was recorded at.
     const value = short.reduce<number | null>((s, d) => { const p = d.estimatedUnitPrice ?? price; return s === null || p === null ? null : s + Number(d.confirmedLostQuantity) * Number(p); }, 0);
     return {
-      orderId: l.order.id, reference: l.order.reference, day: harareDay(l.order.createdAt),
+      orderId: l.order.id, reference: l.order.reference, day: orderDay(l.order),
       customerId: l.order.customerId, customer: l.order.customer.name,
       productId: l.productId, sapItemCode: l.sapItemCodeSnapshot, product: l.product?.itemName ?? l.originalProductDescription, unit: (l.requestedUnitCode ?? "").trim().toUpperCase(),
       ordered: Number(l.requestedQuantity), price: price === null ? null : Number(price),

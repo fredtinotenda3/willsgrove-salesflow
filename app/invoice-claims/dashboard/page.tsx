@@ -8,6 +8,7 @@ import { CLAIM_STATUS_LABELS, CLAIM_CATEGORY_LABELS } from "@/lib/invoice-claims
 import { CLAIM_LINE_REASON_CATEGORY_LABELS } from "@/lib/invoice-claims/validation";
 import { formatCount, formatMoney } from "@/lib/format/analytics";
 import { KpiCard } from "@/components/kpi/kpi-card";
+import { OPEN_CLAIMS_HREF } from "@/lib/metrics/definitions";
 import Sidebar from "../../components/sidebar";
 import { SectionCard } from "../../reports/_components/ui";
 import { ClaimCompositionChart, ClaimExposureChart } from "./_components/claims-charts";
@@ -102,7 +103,7 @@ export default async function InvoiceClaimsDashboardPage({ searchParams }: { sea
               title="Unresolved claims"
               value={formatCount(unresolvedCount)}
               description="Not yet resolved, rejected or closed."
-              href="/invoice-claims?status=OPEN"
+              href={OPEN_CLAIMS_HREF}
               hrefLabel="View open claims"
               polarity="down-good"
             />

@@ -121,7 +121,9 @@ describe("wording and safety guards", () => {
     const lib = readFileSync("lib/trips/plan.ts", "utf8");
     expect(lib).toMatch(/!withCosts \? \[\]/);
   });
-  it("the old profitability report says it is not the Contribution figure", () => {
-    expect(readFileSync("app/reports/profitability/page.tsx", "utf8")).toMatch(/not the Contribution figure/);
+  it("the profitability report shows the one contribution and no second profit figure (M91)", () => {
+    const page = readFileSync("app/reports/profitability/page.tsx", "utf8");
+    expect(page).toMatch(/r\.contribution\b/);
+    expect(page).not.toMatch(/true margin/i);
   });
 });

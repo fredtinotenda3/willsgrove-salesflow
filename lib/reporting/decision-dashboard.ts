@@ -1,11 +1,15 @@
 import "server-only";
 import { getSalesPipelineReport } from "@/lib/reporting/sales-pipeline";
 import { getFulfilmentIntelligenceReport } from "@/lib/reporting/fulfilment-intelligence";
-import { getFinancialExposureReport } from "@/lib/reporting/financial-exposure";
-import { getLostSalesAnalytics } from "@/lib/lost-sales/analytics-queries";
+import { getInvoiceClaimsDashboard } from "@/lib/invoice-claims/dashboard";
+import { getClaimComposition } from "@/lib/invoice-claims/composition-queries";
+import { suppliedPercent } from "@/lib/lost-sales/shortage-report";
+import { getShortageReport, parseShortageFilters } from "@/lib/lost-sales/shortage-report-queries";
+import { getWriteOffs } from "@/lib/lost-sales/write-offs";
+import { DEFINITIONS, OPEN_CLAIMS_HREF, openClaimCount } from "@/lib/metrics/definitions";
+import { dateRangeToTimestampFilter } from "@/lib/reporting/filters";
 import { getOperationalDashboard, type OperationalDashboard } from "@/lib/reporting/operational-dashboard";
 import { formatOrderAmount } from "@/lib/order-display";
-import { formatMoney } from "@/lib/format/analytics";
 import type { ReportFilters, DrillDownLink } from "@/lib/reporting/types";
 import { deltaPercent, resolveComparisonRanges } from "@/lib/reporting/decision-dashboard-period";
 
@@ -22,26 +26,9 @@ import { deltaPercent, resolveComparisonRanges } from "@/lib/reporting/decision-
  * immediately preceding period of equal length), which no existing
  * report computes.
  *
- * Why these 8 KPIs and no others (spec: "do not display every metric
- * merely because it is available; ~5-9 meaningful KPIs"): one metric per
- * named business area (sales/orders x2, picking/fulfilment+availability
- * x2, dispatch/delivery x1, financial exposure x1, claims x1, lost sales
- * x1). "Availability" is not a 9th metric with its own KPI card --
- * lib/reporting/fulfilment-intelligence.ts's own module comment already
- * documents why this schema's "available" and "picked" are the same
- * number (foundQuantity); pickingAvailabilityRate IS the availability
- * metric, not a separate one.
- *
- * Why only 4 of the 8 carry a period-over-period comparison: the other
- * 4 (orders awaiting fulfilment, open invoice claims, claims financial
- * exposure, estimated supply-shortage lost sales) are, by this
- * codebase's own established design (see financial-exposure.ts's and
- * operational-dashboard.ts's own module comments), whole-business
- * "right now" snapshots rather than period-bounded flows -- computing a
- * fake prior-period delta for a running total would misrepresent it, not
- * inform anyone, which is exactly what "no fabricated targets" rules
- * out. Each such KPI is labeled "current position" rather than given an
- * invented trend.
+ * M91: each card says exactly what the page behind it says. "Supplied" and "Lost Sales" are the lost sales page's own
+ * report; open claims and their value count the same claims; goods thrown away are valued at purchase cost. The order
+ * approval and picking cards are gone: neither is a step any more, so both measured nothing.
  *
  * Role-based access (spec: "role-appropriate content using the existing
  * permission system"): follows this codebase's own pre-existing,
@@ -90,33 +77,15 @@ export type DecisionDashboard = {
   dateFrom: string;
   dateTo: string;
   kpis: DashboardKpi[];
-  /** Same shape consumed by both components/charts/lost-sales-trend.tsx charts -- each reads only the fields it needs from the same points, same as app/lost-sales/analytics/page.tsx's own usage. */
-  trend: Awaited<ReturnType<typeof getLostSalesAnalytics>>["trend"];
   exceptions: OperationalDashboard["actionQueues"];
   /**
    * Products that have run short on at least REPEAT_SHORTAGE_MIN_DEMANDS
-   * separate demand records in the dashboard's trend window -- a repeated
-   * shortage, as opposed to a one-off. Derived from the lost-sales
-   * analytics this function already fetches (no extra query).
+   * orders in the lost sales window: a repeated shortage, not a one-off.
    */
   repeatedProductShortages: { productId: string | null; sapItemCode: string | null; name: string; demandCount: number; unavailableQuantity: string; unitOfMeasure: string | null; href: string }[];
   /** Exposed so the page's own pipeline-stage visualization can reuse the exact same already-fetched snapshot rather than this module's caller re-fetching getOperationalDashboard a second time. */
   snapshot: OperationalDashboard["snapshot"];
 };
-
-/**
- * Source B (supply-shortage lost sales) never records a currency (see
- * lib/reporting/financial-exposure.ts's own module comment), so
- * formatOrderAmount's "CODE amount" shape doesn't apply here --
- * formatted as a plain decimal amount instead, with no invented
- * currency prefix.
- */
-function formatPlainAmount(decimalString: string): string {
-  // Source B stores no currency code (see above); it is priced from the
-  // business's USD price lists, so it renders with a "$" (shared formatter,
-  // same as every chart/tooltip) instead of a bare number.
-  return formatMoney(decimalString, "USD");
-}
 
 // deltaPercent / resolveComparisonRanges now live in
 // lib/reporting/decision-dashboard-period.ts (pure, DB-free, imported
@@ -128,41 +97,38 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
   const currentFilters: ReportFilters = { ...filters, dateFrom: current.dateFrom, dateTo: current.dateTo };
   const priorFilters: ReportFilters = { ...filters, dateFrom: prior.dateFrom, dateTo: prior.dateTo };
 
-  const [currentPipeline, priorPipeline, currentFulfilment, priorFulfilment, financialExposure, lostSalesAnalytics, operational] = await Promise.all([
+  // The lost sales page's own dates (30 days unless chosen), so the card and the page it opens show the same total.
+  const lostFilters = parseShortageFilters((key) => (key === "dateFrom" ? filters.dateFrom : key === "dateTo" ? filters.dateTo : key === "customerId" ? filters.customerId : key === "productId" ? filters.productId : null));
+  const lostRange = { from: lostFilters.from, to: lostFilters.to };
+  const mayRead = viewerRole === "SALES_MANAGER" || viewerRole === "ADMINISTRATOR";
+  const [currentPipeline, priorPipeline, currentFulfilment, priorFulfilment, claims, unresolvedClaims, shortage, zwgShortage, writeOffs, operational] = await Promise.all([
     getSalesPipelineReport(currentFilters),
     getSalesPipelineReport(priorFilters),
     getFulfilmentIntelligenceReport(currentFilters),
     getFulfilmentIntelligenceReport(priorFilters),
-    getFinancialExposureReport(filters),
-    // Trend chart: the same whole-dashboard filters, deliberately NOT
-    // narrowed to the KPI comparison window above -- a 7-day trend line
-    // has too few points to read as a trend; "day" buckets over
-    // lib/reporting/filters.ts's own 30-day default (resolveEffectiveDateRange,
-    // used automatically when filters.dateFrom/dateTo are null) matches
-    // every other trend view in this codebase. pageSize: 1 because this
-    // call site only needs `.trend` -- the drilldown rows it also computes
-    // are irrelevant here and would be wasted query cost.
-    getLostSalesAnalytics(filters, "day", { page: 1, pageSize: 1 }),
+    getInvoiceClaimsDashboard({ includeDemo: filters.includeDemo }),
+    getClaimComposition({ includeDemo: filters.includeDemo, unresolvedOnly: true, topProducts: 1 }),
+    getShortageReport(lostFilters),
+    getShortageReport({ ...lostFilters, currency: "ZWG" }),
+    // Purchase costs are read for managers only, not just hidden from the others.
+    getWriteOffs({ includeDemo: filters.includeDemo, customerId: filters.customerId, dateRange: dateRangeToTimestampFilter({ dateFrom: lostRange.from, dateTo: lostRange.to }) }, mayRead),
     getOperationalDashboard(viewerId, viewerRole, filters),
   ]);
 
-  const claimsExposureBreakdown = financialExposure.claims.exposureByCurrency
-    .filter((bucket) => Number(bucket.potentialCreditExposure) > 0)
-    .map((bucket) => ({ currencyCode: bucket.currencyCode, amount: formatOrderAmount(bucket.potentialCreditExposure, bucket.currencyCode) }));
-
-  // Real Business Data Onboarding round, Phase 7 (Claims analytics):
-  // Source C's own per-currency breakdown, same shape as Source A's
-  // above (both are per-currency; Source B has none, hence
-  // formatPlainAmount for that tile instead).
-  const returnedGoodsLossBreakdown = financialExposure.lostSalesBySource.sourceC.byCurrency
-    .filter((bucket) => Number(bucket.estimatedValue) > 0)
-    .map((bucket) => ({ currencyCode: bucket.currencyCode, amount: formatOrderAmount(bucket.estimatedValue, bucket.currencyCode) }));
-
-  const openClaimsCount =
-    (financialExposure.claims.statusCounts.OPEN ?? 0) +
-    (financialExposure.claims.statusCounts.UNDER_INVESTIGATION ?? 0) +
-    (financialExposure.claims.statusCounts.AWAITING_CUSTOMER ?? 0) +
-    (financialExposure.claims.statusCounts.AWAITING_INTERNAL_ACTION ?? 0);
+  // Open claims only (M91). Every claim ever raised was added here, the closed ones too.
+  const claimsExposureBreakdown = unresolvedClaims.summary.valueByCurrency
+    .filter((bucket) => Number(bucket.value) > 0)
+    .map((bucket) => ({ currencyCode: bucket.currency, amount: formatOrderAmount(bucket.value, bucket.currency) }));
+  const lostBreakdown = [
+    { currencyCode: "USD", amount: shortage.totals.lost },
+    { currencyCode: "ZWG", amount: zwgShortage.totals.lost },
+  ].filter((b) => b.amount > 0).map((b) => ({ currencyCode: b.currencyCode, amount: formatOrderAmount(b.amount.toFixed(2), b.currencyCode) }));
+  const openClaimsCount = openClaimCount(claims.statusCounts);
+  const lostDays = Math.round((Date.parse(lostRange.to) - Date.parse(lostRange.from)) / 86_400_000) + 1;
+  const lostHref = `/lost-sales/analytics?${new URLSearchParams({ dateFrom: lostRange.from, dateTo: lostRange.to })}`;
+  const share = (v: number | null) => (v === null ? "—" : `${v}%`);
+  const suppliedNow = suppliedPercent(shortage.totals.lostPercent);
+  const suppliedBefore = suppliedPercent(shortage.before.lostPercent);
 
   const kpis: DashboardKpi[] = [
     {
@@ -179,47 +145,24 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
       },
       visibility: "all",
       drillDown: { label: "View orders", href: "/orders" },
-      definition: "Customer orders received (receivedAt) in the selected period.",
+      definition: DEFINITIONS.ordersReceived,
     },
     {
-      id: "orderApprovalRate",
-      area: "sales_orders",
-      label: "Order Approval Rate",
-      value: currentPipeline.funnel.orderApprovalRatePercent === null ? "—" : `${currentPipeline.funnel.orderApprovalRatePercent}%`,
-      unit: "percent",
-      comparison: {
-        kind: "period",
-        priorValue: priorPipeline.funnel.orderApprovalRatePercent === null ? "—" : `${priorPipeline.funnel.orderApprovalRatePercent}%`,
-        deltaPercent:
-          currentPipeline.funnel.orderApprovalRatePercent !== null && priorPipeline.funnel.orderApprovalRatePercent !== null
-            ? deltaPercent(currentPipeline.funnel.orderApprovalRatePercent, priorPipeline.funnel.orderApprovalRatePercent)
-            : null,
-        periodLabel,
-        sampleSize: currentPipeline.funnel.ordersReceived,
-      },
-      visibility: "all",
-      drillDown: { label: "View orders awaiting approval", href: "/orders?status=READY_FOR_APPROVAL" },
-      definition: "Of orders received in the period, the fraction now APPROVED or further along (never ratioed against a different period's cohort).",
-    },
-    {
-      id: "pickingAvailabilityRate",
+      id: "suppliedRate",
       area: "picking_fulfilment",
-      label: "Picking Availability Rate",
-      value: currentFulfilment.rates.pickingAvailabilityRatePercent === null ? "—" : `${currentFulfilment.rates.pickingAvailabilityRatePercent}%`,
+      label: `Supplied, ${lostDays} days`,
+      value: share(suppliedNow),
       unit: "percent",
       comparison: {
         kind: "period",
-        priorValue: priorFulfilment.rates.pickingAvailabilityRatePercent === null ? "—" : `${priorFulfilment.rates.pickingAvailabilityRatePercent}%`,
-        deltaPercent:
-          currentFulfilment.rates.pickingAvailabilityRatePercent !== null && priorFulfilment.rates.pickingAvailabilityRatePercent !== null
-            ? deltaPercent(currentFulfilment.rates.pickingAvailabilityRatePercent, priorFulfilment.rates.pickingAvailabilityRatePercent)
-            : null,
-        periodLabel,
-        sampleSize: currentFulfilment.rates.pickingLineSampleSize,
+        priorValue: share(suppliedBefore),
+        deltaPercent: suppliedNow !== null && suppliedBefore !== null ? deltaPercent(suppliedNow, suppliedBefore) : null,
+        periodLabel: `vs. previous ${lostDays} days`,
+        sampleSize: shortage.totals.orders,
       },
       visibility: "all",
-      drillDown: { label: "View fulfilment report", href: "/reports/fulfilment" },
-      definition: "sum(found quantity) / sum(requested quantity) across picking lines in the period -- of what was ordered, how much was actually available to pick.",
+      drillDown: { label: "View lost sales", href: lostHref },
+      definition: DEFINITIONS.supplied,
     },
     {
       id: "ordersAwaitingComparison",
@@ -260,13 +203,13 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
       unit: "count",
       comparison: { kind: "pointInTime", asOfLabel: "current position" },
       visibility: "all",
-      drillDown: { label: "View open claims", href: "/invoice-claims?status=OPEN" },
-      definition: "Claims currently OPEN, UNDER_INVESTIGATION, AWAITING_CUSTOMER, or AWAITING_INTERNAL_ACTION -- a current position, not a period count.",
+      drillDown: { label: "View open claims", href: OPEN_CLAIMS_HREF },
+      definition: DEFINITIONS.openClaims,
     },
     {
       id: "claimsFinancialExposure",
       area: "financial_exposure",
-      label: "Claims Financial Exposure",
+      label: "Value of Open Claims",
       value: claimsExposureBreakdown[0]
         ? claimsExposureBreakdown.length > 1
           ? `${claimsExposureBreakdown[0].amount} +${claimsExposureBreakdown.length - 1} more`
@@ -276,35 +219,35 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
       unit: "currency",
       comparison: { kind: "pointInTime", asOfLabel: "current position" },
       visibility: "management",
-      drillDown: { label: "View financial exposure", href: "/reports/financial-exposure" },
-      definition: "Rejected-after-delivery exposure: sum of potential credit exposure across open/unresolved invoice claims, by currency (never summed across currencies).",
+      drillDown: { label: "View open claims", href: OPEN_CLAIMS_HREF },
+      definition: "What customers dispute on open claims, at invoice prices, by currency. Not a credit note.",
     },
     {
       id: "estimatedLostSalesValue",
       area: "lost_sales",
-      label: "Estimated Lost Sales (Supply Shortage)",
-      value: formatPlainAmount(financialExposure.lostSalesBySource.sourceB.estimatedValue),
+      label: `Lost Sales, ${lostDays} days`,
+      value: lostBreakdown[0] ? (lostBreakdown.length > 1 ? `${lostBreakdown[0].amount} +1 more` : lostBreakdown[0].amount) : "$0.00",
+      currencyBreakdown: lostBreakdown,
       unit: "currency",
-      comparison: { kind: "pointInTime", asOfLabel: "current position" },
+      // Dollars against dollars; with another currency in the figure there is no single change to show.
+      comparison:
+        zwgShortage.totals.lost > 0
+          ? { kind: "pointInTime", asOfLabel: `last ${lostDays} days` }
+          : { kind: "period", priorValue: formatOrderAmount(shortage.before.lost.toFixed(2), "USD"), deltaPercent: deltaPercent(shortage.totals.lost, shortage.before.lost), periodLabel: `vs. previous ${lostDays} days`, sampleSize: shortage.totals.orders },
       visibility: "management",
-      drillDown: { label: "View lost-sales analytics", href: "/lost-sales/analytics" },
-      definition: "Unfulfilled demand: sum of estimated value (unavailable quantity x applicable selling price) across lost-sale records with a resolvable price.",
+      drillDown: { label: "View lost sales", href: lostHref },
+      definition: DEFINITIONS.lostSales,
     },
     {
       id: "returnedGoodsLostSalesValue",
       area: "lost_sales",
-      label: "Confirmed Loss (Returned Goods)",
-      value: returnedGoodsLossBreakdown[0]
-        ? returnedGoodsLossBreakdown.length > 1
-          ? `${returnedGoodsLossBreakdown[0].amount} +${returnedGoodsLossBreakdown.length - 1} more`
-          : returnedGoodsLossBreakdown[0].amount
-        : "$0.00",
-      currencyBreakdown: returnedGoodsLossBreakdown,
+      label: `Goods Thrown Away, ${lostDays} days`,
+      value: writeOffs.value !== null ? formatOrderAmount(writeOffs.value, "USD") : writeOffs.thrownAwayLines > 0 ? "Cost missing" : "$0.00",
       unit: "currency",
-      comparison: { kind: "pointInTime", asOfLabel: "current position" },
+      comparison: { kind: "pointInTime", asOfLabel: writeOffs.notRecordedLines > 0 ? `${writeOffs.notRecordedLines} returned, not recorded` : `last ${lostDays} days` },
       visibility: "management",
-      drillDown: { label: "View returned goods", href: "/lost-sales/returned-goods" },
-      definition: "Confirmed loss from returned goods: the value of products rejected at delivery and returned to Willsgrove (returned quantity x the order line's unit price), taken straight from Record Delivery. Delivered quantities are never counted. Separate from Unfulfilled Demand (never supplied). Never summed with Claims Financial Exposure for the same claim.",
+      drillDown: { label: "View returned goods", href: `/lost-sales/returned-goods?from=${lostRange.from}&to=${lostRange.to}` },
+      definition: `${DEFINITIONS.thrownAway}${writeOffs.notValuedLines > 0 ? ` ${writeOffs.notValuedLines} line(s) have no cost and are not in the figure.` : ""}`,
     },
   ];
 
@@ -326,17 +269,18 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
     },
   ];
 
-  const repeatedProductShortages = lostSalesAnalytics.topUnavailableProducts
-    .filter((product) => product.demandCount >= REPEAT_SHORTAGE_MIN_DEMANDS)
+  const repeatedProductShortages = [...shortage.products]
+    .filter((product) => product.ordersShort >= REPEAT_SHORTAGE_MIN_DEMANDS)
+    .sort((a, b) => b.ordersShort - a.ordersShort || b.lost - a.lost)
     .slice(0, 5)
     .map((product) => ({
       productId: product.productId,
-      sapItemCode: product.sapItemCodeSnapshot,
-      name: product.productDescriptionSnapshot,
-      demandCount: product.demandCount,
-      unavailableQuantity: product.unavailableQuantity,
-      unitOfMeasure: product.unitOfMeasure,
-      href: `/lost-sales/analytics?${new URLSearchParams({ ...(product.productId ? { productId: product.productId } : {}), ...(product.sapItemCodeSnapshot ? { sapItemCode: product.sapItemCodeSnapshot } : {}) }).toString()}`,
+      sapItemCode: product.sapItemCode,
+      name: product.product,
+      demandCount: product.ordersShort,
+      unavailableQuantity: String(product.short),
+      unitOfMeasure: product.unit || null,
+      href: product.productId ? `${lostHref}&productId=${product.productId}` : lostHref,
     }));
 
   return {
@@ -345,7 +289,6 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
     dateFrom: current.dateFrom,
     dateTo: current.dateTo,
     kpis,
-    trend: lostSalesAnalytics.trend,
     repeatedProductShortages,
     exceptions,
     snapshot: operational.snapshot,

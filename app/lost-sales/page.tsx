@@ -67,7 +67,7 @@ export default async function LostSalesPage({ searchParams }: RouteParams) {
               className="flex items-center gap-2 rounded-xl border border-[#D7E0D5] px-4 py-2 text-xs font-semibold text-[#17251E] transition hover:bg-gray-50"
             >
               <Ban size={14} />
-              Confirmed Loss (Returned Goods)
+              Returned goods
             </Link>
             <Link
               href="/lost-sales/analytics"

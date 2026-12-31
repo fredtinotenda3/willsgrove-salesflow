@@ -28,12 +28,12 @@ const ev = (label: string, value: string): EvidenceItem => ({ label, value });
 // ---------------------------------------------------------------------------
 export type OperationalFacts = {
   periodLabel: string;
-  pickingAvailabilityRatePercent: number | null;
-  pickingLineSampleSize: number;
+  /** M91: share by value of what was asked for and supplied, on compared orders. Picking is no longer recorded. */
+  suppliedRatePercent: number | null;
+  suppliedOrderSampleSize: number;
   deliveryAcceptanceRatePercent: number | null;
   deliveryLineSampleSize: number;
   dispatchesOverdueToDepart: number;
-  ordersAwaitingPicking: number;
   failedOutbound: number;
   ordersWithFailedOutbound: number;
   deliveryExceptionsWithNoSuccessfulNotification: number;
@@ -45,27 +45,27 @@ export function buildOperationalSummaryIntelligence(f: OperationalFacts, T: Inte
   const gaps: string[] = [];
   let checked = false;
 
-  if (f.pickingAvailabilityRatePercent === null || f.pickingLineSampleSize < T.minSample) {
-    gaps.push(`Picking availability: only ${plural(f.pickingLineSampleSize, "picked line")} in ${f.periodLabel}; at least ${T.minSample} are needed before a rate is acted on.`);
+  if (f.suppliedRatePercent === null || f.suppliedOrderSampleSize < T.minSample) {
+    gaps.push(`Supplied: only ${plural(f.suppliedOrderSampleSize, "compared order")} in ${f.periodLabel}; at least ${T.minSample} are needed before a rate is acted on.`);
   } else {
     checked = true;
-    if (f.pickingAvailabilityRatePercent < T.pickingAvailabilityLowPercent) {
-      const critical = f.pickingAvailabilityRatePercent < T.pickingAvailabilityCriticalPercent;
+    if (f.suppliedRatePercent < T.pickingAvailabilityLowPercent) {
+      const critical = f.suppliedRatePercent < T.pickingAvailabilityCriticalPercent;
       out.push(
         makeFinding(id, {
-          key: "picking-availability-low",
-          topic: "picking-availability-low",
+          key: "supplied-low",
+          topic: "supplied-low",
           tag: "shortage",
-          title: "Picking availability is below the review line",
-          finding: `Only ${pct(f.pickingAvailabilityRatePercent)} of requested quantity was found at picking in ${f.periodLabel}.`,
-          evidence: [ev("Availability rate", pct(f.pickingAvailabilityRatePercent)), ev("Picked lines", String(f.pickingLineSampleSize)), ev("Rule parameter", `flag below ${T.pickingAvailabilityLowPercent}%`)],
+          title: "Less is supplied than the review line allows",
+          finding: `Only ${pct(f.suppliedRatePercent)} of what customers ordered, by value, was supplied in ${f.periodLabel}.`,
+          evidence: [ev("Supplied", pct(f.suppliedRatePercent)), ev("Compared orders", String(f.suppliedOrderSampleSize)), ev("Rule parameter", `flag below ${T.pickingAvailabilityLowPercent}%`)],
           businessImpact: "Each shortfall is a sale that is delayed or lost and a customer who sees a short delivery.",
           recommendedAction: "Review the products that fall short most often and compare their order cover with real demand. Raise purchase quantities or confirm substitutes before the next order cycle.",
           responsibleFunction: "PURCHASING",
           priority: critical ? "CRITICAL" : "HIGH",
-          expectedOutcome: "Fewer short-picked lines on the products reviewed.",
-          measurement: "Picking availability rate for the same period length, compared with this figure.",
-          links: [link("Picking shortages report", "/reports/management/picking-shortages")],
+          expectedOutcome: "Fewer short lines on the products reviewed.",
+          measurement: "The supplied share for the same period length, compared with this figure.",
+          links: [link("Lost sales analytics", "/lost-sales/analytics")],
         })
       );
     }
@@ -106,7 +106,7 @@ export function buildOperationalSummaryIntelligence(f: OperationalFacts, T: Inte
         tag: "operational",
         title: "Dispatches are past their planned departure",
         finding: `${plural(f.dispatchesOverdueToDepart, "dispatch")} should already have left but ${f.dispatchesOverdueToDepart === 1 ? "has" : "have"} not.`,
-        evidence: [ev("Overdue dispatches", String(f.dispatchesOverdueToDepart)), ev("Orders awaiting picking", String(f.ordersAwaitingPicking))],
+        evidence: [ev("Overdue dispatches", String(f.dispatchesOverdueToDepart))],
         businessImpact: "Late departures push delivery dates and raise the chance of fresh produce arriving past its best.",
         recommendedAction: "Confirm for each overdue dispatch whether goods, vehicle or driver is the blocker, and re-plan or release it today.",
         responsibleFunction: "OPERATIONS",

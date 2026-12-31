@@ -49,10 +49,6 @@ function quantity(value: string): string {
   return Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: 2 }) : value;
 }
 
-function hours(value: number | null): string {
-  return value === null ? "Not available" : `${value}h`;
-}
-
 /** Record<string, number> -> ranked [key, count][], highest first, zero-count keys dropped (nothing to show, and a 0-width bar reads as "missing data" rather than "none"). */
 function rankCounts(counts: Record<string, number>): [string, number][] {
   return Object.entries(counts)
@@ -112,7 +108,8 @@ export function PipelineFunnelSections({ pipeline }: { pipeline: SalesPipelineRe
     ["Quotations issued", f.quotationsIssued],
     ["Quotations accepted", f.quotationsAccepted],
     ["Orders received", f.ordersReceived],
-    ["Orders confirmed", f.ordersConfirmed],
+    ["Orders compared", f.ordersCompared],
+    ["Orders delivered", f.ordersDelivered],
   ];
   const maxStage = Math.max(1, ...funnelStages.map(([, v]) => v));
 
@@ -123,7 +120,7 @@ export function PipelineFunnelSections({ pipeline }: { pipeline: SalesPipelineRe
           <RateStat label="Requests processed" ratePercent={f.requestsProcessedRatePercent} sampleSize={f.requestsReceived} sampleLabel="requests" />
           <RateStat label="Quotation acceptance" ratePercent={f.quotationAcceptanceRatePercent} sampleSize={f.quotationsIssued} sampleLabel="issued quotations" />
           <RateStat label="Quotation → order conversion" ratePercent={f.quotationToOrderConversionRatePercent} sampleSize={f.acceptedQuotationsInCohort} sampleLabel="accepted quotations" />
-          <RateStat label="Order approval" ratePercent={f.orderApprovalRatePercent} sampleSize={f.ordersReceived} sampleLabel="orders" />
+          <RateStat label="Orders delivered" ratePercent={f.ordersDeliveredRatePercent} sampleSize={f.ordersReceived} sampleLabel="orders" />
         </div>
         <div className="space-y-3">
           {funnelStages.map(([label, count]) => (
@@ -131,10 +128,10 @@ export function PipelineFunnelSections({ pipeline }: { pipeline: SalesPipelineRe
           ))}
         </div>
         <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <MetricCard title="Quotations issued value" value={money(f.quotationsIssuedValue)} dataQuality="actual" />
-          <MetricCard title="Orders awaiting fulfilment" value={String(f.ordersAwaitingFulfilment)} dataQuality="actual" />
+          <MetricCard title="Quotations issued value" value={f.quotationsIssuedValue.map((v) => money(v.value, v.currency)).join(" · ") || "None"} dataQuality="actual" />
+          <MetricCard title="Orders left on a truck" value={String(f.ordersDispatched)} dataQuality="actual" />
           <MetricCard title="Orders rejected / cancelled" value={`${f.ordersRejected} / ${f.ordersCancelled}`} dataQuality="actual" />
-          <MetricCard title="Confirmed lost sales" value={`${f.lostSalesConfirmedCount} (${quantity(f.lostSalesConfirmedQuantity)} units)`} dataQuality="actual" />
+          <MetricCard title="Lines not fully supplied" value={String(f.linesNotSupplied)} dataQuality="actual" />
         </div>
       </SectionCard>
 
@@ -172,11 +169,10 @@ export function PipelineFunnelSections({ pipeline }: { pipeline: SalesPipelineRe
 // Fulfilment intelligence (operational-summary's `fulfilment` section)
 // ---------------------------------------------------------------------------
 
-export function FulfilmentSections({ fulfilment }: { fulfilment: FulfilmentIntelligenceReport }) {
+/** M91: nothing here comes from picking any more; picking is no longer recorded. Supplied comes from the lost sales report. */
+export function FulfilmentSections({ fulfilment, supplied }: { fulfilment: FulfilmentIntelligenceReport; supplied: { ratePercent: number | null; orders: number } }) {
   const q = fulfilment.quantities;
-  const p = fulfilment.picking;
   const d = fulfilment.dispatchDelivery;
-  const o = fulfilment.orders;
 
   const dispatchBreakdown: [string, number][] = [
     ["Planned", d.dispatchesPlanned],
@@ -194,53 +190,22 @@ export function FulfilmentSections({ fulfilment }: { fulfilment: FulfilmentIntel
   ];
   const maxOutcome = Math.max(1, ...deliveryOutcomes.map(([, v]) => v));
 
-  const orderBreakdown: [string, number][] = [
-    ["Fully fulfilled", o.ordersFullyFulfilled],
-    ["Partially fulfilled", o.ordersPartiallyFulfilled],
-    ["Awaiting picking", o.ordersAwaitingPicking],
-  ];
-  const maxOrder = Math.max(1, ...orderBreakdown.map(([, v]) => v));
-
   return (
     <>
       <SectionCard title="Fulfilment quantities" description={`${fulfilment.dateFrom} to ${fulfilment.dateTo}`}>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <MetricCard title="Ordered" value={quantity(q.orderedQuantity)} dataQuality="actual" />
-          <MetricCard title="Available at picking" value={quantity(q.availableQuantity)} dataQuality="actual" />
-          <MetricCard title="Shortage" value={quantity(q.shortageQuantity)} dataQuality="actual" />
           <MetricCard title="Dispatched" value={quantity(q.dispatchedQuantity)} dataQuality="actual" />
           <MetricCard title="Accepted on delivery" value={quantity(q.acceptedQuantity)} dataQuality="actual" />
           <MetricCard title="Rejected on delivery" value={quantity(q.rejectedQuantity)} dataQuality="actual" />
           <MetricCard title="Outstanding (in transit)" value={quantity(q.outstandingDeliveryQuantity)} dataQuality="actual" />
         </div>
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <RateStat label="Picking availability rate" ratePercent={fulfilment.rates.pickingAvailabilityRatePercent} sampleSize={fulfilment.rates.pickingLineSampleSize} sampleLabel="picking lines" />
+          <RateStat label="Supplied, by value (USD)" ratePercent={supplied.ratePercent} sampleSize={supplied.orders} sampleLabel="compared orders" />
           <RateStat label="Delivery acceptance rate" ratePercent={fulfilment.rates.deliveryAcceptanceRatePercent} sampleSize={fulfilment.rates.deliveryLineSampleSize} sampleLabel="delivery lines with a recorded outcome" />
         </div>
       </SectionCard>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <SectionCard title="Picking performance">
-          <div className="mb-4 grid grid-cols-2 gap-3">
-            <MetricCard title="Sessions started" value={String(p.sessionsStarted)} dataQuality="actual" />
-            <MetricCard title="Sessions completed" value={String(p.sessionsCompleted)} dataQuality="actual" />
-            <MetricCard title="Sessions authorized" value={String(p.sessionsAuthorized)} dataQuality="actual" />
-            <MetricCard title="With / without shortage" value={`${p.sessionsWithShortage} / ${p.sessionsWithNoShortage}`} dataQuality="actual" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <MetricCard title="Avg. picking duration" value={hours(p.averagePickingDurationHours)} dataQuality={p.averagePickingDurationHours === null ? "missing" : "calculated"} />
-            <MetricCard title="Avg. authorization lag" value={hours(p.averageAuthorizationLagHours)} dataQuality={p.averageAuthorizationLagHours === null ? "missing" : "calculated"} />
-          </div>
-        </SectionCard>
-
-        <SectionCard title="Order fulfilment breakdown">
-          <div className="space-y-3">
-            {orderBreakdown.map(([label, count]) => (
-              <BarRow key={label} label={label} count={count} maxCount={maxOrder} color="bg-[#78964A]" />
-            ))}
-          </div>
-        </SectionCard>
-
         <SectionCard title="Dispatch status">
           <div className="space-y-3">
             {dispatchBreakdown.map(([label, count]) => (
@@ -322,13 +287,14 @@ export type OperationalSummaryData = {
   fulfilment: FulfilmentIntelligenceReport;
   financial: FinancialExposureReport;
   communications: CommunicationsMonitoringReport;
+  supplied: { ratePercent: number | null; orders: number };
 };
 
 export function OperationalSummarySections({ data }: { data: OperationalSummaryData }) {
   return (
     <div className="space-y-6">
       <PipelineFunnelSections pipeline={data.pipeline} />
-      <FulfilmentSections fulfilment={data.fulfilment} />
+      <FulfilmentSections fulfilment={data.fulfilment} supplied={data.supplied} />
       <FinancialExposureSections data={data.financial} />
       <CommunicationsSections communications={data.communications} />
     </div>
@@ -433,10 +399,10 @@ export function FinancialExposureSections({ data }: { data: FinancialExposureRep
           <div className="rounded-xl border border-[#E9EDE8] p-4">
             <p className="text-sm font-semibold text-[#17251E]">{lostSales.sourceB.label}</p>
             <p className="mt-1 text-xs text-[#5E6B63]">{lostSales.sourceB.description}</p>
-            <p className="mt-3 text-xl font-bold tabular-nums text-[#17251E]">{money(lostSales.sourceB.estimatedValue)}</p>
+            <p className="mt-3 text-xl font-bold tabular-nums text-[#17251E]">{lostSales.sourceB.byCurrency.map((c) => money(c.estimatedValue, c.currencyCode)).join(" · ") || "None"}</p>
             <p className="mt-1 text-[11px] text-[#5E6B63]">
-              {lostSales.sourceB.recordsWithEstimate} record(s) priced
-              {lostSales.sourceB.recordsWithoutEstimate > 0 && ` · ${lostSales.sourceB.recordsWithoutEstimate} record(s) have no resolvable price and are excluded from this total`}
+              {lostSales.sourceB.byCurrency.reduce((n, c) => n + c.ordersShort, 0)} order(s) short
+              {lostSales.sourceB.byCurrency.some((c) => c.unpricedLines > 0) && ` · ${lostSales.sourceB.byCurrency.reduce((n, c) => n + c.unpricedLines, 0)} short line(s) have no price and are not in this total`}
             </p>
           </div>
         </div>
@@ -521,7 +487,7 @@ export function LostSalesSections({ data }: { data: LostSalesManagementReport })
           <MetricCard
             title="Unavailable quantity"
             value={quantity(data.totalUnavailableQuantity)}
-            description={`≈ ${quantity(data.estimatedValue)} in estimated value${
+            description={`${money(data.estimatedValue)} at order prices, USD orders${
               data.demandsWithoutEstimate > 0 ? ` (excludes ${data.demandsWithoutEstimate} demand(s) with no resolvable price)` : ""
             }`}
             dataQuality="actual"

@@ -13,8 +13,7 @@ import type { DashboardKpi } from "@/lib/reporting/decision-dashboard";
  */
 export const KPI_POLARITY: Record<string, KpiPolarity> = {
   ordersReceived: "up-good",
-  orderApprovalRate: "up-good",
-  pickingAvailabilityRate: "up-good",
+  suppliedRate: "up-good",
   deliveryAcceptanceRate: "up-good",
   ordersAwaitingComparison: "down-good",
   openInvoiceClaims: "down-good",

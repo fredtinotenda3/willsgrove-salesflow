@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { ReportFilters } from "@/lib/reporting/types";
+import { addDays, startOfLocalDay } from "@/lib/director/period";
 import { demoWhere, dateRangeToDateOnlyFilter, dateRangeToTimestampFilter, resolveEffectiveDateRange } from "@/lib/reporting/filters";
 import { dateOnlyStringToUtcDate } from "@/lib/dates";
 import { computeExposureByCurrency, type CurrencyExposureBucket } from "@/lib/invoice-claims/financial";
@@ -45,8 +46,7 @@ export async function getOpenClaimsCountByCustomer(customerIds: readonly string[
   if (customerIds.length === 0) return counts;
 
   const asOfDateUtc = dateOnlyStringToUtcDate(asOfDate)!;
-  const dayAfterAsOf = new Date(asOfDateUtc);
-  dayAfterAsOf.setUTCDate(dayAfterAsOf.getUTCDate() + 1);
+  const dayAfterAsOf = startOfLocalDay(addDays(asOfDate, 1));
 
   for (let i = 0; i < customerIds.length; i += OPEN_CLAIM_GROUP_SIZE) {
     const batch = customerIds.slice(i, i + OPEN_CLAIM_GROUP_SIZE);
@@ -98,8 +98,7 @@ export async function getCustomerCommercialHealth(customerId: string, filters: R
   const periodDateRange = dateRangeToDateOnlyFilter({ dateFrom: effectiveFrom, dateTo: effectiveTo });
   const { asOfDate, source: asOfDateSource } = resolveAsOfDate({ dateTo: filters.dateTo });
   const asOfDateUtc = dateOnlyStringToUtcDate(asOfDate)!;
-  const dayAfterAsOf = new Date(asOfDateUtc);
-  dayAfterAsOf.setUTCDate(dayAfterAsOf.getUTCDate() + 1);
+  const dayAfterAsOf = startOfLocalDay(addDays(asOfDate, 1));
 
   // --- Claims (primary evidence) ---
   const claims = await prisma.invoiceClaim.findMany({

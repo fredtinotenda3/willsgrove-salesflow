@@ -1,4 +1,5 @@
 import "server-only";
+import { OPEN_CLAIM_STATUSES } from "@/lib/metrics/definitions";
 import { cache } from "react";
 import { OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -121,7 +122,7 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
       where: { recordedAt: range, ...demo },
       select: { outcome: true, dispatchRecord: { select: { order: { select: { currency: true } } } }, lines: { select: { acceptedQuantity: true, rejectedQuantity: true, dispatchLine: { select: { dispatchedQuantity: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true } } } } } } },
     }),
-    prisma.unfulfilledDemand.findMany({ where: { createdAt: range, ...demo }, select: { status: true, confirmedLostQuantity: true, outstandingQuantity: true, estimatedUnitPrice: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true } } } }),
+    prisma.unfulfilledDemand.findMany({ where: { createdAt: range, order: { currency: "USD" }, ...demo }, select: { status: true, confirmedLostQuantity: true, outstandingQuantity: true, estimatedUnitPrice: true, orderLine: { select: { approvedUnitPrice: true, customerUnitPrice: true } } } }),
     prisma.invoiceClaim.findMany({ where: { claimDate: { gte: fromDate, lte: toDate }, ...demo }, select: { id: true, status: true } }),
     loadEconomics({ from: w.from, to: w.to, includeDemo }),
   ]);
@@ -304,7 +305,7 @@ export async function windowFacts(w: Window, includeDemo: boolean) {
     contribution: { summary: contribSummary, trips: contribData.trips as TripContribution[], invoiceDiffers, invoiceNotOnOne, truncated: contribData.truncated },
     claims: {
       opened: claims.length,
-      stillOpen: claims.filter((c) => ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION"].includes(c.status)).length,
+      stillOpen: claims.filter((c) => (OPEN_CLAIM_STATUSES as readonly string[]).includes(c.status)).length,
       exposureUsd: usdExposure?.potentialCreditExposure ?? "0.00",
       exposureOther: exposure.filter((e) => e.currencyCode !== "USD" && Number(e.potentialCreditExposure) > 0).map((e) => ({ currency: e.currencyCode, amount: e.potentialCreditExposure })),
     },
@@ -327,7 +328,7 @@ export async function livePositions(includeDemo: boolean) {
   const demo = includeDemo ? {} : { isDemo: false };
   const [awaiting, openClaims] = await Promise.all([
     prisma.customerOrder.count({ where: { status: { in: AWAITING_FULFILMENT }, dispatchRecords: { none: { status: { in: ["DEPARTED", "DELIVERED"] } } }, ...demo } }),
-    prisma.invoiceClaim.findMany({ where: { status: { in: ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION"] }, ...demo }, select: { id: true } }),
+    prisma.invoiceClaim.findMany({ where: { status: { in: [...OPEN_CLAIM_STATUSES] }, ...demo }, select: { id: true } }),
   ]);
   const exposure = openClaims.length ? await computeExposureByCurrency(openClaims.map((c) => c.id)) : [];
   return { awaitingFulfilment: awaiting, openClaims: openClaims.length, exposureUsd: exposure.find((e) => e.currencyCode === "USD")?.potentialCreditExposure ?? "0.00" };

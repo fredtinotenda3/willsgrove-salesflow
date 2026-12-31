@@ -3,6 +3,7 @@ import type { Prisma, LostSaleReason } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sumDecimalStrings, formatScaledDecimal } from "@/lib/fulfilment/decimal";
 import type { ReportFilters } from "@/lib/reporting/types";
+import { ACCEPTED_ORDER, orderDayWhere } from "@/lib/metrics/order-day";
 import { demoWhere, dateRangeToTimestampFilter, defaultDateRange } from "@/lib/reporting/filters";
 import { getReportFilterOptions, type FilterOption } from "@/lib/reporting/filter-options";
 import { classifyOrdersMatching } from "@/lib/reporting/attribution-queries";
@@ -68,8 +69,8 @@ export type SalespersonPipelineSummary = {
   acceptedQuotationsInCohort: number;
   quotationToOrderConversionRatePercent: number | null;
   ordersReceived: number;
-  ordersConfirmed: number;
-  orderApprovalRatePercent: number | null;
+  ordersCompared: number;
+  ordersComparedRatePercent: number | null;
 };
 
 export type SalesPerformanceReport = {
@@ -110,14 +111,14 @@ export type SalesPerformanceReport = {
 
 async function getAttributionBreakdown(filters: ReportFilters, effectiveFrom: string, effectiveTo: string) {
   const demo = demoWhere(filters);
-  const range = dateRangeToTimestampFilter({ dateFrom: effectiveFrom, dateTo: effectiveTo });
   const customerFilter: Prisma.CustomerOrderWhereInput = filters.customerId ? { customerId: filters.customerId } : {};
   const salespersonFilter: Prisma.CustomerOrderWhereInput = filters.salespersonId ? { salespersonId: filters.salespersonId } : {};
   const productFilter: Prisma.CustomerOrderWhereInput = filters.productId ? { lines: { some: { productId: filters.productId } } } : {};
 
   const orderWhere: Prisma.CustomerOrderWhereInput = {
     ...demo,
-    receivedAt: { not: null, ...range },
+    ...ACCEPTED_ORDER,
+    ...orderDayWhere(effectiveFrom, effectiveTo),
     ...customerFilter,
     ...salespersonFilter,
     ...productFilter,
@@ -262,8 +263,8 @@ async function getPipelineBySalesperson(filters: ReportFilters, salespeople: Fil
         acceptedQuotationsInCohort: report.funnel.acceptedQuotationsInCohort,
         quotationToOrderConversionRatePercent: report.funnel.quotationToOrderConversionRatePercent,
         ordersReceived: report.funnel.ordersReceived,
-        ordersConfirmed: report.funnel.ordersConfirmed,
-        orderApprovalRatePercent: report.funnel.orderApprovalRatePercent,
+        ordersCompared: report.funnel.ordersCompared,
+        ordersComparedRatePercent: report.funnel.ordersComparedRatePercent,
       } satisfies SalespersonPipelineSummary;
     })
   );

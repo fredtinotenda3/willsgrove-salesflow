@@ -43,7 +43,7 @@ export type IntelligenceThresholds = { -readonly [K in keyof typeof INTELLIGENCE
 export function describeThresholds(t: IntelligenceThresholds = INTELLIGENCE_THRESHOLDS): { label: string; value: string }[] {
   return [
     { label: "Minimum records before a rate is acted on", value: String(t.minSample) },
-    { label: "Picking availability flagged below", value: `${t.pickingAvailabilityLowPercent}% (critical below ${t.pickingAvailabilityCriticalPercent}%)` },
+    { label: "Supplied share flagged below", value: `${t.pickingAvailabilityLowPercent}% (critical below ${t.pickingAvailabilityCriticalPercent}%)` },
     { label: "Delivery acceptance flagged below", value: `${t.deliveryAcceptanceLowPercent}% (critical below ${t.deliveryAcceptanceCriticalPercent}%)` },
     { label: "Outstanding order flagged after", value: `${t.outstandingOrderAgeDays} days (critical after ${t.outstandingOrderCriticalAgeDays})` },
     { label: "Awaiting fulfilment flagged after", value: `${t.awaitingFulfilmentAgeDays} days (critical after ${t.awaitingFulfilmentCriticalAgeDays})` },

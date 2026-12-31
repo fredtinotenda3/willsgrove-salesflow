@@ -9,7 +9,9 @@ import { getFinancialExposureReport } from "@/lib/reporting/financial-exposure";
 import { getCommunicationsMonitoringReport } from "@/lib/reporting/communications-monitoring";
 import { getLostSalesReportSummary, getAutomaticLostSalesValue, type LostSalesReportSummary } from "@/lib/lost-sales/queries";
 import { getQuotationDashboardCounts } from "@/lib/quotations/queries";
-import { utcDateToDateOnlyString } from "@/lib/dates";
+import { addDays, localDate } from "@/lib/director/period";
+import { suppliedPercent } from "@/lib/lost-sales/shortage-report";
+import { getShortageReport } from "@/lib/lost-sales/shortage-report-queries";
 import { loadOrderProgress, type OrderProgress } from "@/lib/order-progress";
 import { getEffectiveOrderStatus } from "@/lib/order-display";
 import { sumDecimalStrings, formatScaledDecimal } from "@/lib/fulfilment/decimal";
@@ -86,23 +88,23 @@ export const LISTED_REPORTS = MANAGEMENT_REPORT_CATALOGUE.filter((r) => r.id !==
 export type OperationalSummaryPeriod = "daily" | "weekly" | "monthly";
 
 function periodToDateRange(period: OperationalSummaryPeriod): { dateFrom: string; dateTo: string } {
-  const today = new Date();
-  const from = new Date(today);
+  const dateTo = localDate(new Date());
   const daysBack = period === "daily" ? 0 : period === "weekly" ? 6 : 29;
-  from.setUTCDate(from.getUTCDate() - daysBack);
-  return { dateFrom: utcDateToDateOnlyString(from)!, dateTo: utcDateToDateOnlyString(today)! };
+  return { dateFrom: addDays(dateTo, -daysBack), dateTo };
 }
 
 export async function getOperationalSummaryReport(filters: ReportFilters, period: OperationalSummaryPeriod) {
   const { dateFrom, dateTo } = periodToDateRange(period);
   const periodFilters: ReportFilters = { ...filters, dateFrom, dateTo };
-  const [pipeline, fulfilment, financial, communications] = await Promise.all([
+  const [pipeline, fulfilment, financial, communications, shortage] = await Promise.all([
     getSalesPipelineReport(periodFilters),
     getFulfilmentIntelligenceReport(periodFilters),
     getFinancialExposureReport(periodFilters),
     getCommunicationsMonitoringReport(periodFilters),
+    getShortageReport({ from: dateFrom, to: dateTo, currency: "USD", customerId: filters.customerId, productId: filters.productId, period: "day" }),
   ]);
-  return { period, dateFrom, dateTo, pipeline, fulfilment, financial, communications };
+  const supplied = { ratePercent: suppliedPercent(shortage.totals.lostPercent), orders: shortage.totals.orders };
+  return { period, dateFrom, dateTo, pipeline, fulfilment, financial, communications, supplied };
 }
 
 export async function getQuotationsPerformanceReport(filters: ReportFilters) {

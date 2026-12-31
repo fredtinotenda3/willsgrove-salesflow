@@ -87,7 +87,10 @@ async function loadEconomicsWhere(where: Prisma.TripWhereInput) {
     const settled = t.status === "SETTLED";
     const advances = t.cashAdvances.map((a) => ({ currency: a.currency, amount: a.amount, state: deriveAdvanceState(a, a.approvalRequestId ? (approvalStatus.get(a.approvalRequestId) ?? null) : null) as AdvanceState }));
     const cash = computeCashPosition({ advances, spend: (t.settlement?.lines ?? []).map((l) => ({ currency: l.currency, amount: l.amount, paymentMethod: l.paymentMethod })), returns: t.settlement?.cashReturns ?? [] });
-    const cost = computeTripCost(settled, cash, t.costLines.map((l) => ({ currency: l.currency, amount: l.amount, basis: l.basis, category: l.category, voided: false })));
+    // M91: the trip cost of the contribution: the trip's cash and the hire of the truck. Other cost lines (such as a standard
+    // running cost per km) are not money spent on the trip; they made this page disagree with Contribution.
+    const tripCostLines = t.costLines.filter((l) => l.category === "VEHICLE_HIRE");
+    const cost = computeTripCost(settled, cash, tripCostLines.map((l) => ({ currency: l.currency, amount: l.amount, basis: l.basis, category: l.category, voided: false })));
     const usd = cost.find((c) => c.currency === PRICING_CURRENCY);
     const usdCash = cash.find((c) => c.currency === PRICING_CURRENCY);
 
@@ -101,7 +104,7 @@ async function loadEconomicsWhere(where: Prisma.TripWhereInput) {
           add(label, l.amount);
         }
       } else if (usd.tripCash.basis === "ADVANCE") add(usd.settledWithoutSpend ? "Cash given (settled, spend not itemised)" : "Advance (not yet settled)", usd.tripCash.amount);
-      for (const l of t.costLines) if (l.currency === PRICING_CURRENCY) add(`${TRIP_COST_CATEGORY_LABELS[l.category as TripCostCategoryValue]}${l.basis === "STANDARD" ? " (standard)" : ""}`, l.amount);
+      for (const l of tripCostLines) if (l.currency === PRICING_CURRENCY) add(`${TRIP_COST_CATEGORY_LABELS[l.category as TripCostCategoryValue]}${l.basis === "STANDARD" ? " (standard)" : ""}`, l.amount);
     }
 
     const fuelLines = (t.settlement?.lines ?? []).filter((l) => l.category === "FUEL");

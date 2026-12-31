@@ -1,5 +1,6 @@
 import "server-only";
-import { isValidDateOnlyString, dateOnlyStringToUtcDate, utcDateToDateOnlyString } from "@/lib/dates";
+import { isValidDateOnlyString, dateOnlyStringToUtcDate } from "@/lib/dates";
+import { addDays, localDate, startOfLocalDay } from "@/lib/director/period";
 import { ORDER_STATUSES } from "@/lib/order-display";
 import { QUOTATION_STATUS_LABELS } from "@/lib/quotations/display";
 import { CLAIM_STATUS_LABELS } from "@/lib/invoice-claims/display";
@@ -83,20 +84,15 @@ function readEnumFilter(value: string | null, validValues: readonly string[], fi
 
 /**
  * The default reporting window when neither dateFrom nor dateTo is
- * supplied: the trailing 30 UTC calendar days including today. A
+ * supplied: the last 30 Harare days including today (M91). A
  * management-report function with its own fixed period (the daily/
  * weekly/monthly summaries in lib/reporting/management-reports.ts)
  * ignores dateFrom/dateTo entirely and computes its own period instead
  * -- see that file.
  */
 export function defaultDateRange(): { dateFrom: string; dateTo: string } {
-  const today = new Date();
-  const from = new Date(today);
-  from.setUTCDate(from.getUTCDate() - 29);
-  return {
-    dateFrom: utcDateToDateOnlyString(from)!,
-    dateTo: utcDateToDateOnlyString(today)!,
-  };
+  const dateTo = localDate(new Date());
+  return { dateFrom: addDays(dateTo, -29), dateTo };
 }
 
 export function parseReportFilters(params: URLSearchParams): ParsedReportFilters {
@@ -235,10 +231,10 @@ export function parsePagination(params: URLSearchParams): ParsedPagination {
 }
 
 /**
- * Converts a filters.dateFrom/dateTo pair (each an inclusive UTC
- * calendar day, or null) into a Prisma-ready range for a `@db.Timestamptz`
+ * Converts a filters.dateFrom/dateTo pair (each an inclusive Harare
+ * calendar day since M91, or null; never use it on a `@db.Date` column) into a Prisma-ready range for a `@db.Timestamptz`
  * column: `gte` the start of dateFrom's day, `lt` the start of the day
- * AFTER dateTo -- never `lte` dateTo's own UTC-midnight instant, which
+ * AFTER dateTo -- never `lte` dateTo's own midnight, which
  * would silently exclude every timestamp recorded later that same day.
  * Returns `undefined` for a bound that's absent, so the caller can spread
  * this straight into a Prisma `where` clause and get no restriction on a
@@ -247,12 +243,10 @@ export function parsePagination(params: URLSearchParams): ParsedPagination {
 export function dateRangeToTimestampFilter(filters: Pick<ReportFilters, "dateFrom" | "dateTo">): { gte?: Date; lt?: Date } {
   const result: { gte?: Date; lt?: Date } = {};
   if (filters.dateFrom) {
-    result.gte = dateOnlyStringToUtcDate(filters.dateFrom)!;
+    result.gte = startOfLocalDay(filters.dateFrom);
   }
   if (filters.dateTo) {
-    const endExclusive = dateOnlyStringToUtcDate(filters.dateTo)!;
-    endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
-    result.lt = endExclusive;
+    result.lt = startOfLocalDay(addDays(filters.dateTo, 1));
   }
   return result;
 }

@@ -35,12 +35,12 @@ export async function GET(request: NextRequest) {
     // report.claims.exposureByCurrency) -- only Source B (supply
     // shortage) is new here, kept in its own clearly-labeled block so it
     // is never mistaken for a column that sums with Source A's.
-    const sourceBCsv = buildCsv(
-      [{ metric: "Estimated supply lost sales value", value: report.lostSalesBySource.sourceB.estimatedValue },
-       { metric: "Lost-sale records priced", value: String(report.lostSalesBySource.sourceB.recordsWithEstimate) },
-       { metric: "Lost-sale records without a price (excluded)", value: String(report.lostSalesBySource.sourceB.recordsWithoutEstimate) }],
-      [{ key: "metric", header: "Unfulfilled demand (insufficient supply at fulfilment)" }, { key: "value", header: "Value" }]
-    );
+    const sourceBCsv = buildCsv(report.lostSalesBySource.sourceB.byCurrency, [
+      { key: "currencyCode", header: "Ordered but not supplied -- Currency" },
+      { key: "estimatedValue", header: "Estimated value" },
+      { key: "ordersShort", header: "Orders short" },
+      { key: "unpricedLines", header: "Short lines without a price (not in the value)" },
+    ]);
 
     // Real Business Data Onboarding round, Phase 7 (Claims analytics):
     // Source C (confirmed loss from returned goods) -- its own
@@ -51,13 +51,15 @@ export async function GET(request: NextRequest) {
     // added to Source A even though they can share the same claim.
     const sourceCCsv = buildCsv(
       report.lostSalesBySource.sourceC.byCurrency,
-      [{ key: "currencyCode", header: "Confirmed loss from returned goods -- Currency" }, { key: "recordCount", header: "Record count" }, { key: "estimatedValue", header: "Confirmed loss value" }]
+      [{ key: "currencyCode", header: "Goods that came back -- Currency" }, { key: "recordCount", header: "Record count" }, { key: "estimatedValue", header: "Value at selling price (not a loss by itself)" }]
     );
     const sourceCTotalsCsv = buildCsv(
-      [{ metric: "Confirmed-loss returns, total", value: String(report.lostSalesBySource.sourceC.totalLossRecords) },
-       { metric: "Confirmed-loss returns priced", value: String(report.lostSalesBySource.sourceC.recordsWithEstimate) },
-       { metric: "Confirmed-loss returns without a price (excluded)", value: String(report.lostSalesBySource.sourceC.recordsWithoutEstimate) }],
-      [{ key: "metric", header: "Confirmed loss from returned goods totals" }, { key: "value", header: "Value" }]
+      [{ metric: "Lines that came back", value: String(report.lostSalesBySource.sourceC.totalLossRecords) },
+       { metric: "Of those, with a price", value: String(report.lostSalesBySource.sourceC.recordsWithEstimate) },
+       { metric: "Of those, without a price (not in the value)", value: String(report.lostSalesBySource.sourceC.recordsWithoutEstimate) },
+       { metric: "Lines thrown away", value: String(report.lostSalesBySource.sourceC.thrownAway.thrownAwayLines) },
+       { metric: "Lines where nobody recorded what happened", value: String(report.lostSalesBySource.sourceC.thrownAway.notRecordedLines) }],
+      [{ key: "metric", header: "Goods that came back, totals" }, { key: "value", header: "Value" }]
     );
 
     const otherRows = [
@@ -81,7 +83,7 @@ export async function GET(request: NextRequest) {
       actorId: auth.user.id,
       reportId: "financial-exposure",
       filters: { ...parsed.filters, dateFrom: report.dateFrom, dateTo: report.dateTo },
-      rowCount: report.claims.exposureByCurrency.length + 3 + report.lostSalesBySource.sourceC.byCurrency.length + 3 + otherRows.length,
+      rowCount: report.claims.exposureByCurrency.length + report.lostSalesBySource.sourceB.byCurrency.length + report.lostSalesBySource.sourceC.byCurrency.length + 5 + otherRows.length,
     });
 
     return new NextResponse(csv, { headers: csvResponseHeaders("financial-exposure") });

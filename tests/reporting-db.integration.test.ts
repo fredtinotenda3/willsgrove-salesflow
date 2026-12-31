@@ -331,7 +331,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       recommendationStatus: null,
     });
 
-    it("getSalesPipelineReport counts a received order in ordersAwaitingFulfilment while it is APPROVED/PICKING, within its own receivedAt cohort", async () => {
+    it("getSalesPipelineReport counts a received order once and in no later step until it gets there", async () => {
       if (skipAll) return;
       const { getSalesPipelineReport } = await import("@/lib/reporting/sales-pipeline");
       const before = await getSalesPipelineReport(baseFilters());
@@ -340,9 +340,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
 
       const after = await getSalesPipelineReport(baseFilters());
       expect(after.funnel.ordersReceived).toBe(before.funnel.ordersReceived + 1);
-      expect(after.funnel.ordersAwaitingFulfilment).toBe(before.funnel.ordersAwaitingFulfilment + 1);
-      // orderApprovalRatePercent's own denominator (ordersReceived) grew by exactly the same order -- never a stale denominator from a different cohort.
-      expect(after.funnel.ordersConfirmed).toBeGreaterThanOrEqual(before.funnel.ordersConfirmed + 1);
+      // Not compared, not on a truck, not delivered: it raises only the number received.
+      expect([after.funnel.ordersCompared, after.funnel.ordersDispatched, after.funnel.ordersDelivered]).toEqual([before.funnel.ordersCompared, before.funnel.ordersDispatched, before.funnel.ordersDelivered]);
     });
 
     it("getFulfilmentIntelligenceReport tracks ordered/available/shortage as three distinct sums, and dispatched is never conflated with delivered", async () => {
@@ -924,10 +923,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
      * Final Operational Enhancements (spec Part 7): getFinancialExposureReport
      * composes Source A (invoice claims) and Source B (supply shortage)
      * from the two already-independently-tested functions
-     * (lib/invoice-claims/dashboard.ts's exposureByCurrency, already
-     * proven above, and lib/lost-sales/queries.ts's
-     * getSupplyShortageLostSalesValue, proven in
-     * tests/lost-sales-db.integration.test.ts) WITHOUT re-deriving either
+     * (lib/invoice-claims/dashboard.ts's exposureByCurrency and, since M91,
+     * the lost sales page's own report) WITHOUT re-deriving either
      * one's figures and WITHOUT ever computing a combined total across
      * them (this file's own documented scope: re-deriving a lost-sales
      * fixture here would just duplicate that already-independently-tested
@@ -936,9 +933,7 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
     it("lostSalesBySource exposes Source A and Source B as the exact same figures their own dedicated functions report, with no combined total anywhere on the object", async () => {
       if (skipAll) return;
       const { getFinancialExposureReport } = await import("@/lib/reporting/financial-exposure");
-      const { getSupplyShortageLostSalesValue } = await import("@/lib/lost-sales/queries");
-
-      const directSourceB = await getSupplyShortageLostSalesValue({ includeDemo: true });
+      const { getShortageReport } = await import("@/lib/lost-sales/shortage-report-queries");
 
       const report = await getFinancialExposureReport({
         dateFrom: null,
@@ -964,9 +959,8 @@ describe.skipIf(!RUN_DB_INTEGRATION_TESTS)("Milestone 11: operational BI reporti
       expect(report.lostSalesBySource.sourceA.exposureByCurrency).toEqual(report.claims.exposureByCurrency);
 
       // Source B matches the dedicated function's own figures exactly.
-      expect(report.lostSalesBySource.sourceB.estimatedValue).toBe(directSourceB.estimatedValue);
-      expect(report.lostSalesBySource.sourceB.recordsWithEstimate).toBe(directSourceB.recordsWithEstimate);
-      expect(report.lostSalesBySource.sourceB.recordsWithoutEstimate).toBe(directSourceB.recordsWithoutEstimate);
+      const usd = await getShortageReport({ from: report.dateFrom, to: report.dateTo, currency: "USD", customerId: null, productId: null, period: "month" });
+      expect(report.lostSalesBySource.sourceB.byCurrency.find((c) => c.currencyCode === "USD")?.estimatedValue ?? "0.00").toBe(usd.totals.lost.toFixed(2));
 
       // No blended/combined total field anywhere on the object -- the
       // only keys are the sources themselves plus the explanatory note

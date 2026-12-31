@@ -36,8 +36,8 @@ describe("the total of the invoicing file", () => {
 });
 
 describe("orders by day", () => {
-  it("uses Harare days, keeps empty days, and never counts a missing price as zero", () => {
-    const days = bucketByDay([{ at: new Date("2026-12-25T22:30:00Z"), lines: [{ quantity: 2, price: 3 }, { quantity: 5, price: null }] }], "2026-12-25", 3);
+  it("stands on the order date, keeps empty days, and never counts a missing price as zero", () => {
+    const days = bucketByDay([{ day: "2026-12-26", lines: [{ quantity: 2, price: 3 }, { quantity: 5, price: null }] }], "2026-12-25", 3);
     expect(days).toEqual([{ day: "2026-12-25", orders: 0, value: 0, unpriced: 0 }, { day: "2026-12-26", orders: 1, value: 6, unpriced: 1 }, { day: "2026-12-27", orders: 0, value: 0, unpriced: 0 }]);
   });
 });

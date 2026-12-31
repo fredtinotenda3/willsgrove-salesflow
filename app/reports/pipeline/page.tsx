@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getSalesPipelineReport } from "@/lib/reporting/sales-pipeline";
+import { formatMoney } from "@/lib/format/analytics";
 import { getReportFilterOptions } from "@/lib/reporting/filter-options";
 import { parseReportFilters } from "@/lib/reporting/filters";
 import { toFlatSearchParams, toURLSearchParams, type ReportSearchParams } from "../_components/search-params";
@@ -93,12 +94,12 @@ export default async function SalesPipelineReportPage({ searchParams }: RoutePar
 
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard title="Requests received" value={String(report.funnel.requestsReceived)} description="Inbound email/WhatsApp messages in range" dataQuality="actual" />
-            <MetricCard title="Quotations issued" value={String(report.funnel.quotationsIssued)} description={`Value: ${report.funnel.quotationsIssuedValue}`} dataQuality="actual" />
-            <MetricCard title="Orders received" value={String(report.funnel.ordersReceived)} description="receivedAt in range" dataQuality="actual" />
+            <MetricCard title="Quotations issued" value={String(report.funnel.quotationsIssued)} description={`Value: ${report.funnel.quotationsIssuedValue.map((v) => formatMoney(v.value, v.currency)).join(" · ") || "none"}`} dataQuality="actual" />
+            <MetricCard title="Orders received" value={String(report.funnel.ordersReceived)} description="By the date on the order" dataQuality="actual" />
             <MetricCard
-              title="Lost sales confirmed"
-              value={String(report.funnel.lostSalesConfirmedCount)}
-              description={`Quantity: ${report.funnel.lostSalesConfirmedQuantity}`}
+              title="Lines not fully supplied"
+              value={String(report.funnel.linesNotSupplied)}
+              description="On these orders, once compared with the invoice"
               dataQuality="actual"
             />
           </section>
@@ -141,21 +142,23 @@ export default async function SalesPipelineReportPage({ searchParams }: RoutePar
               </div>
             </SectionCard>
 
-            <SectionCard title="Orders &rarr; Approval" description="Of orders received in range, what fraction have progressed to approved or further">
+            <SectionCard title="Orders &rarr; Delivered" description="How far the orders of this period have come. Every rate is a share of the same orders">
               <div className="space-y-3 text-sm">
-                <Row label="Awaiting approval" value={report.funnel.ordersAwaitingApproval} />
-                <Row label="Confirmed (approved+)" value={report.funnel.ordersConfirmed} />
-                <Row label="Awaiting fulfilment" value={report.funnel.ordersAwaitingFulfilment} />
+                <Row label="Compared with an invoice" value={report.funnel.ordersCompared} />
+                <Row label="Left on a truck" value={report.funnel.ordersDispatched} />
+                <Row label="Delivered" value={report.funnel.ordersDelivered} />
                 <Row label="Rejected" value={report.funnel.ordersRejected} />
                 <Row label="Cancelled" value={report.funnel.ordersCancelled} />
               </div>
-              <div className="mt-4">
-                <RateStat label="Order approval rate" ratePercent={report.funnel.orderApprovalRatePercent} sampleSize={report.funnel.ordersReceived} sampleLabel="orders received" />
+              <div className="mt-4 space-y-3">
+                <RateStat label="Compared" ratePercent={report.funnel.ordersComparedRatePercent} sampleSize={report.funnel.ordersReceived} sampleLabel="orders received" />
+                <RateStat label="Left on a truck" ratePercent={report.funnel.ordersDispatchedRatePercent} sampleSize={report.funnel.ordersReceived} sampleLabel="orders received" />
+                <RateStat label="Delivered" ratePercent={report.funnel.ordersDeliveredRatePercent} sampleSize={report.funnel.ordersReceived} sampleLabel="orders received" />
               </div>
             </SectionCard>
           </section>
 
-          <SectionCard title="Bottlenecks" description="Average days between consecutive lifecycle timestamps on the same record, over records in this window">
+          <SectionCard title="Bottlenecks" description="Average days between consecutive lifecycle timestamps on the same record, over records in this window. Trips typed in from paper sheets are left out: their times are not real">
             {report.bottlenecks.length === 0 ? (
               <EmptyState message="No timed transitions in this window yet." />
             ) : (

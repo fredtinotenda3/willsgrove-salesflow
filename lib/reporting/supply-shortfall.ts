@@ -1,12 +1,12 @@
 /**
  * M58 -- the database side of the ordered / supplied / short report (rules in supply-shortfall-core.ts).
  *
- * Cohort: lines of real (non-demo) orders received in the period that the company accepted -- drafts, unaccepted
+ * Cohort: lines of real (non-demo) orders dated in the period (M91: the order date) that the company accepted -- drafts, unaccepted
  * portal orders, cancelled and rejected orders are not demand we failed to meet. Invoices that are cancelled or
  * reversed supply nothing; superseded shortages are not counted twice. Credit notes are not deducted (labelled).
  */
 import "server-only";
-import { REAL_DEMAND } from "@/lib/order-demand";
+import { ACCEPTED_ORDER, orderDayWhere } from "@/lib/metrics/order-day";
 import { inOrderUnits } from "@/lib/invoice-differences/order-units";
 import { prisma } from "@/lib/prisma";
 import { aggregateShortfall, type ShortfallRow, type ShortfallTotals } from "./supply-shortfall-core";
@@ -29,11 +29,8 @@ export function harareWindow(days: number, now = new Date()): { dateFrom: string
 }
 
 export async function getSupplyShortfall({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }): Promise<ShortfallReport> {
-  const from = new Date(`${dateFrom}T00:00:00+02:00`);
-  const to = new Date(new Date(`${dateTo}T00:00:00+02:00`).getTime() + DAY_MS);
-
   const lines = await prisma.orderLine.findMany({
-    where: { order: { isDemo: false, ...REAL_DEMAND, status: { notIn: ["DRAFT", "AWAITING_ACCEPTANCE", "CANCELLED", "REJECTED"] }, createdAt: { gte: from, lt: to } } },
+    where: { order: { isDemo: false, ...ACCEPTED_ORDER, ...orderDayWhere(dateFrom, dateTo) } },
     orderBy: { createdAt: "desc" },
     take: LINE_LIMIT,
     select: {

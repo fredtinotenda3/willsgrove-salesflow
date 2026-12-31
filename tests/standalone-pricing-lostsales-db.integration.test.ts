@@ -253,10 +253,9 @@ describe.skipIf(!RUN)("Standalone lost sales + customer pricing (PostgreSQL)", (
   });
 
   // ------------------------------------------------------------------ 3
-  it("3. UNFULFILLED DEMAND stays a separate category; overall view adds the two without double counting", async () => {
+  it("3. UNFULFILLED DEMAND stays a separate category", async () => {
     const { getAutomaticLostSalesValue } = await import("@/lib/lost-sales/queries");
     const { getReturnedGoodsLostSalesValue } = await import("@/lib/returns-credits/lost-sale-analytics");
-    const { combineLostSales } = await import("@/lib/lost-sales/overall");
     const { getDeliveryReturnSummary } = await import("@/lib/lost-sales/delivery-returns");
     const { startPickingSession } = await import("@/lib/picking/start-picking");
     const { recordPickedLine } = await import("@/lib/picking/record-picked-line");
@@ -284,13 +283,6 @@ describe.skipIf(!RUN)("Standalone lost sales + customer pricing (PostgreSQL)", (
     const returnedAfter = await getReturnedGoodsLostSalesValue({ includeDemo: true });
     expect(returnedAfter.byCurrency).toEqual(returnedBefore.byCurrency);
     expect((await getDeliveryReturnSummary({ includeDemo: true, customerId: customerD })).recordCount).toBe(returnedRowsBefore);
-
-    // Combined view: USD total = returned USD + unfulfilled, each counted once.
-    const usdReturned = returnedAfter.byCurrency.find((b) => b.currencyCode === "USD")?.estimatedValue ?? "0";
-    const [usd] = combineLostSales([{ currencyCode: "USD", value: usdReturned }], demandAfter.estimatedValue);
-    expect(Number(usd.total)).toBeCloseTo(Number(usdReturned) + Number(demandAfter.estimatedValue), 4);
-    expect(Number(usd.returnedGoods)).toBeCloseTo(Number(usdReturned), 4);
-    expect(Number(usd.unfulfilledDemand)).toBeCloseTo(Number(demandAfter.estimatedValue), 4);
   });
 
   // ------------------------------------------------------------------ 4

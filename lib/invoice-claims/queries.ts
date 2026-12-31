@@ -1,4 +1,5 @@
 import "server-only";
+import { OPEN_CLAIM_STATUSES, OPEN_CLAIMS_FILTER } from "@/lib/metrics/definitions";
 import { Prisma } from "@prisma/client";
 import { prisma, type PrismaTransactionClient } from "@/lib/prisma";
 
@@ -117,7 +118,7 @@ export function clampPageSize(requested?: number): number {
 
 export async function listInvoiceClaims(filters: InvoiceClaimListFilters, page: number, pageSize: number) {
   const where: Prisma.InvoiceClaimWhereInput = {
-    ...(filters.status ? { status: filters.status as Prisma.InvoiceClaimWhereInput["status"] } : {}),
+    ...(filters.status === OPEN_CLAIMS_FILTER ? { status: { in: [...OPEN_CLAIM_STATUSES] } } : filters.status ? { status: filters.status as Prisma.InvoiceClaimWhereInput["status"] } : {}),
     ...(filters.category ? { category: filters.category as Prisma.InvoiceClaimWhereInput["category"] } : {}),
     ...(filters.priority ? { priority: filters.priority as Prisma.InvoiceClaimWhereInput["priority"] } : {}),
     ...(filters.customerId ? { customerId: filters.customerId } : {}),

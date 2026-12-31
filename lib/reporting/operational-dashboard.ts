@@ -1,4 +1,5 @@
 import "server-only";
+import { OPEN_CLAIM_STATUSES, OPEN_CLAIMS_HREF } from "@/lib/metrics/definitions";
 import { countAwaitingComparison } from "@/lib/invoice-first/compare";
 import { prisma } from "@/lib/prisma";
 import { getQuotationDashboardCounts } from "@/lib/quotations/queries";
@@ -57,6 +58,7 @@ export type OperationalDashboard = {
     ordersAwaitingApproval: number;
     ordersApproved: number;
     ordersAwaitingComparison: number;
+    /** Since the start, not waiting now: every order that ever left, and every order ever delivered. */
     ordersDispatched: number;
     ordersDelivered: number;
     openInvoiceClaims: number;
@@ -90,7 +92,7 @@ export async function getOperationalDashboard(viewerId: string, viewerRole: stri
     countAwaitingComparison(filters.includeDemo),
     prisma.customerOrder.count({ where: { ...demoWhere, dispatchRecords: { some: { status: { in: ["DEPARTED", "DELIVERED"] } } } } }),
     prisma.customerOrder.count({ where: { ...demoWhere, dispatchRecords: { some: { deliveryRecord: { isNot: null } } } } }),
-    prisma.invoiceClaim.count({ where: { ...demoWhere, status: { in: ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION"] } } }),
+    prisma.invoiceClaim.count({ where: { ...demoWhere, status: { in: [...OPEN_CLAIM_STATUSES] } } }),
     prisma.outboundMessage.count({ where: { ...demoWhere, status: "FAILED" } }),
     prisma.messageIntake.count({ where: { ...demoWhere, status: "RECEIVED" } }),
   ]);
@@ -127,7 +129,7 @@ export async function getOperationalDashboard(viewerId: string, viewerRole: stri
       label: "Open invoice claims",
       count: openInvoiceClaims,
       severity: openInvoiceClaims > 0 ? "attention" : "info",
-      drillDown: { label: "View open claims", href: "/invoice-claims?status=OPEN" },
+      drillDown: { label: "View open claims", href: OPEN_CLAIMS_HREF },
     },
     {
       label: "Failed outbound messages",

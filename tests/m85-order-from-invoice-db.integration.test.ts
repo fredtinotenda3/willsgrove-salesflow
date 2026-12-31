@@ -84,7 +84,7 @@ describe.skipIf(!RUN)("M85 order from an invoice", () => {
     const customerId = await shop();
     const made = await createOrderFromInvoice((await invoice(customerId, "ALLOCATION")).id, null, admin());
     expect(made.ok).toBe(true);
-    const day = new Date(Date.now() + 2 * 3_600_000).toISOString().slice(0, 10);
+    const day = "2026-12-29"; // M91: the order stands on its order date, which is the invoice's date here
     const f = { dateFrom: day, dateTo: day, period: "day", currency: "USD", customerId } as unknown as Parameters<typeof getOrderVsInvoiceTrend>[0];
     expect(JSON.stringify(await getOrderVsInvoiceTrend(f))).not.toContain("19");
     await prisma.customerOrder.update({ where: { id: (made as { orderId: string }).orderId }, data: { source: "MANUAL" } });

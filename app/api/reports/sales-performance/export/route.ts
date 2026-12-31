@@ -79,8 +79,8 @@ export async function GET(request: NextRequest) {
       { key: "acceptedQuotationsInCohort", header: "Accepted quotations (cohort)" },
       { key: "quotationToOrderConversionRatePercent", header: "Quotation-to-order conversion rate %" },
       { key: "ordersReceived", header: "Orders received" },
-      { key: "ordersConfirmed", header: "Orders confirmed" },
-      { key: "orderApprovalRatePercent", header: "Order approval rate %" },
+      { key: "ordersCompared", header: "Orders compared with invoice" },
+      { key: "ordersComparedRatePercent", header: "Orders compared with invoice %" },
     ]);
 
     const summaryRows = [

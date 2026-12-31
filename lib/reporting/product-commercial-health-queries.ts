@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { dateOnlyStringToUtcDate } from "@/lib/dates";
 import type { ReportFilters } from "@/lib/reporting/types";
+import { addDays, startOfLocalDay } from "@/lib/director/period";
 import { demoWhere, dateRangeToDateOnlyFilter, resolveEffectiveDateRange } from "@/lib/reporting/filters";
 import { resolveAsOfDate, type AsOfDateSource } from "@/lib/reporting/customer-recency";
 import { computeExposureByCurrency, type CurrencyExposureBucket } from "@/lib/invoice-claims/financial";
@@ -148,8 +149,7 @@ export async function getProductCommercialHealth(sapItemCode: string, filters: R
   const periodDateRange = dateRangeToDateOnlyFilter({ dateFrom: effectiveFrom, dateTo: effectiveTo });
   const { asOfDate, source: asOfDateSource } = resolveAsOfDate({ dateTo: filters.dateTo });
   const asOfDateUtc = dateOnlyStringToUtcDate(asOfDate)!;
-  const dayAfterAsOf = new Date(asOfDateUtc);
-  dayAfterAsOf.setUTCDate(dayAfterAsOf.getUTCDate() + 1);
+  const dayAfterAsOf = startOfLocalDay(addDays(asOfDate, 1));
 
   const { itemCodesByClaim, claimDateByClaim, closedAtByClaim } = await loadClaimAttribution(filters);
 

@@ -19,8 +19,8 @@ describe("chart insights", () => {
 
   it("never mixes currencies in the earned-vs-lost message", () => {
     const i = earnedVsLostInsight([
-      { currency: "USD", invoiced: 900, estimatedLost: 100, confirmedLost: 40 },
-      { currency: "ZWG", invoiced: 50, estimatedLost: 0, confirmedLost: 0 },
+      { currency: "USD", invoiced: 900, estimatedLost: 100 },
+      { currency: "ZWG", invoiced: 50, estimatedLost: 0 },
     ]);
     expect(i.text).toContain("USD");
     expect(i.text).not.toContain("ZWG");

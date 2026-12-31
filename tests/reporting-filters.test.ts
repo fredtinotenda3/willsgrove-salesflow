@@ -276,29 +276,28 @@ describe("parsePagination", () => {
 });
 
 describe("defaultDateRange", () => {
-  it("returns a 30-UTC-calendar-day inclusive window ending today", () => {
+  it("returns 30 Harare days ending today", () => {
     const { dateFrom, dateTo } = defaultDateRange();
     const from = new Date(`${dateFrom}T00:00:00.000Z`);
     const to = new Date(`${dateTo}T00:00:00.000Z`);
     const diffDays = Math.round((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24));
     expect(diffDays).toBe(29); // 30 inclusive days spans a 29-day difference
-    const today = new Date();
-    expect(dateTo).toBe(today.toISOString().slice(0, 10));
+    expect(dateTo).toBe(new Date(Date.now() + 2 * 3_600_000).toISOString().slice(0, 10));
   });
 });
 
 describe("dateRangeToTimestampFilter", () => {
-  it("gte is the start of dateFrom's UTC day, and lt is the start of the day AFTER dateTo -- never dateTo's own midnight", () => {
+  it("gte is the start of dateFrom's Harare day, and lt is the start of the day AFTER dateTo -- never dateTo's own midnight", () => {
     const result = dateRangeToTimestampFilter({ dateFrom: "2026-03-10", dateTo: "2026-03-12" });
-    expect(result.gte?.toISOString()).toBe("2026-03-10T00:00:00.000Z");
+    expect(result.gte?.toISOString()).toBe("2026-03-09T22:00:00.000Z");
     // Exclusive upper bound one full day past dateTo -- so a timestamp
     // recorded at 23:59 on dateTo itself is still included.
-    expect(result.lt?.toISOString()).toBe("2026-03-13T00:00:00.000Z");
+    expect(result.lt?.toISOString()).toBe("2026-03-12T22:00:00.000Z");
   });
 
   it("returns an empty object for a side with no bound, so spreading it imposes no restriction", () => {
     expect(dateRangeToTimestampFilter({ dateFrom: null, dateTo: null })).toEqual({});
-    expect(dateRangeToTimestampFilter({ dateFrom: "2026-01-01", dateTo: null })).toEqual({ gte: new Date("2026-01-01T00:00:00.000Z") });
+    expect(dateRangeToTimestampFilter({ dateFrom: "2026-01-01", dateTo: null })).toEqual({ gte: new Date("2025-12-31T22:00:00.000Z") });
   });
 });
 

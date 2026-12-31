@@ -1,4 +1,5 @@
 import "server-only";
+import { OPEN_CLAIM_STATUSES } from "@/lib/metrics/definitions";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { listUnsettledAdvances } from "@/lib/trips/queries";
@@ -12,7 +13,6 @@ import { listUnsettledAdvances } from "@/lib/trips/queries";
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const OPEN_ORDER_STATUSES = ["AWAITING_ACCEPTANCE", "RECEIVED", "PENDING_VERIFICATION", "READY_FOR_APPROVAL", "APPROVED", "PICKING", "READY_TO_INVOICE"] as const;
-const OPEN_CLAIM_STATUSES = ["OPEN", "UNDER_INVESTIGATION", "AWAITING_CUSTOMER", "AWAITING_INTERNAL_ACTION", "APPROVED", "PARTIALLY_RESOLVED"] as const;
 
 export async function positions(now: Date, includeDemo: boolean, slippingAgeDays: number) {
   const demo = includeDemo ? {} : { isDemo: false };

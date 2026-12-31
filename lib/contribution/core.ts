@@ -171,6 +171,8 @@ export type TripContribution = {
   /** Selling price of the priced lines of the USD orders. */
   tsp: string;
   tspComplete: boolean;
+  /** M91: selling price of the lines whose purchase cost is known: what the coverage is worked out from. */
+  tspCosted: string;
   /** Purchase price of the costed lines. */
   tppCosted: string;
   tppComplete: boolean;
@@ -407,11 +409,13 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
 
     // TSP/TPP/write-off over lines (not orders) so a partly priced or costed order still contributes what it knows.
     let tspAll = ZERO;
+    let tspCosted = ZERO;
     let tppCosted = ZERO;
     let writeOffAll = ZERO;
     for (const c of calcs) {
       for (const l of c.lines) {
         if (l.calc.sales !== null) tspAll = tspAll.plus(l.calc.sales);
+        if (l.calc.sales !== null && l.calc.cost !== null) tspCosted = tspCosted.plus(l.calc.sales);
         if (l.calc.cost !== null) tppCosted = tppCosted.plus(l.calc.cost);
         if (l.calc.writeOff !== null) writeOffAll = writeOffAll.plus(l.calc.writeOff);
       }
@@ -449,6 +453,7 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
       status,
       tsp: tspAll.toFixed(2),
       tspComplete: tripOrders.every((o) => o.missingPriceLines === 0),
+      tspCosted: tspCosted.toFixed(2),
       tppCosted: tppCosted.toFixed(2),
       tppComplete: tripOrders.every((o) => o.missingCostLines === 0),
       writeOff: writeOffAll.toFixed(2),
@@ -533,5 +538,26 @@ export function summariseContribution(trips: readonly TripContribution[]) {
     dispositionNotRecorded,
     unaccountedTrips,
     writeOff: writeOff.toFixed(2),
+  };
+}
+
+/**
+ * M91 -- from sales to contribution over many trips. Only complete trips are in the steps, so the steps always add up to
+ * the result; partial and uncosted trips are counted beside it. Coverage is over every trip: the share of the sales
+ * value whose purchase cost is known, null when nothing was sold.
+ */
+export function contributionSteps(trips: readonly TripContribution[]) {
+  const done = trips.filter((t) => t.status === "COMPLETE");
+  const total = (rows: readonly TripContribution[], of: (t: TripContribution) => string | null) => rows.reduce((sum, t) => sum.plus(of(t) ?? 0), ZERO);
+  const sold = total(trips, (t) => t.tsp);
+  return {
+    ...summariseContribution(trips),
+    sales: total(done, (t) => t.tsp).toFixed(2),
+    purchase: total(done, (t) => t.tppCosted).toFixed(2),
+    writeOff: total(done, (t) => t.writeOff).toFixed(2),
+    tripCost: total(done, (t) => t.tripCost).toFixed(2),
+    contribution: total(done, (t) => t.contribution).toFixed(2),
+    losing: done.filter((t) => D(t.contribution!).isNegative()).length,
+    coveragePercent: sold.isZero() ? null : Number(total(trips, (t) => t.tspCosted).dividedBy(sold).times(100).toFixed(1)),
   };
 }

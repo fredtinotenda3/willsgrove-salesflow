@@ -4,24 +4,20 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listDeliveryReturnRows, getDeliveryReturnSummary } from "@/lib/lost-sales/delivery-returns";
 import { getReturnedGoodsLostSalesValue } from "@/lib/returns-credits/lost-sale-analytics";
-import { getAutomaticLostSalesValue } from "@/lib/lost-sales/queries";
-import { combineLostSales } from "@/lib/lost-sales/overall";
+import { getWriteOffs } from "@/lib/lost-sales/write-offs";
+import { DEFINITIONS } from "@/lib/metrics/definitions";
+import { addDays, localDate, startOfLocalDay } from "@/lib/director/period";
+import { hasPricePermission } from "@/lib/pricing/access";
+import { loadPriceActor } from "@/lib/pricing/guard";
 import { CLAIM_LINE_REASON_CATEGORY_LABELS, type AnyStoredClaimLineReasonCategory } from "@/lib/invoice-claims/validation";
 import Sidebar from "../../components/sidebar";
 import { PackageX, RotateCcw } from "lucide-react";
 import { formatCurrencyAmount } from "@/lib/format/currency";
 
 /**
- * Confirmed Loss (Returned Goods) -- the drill-down behind the dashboard card.
- *
- * Every row is one DeliveryLine with a rejected quantity: the product-level
- * outcome recorded in Record Delivery. The headline figures are computed by
- * the same service (lib/lost-sales/delivery-returns.ts) the dashboard card
- * uses, so the card and this list always reconcile.
- *
- * Unfulfilled Demand is a DIFFERENT business event (never supplied) and is
- * shown in its own section; the combined table adds the two per currency,
- * which cannot double count because the quantities are disjoint.
+ * Returned goods: every line rejected at delivery, with what it was sold for. M91: that value is not the loss. The loss
+ * is what was thrown away, at purchase cost (lib/lost-sales/write-offs.ts), and what was never supplied is on the lost
+ * sales page; the two are not added together.
  */
 export const instant = false;
 
@@ -41,22 +37,21 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
   const from = params.from && DATE_ONLY.test(params.from) ? params.from : undefined;
   const to = params.to && DATE_ONLY.test(params.to) ? params.to : undefined;
   const dateRange = {
-    ...(from ? { gte: new Date(`${from}T00:00:00.000Z`) } : {}),
-    ...(to ? { lt: new Date(new Date(`${to}T00:00:00.000Z`).getTime() + 24 * 60 * 60 * 1000) } : {}),
+    ...(from ? { gte: startOfLocalDay(from) } : {}),
+    ...(to ? { lt: startOfLocalDay(addDays(to, 1)) } : {}),
   };
   const filters = { includeDemo: false, customerId: params.customerId || undefined, dateRange };
 
-  const [{ rows, totalMatching }, summary, headline, unfulfilled] = await Promise.all([
+  // Purchase costs are only for people with the prices permission.
+  const actor = await loadPriceActor(user.id);
+  const canSeeCosts = actor !== null && hasPricePermission(actor);
+  const [{ rows, totalMatching }, summary, headline, writeOffs] = await Promise.all([
     listDeliveryReturnRows(filters, { take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE }),
     getDeliveryReturnSummary(filters),
     getReturnedGoodsLostSalesValue(),
-    getAutomaticLostSalesValue(),
+    getWriteOffs(filters, canSeeCosts),
   ]);
 
-  const combined = combineLostSales(
-    headline.byCurrency.map((bucket) => ({ currencyCode: bucket.currencyCode, value: bucket.estimatedValue })),
-    unfulfilled.estimatedValue
-  );
   const totalPages = Math.max(1, Math.ceil(totalMatching / PAGE_SIZE));
   const query = (next: number) => {
     const q = new URLSearchParams();
@@ -74,10 +69,10 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
           <div>
             <Trail parts={["Results", "Lost sales"]} />
-            <h2 className="mt-1 text-lg font-bold text-[#17251E]">Confirmed Loss (Returned Goods)</h2>
+            <h2 className="mt-1 text-lg font-bold text-[#17251E]">Returned goods</h2>
           </div>
           <Link href="/lost-sales" className="flex items-center gap-2 rounded-xl border border-[#D7E0D5] px-4 py-2 text-xs font-semibold text-[#17251E] hover:bg-gray-50">
-            <PackageX size={14} /> Unfulfilled Demand
+            <PackageX size={14} /> Lost sales
           </Link>
         </header>
 
@@ -86,13 +81,13 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
             <h1 className="text-2xl font-bold tracking-tight text-[#17251E]">Returned goods</h1>
             <p className="mt-1 text-sm text-gray-500">
               Products rejected at delivery and returned to Willsgrove. Each row is the product-level outcome recorded in Record Delivery:
-              ordered, delivered, and returned quantities, with the reason. Only the returned quantity counts as lost -- delivered units never do.
+              ordered, delivered, and returned quantities, with the reason. Goods that were resold or went back to stock are not a loss; goods thrown away are.
             </p>
           </section>
 
           <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <p className="text-xs text-gray-500">Confirmed loss (all time, by currency)</p>
+              <p className="text-xs text-gray-500">Came back, all dates, at selling price</p>
               {headline.byCurrency.length === 0 ? (
                 <p className="mt-1 text-lg font-bold text-[#17251E]">0.00</p>
               ) : (
@@ -118,42 +113,17 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
               ))}
               {summary.unpricedRecordCount > 0 && <p className="mt-1 text-[11px] text-amber-700">{summary.unpricedRecordCount} line(s) have no unit price and carry no value (never counted as zero).</p>}
             </div>
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4">
-              <p className="text-xs text-gray-500">Unfulfilled Demand (separate category)</p>
-              <p className="mt-1 text-lg font-bold text-[#17251E]">USD {unfulfilled.estimatedValue}</p>
-              <p className="mt-1 text-[11px] text-gray-500">Never supplied -- not counted as returned goods. {unfulfilled.demandsWithoutEstimate > 0 ? `${unfulfilled.demandsWithoutEstimate} without a price.` : ""}</p>
+            <div className="rounded-xl border border-[#E8EBE6] bg-white p-4" title={DEFINITIONS.thrownAway}>
+              <p className="text-xs text-gray-500">The loss: thrown away, in this filter</p>
+              <p className="mt-1 text-lg font-bold text-red-800">
+                {writeOffs.value !== null ? formatCurrencyAmount("USD", writeOffs.value) : canSeeCosts ? "Cost missing" : `${writeOffs.thrownAwayLines} line(s)`}
+              </p>
+              <p className="mt-1 text-[11px] text-gray-500">
+                {canSeeCosts ? `${writeOffs.thrownAwayLines} line(s), at purchase cost.` : "Recorded as thrown away."}
+                {writeOffs.notValuedLines > 0 ? ` ${writeOffs.notValuedLines} have no cost and are not in the figure.` : ""}
+              </p>
+              {writeOffs.notRecordedLines > 0 ? <p className="mt-1 text-[11px] text-amber-700">{writeOffs.notRecordedLines} line(s): nobody recorded what happened to the goods. Open the order and record it, or the loss stays unknown.</p> : null}
             </div>
-          </section>
-
-          <section className="overflow-hidden rounded-xl border border-[#E8EBE6] bg-white">
-            <div className="border-b border-gray-100 px-6 py-3">
-              <h3 className="text-sm font-bold text-[#17251E]">Overall lost sales, per currency (no double counting)</h3>
-              <p className="text-[11px] text-gray-500">Returned goods and unfulfilled demand describe different units, so their values add. Unfulfilled demand is priced from USD price lists.</p>
-            </div>
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
-                  <th className="px-6 py-2">Currency</th>
-                  <th className="px-6 py-2 text-right">Returned goods</th>
-                  <th className="px-6 py-2 text-right">Unfulfilled demand</th>
-                  <th className="px-6 py-2 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {combined.length === 0 ? (
-                  <tr><td colSpan={4} className="px-6 py-6 text-center text-xs text-gray-500">No lost sales recorded yet.</td></tr>
-                ) : (
-                  combined.map((row) => (
-                    <tr key={row.currencyCode} className="border-t border-gray-100">
-                      <td className="px-6 py-2 font-semibold">{row.currencyCode}</td>
-                      <td className="px-6 py-2 text-right tabular-nums">{row.returnedGoods}</td>
-                      <td className="px-6 py-2 text-right tabular-nums">{row.unfulfilledDemand}</td>
-                      <td className="px-6 py-2 text-right font-semibold tabular-nums">{row.total}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
           </section>
 
           <form method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-[#E8EBE6] bg-white p-4">
@@ -192,7 +162,7 @@ export default async function ReturnedGoodsPage({ searchParams }: RouteParams) {
                   <tbody>
                     {rows.map((row) => (
                       <tr key={row.id} className="border-t border-gray-100 align-top">
-                        <td className="px-4 py-3 text-xs text-gray-500">{row.recordedAt.toISOString().slice(0, 10)}</td>
+                        <td className="px-4 py-3 text-xs text-gray-500">{localDate(row.recordedAt)}</td>
                         <td className="px-4 py-3 text-xs font-semibold text-[#17251E]">{row.customerName}</td>
                         <td className="px-4 py-3 text-xs">{row.description}{row.sapItemCode ? <span className="block text-[10px] text-gray-500">{row.sapItemCode}</span> : null}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{row.orderedQuantity}</td>
