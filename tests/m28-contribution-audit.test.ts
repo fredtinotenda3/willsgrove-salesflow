@@ -124,6 +124,6 @@ describe("wording and safety guards", () => {
   it("the profitability report shows the one contribution and no second profit figure (M91)", () => {
     const page = readFileSync("app/reports/profitability/page.tsx", "utf8");
     expect(page).toMatch(/r\.contribution\b/);
-    expect(page).not.toMatch(/true margin/i);
+    expect(page).not.toMatch(/true margin|sales less trip cost/i);
   });
 });

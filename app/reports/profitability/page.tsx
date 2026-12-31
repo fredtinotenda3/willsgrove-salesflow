@@ -1,326 +1,365 @@
-import { Trail } from "@/components/system/trail";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
+import { ArrowRight, FileSpreadsheet } from "lucide-react";
+import Sidebar from "@/app/components/sidebar";
+import { ContributionWeeksChart, EarnersChart } from "@/components/charts/contribution";
+import { DataTable, type Column } from "@/components/money/data-table";
+import { StepBars } from "@/components/money/step-bars";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { getProfitabilityReport, resolveProfitPeriod, type ProfitabilityReport } from "@/lib/profitability/report";
-import { rankBy } from "@/lib/profitability/economics";
-import { listDepots } from "@/lib/costs/queries";
-import { DataCompletenessBadge, type CompletenessPart } from "@/components/kpi/data-completeness-badge";
-import { KpiSparkline } from "@/components/kpi/kpi-sparkline";
-import Sidebar from "../../components/sidebar";
+import { changeOf } from "@/lib/director/overview-core";
+import { dayLabel } from "@/lib/director/period";
+import { formatCurrencyAmount } from "@/lib/format/currency";
+import { getProfitabilityReport, profitPresets, resolveProfitPeriod, type ProfitabilityReport } from "@/lib/profitability/report";
+import { NO_ROUTE, findings, type Finding, type Result, type Tab } from "@/lib/profitability/results";
 import { PrintButton } from "../management/pack/print-button";
-import { PagedTable } from "../director/_components/paged-table";
-import { CostStructure, CostTrend, LeakageBars, OrdersScatter, SignedBars, Waterfall } from "./_components/charts";
-import { DensityMap } from "./_components/density-map";
 
 /**
- * Milestone 17D -- Trip cost and profitability. Management-only. All money
- * is USD (the pricing currency) at prices as entered; other currencies are
- * excluded and counted. Every chart has an insight title computed from the
- * data, a "how to read this" line, exact tooltips, an honest empty state and
- * a data-completeness badge.
+ * Milestone 93 -- what makes money and what loses it. One result, the contribution, for trips, routes, customers,
+ * products and orders; each table adds up to the same total. Only trips whose costs are all known are in it, and what is
+ * missing has its own tab. A name opens the records behind it. Managers only.
  */
 export const instant = false;
 
-const TABS = [
+const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
-  { id: "trips", label: "Trips" },
-  { id: "routes", label: "Routes & map" },
-  { id: "products", label: "Products" },
+  { id: "trips", label: "Trips and routes" },
   { id: "customers", label: "Customers" },
-  { id: "fleet", label: "Vehicles & drivers" },
-  { id: "costs", label: "Cost structure" },
-] as const;
-type Tab = (typeof TABS)[number]["id"];
+  { id: "products", label: "Products" },
+  { id: "orders", label: "Orders" },
+  { id: "costs", label: "Trip costs" },
+  { id: "missing", label: "Missing costs" },
+];
+/** Links made before this milestone. */
+const OLD_TABS: Record<string, Tab> = { routes: "trips", fleet: "costs" };
 
-const usd = (v: string | number | null) => (v === null ? "—" : `USD ${Number(v).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-const card = "overflow-hidden rounded-xl border border-[#E8EBE6] bg-white";
+const PRINT_CSS = `
+@page { size: A4 landscape; margin: 10mm; }
+@media print {
+  aside, [data-print-hide] { display: none !important; }
+  main { padding-left: 0 !important; }
+  body { background: #fff !important; }
+  tr, figure { break-inside: avoid; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}`;
 
-function ChartCard({ insight, howToRead, badge, children }: { insight: string; howToRead: string; badge: { subject: string; total: number; parts: CompletenessPart[] }; children: ReactNode }) {
+type Params = { tab?: string; from?: string; to?: string; customer?: string; product?: string; route?: string; trip?: string; only?: string };
+type LinkTo = (tab: Tab, extra?: Record<string, string>) => string;
+
+const usd = (v: number | string) => formatCurrencyAmount("USD", Number(v));
+const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+const total = (rows: readonly Result[], of: (r: Result) => number) => Math.round(rows.reduce((s, r) => s + of(r), 0) * 100) / 100;
+
+function Card({ title, sub, more, children, className = "" }: { title: string; sub?: string; more?: { href: string; label: string }; children: ReactNode; className?: string }) {
   return (
-    <section className={`${card} p-4`}>
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl">
-          <h3 className="text-sm font-bold text-[#17251E]">{insight}</h3>
-          <p className="mt-0.5 text-[11px] text-gray-500">How to read this: {howToRead}</p>
-        </div>
-        <DataCompletenessBadge subject={badge.subject} total={badge.total} parts={badge.parts} />
+    <section className={`min-w-0 rounded-xl border border-[#E1E7E2] bg-white p-4 sm:p-5 ${className}`}>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-sm font-bold text-[#17251E]">{title}{sub ? <span className="font-normal text-[#5E6B63]"> {sub}</span> : null}</h2>
+        {more ? <Link href={more.href} className="text-xs font-semibold text-[#28583F] hover:underline" data-print-hide>{more.label}</Link> : null}
       </div>
       {children}
     </section>
   );
 }
 
-function tripBadge(r: ProfitabilityReport) {
-  const t = r.completeness.trips;
-  return { subject: "trips", total: t.total, parts: [{ label: "settled (actual cost)", count: t.settled, tone: "good" as const }, { label: "provisional (advance/standard)", count: t.provisional, tone: "warn" as const }, { label: "no USD cost", count: t.missing, tone: "missing" as const }] };
-}
-
-export default async function ProfitabilityPage({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string }> }) {
+export default async function ProfitabilityPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.role !== "SALES_MANAGER" && user.role !== "ADMINISTRATOR") redirect("/reports");
   const sp = await searchParams;
-  const tab: Tab = TABS.some((t) => t.id === sp.tab) ? (sp.tab as Tab) : "overview";
-  const period = resolveProfitPeriod(sp.from, sp.to, new Date());
-  const [r, depots] = await Promise.all([getProfitabilityReport(period), tab === "routes" ? listDepots() : Promise.resolve([])]);
-  const curLabel = `${period.from} to ${period.to}`;
-  const priorLabel = `${period.priorFrom} to ${period.priorTo}`;
-  const q = (t: string) => `/reports/profitability?${new URLSearchParams({ tab: t, from: period.from, to: period.to }).toString()}`;
-  const excl = r.completeness.excluded;
-
+  const now = new Date();
+  const wanted = OLD_TABS[sp.tab ?? ""] ?? sp.tab;
+  const tab: Tab = TABS.find((t) => t.id === wanted)?.id ?? "overview";
+  const period = resolveProfitPeriod(sp.from, sp.to, now);
+  const r = await getProfitabilityReport(period);
+  const link: LinkTo = (t, extra = {}) => `/reports/profitability?${new URLSearchParams({ tab: t, from: period.from, to: period.to, ...extra })}`;
+  const c = r.contribution;
+  const left = c.partialTrips + c.notComputedTrips;
+  const field = "h-8 rounded-md border border-[#D5DDD6] bg-white px-2 text-xs text-[#17251E]";
   return (
-    <div className="min-h-screen bg-[#F7F8F6]">
-      <style>{`@page { size: A4; margin: 12mm; } @media print { aside, [data-print-hide] { display: none !important; } main { padding-left: 0 !important; } header.sticky { position: static !important; } section { break-inside: avoid; } }`}</style>
+    <div className="min-h-screen bg-[#F7F8F6] print:bg-white">
+      <style>{PRINT_CSS}</style>
       <Sidebar />
       <main className="min-h-screen md:pl-65">
-        <header className="sticky top-0 z-30 flex h-19 items-center justify-between border-b border-[#E8EBE6] bg-white px-8">
-          <div>
-            <Trail parts={["Other pages", "Reports", "Profitability"]} />
-            <h1 className="mt-1 text-lg font-bold text-[#17251E]">Trip cost &amp; profitability</h1>
-          </div>
-          <div data-print-hide><PrintButton /></div>
-        </header>
-        <div className="space-y-5 p-8">
-          <div className="flex flex-wrap items-end justify-between gap-3" data-print-hide>
-            <nav className="flex flex-wrap gap-1 rounded-xl border border-[#E8EBE6] bg-white p-1" aria-label="Profitability sections">
-              {TABS.map((t) => <Link key={t.id} href={q(t.id)} aria-current={tab === t.id ? "page" : undefined} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === t.id ? "bg-[#17251E] text-white" : "text-[#5E6B63] hover:bg-gray-100"}`}>{t.label}</Link>)}
-            </nav>
-            <form action="/reports/profitability" className="flex items-end gap-2 text-xs">
+        <header className="border-b border-[#E8EBE6] bg-white">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+            <div className="mr-auto max-md:min-h-12 max-md:pl-14">
+              <h1 className="text-lg font-bold text-[#17251E]">Profitability</h1>
+              <p className="text-xs text-[#5E6B63]">Trips that left {dayLabel(period.from)} to {dayLabel(period.to)}</p>
+            </div>
+            <form action="/reports/profitability" className="flex flex-wrap items-center gap-1.5" data-print-hide>
+              {profitPresets(now).map((p) => <Link key={p.label} href={`/reports/profitability?${new URLSearchParams({ tab, from: p.from, to: p.to })}`} aria-current={p.from === period.from && p.to === period.to ? "true" : undefined} className={`flex h-8 items-center rounded-md px-3 text-xs font-semibold ${p.from === period.from && p.to === period.to ? "bg-[#173D2E] text-white" : "bg-[#EEF2EE] text-[#3D4A42] hover:bg-[#E2E9E3]"}`}>{p.label}</Link>)}
               <input type="hidden" name="tab" value={tab} />
-              <label className="space-y-1"><span className="block text-gray-500">From</span><input type="date" name="from" defaultValue={period.from} className="h-9 rounded-md border border-gray-200 px-2" /></label>
-              <label className="space-y-1"><span className="block text-gray-500">To</span><input type="date" name="to" defaultValue={period.to} className="h-9 rounded-md border border-gray-200 px-2" /></label>
-              <button type="submit" className="h-9 rounded-md bg-[#17251E] px-3 font-semibold text-white">Show</button>
+              <input type="date" name="from" aria-label="From" defaultValue={period.from} className={field} />
+              <input type="date" name="to" aria-label="To" defaultValue={period.to} className={field} />
+              <button type="submit" className="h-8 rounded-md bg-[#173D2E] px-3 text-xs font-semibold text-white hover:bg-[#28583F]">Show</button>
             </form>
           </div>
-          <p className="text-xs text-gray-500">
-            Trips that departed {curLabel} ({period.days} days), compared with {priorLabel}. USD at prices as entered.
-            {excl.otherCurrencyOrders ? ` ${excl.otherCurrencyOrders} order(s) priced in another currency are left out.` : ""}
-            {excl.missingPriceOrders ? ` ${excl.missingPriceOrders} order(s) have a line with no approved price and are not valued.` : ""}
-            {excl.otherCostCurrencies.length ? ` Trip cost in ${excl.otherCostCurrencies.join(", ")} is left out.` : ""}
-            {r.truncated ? " Only the first 2,000 trips are included." : ""}
-          </p>
-          <p className="text-xs text-[#5E6B63]">
-            Contribution is accepted sales less purchase cost, goods thrown away and trip cost: the same figure as on each trip. It is not full profit: overheads are not in it. &ldquo;Sales less trip cost&rdquo; in the other tabs leaves out purchase cost, so it is not profit.
-          </p>
-          {tab === "overview" ? <Overview r={r} curLabel={curLabel} priorLabel={priorLabel} /> : null}
-          {tab === "trips" ? <Trips r={r} /> : null}
-          {tab === "routes" ? <Routes r={r} depots={depots.filter((d) => d.isActive).map((d) => ({ id: d.id, name: d.name, lat: d.latitude, lng: d.longitude }))} /> : null}
-          {tab === "products" ? <Products r={r} /> : null}
-          {tab === "customers" ? <Customers r={r} /> : null}
-          {tab === "fleet" ? <Fleet r={r} /> : null}
+          <div className="flex flex-wrap items-end justify-between gap-x-4 px-4 sm:px-6" data-print-hide>
+          <nav aria-label="Profitability" className="flex min-w-0 gap-1 overflow-x-auto">
+            {TABS.map((t) => <Link key={t.id} href={link(t.id)} aria-current={tab === t.id ? "page" : undefined} className={`shrink-0 border-b-2 px-3 py-2 text-xs font-semibold ${tab === t.id ? "border-[#1F7A4D] text-[#17251E]" : "border-transparent text-[#5E6B63] hover:text-[#17251E]"}`}>{t.label}{t.id === "missing" && r.missing.products.length + r.missing.trips.length > 0 ? ` (${r.missing.products.length + r.missing.trips.length})` : ""}</Link>)}
+          </nav>
+            <div className="flex items-center gap-1.5 pb-1.5">
+              <PrintButton />
+              <a href={`/api/reports/profitability/export?from=${period.from}&to=${period.to}`} className="inline-flex items-center gap-2 rounded-xl border border-[#E7ECE7] bg-white px-4 py-2 text-sm font-semibold text-[#17251E] hover:bg-gray-50"><FileSpreadsheet size={15} aria-hidden /> Excel</a>
+            </div>
+          </div>
+        </header>
+
+        <div className="space-y-4 p-4 sm:px-6 print:p-0">
+          {left > 0 && tab !== "missing" ? (
+            <p className="rounded-lg border border-[#EAD9A8] bg-[#FFFBEF] px-4 py-2 text-xs text-[#5B4A12]">
+              These figures are for {c.completeTrips} of {plural(c.trips, "trip")}. The other {left} {left === 1 ? "has" : "have"} a cost or a price missing and {left === 1 ? "is" : "are"} not counted. <Link href={link("missing")} className="font-semibold underline" data-print-hide>See what is missing</Link>
+            </p>
+          ) : null}
+          {r.truncated ? <p role="alert" className="text-xs font-semibold text-red-800">Too many trips: only the first 2,000 are counted. Choose a shorter period.</p> : null}
+          {r.excluded.otherCurrencyOrders > 0 || r.excluded.otherCostCurrencies.length > 0 ? <p className="text-xs text-[#5E6B63]">All money is USD.{r.excluded.otherCurrencyOrders > 0 ? ` ${plural(r.excluded.otherCurrencyOrders, "order")} in another currency not counted.` : ""}{r.excluded.otherCostCurrencies.length > 0 ? ` Trip cost in ${r.excluded.otherCostCurrencies.join(", ")} not counted.` : ""}</p> : null}
+          {tab === "overview" ? <Overview r={r} link={link} /> : null}
+          {tab === "trips" ? <Trips r={r} link={link} /> : null}
+          {tab === "customers" ? <Ranking r={r} rows={r.results.customers} before={r.resultsBefore.customers} noun="customers" name="Customer" href={(x) => link("orders", { customer: x.key })} question="Which customers make money" /> : null}
+          {tab === "products" ? <Products r={r} link={link} /> : null}
+          {tab === "orders" ? <Orders r={r} sp={sp} link={link} /> : null}
           {tab === "costs" ? <Costs r={r} /> : null}
+          {tab === "missing" ? <Missing r={r} /> : null}
+          <p className="text-[11px] text-[#5E6B63]">Contribution = goods accepted at the order price, less what they cost to buy, goods thrown away and the cost of the trip. Overheads are not in it.</p>
         </div>
       </main>
     </div>
   );
 }
 
-function Comparison({ label, now, before, series, polarity }: { label: string; now: number; before: number; series: number[]; polarity: "up-good" | "down-good" }) {
-  const change = before === 0 ? null : Math.round(((now - before) / Math.abs(before)) * 1000) / 10;
-  const good = change === null ? null : (polarity === "up-good") === change > 0;
-  return (
-    <div className="rounded-lg border border-gray-100 bg-white p-3">
-      <p className="text-[11px] text-gray-500">{label}</p>
-      <p className="mt-1 text-lg font-bold tabular-nums text-[#17251E]">{usd(now)}</p>
-      <p className={`text-[11px] ${good === null ? "text-gray-500" : good ? "text-emerald-700" : "text-red-700"}`}>was {usd(before)}{change !== null ? ` (${change > 0 ? "+" : ""}${change}%)` : ""}</p>
-      <KpiSparkline points={series} label={`${label}, last 8 weeks`} />
-      <p className="text-[10px] text-gray-500">Line: last 8 weeks</p>
-    </div>
-  );
-}
+const TONE = { good: "text-[#1F7A4D]", bad: "text-red-800", plain: "text-[#5E6B63]" } as const;
 
-function Overview({ r, curLabel, priorLabel }: { r: ProfitabilityReport; curLabel: string; priorLabel: string }) {
-  const w = r.waterfall;
-  const p = r.priorWaterfall;
-  const loss = r.orders.filter((o) => o.loss).length;
+function Overview({ r, link }: { r: ProfitabilityReport; link: LinkTo }) {
   const c = r.contribution;
   const b = r.contributionBefore;
-  const steps = [
-    { label: "Sales", value: Number(c.sales), kind: "total" as const },
-    { label: "Purchase cost", value: Number(c.purchase), kind: "decrease" as const },
-    { label: "Thrown away", value: Number(c.writeOff), kind: "decrease" as const },
-    { label: "Trip cost", value: Number(c.tripCost), kind: "decrease" as const },
-    { label: "Contribution", value: Number(c.contribution), kind: "total" as const },
+  const known = c.completeTrips > 0;
+  const was = b.completeTrips > 0;
+  const share = (part: string, whole: string) => (Number(whole) === 0 ? null : Math.round((Number(part) / Number(whole)) * 1000) / 10);
+  const figure = (label: string, value: string, now: number | null, before: number | null, o: { points?: boolean; up?: "good" | "plain" }, detail: string, href: string) => ({ label, value: known ? value : "Not known", change: changeOf(known ? now : null, was ? before : null, { up: o.up ?? "good", points: o.points }), detail, href });
+  const percent = (v: number | null) => (v === null ? "Not known" : `${v}%`);
+  const margin = share(c.contribution, c.sales);
+  const costShare = share(c.tripCost, c.sales);
+  const figures = [
+    figure("Contribution", usd(c.contribution), Number(c.contribution), Number(b.contribution), {}, was ? `${usd(b.contribution)} in the ${r.period.days} days before` : "No known trip in the period before", link("trips")),
+    figure("Kept from each $100 sold", margin === null ? "Not known" : usd(margin), margin, share(b.contribution, b.sales), { points: true }, `On ${usd(c.sales)} of sales`, link("customers")),
+    figure("Trip cost, share of sales", percent(costShare), costShare, share(b.tripCost, b.sales), { points: true, up: "plain" }, `${usd(c.tripCost)} on ${plural(c.completeTrips, "trip")}`, link("costs")),
+    { label: "Trips that lost money", value: known ? `${c.losing} of ${c.completeTrips}` : "Not known", change: null, detail: c.losing > 0 ? usd(total(r.results.trips.filter((t) => t.contribution < 0), (t) => t.contribution)) : "None", href: link("trips") },
+    { label: "Purchase cost known", value: percent(c.coveragePercent), change: null, detail: "Share of all sales on trips", href: link("missing") },
   ];
-  const lk = r.leakage;
-  const leakRows = [
-    { kind: "Confirmed lost sales", current: Number(lk.current.confirmedLost), prior: Number(lk.prior.confirmedLost) },
-    { kind: "Awaiting decision", current: Number(lk.current.awaitingDecision), prior: Number(lk.prior.awaitingDecision) },
-    { kind: "Rejected at delivery", current: Number(lk.current.rejectedAtDelivery), prior: Number(lk.prior.rejectedAtDelivery) },
-    { kind: "Credit notes", current: Number(lk.current.creditNotes), prior: Number(lk.prior.creditNotes) },
-    { kind: "Trip cost", current: Number(lk.current.deliveryCost), prior: Number(lk.prior.deliveryCost) },
-  ];
-  const biggest = [...leakRows].sort((a, b) => b.current - a.current)[0];
+  const list = findings(r.results, link);
+  const d = r.invoiceDifferences;
   return (
-    <div className="space-y-5">
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Comparison label="Sales on trips" now={Number(w.sales)} before={Number(p.sales)} series={r.series.map((s) => s.sales)} polarity="up-good" />
-        <Comparison label="Trip cost" now={Number(w.deliveryCost)} before={Number(p.deliveryCost)} series={r.series.map((s) => s.cost)} polarity="down-good" />
-        <Comparison label="Sales less trip cost" now={Number(w.deliveryAdjusted)} before={Number(p.deliveryAdjusted)} series={r.series.map((s) => s.deliveryAdjusted)} polarity="up-good" />
-        <div className="rounded-lg border border-gray-100 bg-white p-3">
-          <p className="text-[11px] text-gray-500">Contribution, trips with every cost known</p>
-          <p className={`mt-1 text-lg font-bold tabular-nums ${Number(c.contribution) < 0 ? "text-red-800" : "text-[#17251E]"}`}>{c.completeTrips ? usd(c.contribution) : "Not known yet"}</p>
-          <p className="text-[11px] text-gray-500">{c.completeTrips} of {c.trips} trip(s){b.completeTrips ? `; was ${usd(b.contribution)} on ${b.completeTrips}` : ""}{c.coveragePercent === null ? "" : `. Purchase cost known for ${c.coveragePercent}% of sales`}</p>
-          <Link href="/routes-costs?tab=products&filter=missing" className="text-[11px] font-semibold text-[#1F7A4D] hover:underline" data-print-hide>Load product costs</Link>
-        </div>
-      </section>
-
-      <ChartCard
-        insight={c.completeTrips === 0 ? "No trip in this period has every cost yet" : `${c.completeTrips} trip(s) left ${usd(c.contribution)} after purchase and trip cost${c.losing ? `; ${c.losing} lost money` : ""}`}
-        howToRead={`From sales to contribution, only trips whose costs are all known, so the steps add up.${c.partialTrips ? ` Left out: ${c.partialTrips} trip(s) with some purchase cost missing (${usd(c.partialAmount)} on the lines that have one).` : ""}${c.notComputedTrips ? ` ${c.notComputedTrips} trip(s) have no trip cost or no USD order.` : ""}`}
-        badge={{ subject: "trips", total: c.trips, parts: [{ label: "every cost known", count: c.completeTrips, tone: "good" }, { label: "some purchase cost missing", count: c.partialTrips, tone: "warn" }, { label: "not computed", count: c.notComputedTrips, tone: "missing" }] }}
-      >
-        <Waterfall steps={steps} />
-      </ChartCard>
-
-      <ChartCard
-        insight={r.orders.length === 0 ? "No order to plot yet" : loss ? `${loss} of ${r.orders.length} orders cost more to deliver than they sold for` : `All ${r.orders.length} orders covered their trip cost`}
-        howToRead="One dot per order: sales value across, its share of trip cost up. Dots above the dashed diagonal lost money on delivery (red). Hover for exact figures."
-        badge={tripBadge(r)}
-      >
-        <OrdersScatter points={r.orders} />
-        {r.orders.length > 600 ? <p className="mt-1 text-[11px] text-gray-500">Showing the first 600 of {r.orders.length} orders.</p> : null}
-      </ChartCard>
-
-      <ChartCard
-        insight={biggest && biggest.current > 0 ? `The largest leak this period is ${biggest.kind.toLowerCase()}: ${usd(biggest.current)}` : "No leakage recorded this period"}
-        howToRead={`Each kind on its own, ${curLabel} against ${priorLabel}. They are different things and are never added together; awaiting decision is not yet lost.${lk.unpriced.confirmed || lk.unpriced.awaiting ? ` Unpriced lines not valued: ${lk.unpriced.confirmed} confirmed, ${lk.unpriced.awaiting} awaiting.` : ""}${lk.unpriced.creditNotesOther ? ` ${lk.unpriced.creditNotesOther} credit note(s) in another or unrecorded currency left out.` : ""}`}
-        badge={tripBadge(r)}
-      >
-        <LeakageBars rows={leakRows} currentLabel={curLabel} priorLabel={priorLabel} />
-      </ChartCard>
-    </div>
+    <>
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E1E7E2] bg-[#E8ECE8] lg:grid-cols-5 print:grid-cols-5">
+        {figures.map((f) => (
+          <Link key={f.label} href={f.href} className="flex min-w-0 flex-col bg-white px-4 py-3 transition last:max-lg:col-span-2 hover:bg-[#F7FAF4] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#1F5135] print:last:col-span-1">
+            <span className="text-[11px] font-semibold text-[#5E6B63]">{f.label}</span>
+            <span className={`mt-0.5 text-xl font-bold tabular-nums ${f.value.startsWith("-") ? "text-red-800" : "text-[#17251E]"}`}>{f.value}</span>
+            {f.change ? <span className={`text-[11px] font-semibold ${TONE[f.change.tone]}`}>{f.change.text}</span> : null}
+            <span className="mt-0.5 text-[11px] text-[#5E6B63]">{f.detail}</span>
+          </Link>
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2 print:grid-cols-2">
+        <Card title="Where the money went" sub="on trips with every cost known">
+          {known ? <StepBars label="From sales to contribution" money={usd} steps={[
+            { key: "sales", label: "Sales", kind: "total", tone: "sales", amount: Number(c.sales) },
+            { key: "purchase", label: "Buying the goods", kind: "change", tone: "cost", amount: -Number(c.purchase) },
+            ...(Number(c.writeOff) > 0 ? [{ key: "thrown", label: "Thrown away", kind: "change" as const, tone: "loss" as const, amount: -Number(c.writeOff) }] : []),
+            { key: "trip", label: "Trips", kind: "change", tone: "cost", amount: -Number(c.tripCost), hint: "Cash and truck hire" },
+            { key: "left", label: "Contribution", kind: "result", tone: "gain", amount: Number(c.contribution) },
+          ]} /> : <p className="py-10 text-center text-sm text-[#5E6B63]">No trip of this period has every cost yet.</p>}
+          {d.invoices > 0 ? <p className="mt-3 text-xs text-[#5B4A12]">On {plural(d.invoices, "invoice")} SAP charged another amount than the order prices: {usd(d.total)} in total. Contribution uses the order prices. <Link href="/insights" className="font-semibold underline" data-print-hide>Compare</Link></p> : null}
+        </Card>
+        <Card title="Contribution by week" sub="the last 8 weeks, by the day the trip left"><ContributionWeeksChart weeks={r.weeks} /></Card>
+      </div>
+      <Card title="What to decide" sub="the most money first">
+        {list.length === 0 ? <p className="py-6 text-center text-sm font-semibold text-[#1F7A4D]">{known ? "Nothing lost money in this period." : "Nothing to judge yet. Fill in the missing costs first."}</p> : <Findings list={list} />}
+      </Card>
+    </>
   );
 }
 
-function Trips({ r }: { r: ProfitabilityReport }) {
-  const trips = r.trips;
-  const withResult = trips.filter((t) => t.deliveryAdjusted !== null);
-  const losing = withResult.filter((t) => Number(t.deliveryAdjusted) < 0).length;
-  const avgDrops = trips.length ? (trips.reduce((s, t) => s + t.drops, 0) / trips.length).toFixed(1) : "—";
-  const bars = [...withResult].sort((a, b) => Number(a.deliveryAdjusted) - Number(b.deliveryAdjusted)).slice(0, 30).map((t) => ({ label: t.reference, value: Number(t.deliveryAdjusted), secondary: [{ label: "Sales", value: usd(t.sales) }, { label: "Trip cost", value: `${usd(t.cost)} (${t.costBases.join("+").toLowerCase()})` }, { label: "Drops", value: String(t.drops) }] }));
-  const variance = trips.filter((t) => t.advanceVsActual !== null);
+function Findings({ list }: { list: Finding[] }) {
   return (
-    <div className="space-y-5">
-      <ChartCard insight={withResult.length === 0 ? "No trip has both sales and cost yet" : `${losing} of ${withResult.length} trips cost more than the sales they carried; ${avgDrops} drops per trip on average`} howToRead="Sales carried less trip cost, per trip, lowest first, up to 30 trips. Red = the trip cost more than the sales it carried, before purchase cost." badge={tripBadge(r)}>
-        <SignedBars rows={bars} valueLabel="Sales less trip cost (USD)" emptyText="No trip has both sales and a USD cost in this period." />
-      </ChartCard>
-      <ChartCard insight={variance.length === 0 ? "No settled trip with an advance yet" : `Settled trips spent ${usd(variance.reduce((s, t) => s + Number(t.advanceVsActual), 0).toFixed(2))} ${variance.reduce((s, t) => s + Number(t.advanceVsActual), 0) >= 0 ? "more" : "less"} than advanced, in total`} howToRead="Every trip in the period. Advance vs actual = actual trip cash (cash spent plus company fuel account) minus the advance issued; only for settled trips with an advance. Km basis: actual (odometer) when recorded, else routed/estimated." badge={tripBadge(r)}>
-        <PagedTable
-          columns={["Trip", "Departed", "Corridor", "Drops", "Sales", "Trip cost (basis)", "Sales less trip cost", "Km (basis)", "Per km", "Cost per drop", "Advance vs actual"]}
-          rows={trips.map((t) => [t.reference, t.date, t.corridorName ?? "—", String(t.drops), usd(t.sales), t.cost === null ? "no USD cost" : `${usd(t.cost)} (${t.costBases.join("+").toLowerCase()})`, usd(t.deliveryAdjusted), t.km === null ? "—" : `${t.km} (${(t.kmBasis ?? "").toLowerCase()})`, t.profitPerKm === null ? "—" : usd(t.profitPerKm), t.costPerDrop === null ? "—" : usd(t.costPerDrop), t.advanceVsActual === null ? "—" : usd(t.advanceVsActual)])}
-          emptyText="No trip departed in this period."
+    <>
+      <ol className="divide-y divide-[#EEF1EE]">
+        {list.map((f, i) => (
+          <li key={f.key} className="py-2.5 first:pt-0 last:pb-0">
+            <Link href={f.href} className="group grid grid-cols-[1.25rem_1fr_auto] gap-x-2">
+              <span className="text-sm font-bold tabular-nums text-[#8C1D18]">{i + 1}</span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-[#17251E] group-hover:underline">{f.title}</span>
+                <span className="block text-xs text-[#5E6B63]">{f.detail}</span>
+                <span className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[#28583F]">{f.action}<ArrowRight size={12} aria-hidden data-print-hide /></span>
+              </span>
+              <span className="text-sm font-bold tabular-nums text-[#17251E]">{usd(f.amount)}</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+      {list.length > 1 ? <p className="mt-2 text-[11px] text-[#5E6B63]">One order can be in more than one of these, so do not add them up.</p> : null}
+    </>
+  );
+}
+
+/** The money columns, the same in every table. Goods thrown away have a column only when there are some. */
+function moneyTable(r: ProfitabilityReport) {
+  const c = r.contribution;
+  const thrown = Number(c.writeOff) > 0;
+  const columns: Column[] = [
+    { label: "Sales", kind: "money" }, { label: "Purchase cost", kind: "money" }, ...(thrown ? [{ label: "Thrown away", kind: "money" as const }] : []), { label: "Trip cost", kind: "money" },
+    { label: "Contribution", kind: "money", signed: true }, { label: "Of sales", kind: "percent", empty: "No sales" },
+  ];
+  const cells = (x: Pick<Result, "sales" | "purchase" | "thrown" | "tripCost" | "contribution" | "percent">) => [x.sales, x.purchase, ...(thrown ? [x.thrown] : []), x.tripCost, x.contribution, x.percent];
+  const share = (contribution: number, sales: number) => (sales === 0 ? null : Math.round((contribution / sales) * 1000) / 10);
+  return {
+    columns, cells,
+    /** Where Contribution stands among these columns. */
+    contributionAt: columns.findIndex((x) => x.label === "Contribution"),
+    // A table with everything in it ends on the exact total, not on a sum of rounded rows that is cents away.
+    whole: cells({ sales: Number(c.sales), purchase: Number(c.purchase), thrown: Number(c.writeOff), tripCost: Number(c.tripCost), contribution: Number(c.contribution), percent: share(Number(c.contribution), Number(c.sales)) }),
+    part: (rows: readonly Result[]) => { const contribution = total(rows, (x) => x.contribution), sales = total(rows, (x) => x.sales); return cells({ sales, purchase: total(rows, (x) => x.purchase), thrown: total(rows, (x) => x.thrown), tripCost: total(rows, (x) => x.tripCost), contribution, percent: share(contribution, sales) }); },
+  };
+}
+const ORDERS: Column = { label: "Orders", kind: "count" };
+const BEFORE: Column = { label: "Period before", kind: "money", empty: "None", signed: true };
+/** The result of the period before, as a last column; no column when nothing was known then. */
+function beforeColumn(r: ProfitabilityReport, rows: readonly Result[]) {
+  const map = new Map(rows.map((x) => [x.key, x.contribution]));
+  const on = r.contributionBefore.completeTrips > 0;
+  return { columns: on ? [BEFORE] : [], cell: (key: string) => (on ? [map.get(key) ?? null] : []) };
+}
+
+function Ranking({ r, rows, before, noun, name, href, question }: { r: ProfitabilityReport; rows: Result[]; before: Result[]; noun: string; name: string; href: (r: Result) => string; question: string }) {
+  const was = beforeColumn(r, before);
+  const m = moneyTable(r);
+  return (
+    <>
+      <Card title={question} sub="contribution"><EarnersChart rows={rows} noun={noun} hrefs={Object.fromEntries(rows.map((x) => [x.key, href(x)]))} /></Card>
+      <Card title={`Every ${name.toLowerCase()}`} sub="the lowest first. Click a heading to sort, a name to see its orders">
+        <DataTable columns={[{ label: name, kind: "text" }, ORDERS, ...m.columns, ...was.columns]} sort={{ column: 2 + m.contributionAt, down: false }} rows={rows.map((x) => ({ key: x.key, href: href(x), cells: [x.label, x.orders, ...m.cells(x), ...was.cell(x.key)] }))} total={["Total", null, ...m.whole]} noun={noun} empty="Nothing with every cost known in this period." />
+      </Card>
+    </>
+  );
+}
+
+function Trips({ r, link }: { r: ProfitabilityReport; link: LinkTo }) {
+  const { trips, routes } = r.results;
+  const was = beforeColumn(r, r.resultsBefore.routes);
+  const m = moneyTable(r);
+  const named = trips.map((t) => { const d = r.tripDetails.get(t.key); return { ...t, label: d?.route ? `${d.route}, ${dayLabel(d.date).slice(4, -5)}` : t.label }; });
+  return (
+    <>
+      <Card title="Which trips make money" sub="contribution"><EarnersChart rows={named} noun="trips" hrefs={Object.fromEntries(trips.map((t) => [t.key, `/trips/${t.key}`]))} /></Card>
+      <Card title="By route" sub="the lowest first">
+        <DataTable columns={[{ label: "Route", kind: "text" }, { label: "Trips", kind: "count" }, ORDERS, ...m.columns, ...was.columns]} sort={{ column: 3 + m.contributionAt, down: false }} rows={routes.map((x) => ({ key: x.key, href: link("orders", { route: x.key }), note: x.key === NO_ROUTE ? "Choose the route on the trip" : undefined, cells: [x.label, x.trips, x.orders, ...m.cells(x), ...was.cell(x.key)] }))} total={["Total", trips.length, null, ...m.whole]} noun="routes" empty="No trip of this period has every cost yet." />
+      </Card>
+      <Card title="Every trip" sub="the lowest first. A name opens the trip">
+        <DataTable
+          columns={[{ label: "Trip", kind: "text" }, { label: "Left", kind: "date" }, ORDERS, ...m.columns, { label: "Km", kind: "count", empty: "Not recorded" }, { label: "Cost per km", kind: "money", empty: "Not known" }]}
+          sort={{ column: 3 + m.contributionAt, down: false }}
+          rows={trips.map((t) => { const d = r.tripDetails.get(t.key); return { key: t.key, href: `/trips/${t.key}`, note: [d?.route, d?.vehicle, d?.provisional ? "cash not settled yet" : null].filter(Boolean).join(", "), cells: [t.label, d?.date ?? null, t.orders, ...m.cells(t), d?.km ? Math.round(d.km) : null, d?.km ? Math.round((t.tripCost / d.km) * 100) / 100 : null] }; })}
+          total={["Total", null, null, ...m.whole]} noun="trips" empty="No trip of this period has every cost yet."
         />
-      </ChartCard>
-    </div>
+      </Card>
+    </>
   );
 }
 
-function Routes({ r, depots }: { r: ProfitabilityReport; depots: { id: string; name: string; lat: number; lng: number }[] }) {
-  const rows = rankBy(r.corridors, (c) => c.deliveryAdjusted, "desc", 50);
-  const worst = [...r.corridors].sort((a, b) => Number(a.deliveryAdjusted) - Number(b.deliveryAdjusted))[0];
-  const km = new Map(r.corridorKm.map((k) => [k.key, k]));
+function Products({ r, link }: { r: ProfitabilityReport; link: LinkTo }) {
+  const rows = r.results.products;
+  const was = beforeColumn(r, r.resultsBefore.products);
+  const m = moneyTable(r);
+  const href = (x: Result) => link("orders", { product: x.key });
   return (
-    <div className="space-y-5">
-      <ChartCard insight={rows.length === 0 ? "No corridor results yet" : `${worst.label} has the weakest sales less trip cost result: ${usd(worst.deliveryAdjusted)}`} howToRead="Sales less trip cost by the corridor set on each trip. Trips without a corridor are grouped as 'No corridor set'." badge={tripBadge(r)}>
-        <SignedBars rows={rows.map((c) => ({ label: c.label, value: Number(c.deliveryAdjusted), secondary: [{ label: "Sales", value: usd(c.sales) }, { label: "Trip cost", value: usd(c.cost) }, { label: "Cost % of sales", value: c.costPercentOfSales === null ? "—" : `${c.costPercentOfSales}%` }] }))} valueLabel="Sales less trip cost (USD)" emptyText="No trip with sales and cost in this period." />
-        <div className="mt-3">
-          <PagedTable columns={["Corridor", "Orders", "Sales", "Trip cost", "Cost % of sales", "Sales less trip cost", "Cost per km"]} rows={rows.map((c) => [c.label, String(c.count), usd(c.sales), usd(c.cost), c.costPercentOfSales === null ? "—" : `${c.costPercentOfSales}%`, usd(c.deliveryAdjusted), km.get(c.key)?.costPerKm === null || !km.get(c.key) ? "—" : usd(km.get(c.key)!.costPerKm)])} emptyText="No corridor results." />
-        </div>
-      </ChartCard>
-      <ChartCard insight={r.density.length === 0 ? "No delivered order has a pinned location yet" : `${r.density.length} delivery locations; ${r.density.filter((d) => d.marginPercent !== null && d.marginPercent < 0).length} lost money on delivery`} howToRead="Delivery density and route profitability on one map." badge={{ subject: "delivered orders", total: r.density.reduce((s, d) => s + d.deliveries, 0) + r.unlocatedOrders, parts: [{ label: "on the map (pinned)", count: r.density.reduce((s, d) => s + d.deliveries, 0), tone: "good" }, { label: "location not pinned", count: r.unlocatedOrders, tone: "missing" }] }}>
-        <DensityMap points={r.density} depots={depots} />
-      </ChartCard>
-    </div>
+    <>
+      <Card title="Which products make money" sub="contribution"><EarnersChart rows={rows} noun="products" hrefs={Object.fromEntries(rows.map((x) => [x.key, href(x)]))} /></Card>
+      <Card title="Every product" sub="the lowest first. Click a heading to sort, a name to see its orders">
+        <DataTable
+          columns={[{ label: "Product", kind: "text" }, { label: "Unit", kind: "text" }, { label: "Quantity", kind: "count" }, { label: "Sells at", kind: "money", empty: "None sold" }, { label: "Buys at", kind: "money", empty: "None sold" }, ...m.columns, ...was.columns]}
+          sort={{ column: 5 + m.contributionAt, down: false }}
+          rows={rows.map((x) => ({ key: x.key, href: href(x), note: x.sellsAt !== null && x.purchase > x.sales ? "Sold for less than it cost" : undefined, cells: [x.label, x.unit, x.quantity, x.sellsAt, x.buysAt, ...m.cells(x), ...was.cell(x.key)] }))}
+          total={["Total", null, null, null, null, ...m.whole]} noun="products" empty="Nothing with every cost known in this period."
+        />
+      </Card>
+    </>
   );
 }
 
-function Products({ r }: { r: ProfitabilityReport }) {
-  const rows = rankBy(r.products, (p) => p.deliveryAdjusted, "desc", 500);
-  const costed = r.products.filter((p) => p.productCost !== null).length;
-  const h = r.heatmap;
-  const cell = (product: string, corridor: string) => h.cells.find((c) => c.product === product && c.corridor === corridor);
-  const shade = (m: number | null) => (m === null ? "bg-gray-50 text-gray-500" : m < 0 ? "bg-red-100 text-red-900" : "bg-emerald-50 text-emerald-900");
+function Orders({ r, sp, link }: { r: ProfitabilityReport; sp: Params; link: LinkTo }) {
+  const all = r.results.orders;
+  const nameOf = (rows: readonly Result[], key: string | undefined) => (key ? rows.find((x) => x.key === key)?.label : undefined);
+  const chosen = [
+    sp.customer ? { label: nameOf(r.results.customers, sp.customer) ?? "Unknown customer" } : null,
+    sp.product ? { label: nameOf(r.results.products, sp.product) ?? "Unknown product" } : null,
+    sp.route ? { label: nameOf(r.results.routes, sp.route) ?? "Unknown route" } : null,
+    sp.only === "loss" ? { label: "Lost money" } : null,
+  ].filter((x) => x !== null);
+  const rows = all.filter((o) => (!sp.customer || o.customerId === sp.customer) && (!sp.product || o.productIds.includes(sp.product)) && (!sp.route || o.corridorKey === sp.route) && (sp.only !== "loss" || o.contribution < 0));
+  const chip = (label: string, href: string, on: boolean) => <Link href={href} aria-current={on ? "true" : undefined} className={`rounded-full border px-3 py-1 text-xs font-semibold ${on ? "border-[#173D2E] bg-[#173D2E] text-white" : "border-[#D5DDD6] bg-white text-[#3D4A42] hover:bg-[#F1F6F2]"}`}>{label}</Link>;
+  const keep = Object.fromEntries((["customer", "product", "route"] as const).flatMap((k) => (sp[k] ? [[k, sp[k]!]] : [])));
+  const diff = r.invoiceDifferences.byOrder;
+  const m = moneyTable(r);
   return (
-    <div className="space-y-5">
-      <ChartCard insight={rows.length === 0 ? "No product sold on a trip in this period" : `Purchase cost is known for ${costed} of ${r.products.length} products`} howToRead="Each order's share of trip cost is split across its lines by line value. Purchase cost only where every line of the product has one in the unit it was sold in." badge={{ subject: "products", total: r.products.length, parts: [{ label: "fully costed", count: costed, tone: "good" }, { label: "cost not loaded or unit differs", count: r.products.length - costed, tone: "missing" }] }}>
-        <SignedBars rows={rows.slice(0, 20).map((p) => ({ label: p.label, value: Number(p.deliveryAdjusted), secondary: [{ label: "Sales", value: usd(p.sales) }, { label: "Trip cost share", value: usd(p.allocatedCost) }] }))} valueLabel="Sales less trip cost (USD)" emptyText="No product lines in this period." />
-        <div className="mt-3">
-          <PagedTable columns={["Product", "Lines", "Sales", "Trip cost share", "Sales less trip cost", "Purchase cost"]} rows={rows.map((p) => [p.label, `${p.lines} (${p.costedLines} costed)`, usd(p.sales), usd(p.allocatedCost), usd(p.deliveryAdjusted), p.productCost === null ? "cost not loaded" : usd(p.productCost)])} emptyText="No product lines." />
-        </div>
-      </ChartCard>
-      <ChartCard insight={h.products.length === 0 ? "No product and route combination yet" : `Sales less trip cost by product and corridor (top ${h.products.length} products by sales)`} howToRead="Each cell: sales less trip cost sales as % of sales for that product on that corridor. Red = trip cost exceeded sales there. Empty = not sold on that corridor. Hover a cell for the exact figures." badge={tripBadge(r)}>
-        {h.products.length === 0 ? <p className="text-xs text-gray-500">Nothing to show.</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[11px]">
-              <thead><tr><th scope="col" className="px-2 py-1 text-gray-500">Product</th>{h.corridors.map((c) => <th key={c} scope="col" className="px-2 py-1 text-gray-500">{c}</th>)}</tr></thead>
-              <tbody>
-                {h.products.map((p) => (
-                  <tr key={p} className="border-t border-gray-50">
-                    <th scope="row" className="px-2 py-1 font-semibold text-[#17251E]">{p}</th>
-                    {h.corridors.map((c) => { const x = cell(p, c); return <td key={c} title={x ? `Sales USD ${x.sales.toFixed(2)}, sales less trip cost USD ${x.deliveryAdjusted.toFixed(2)}` : "Not sold on this corridor"} className={`px-2 py-1 tabular-nums ${x ? shade(x.marginPercent) : "text-gray-300"}`}>{x ? (x.marginPercent === null ? "—" : `${x.marginPercent}%`) : "·"}</td>; })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </ChartCard>
-    </div>
-  );
-}
-
-function Customers({ r }: { r: ProfitabilityReport }) {
-  const rows = rankBy(r.customers, (c) => c.deliveryAdjusted, "asc", 500);
-  const m = r.minimumOrder;
-  return (
-    <div className="space-y-5">
-      <ChartCard insight={m === null ? "No trip cost per drop yet" : `Average trip cost per drop was ${usd(m.averageCostPerDrop)}; ${m.ordersBelow} of ${m.ordersConsidered} orders were worth less than that`} howToRead="Average trip cost per drop = trip cost / drops, over trips with a USD cost. An order worth less than this does not, on average, cover its own drop. This is an observation from the period, not a recommended minimum order value." badge={tripBadge(r)}>
-        <SignedBars rows={rows.slice(0, 20).map((c) => ({ label: c.label, value: Number(c.deliveryAdjusted), secondary: [{ label: "Orders", value: String(c.count) }, { label: "Average drop size", value: usd((Number(c.sales) / Math.max(1, c.count)).toFixed(2)) }, { label: "Trip cost", value: usd(c.cost) }, { label: "Cost % of sales", value: c.costPercentOfSales === null ? "—" : `${c.costPercentOfSales}%` }] }))} valueLabel="Sales less trip cost (USD)" emptyText="No customer with priced, costed deliveries." />
-        <p className="mt-1 text-[11px] text-gray-500">Lowest sales less trip cost result first (up to 20 customers).</p>
-        <div className="mt-3">
-          <PagedTable columns={["Customer", "Orders", "Average order (drop size)", "Sales", "Trip cost", "Cost % of sales", "Sales less trip cost"]} rows={rows.map((c) => [c.label, String(c.count), usd((Number(c.sales) / Math.max(1, c.count)).toFixed(2)), usd(c.sales), usd(c.cost), c.costPercentOfSales === null ? "—" : `${c.costPercentOfSales}%`, usd(c.deliveryAdjusted)])} emptyText="No customer results." />
-        </div>
-      </ChartCard>
-    </div>
-  );
-}
-
-function Fleet({ r }: { r: ProfitabilityReport }) {
-  const fuelRow = (x: { fuelL100: number | null; fuelStandardL100: number | null; fuelTripsMeasured: number }) => (x.fuelL100 === null ? "no litres recorded" : `${x.fuelL100} L/100 km${x.fuelStandardL100 !== null ? ` vs standard ${x.fuelStandardL100} (${x.fuelL100 > x.fuelStandardL100 ? "+" : ""}${(x.fuelL100 - x.fuelStandardL100).toFixed(2)})` : " (no standard)"} over ${x.fuelTripsMeasured} trip(s)`);
-  const over = r.vehicles.filter((v) => v.fuelL100 !== null && v.fuelStandardL100 !== null && v.fuelL100 > v.fuelStandardL100).length;
-  return (
-    <div className="space-y-5">
-      <ChartCard insight={r.vehicles.length === 0 ? "No vehicle ran a trip in this period" : `${over} vehicle(s) used more fuel than their standard`} howToRead="Cost per km = trip cost / km over trips with both (actual km where recorded). Fuel L/100 km = litres on settled fuel receipts / actual km, only for settled trips whose every fuel line has litres. Standard from Routes & costs > Vehicle rates." badge={tripBadge(r)}>
-        <SignedBars rows={r.vehicles.map((v) => ({ label: v.label, value: v.deliveryAdjusted, secondary: [{ label: "Trips", value: String(v.trips) }, { label: "Km", value: String(v.km) }, { label: "Cost per km", value: v.costPerKm === null ? "—" : usd(v.costPerKm) }, { label: "Fuel", value: fuelRow(v) }] }))} valueLabel="Sales less trip cost (USD)" emptyText="No vehicle results." />
-        <div className="mt-3">
-          <PagedTable columns={["Vehicle", "Trips", "Km", "Cost per km", "Fuel efficiency", "Sales less trip cost"]} rows={r.vehicles.map((v) => [v.label, String(v.trips), String(v.km), v.costPerKm === null ? "—" : usd(v.costPerKm), fuelRow(v), usd(v.deliveryAdjusted)])} emptyText="No vehicle results." />
-        </div>
-      </ChartCard>
-      <ChartCard insight={r.driverUnsettled.length === 0 ? "Every driver's advances are settled" : `${r.driverUnsettled.length} driver(s) hold unsettled advances now`} howToRead="Drivers: trips, km, cost per km and fuel as above. Unsettled advances are a position now (not limited to the period), USD only." badge={tripBadge(r)}>
-        <PagedTable columns={["Driver", "Trips", "Km", "Cost per km", "Fuel efficiency", "Sales less trip cost"]} rows={r.drivers.map((d) => [d.label, String(d.trips), String(d.km), d.costPerKm === null ? "—" : usd(d.costPerKm), fuelRow(d), usd(d.deliveryAdjusted)])} emptyText="No driver results." />
-        <h4 className="mt-4 text-xs font-semibold text-[#17251E]">Unsettled advances by driver (now)</h4>
-        <PagedTable columns={["Driver", "Trips unsettled", "USD issued", "Overdue"]} rows={r.driverUnsettled.map((d) => [d.driver, String(d.trips), usd(d.usd), String(d.overdue)])} emptyText="Every advance has been settled." />
-      </ChartCard>
-    </div>
+    <Card title={chosen.length > 0 ? `Orders: ${chosen.map((x) => x.label).join(", ")}` : "Every order"} sub={`${rows.length} of ${plural(all.length, "order")}, the lowest first`}>
+      <div className="mb-3 flex flex-wrap gap-1.5" data-print-hide>
+        {chip("All of these", link("orders", keep), sp.only !== "loss")}
+        {chip("Only those that lost money", link("orders", { ...keep, only: "loss" }), sp.only === "loss")}
+        {Object.keys(keep).length > 0 ? chip("Clear the choice", link("orders"), false) : null}
+      </div>
+      {sp.product ? <p className="mb-2 text-xs text-[#5E6B63]">The figures are for the whole order, not only this product.</p> : null}
+      <DataTable
+        columns={[{ label: "Order", kind: "text" }, { label: "Customer", kind: "text" }, { label: "Trip", kind: "text" }, ...m.columns, ...(diff.size > 0 ? [{ label: "Invoice against order", kind: "money" as const, empty: "No difference found", signed: true }] : [])]}
+        sort={{ column: 3 + m.contributionAt, down: false }}
+        rows={rows.map((o) => ({ key: o.key, href: `/orders/${o.orderId}`, cells: [o.label, o.customer, o.tripReference, ...m.cells(o), ...(diff.size > 0 ? [diff.get(o.orderId) ?? null] : [])] }))}
+        total={["Total", null, null, ...(rows.length === all.length ? m.whole : m.part(rows))]} noun="orders" empty="No order here with every cost known."
+      />
+    </Card>
   );
 }
 
 function Costs({ r }: { r: ProfitabilityReport }) {
   const s = r.costStructure;
-  const top = s.rows[0];
-  const categories = [...new Set(r.series.flatMap((p) => Object.keys(p.byCategory)))];
-  const latest = [...r.series].reverse().find((p) => p.costPercentOfSales !== null);
+  const fuel: Column[] = [{ label: "Trips", kind: "count" }, { label: "Km", kind: "count" }, { label: "Cost per km", kind: "money" }, { label: "Litres per 100 km", kind: "count", empty: "No litres recorded" }, { label: "Standard", kind: "count", empty: "Not set" }];
+  const cells = (v: ProfitabilityReport["vehicles"][number]) => [v.label, v.trips, v.km || null, v.costPerKm, v.fuelL100, v.fuelStandardL100];
   return (
-    <div className="space-y-5">
-      <ChartCard insight={top ? `${top.category} is the largest cost: ${top.percent}% of ${usd(s.total)}` : "No trip cost recorded"} howToRead="Trip cost by category. Settled trips are split by what was actually spent (fuel paid in cash and fuel drawn on the company fuel account shown separately); unsettled trips appear as 'Advance (not yet settled)'. Standard lines are marked." badge={tripBadge(r)}>
-        <CostStructure slices={s.rows} />
-      </ChartCard>
-      <ChartCard insight={latest ? `Trip cost was ${latest.costPercentOfSales}% of sales in the week of ${latest.week}` : "No week with both sales and cost yet"} howToRead="Weekly cost by category (bars) and cost as a percentage of the sales those trips carried (line, right axis). Last 8 weeks, by departure date." badge={tripBadge(r)}>
-        <CostTrend points={r.series} categories={categories} />
-      </ChartCard>
-    </div>
+    <>
+      <Card title="What trips cost" sub={`${usd(s.total)} on every trip of the period with a cost, also those without a result`}>
+        {s.rows.length === 0 ? <p className="py-8 text-center text-sm text-[#5E6B63]">No trip cost recorded in this period.</p> : (
+          <ol className="space-y-2">
+            {s.rows.map((x) => (
+              <li key={x.category} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-xs text-[#17251E] sm:grid-cols-[220px_1fr_130px]">
+                <span className="font-medium">{x.category}</span>
+                <span aria-hidden className="order-last col-span-2 h-3 rounded bg-[#F1F4F1] sm:order-none sm:col-span-1"><span className="block h-full rounded bg-[#B7791F]" style={{ width: `${Math.max(0.5, x.percent)}%` }} /></span>
+                <span className="text-right font-bold tabular-nums">{usd(x.amount)} <span className="font-normal text-[#5E6B63]">{x.percent}%</span></span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
+      <div className="grid items-start gap-4 *:min-w-0 xl:grid-cols-2">
+        <Card title="By truck"><DataTable columns={[{ label: "Truck", kind: "text" }, ...fuel]} rows={r.vehicles.map((v) => ({ key: v.key, cells: cells(v) }))} sort={{ column: 3, down: true }} noun="trucks" empty="No trip in this period." /></Card>
+        <Card title="By driver"><DataTable columns={[{ label: "Driver", kind: "text" }, ...fuel]} rows={r.drivers.map((v) => ({ key: v.key, cells: cells(v) }))} sort={{ column: 3, down: true }} noun="drivers" empty="No trip in this period." /></Card>
+      </div>
+      <p className="text-[11px] text-[#5E6B63]">Cost per km only counts trips with both a distance and a cost. Litres only count settled trips where every fuel line has litres.</p>
+    </>
+  );
+}
+
+function Missing({ r }: { r: ProfitabilityReport }) {
+  const { products, trips } = r.missing;
+  if (products.length + trips.length === 0) return <Card title="Missing costs"><p className="py-8 text-center text-sm font-semibold text-[#1F7A4D]">Every trip of this period has all its costs.</p></Card>;
+  return (
+    <>
+      <Card title="Products to complete" sub="the most sales first: each one brings trips back into the figures" more={{ href: "/routes-costs?tab=products&filter=missing", label: "Load purchase costs" }}>
+        <DataTable columns={[{ label: "Product", kind: "text" }, { label: "Unit", kind: "text" }, { label: "What is missing", kind: "text" }, { label: "Lines", kind: "count" }, { label: "Trips", kind: "count" }, { label: "Sales waiting", kind: "money" }]} rows={products.map((p) => ({ key: p.key, href: p.productId ? `/routes-costs?${new URLSearchParams({ tab: "products", q: p.product })}` : null, cells: [p.product, p.unit, p.reason, p.lines, p.trips, p.sales] }))} sort={{ column: 5, down: true }} noun="products" empty="Every product has a price and a purchase cost." />
+      </Card>
+      <Card title="Trips without a result">
+        <DataTable columns={[{ label: "Trip", kind: "text" }, { label: "Left", kind: "date" }, { label: "Why", kind: "text" }, { label: "Sales", kind: "money" }, { label: "Known so far", kind: "money", empty: "Nothing yet" }]} rows={[...trips.map((t) => ({ key: t.tripId, href: `/trips/${t.tripId}`, cells: [t.reference, t.date, t.reason, t.sales, null] })), ...r.partial.map((t) => ({ key: t.tripId, href: `/trips/${t.tripId}`, cells: [t.reference, t.date, `${t.missingLines} of ${plural(t.lines, "line")} without a price or purchase cost`, t.sales, t.soFar] }))]} sort={{ column: 3, down: true }} noun="trips" empty="Every trip has a result." />
+        {r.partial.length > 0 ? <p className="mt-2 text-[11px] text-[#5E6B63]">Known so far is only for the lines with a cost. It is not in the figures of the other tabs.</p> : null}
+      </Card>
+    </>
   );
 }

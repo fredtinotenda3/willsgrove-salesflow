@@ -1104,3 +1104,21 @@ No database change. New dependency: `echarts`, loaded only when a chart is on th
 Assumption to confirm: the days after which an order is late. Known limits: the figures are USD, with orders in another
 currency counted beside them; the old briefing engine (`lib/director/{build,brief,analysis}*`, `components/briefing`) has
 no page any more and is deleted in M97.
+
+## Milestone 93 -- Profitability
+
+No database change, no new dependency.
+
+- One result on every tab, the contribution. "Sales less trip cost", which left out what the goods cost to buy, is gone.
+  `computeContribution` now also returns lines (`LineContribution`), so products use the same figure as trips.
+- `lib/profitability/results.ts` (pure) builds trips, routes, customers, products and orders from the same lines: those
+  of trips with every cost known. Each table ends on the same total. What is missing has its own tab, most sales first.
+- "What to decide" separates goods sold below cost (a price matter) from drops too small for their stop (a matter of
+  order size). The amounts overlap and are not added.
+- The order price is used; where SAP charged another amount the page says so and the Orders tab shows it per order.
+- `components/money/data-table.tsx` (sortable, prints every row) and `lib/reporting/workbook.ts` (Excel) are shared parts
+  for the next milestones. New Excel export, managers only, audited.
+- Removed: orders scatter, product and route heat map, leakage bars (they belong to M95), delivery map (M96 decides).
+- Old links with `tab=routes` and `tab=fleet` still open the right tab.
+
+Known limit: a trip with one missing cost is left out completely until that cost is filled in.

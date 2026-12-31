@@ -19,6 +19,7 @@ pages and exports use those, and the Power BI views will too. USD and ZWG are ne
 | Goods that came back | Rejected goods at selling price. Not a loss by itself | Delivery |
 | Trip cost | The trip's cash (advance until settled, then actual spend) and truck hire | Departure |
 | Contribution | Accepted sales less purchase cost, thrown away goods and trip cost. Overheads are not in it | Departure |
+| Contribution of a customer, product, route or order | The same contribution. An order's trip cost is shared over its lines by selling value. Only trips with every cost known; every table adds up to the same total | Departure |
 | Coverage | Share of sales value whose purchase cost is known | Departure |
 
 `npm run db:check-reports` compares the report totals with a separate count of the records. It only reads.

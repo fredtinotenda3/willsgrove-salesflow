@@ -10,6 +10,15 @@ export const GRID_LINE = { lineStyle: { color: "#E8EBE6" } } as const;
 export const money = (currency: string, v: number) => `${v < 0 ? "-" : ""}${currency === "USD" ? "$" : `${currency} `}${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const compact = (v: number) => (Math.abs(v) >= 1_000_000 ? `${Math.round(v / 100_000) / 10}m` : Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : String(v));
 
+/** Customers differ in their branch, at the end of the name, so a long name loses its middle, not its end. */
+export function shortName(name: string, max = 27): string {
+  if (name.length <= max) return name;
+  const cut = name.lastIndexOf(" - ");
+  const end = cut > 0 ? name.slice(cut + 3) : "";
+  if (!end || end.length > max - 8) return `${name.slice(0, max - 1).trimEnd()}…`;
+  return `${name.slice(0, max - end.length - 2).trimEnd()}… ${end}`;
+}
+
 /** An empty part is not drawn at all, so that its white edge does not cut the axis. */
 export const bar = (v: number) => (v === 0 ? null : v);
 

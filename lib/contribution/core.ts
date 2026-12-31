@@ -212,7 +212,20 @@ export type TripContribution = {
   fixes: LineFix[];
 };
 
-export type ContributionResult = { trips: TripContribution[]; orders: OrderContribution[] };
+/**
+ * M93 -- one order line with its share of everything, so that products can be judged by the same contribution as trips,
+ * customers and orders. The trip cost of an order is shared over its lines by selling value. Not rounded: the lines of an
+ * order add up to the order. `known` is false when a price, a purchase cost or the trip cost is missing; then
+ * `contribution` is null, never a guess.
+ */
+export type LineContribution = {
+  tripId: string; orderId: string; reference: string; customerId: string; customerName: string;
+  productId: string | null; productName: string; unit: string; quantity: string;
+  sales: string | null; purchase: string | null; writeOff: string | null; tripShare: string | null; contribution: string | null;
+  known: boolean;
+};
+
+export type ContributionResult = { trips: TripContribution[]; orders: OrderContribution[]; lines: LineContribution[] };
 
 type LineCalc = {
   sales: Prisma.Decimal | null;
@@ -278,6 +291,7 @@ function lineNote(l: ContribLineInput): string | null {
 export function computeContribution(trips: readonly ContribTripInput[]): ContributionResult {
   const outTrips: TripContribution[] = [];
   const outOrders: OrderContribution[] = [];
+  const outLines: LineContribution[] = [];
 
   for (const trip of trips) {
     const usdOrders = trip.orders.filter((o) => o.currency === CONTRIBUTION_CURRENCY);
@@ -398,6 +412,20 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
       };
     });
     outOrders.push(...tripOrders);
+    for (const c of calcs) {
+      const share = shares.get(c.order.orderId) ?? null;
+      const priced = c.lines.reduce((s, l) => s.plus(l.calc.sales ?? 0), ZERO);
+      for (const { input, calc } of c.lines) {
+        const tripShare = share === null || calc.sales === null ? null : priced.isZero() ? share.dividedBy(c.lines.length) : share.times(calc.sales).dividedBy(priced);
+        const known = tripShare !== null && calc.sales !== null && calc.cost !== null && calc.writeOff !== null;
+        outLines.push({
+          tripId: trip.tripId, orderId: c.order.orderId, reference: c.order.reference, customerId: c.order.customerId, customerName: c.order.customerName,
+          productId: input.productId, productName: input.productName, unit: input.unit, quantity: input.quantity,
+          sales: calc.sales?.toString() ?? null, purchase: calc.cost?.toString() ?? null, writeOff: calc.writeOff?.toString() ?? null, tripShare: tripShare?.toString() ?? null,
+          contribution: known ? calc.sales!.minus(calc.cost!).minus(calc.writeOff!).minus(tripShare!).toString() : null, known,
+        });
+      }
+    }
 
     // ---- trip roll-up
     const complete = tripOrders.filter((o) => o.status === "COMPLETE");
@@ -487,7 +515,7 @@ export function computeContribution(trips: readonly ContribTripInput[]): Contrib
       fixes: tripOrders.flatMap((o) => o.fixes),
     });
   }
-  return { trips: outTrips, orders: outOrders };
+  return { trips: outTrips, orders: outOrders, lines: outLines };
 }
 
 /** Label for a figure's basis, shown beside every contribution. */

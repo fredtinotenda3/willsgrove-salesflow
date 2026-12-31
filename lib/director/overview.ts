@@ -95,7 +95,7 @@ export async function directorOverview(view: DirectorView, anchor: string, now: 
   const problems = rankProblems({
     waiting: waiting?.orders ?? [],
     scope: scopeOf(view, before.running, anchor),
-    trips: trips ? { losing: trips.flatMap((t) => (t.amount !== null && t.amount < 0 ? [{ route: t.route, amount: t.amount }] : [])), unknown: trips.filter((t) => t.amount === null).length } : null,
+    trips: trips ? { losing: trips.flatMap((t) => (t.amount !== null && t.amount < 0 ? [{ route: t.route, amount: t.amount }] : [])), unknown: trips.filter((t) => t.amount === null).length, href: `/reports/profitability?tab=trips&from=${from}&to=${to}` } : null,
     lost: { amount: shortage?.totals.lost ?? 0, percent: shortage?.totals.lostPercent ?? null, products: shortage?.products.map((x) => ({ name: x.product, lost: x.lost })) ?? [], href: lostHref },
     cash: { overdue: overdue.length, overdueUsd: overdue.reduce((sum, r) => sum + usdOf(r.issued), 0), oldestHours: overdue.length ? Math.max(...overdue.map((r) => r.ageHours ?? 0)) || null : null },
     claims: { count: openClaims ?? 0, valueUsd: Number(claims?.summary.valueByCurrency.find((c) => c.currency === "USD")?.value ?? 0) },

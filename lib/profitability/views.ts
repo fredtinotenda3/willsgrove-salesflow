@@ -1,14 +1,13 @@
 import { Prisma } from "@prisma/client";
-import { weekStart, type EconomicsResult, type LineEconomics, type TripEconomics } from "@/lib/profitability/economics";
+import { weekStart, type EconomicsResult, type TripEconomics } from "@/lib/profitability/economics";
 
 /**
  * Milestone 17D -- chart-ready shapes for the profitability page (pure).
  * Every value is USD. Nothing here adds two different concepts together:
- * leakage kinds stay side by side, true margin only covers costed orders.
+ * a week or a truck without a figure says so.
  */
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
-const num = (v: string | null) => (v === null ? null : Number(v));
 
 /** Cost by category (the donut / stacked bar) and its share of the total. */
 export function costStructure(breakdown: EconomicsResult["costBreakdown"]) {
@@ -65,53 +64,6 @@ export function weekList(lastDate: string, count: number): string[] {
   return out;
 }
 
-export type HeatCell = { product: string; corridor: string; sales: number; deliveryAdjusted: number; marginPercent: number | null };
-
-/** Product x corridor delivery-adjusted margin % (top products by sales). */
-export function productCorridorHeatmap(lines: readonly LineEconomics[], trips: readonly TripEconomics[], topProducts: number) {
-  const corridorOf = new Map(trips.map((t) => [t.tripId, t.corridorName ?? "No corridor"]));
-  const cells = new Map<string, { sales: Prisma.Decimal; adj: Prisma.Decimal }>();
-  const productSales = new Map<string, Prisma.Decimal>();
-  const corridors = new Set<string>();
-  for (const l of lines) {
-    const corridor = corridorOf.get(l.tripId) ?? "No corridor";
-    corridors.add(corridor);
-    const key = `${l.productName}\u0000${corridor}`;
-    const c = cells.get(key) ?? { sales: D(0), adj: D(0) };
-    c.sales = c.sales.plus(D(l.sales));
-    c.adj = c.adj.plus(D(l.sales).minus(D(l.allocatedCost)));
-    cells.set(key, c);
-    productSales.set(l.productName, (productSales.get(l.productName) ?? D(0)).plus(D(l.sales)));
-  }
-  const products = [...productSales.entries()].sort((a, b) => Number(b[1].minus(a[1]))).slice(0, topProducts).map(([p]) => p);
-  const cols = [...corridors].sort((a, b) => (a === "No corridor" ? 1 : b === "No corridor" ? -1 : a.localeCompare(b)));
-  const grid: HeatCell[] = [];
-  for (const product of products) {
-    for (const corridor of cols) {
-      const c = cells.get(`${product}\u0000${corridor}`);
-      if (!c) continue;
-      grid.push({ product, corridor, sales: Number(c.sales.toFixed(2)), deliveryAdjusted: Number(c.adj.toFixed(2)), marginPercent: c.sales.isZero() ? null : Number(c.adj.dividedBy(c.sales).times(100).toFixed(1)) });
-    }
-  }
-  return { products, corridors: cols, cells: grid };
-}
-
-/** Average delivery cost per drop over trips with a cost, and the orders whose sales value is below it. */
-export function minimumOrderInsight(e: EconomicsResult) {
-  let cost = D(0);
-  let drops = 0;
-  for (const t of e.trips) {
-    if (t.cost === null || t.drops === 0) continue;
-    cost = cost.plus(D(t.cost));
-    drops += t.drops;
-  }
-  if (drops === 0) return null;
-  const perDrop = cost.dividedBy(drops);
-  const priced = e.orders.filter((o) => o.sales !== null && o.allocatedCost !== null);
-  const below = priced.filter((o) => D(o.sales!).lessThan(perDrop));
-  return { averageCostPerDrop: perDrop.toFixed(2), drops, ordersBelow: below.length, ordersConsidered: priced.length, lossOnDelivery: e.orders.filter((o) => o.lossOnDelivery).length };
-}
-
 /** Vehicle / driver efficiency: cost per km (trips with km and cost) and fuel L/100 km against standard. */
 export function fleetEfficiency(trips: readonly TripEconomics[], keyOf: (t: TripEconomics) => { key: string; label: string }) {
   const map = new Map<string, { label: string; trips: number; km: number; costOnKm: Prisma.Decimal; kmWithCost: number; fuelTrips: number; fuelSum: number; stdSum: number; stdTrips: number; adj: Prisma.Decimal }>();
@@ -147,5 +99,3 @@ export function fleetEfficiency(trips: readonly TripEconomics[], keyOf: (t: Trip
     deliveryAdjusted: Number(r.adj.toFixed(2)),
   }));
 }
-
-export { num };

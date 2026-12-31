@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { computeEconomics, groupLinesByProduct, groupOrders, rankBy, waterfallTotals, weekStart, type EconTripInput, type EconLineInput } from "@/lib/profitability/economics";
-import { costStructure, fleetEfficiency, minimumOrderInsight, productCorridorHeatmap, weekList, weeklySeries } from "@/lib/profitability/views";
+import { computeEconomics, weekStart, type EconTripInput, type EconLineInput } from "@/lib/profitability/economics";
+import { costStructure, fleetEfficiency, weekList, weeklySeries } from "@/lib/profitability/views";
 import { splitLostSales } from "@/lib/profitability/leakage-core";
-import { bridgeBars } from "@/lib/profitability/bridge";
 
 const costed = (cost: string) => ({ status: "COSTED" as const, unitCost: "0", cost });
 const line = (over: Partial<EconLineInput> = {}): EconLineInput => ({ productId: "p1", productName: "Tomatoes", sapItemCode: "0001", unit: "KG", quantity: "10", unitPrice: "2.00", delivered: true, rejectedQuantity: "0", cost: costed("12.00"), ...over });
@@ -91,17 +90,6 @@ describe("trip economics (USD only, two profit levels never blended)", () => {
     expect(shares[0] + shares[1]).toBeCloseTo(20, 6);
     expect(shares[1] / shares[0]).toBeCloseTo(3, 6);
   });
-  it("aggregates, ranks and builds the waterfall", () => {
-    const byCustomer = groupOrders(e.orders, (o) => ({ key: o.customerId, label: o.customerName }));
-    expect(byCustomer.find((r) => r.key === "k2")?.trueMargin).toBeNull();
-    expect(byCustomer.find((r) => r.key === "k1")?.costPercentOfSales).toBe(50);
-    expect(rankBy(byCustomer, (r) => r.deliveryAdjusted, "asc", 1)[0].key).toBe("k2");
-    const products = groupLinesByProduct(e.lines);
-    expect(products[0].lines).toBe(2);
-    expect(products[0].trueMargin).toBeNull();
-    const w = waterfallTotals(e.orders);
-    expect(w).toMatchObject({ sales: "26.00", deliveryCost: "20.00", deliveryAdjusted: "6.00", costedAdjusted: "10.00", uncostedAdjusted: "-4.00", productCost: "12.00", trueMargin: "-2.00", costedOrders: 1, includedOrders: 2 });
-  });
   it("week starts on Monday", () => {
     expect(weekStart("2026-12-02")).toBe("2026-11-30");
     expect(weekStart("2026-11-30")).toBe("2026-11-30");
@@ -125,22 +113,9 @@ describe("profitability views", () => {
     expect(s[1]).toMatchObject({ trips: 1, sales: 26, cost: 20, costPercentOfSales: 76.9 });
     expect(s[2].byCategory).toEqual({ "Fuel (company account)": 15, Tolls: 5 });
   });
-  it("minimum-order insight: average cost per drop and the orders below it", () => {
-    expect(minimumOrderInsight(e)).toMatchObject({ averageCostPerDrop: "10.00", drops: 4, ordersBelow: 2, ordersConsidered: 4 });
-    expect(minimumOrderInsight(computeEconomics([]))).toBeNull();
-  });
-  it("heatmap by product and corridor, trips without a corridor grouped last", () => {
-    const h = productCorridorHeatmap(e.lines, e.trips, 10);
-    expect(h.corridors).toEqual(["Harare - Chinhoyi", "No corridor"]);
-    expect(h.cells.length).toBe(2);
-  });
   it("fleet efficiency averages fuel against the standard", () => {
     const [v] = fleetEfficiency(e.trips, (t) => ({ key: t.vehicleId, label: t.vehicleLabel }));
     expect(v).toMatchObject({ trips: 2, km: 400, costPerKm: 0.1, fuelL100: 12, fuelStandardL100: 11 });
-  });
-  it("bridge bars float decreases from the previous total", () => {
-    const b = bridgeBars([{ label: "Sales", value: 100, kind: "total" }, { label: "Delivery", value: 30, kind: "decrease" }, { label: "Adjusted", value: 70, kind: "total" }]);
-    expect(b[1]).toEqual({ label: "Delivery", base: 70, bar: 30, value: -30, kind: "decrease" });
   });
 });
 

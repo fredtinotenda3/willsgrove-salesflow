@@ -100,7 +100,7 @@ export type ProblemFacts = {
   /** Named in the evidence, e.g. "this week". */
   scope: string;
   /** Null when the reader may not see costs. */
-  trips: { losing: { route: string; amount: number }[]; unknown: number } | null;
+  trips: { losing: { route: string; amount: number }[]; unknown: number; href: string } | null;
   lost: { amount: number; percent: number | null; products: { name: string; lost: number }[]; href: string };
   cash: { overdue: number; overdueUsd: number; oldestHours: number | null };
   claims: { count: number; valueUsd: number };
@@ -129,7 +129,7 @@ export function rankProblems(f: ProblemFacts): Problem[] {
   if (f.lost.amount > 0) rest.push({ key: "lost", title: `${f.lost.percent === null ? "Some" : `${f.lost.percent}%`} of what customers ordered was not supplied`, evidence: `${f.scope[0]!.toUpperCase()}${f.scope.slice(1)}. Most on ${list(f.lost.products.slice(0, 3).map((p) => p.name))}.`, action: "Buy more of these, or tell customers early.", href: f.lost.href, amount: f.lost.amount });
   if (f.trips && f.trips.losing.length > 0) {
     const worst = [...f.trips.losing].sort((a, b) => a.amount - b.amount)[0]!;
-    rest.push({ key: "trips", title: `${n(f.trips.losing.length, "trip")} lost money`, evidence: `After purchase and trip cost, ${f.scope}. Worst: ${worst.route}.`, action: "See which drops did not pay for the stop.", href: "/reports/profitability?tab=trips", amount: money2(Math.abs(f.trips.losing.reduce((sum, t) => sum + t.amount, 0))) });
+    rest.push({ key: "trips", title: `${n(f.trips.losing.length, "trip")} lost money`, evidence: `After purchase and trip cost, ${f.scope}. Worst: ${worst.route}.`, action: "See which drops did not pay for the stop.", href: f.trips.href, amount: money2(Math.abs(f.trips.losing.reduce((sum, t) => sum + t.amount, 0))) });
   }
   if (f.cash.overdue > 0) rest.push({ key: "cash", title: `${n(f.cash.overdue, "trip")} back with cash not settled`, evidence: f.cash.oldestHours === null ? "Past the time allowed." : `Past the time allowed. Longest: ${n(Math.floor(f.cash.oldestHours / 24), "day")}.`, action: "Settle them with the drivers.", href: "/trips", amount: f.cash.overdueUsd || null });
   if (f.claims.count > 0) rest.push({ key: "claims", title: `${n(f.claims.count, "claim")} still open`, evidence: "In dispute at invoice prices. Not a credit note.", action: "Accept or reject each one.", href: "/invoice-claims?status=UNRESOLVED", amount: f.claims.valueUsd || null });

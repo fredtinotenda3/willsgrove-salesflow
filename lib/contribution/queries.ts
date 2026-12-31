@@ -6,7 +6,7 @@ import { computeCashPosition, deriveAdvanceState } from "@/lib/trips/cash";
 import { computeTripCost } from "@/lib/trips/cost-summary";
 import { TRIP_EXPENSE_LABELS, type AdvanceState, type CostAllocationMethodValue, type TripExpenseCategoryValue } from "@/lib/trips/constants";
 import { resolveEffectiveCost } from "@/lib/costs/product-cost";
-import { computeContribution, CONTRIBUTION_CURRENCY, type ContribOrderInput, type ContribTripInput, type CostBreakdownLine, type OrderContribution, type TripContribution } from "@/lib/contribution/core";
+import { computeContribution, CONTRIBUTION_CURRENCY, type ContribOrderInput, type ContribTripInput, type CostBreakdownLine, type LineContribution, type OrderContribution, type TripContribution } from "@/lib/contribution/core";
 import { businessDate, pickUnitCost } from "@/lib/contribution/line-unit-cost";
 import { buildInvoiceRows, type InvoiceContributionRow, type InvoiceInput } from "@/lib/contribution/invoices";
 
@@ -29,13 +29,14 @@ export type InvoiceBundle = { rows: InvoiceContributionRow[]; notOnOneOrder: num
 export type ContributionData = {
   trips: TripContribution[];
   orders: OrderContribution[];
+  lines: LineContribution[];
   invoices: Map<string, InvoiceBundle>;
   /** Per order: rejected lines awaiting a disposition (reference and product), for the "not recorded" flag. */
   truncated: boolean;
 };
 
 export async function loadContribution(tripIds: readonly string[], options: { withInvoices?: boolean } = {}): Promise<ContributionData> {
-  if (tripIds.length === 0) return { trips: [], orders: [], invoices: new Map(), truncated: false };
+  if (tripIds.length === 0) return { trips: [], orders: [], lines: [], invoices: new Map(), truncated: false };
   const trips = await prisma.trip.findMany({
     where: { id: { in: [...tripIds].slice(0, MAX_TRIPS + 1) }, status: { not: "CANCELLED" } },
     orderBy: [{ departedAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],

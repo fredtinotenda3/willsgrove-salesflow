@@ -46,14 +46,14 @@ describe("compared with", () => {
 });
 
 describe("needs you", () => {
-  const none: ProblemFacts = { waiting: [], scope: "this week", trips: { losing: [], unknown: 0 }, lost: { amount: 0, percent: null, products: [], href: "/l" }, cash: { overdue: 0, overdueUsd: 0, oldestHours: null }, claims: { count: 0, valueUsd: 0 }, returnsNotRecorded: 0 };
+  const none: ProblemFacts = { waiting: [], scope: "this week", trips: { losing: [], unknown: 0, href: "/t" }, lost: { amount: 0, percent: null, products: [], href: "/l" }, cash: { overdue: 0, overdueUsd: 0, oldestHours: null }, claims: { count: 0, valueUsd: 0 }, returnsNotRecorded: 0 };
   it("says nothing when nothing is wrong", () => expect(rankProblems(none)).toEqual([]));
   it("puts the most money first, a problem without a figure last, and never more than five", () => {
     const list = rankProblems({
       ...none,
       waiting: ageOrders([waiting("a", "RECEIVED", 90, 900), waiting("b", "TO_COMPARE", 90, 800), waiting("c", "DISPATCHED", 90, 700)], NOW),
       lost: { amount: 850, percent: 12, products: [{ name: "Apples", lost: 800 }], href: "/l" },
-      trips: { losing: [{ route: "R", amount: -20.5 }], unknown: 2 }, claims: { count: 1, valueUsd: 30 }, returnsNotRecorded: 4,
+      trips: { losing: [{ route: "R", amount: -20.5 }], unknown: 2, href: "/t" }, claims: { count: 1, valueUsd: 30 }, returnsNotRecorded: 4,
     });
     expect(list.map((p) => p.key)).toEqual(["late:RECEIVED", "lost", "late:TO_COMPARE", "claims", "trips"]);
     expect(list.map((p) => p.amount)).toEqual([900, 850, 800, 30, 20.5]);

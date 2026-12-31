@@ -1,18 +1,16 @@
 import "server-only";
 import { contributionSteps } from "@/lib/contribution/core";
 import { loadContribution } from "@/lib/contribution/queries";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { addDays, addMonths, localDate, monthStartOf, startOfLocalDay } from "@/lib/director/period";
+import { weekStart } from "@/lib/profitability/economics";
 import { loadEconomics } from "@/lib/profitability/queries";
-import { loadLeakage } from "@/lib/profitability/leakage";
-import { listUnsettledAdvances } from "@/lib/trips/queries";
-import { groupLinesByProduct, groupOrders, waterfallTotals } from "@/lib/profitability/economics";
-import { costStructure, fleetEfficiency, minimumOrderInsight, productCorridorHeatmap, weekList, weeklySeries } from "@/lib/profitability/views";
-import { addDays, localDate, startOfLocalDay } from "@/lib/director/period";
+import { buildResults, contributionWeeks, missingCosts, type TripFacts } from "@/lib/profitability/results";
+import { costStructure, fleetEfficiency, weekList } from "@/lib/profitability/views";
 
 /**
- * Milestone 17D -- everything the profitability page shows, for one period
- * (business-local dates, inclusive) and the equal-length period before it.
+ * Milestone 93 -- everything the Profitability page and its Excel file show, for the trips that left in one period
+ * (Harare dates, inclusive) and the equal-length period before it. One result everywhere: the contribution. Distances,
+ * fuel and what trip money was spent on come from the trip economics, which use the same trip cost.
  * Callers MUST have passed requireManagementReportAccess.
  */
 
@@ -29,88 +27,60 @@ export function resolveProfitPeriod(fromRaw: string | undefined, toRaw: string |
   return { from, to, days, priorFrom: addDays(from, -days), priorTo: addDays(from, -1) };
 }
 
+/** The periods people ask for, so that nobody has to type dates. */
+export function profitPresets(now: Date): { label: string; from: string; to: string }[] {
+  const today = localDate(now);
+  const month = monthStartOf(today);
+  return [
+    { label: "This week", from: weekStart(today), to: today },
+    { label: "4 weeks", from: addDays(today, -27), to: today },
+    { label: "This month", from: month, to: today },
+    { label: "Last month", from: addMonths(month, -1), to: addDays(month, -1) },
+  ];
+}
+
+const WEEKS = 8;
+
 export async function getProfitabilityReport(period: ReturnType<typeof resolveProfitPeriod>) {
-  const range = (a: string, b: string) => ({ from: startOfLocalDay(a), to: startOfLocalDay(addDays(b, 1)), includeDemo: false });
-  const weeks = weekList(period.to, 8);
-  const [econ, prior, series, leakage, leakagePrior, unsettled] = await Promise.all([
-    loadEconomics(range(period.from, period.to)),
-    loadEconomics(range(period.priorFrom, period.priorTo)),
-    loadEconomics(range(weeks[0], period.to)),
-    loadLeakage(range(period.from, period.to)),
-    loadLeakage(range(period.priorFrom, period.priorTo)),
-    listUnsettledAdvances(false),
+  const weeks = weekList(period.to, WEEKS);
+  // Two reads that do not overlap: the period, and what came before it as far back as the comparison and the weeks need.
+  const back = weeks[0]! < period.priorFrom ? weeks[0]! : period.priorFrom;
+  const [econ, earlier] = await Promise.all([
+    loadEconomics({ from: startOfLocalDay(period.from), to: startOfLocalDay(addDays(period.to, 1)), includeDemo: false }),
+    loadEconomics({ from: startOfLocalDay(back), to: startOfLocalDay(period.from), includeDemo: false }),
   ]);
+  const ids = (e: typeof econ) => e.trips.map((t) => t.tripId);
+  const [now, past] = await Promise.all([loadContribution(ids(econ), { withInvoices: true }), loadContribution(ids(earlier), { withInvoices: false })]);
 
-  // M91: the one profit figure: the same contribution as the trip page and the Director's brief.
-  const [contribution, contributionBefore] = await Promise.all([econ, prior].map(async (e) => contributionSteps((await loadContribution(e.trips.map((t) => t.tripId), { withInvoices: false })).trips)));
+  const facts = (e: typeof econ): TripFacts[] => e.trips.map((t) => ({ tripId: t.tripId, corridorId: t.corridorId, corridorName: t.corridorName }));
+  const inPrior = new Set(past.trips.filter((t) => t.date >= period.priorFrom).map((t) => t.tripId));
+  const prior = { trips: past.trips.filter((t) => inPrior.has(t.tripId)), orders: past.orders.filter((o) => inPrior.has(o.tripId)), lines: past.lines.filter((l) => inPrior.has(l.tripId)) };
+  const results = buildResults(now, facts(econ));
+  const resultsBefore = buildResults(prior, facts(earlier));
 
-  const tripById = new Map(econ.trips.map((t) => [t.tripId, t]));
-  const w = waterfallTotals(econ.orders);
-  const wp = waterfallTotals(prior.orders);
-  const tripCost = econ.trips.reduce((s, t) => s.plus(t.cost ?? 0), new Prisma.Decimal(0));
-  const rejected = econ.orders.reduce((s, o) => s.plus(o.rejectedValue), new Prisma.Decimal(0));
+  // Contribution uses the order price. Where SAP invoiced another amount for the same goods, that is said, not mixed in.
+  const differing = new Map<string, { orderId: string | null; difference: number }>();
+  for (const { rows } of now.invoices.values()) for (const row of rows) if (row.check.status === "DIFFERS") differing.set(row.invoiceId, { orderId: row.orderId, difference: Number(row.check.difference) });
 
-  const driverUnsettled = new Map<string, { driver: string; trips: number; usd: Prisma.Decimal; overdue: number }>();
-  for (const r of unsettled.rows) {
-    const e = driverUnsettled.get(r.driverName) ?? { driver: r.driverName, trips: 0, usd: new Prisma.Decimal(0), overdue: 0 };
-    e.trips += 1;
-    if (r.overdue) e.overdue += 1;
-    for (const i of r.issued) if (i.currency === "USD") e.usd = e.usd.plus(i.amount);
-    driverUnsettled.set(r.driverName, e);
-  }
-
-  // Delivery density: delivered orders by pinned customer location.
-  const orderIds = econ.orders.map((o) => o.orderId);
-  const located = orderIds.length ? await prisma.customerOrder.findMany({ where: { id: { in: orderIds }, customerLocation: { latitude: { not: null } } }, select: { id: true, customerLocation: { select: { id: true, label: true, latitude: true, longitude: true, customer: { select: { name: true } } } } } }) : [];
-  const locOf = new Map(located.map((o) => [o.id, o.customerLocation!]));
-  const density = new Map<string, { id: string; lat: number; lng: number; label: string; deliveries: number; sales: Prisma.Decimal; adj: Prisma.Decimal; withCost: boolean }>();
-  for (const o of econ.orders) {
-    const loc = locOf.get(o.orderId);
-    if (!loc || o.sales === null) continue;
-    const d = density.get(loc.id) ?? { id: loc.id, lat: Number(loc.latitude), lng: Number(loc.longitude), label: `${loc.customer.name} -- ${loc.label}`, deliveries: 0, sales: new Prisma.Decimal(0), adj: new Prisma.Decimal(0), withCost: true };
-    d.deliveries += 1;
-    d.sales = d.sales.plus(o.sales);
-    if (o.deliveryAdjusted === null) d.withCost = false;
-    else d.adj = d.adj.plus(o.deliveryAdjusted);
-    density.set(loc.id, d);
-  }
-
-  const settled = econ.trips.filter((t) => t.costBases.includes("ACTUAL") && !t.provisional).length;
-  const noCost = econ.trips.filter((t) => t.cost === null).length;
-
+  const partial = now.trips.filter((t) => t.status === "PARTIAL");
+  const settled = now.trips.filter((t) => t.basis === "SETTLED").length;
   return {
     period,
-    truncated: econ.truncated,
-    completeness: {
-      trips: { total: econ.trips.length, settled, provisional: econ.trips.length - settled - noCost, missing: noCost },
-      orders: { total: w.includedOrders, costed: w.costedOrders },
-      excluded: { otherCurrencyOrders: econ.trips.reduce((s, t) => s + t.excludedOrders, 0), missingPriceOrders: econ.trips.reduce((s, t) => s + t.missingPriceOrders, 0), otherCostCurrencies: [...new Set(econ.trips.flatMap((t) => t.otherCostCurrencies))] },
-    },
-    contribution: contribution!,
-    contributionBefore: contributionBefore!,
-    waterfall: w,
-    priorWaterfall: wp,
-    tripCost: tripCost.toFixed(2),
-    orders: econ.orders.filter((o) => o.sales !== null && o.allocatedCost !== null).map((o) => ({ reference: o.reference, customer: o.customerName, sales: Number(o.sales), cost: Number(o.allocatedCost), deliveryAdjusted: Number(o.deliveryAdjusted), trueMargin: o.trueMargin === null ? null : Number(o.trueMargin), loss: o.lossOnDelivery, basis: o.valueBasis, trip: tripById.get(o.tripId)?.reference ?? "" })),
-    trips: econ.trips,
-    corridors: groupOrders(econ.orders, (o) => { const t = tripById.get(o.tripId)!; return { key: t.corridorId ?? "none", label: t.corridorName ?? "No corridor set" }; }),
-    corridorKm: fleetEfficiency(econ.trips, (t) => ({ key: t.corridorId ?? "none", label: t.corridorName ?? "No corridor set" })),
-    customers: groupOrders(econ.orders, (o) => ({ key: o.customerId, label: o.customerName })),
-    products: groupLinesByProduct(econ.lines),
-    heatmap: productCorridorHeatmap(econ.lines, econ.trips, 10),
-    minimumOrder: minimumOrderInsight(econ),
+    truncated: econ.truncated || earlier.truncated,
+    contribution: contributionSteps(now.trips),
+    contributionBefore: contributionSteps(prior.trips),
+    results,
+    resultsBefore,
+    tripDetails: new Map(econ.trips.map((t) => [t.tripId, { date: now.trips.find((x) => x.tripId === t.tripId)?.date ?? t.date, route: t.corridorName, vehicle: t.vehicleLabel, driver: t.driverName, drops: t.drops, km: t.km, provisional: now.trips.find((x) => x.tripId === t.tripId)?.basis === "PROVISIONAL" }])),
+    partial: partial.map((t) => ({ tripId: t.tripId, reference: t.reference, date: t.date, sales: Number(t.tsp), soFar: Number(t.partial!.amount), missingLines: t.partial!.missingCostLines, lines: t.partial!.totalLines })),
+    missing: missingCosts(now),
+    weeks: contributionWeeks([...past.trips, ...now.trips], weeks, weekStart),
+    settledTrips: settled,
+    invoiceDifferences: { invoices: differing.size, total: Math.round([...differing.values()].reduce((s, d) => s + d.difference, 0) * 100) / 100, byOrder: new Map([...differing.values()].flatMap((d) => (d.orderId ? [[d.orderId, d.difference] as const] : []))) },
+    excluded: { otherCurrencyOrders: econ.trips.reduce((s, t) => s + t.excludedOrders, 0), otherCostCurrencies: [...new Set(econ.trips.flatMap((t) => t.otherCostCurrencies))] },
+    costStructure: costStructure(econ.costBreakdown),
     vehicles: fleetEfficiency(econ.trips, (t) => ({ key: t.vehicleId, label: t.vehicleLabel })),
     drivers: fleetEfficiency(econ.trips, (t) => ({ key: t.driverId, label: t.driverName })),
-    driverUnsettled: [...driverUnsettled.values()].map((d) => ({ driver: d.driver, trips: d.trips, usd: d.usd.toFixed(2), overdue: d.overdue })).sort((a, b) => Number(b.usd) - Number(a.usd)),
-    density: [...density.values()].map((d) => ({ id: d.id, lat: d.lat, lng: d.lng, label: d.label, deliveries: d.deliveries, sales: Number(d.sales.toFixed(2)), deliveryAdjusted: Number(d.adj.toFixed(2)), marginPercent: d.withCost && !d.sales.isZero() ? Number(d.adj.dividedBy(d.sales).times(100).toFixed(1)) : null })),
-    unlocatedOrders: econ.orders.filter((o) => o.sales !== null && !locOf.has(o.orderId)).length,
-    costStructure: costStructure(econ.costBreakdown),
-    series: weeklySeries(series, weeks),
-    leakage: {
-      current: { confirmedLost: leakage.lost.confirmed.value, awaitingDecision: leakage.lost.awaiting.value, rejectedAtDelivery: rejected.toFixed(2), creditNotes: leakage.creditNotes.usd, deliveryCost: tripCost.toFixed(2) },
-      prior: { confirmedLost: leakagePrior.lost.confirmed.value, awaitingDecision: leakagePrior.lost.awaiting.value, rejectedAtDelivery: prior.orders.reduce((s, o) => s.plus(o.rejectedValue), new Prisma.Decimal(0)).toFixed(2), creditNotes: leakagePrior.creditNotes.usd, deliveryCost: prior.trips.reduce((s, t) => s.plus(t.cost ?? 0), new Prisma.Decimal(0)).toFixed(2) },
-      unpriced: { confirmed: leakage.lost.confirmed.unpriced, awaiting: leakage.lost.awaiting.unpriced, creditNotesOther: leakage.creditNotes.otherCurrencyCount },
-    },
   };
 }
 

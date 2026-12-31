@@ -114,13 +114,10 @@ describe.skipIf(!RUN)("M91 report figures on the database", () => {
     const { getShortageReport } = await import("@/lib/lost-sales/shortage-report-queries");
     const { getFinancialExposureReport } = await import("@/lib/reporting/financial-exposure");
     const { getDecisionDashboard } = await import("@/lib/reporting/decision-dashboard");
-    const { loadLeakage } = await import("@/lib/profitability/leakage");
     const page = await getShortageReport({ from: FROM, to: TO, currency: "USD", customerId: null, productId: null, period: "day" });
     expect(page.totals.lost).toBe(8);
     const exposure = await getFinancialExposureReport(await filters());
     expect(exposure.lostSalesBySource.sourceB.byCurrency.map((c) => [c.currencyCode, c.estimatedValue])).toEqual([["USD", "8.00"], ["ZWG", "20.00"]]);
-    const leak = await loadLeakage({ from: at("2025-02-28T22:00:00Z"), to: at("2025-03-31T22:00:00Z"), includeDemo: false });
-    expect(leak.lost.confirmed.value).toBe("8.00");
     const card = (await getDecisionDashboard(ids.user, "ADMINISTRATOR", await filters())).kpis.find((k) => k.id === "estimatedLostSalesValue")!;
     expect(card.currencyBreakdown?.map((b) => b.currencyCode)).toEqual(["USD", "ZWG"]);
     expect(card.value).toMatch(/8\.00 \+1 more$/);
@@ -157,7 +154,17 @@ describe.skipIf(!RUN)("M91 report figures on the database", () => {
     const r = await getProfitabilityReport(resolveProfitPeriod(FROM, TO, new Date()));
     // 5 KG accepted at 2.00, less 6.00 purchase, 3.60 thrown away and 5.00 hire. The standard 3.00 is not in it.
     expect(r.contribution).toMatchObject({ sales: "10.00", purchase: "6.00", writeOff: "3.60", tripCost: "5.00", contribution: "-4.60", losing: 1, coveragePercent: 100, completeTrips: 1 });
-    expect(r.trips.map((t) => [t.cost, t.deliveryAdjusted])).toEqual([["5.00", "5.00"]]);
+    expect(r.results.trips.map((t) => [t.tripCost, t.contribution])).toEqual([[5, -4.6]]);
+    // M93: every table and the Excel file show that same result.
+    for (const rows of Object.values(r.results)) expect(rows.map((x) => [x.sales, x.purchase, x.thrown, x.tripCost, x.contribution])).toEqual([[10, 6, 3.6, 5, -4.6]]);
+    expect(r.results.products[0]).toMatchObject({ unit: "KG", quantity: 5, sellsAt: 2, buysAt: 1.2 });
+    expect([r.missing.products.length, r.missing.trips.length, r.invoiceDifferences.invoices]).toEqual([0, 0, 0]);
+    const { profitabilitySheets } = await import("@/lib/profitability/sheets");
+    const { reportWorkbook } = await import("@/lib/reporting/workbook");
+    const wb = new (await import("exceljs")).default.Workbook();
+    await wb.xlsx.load((await reportWorkbook(profitabilitySheets(r), new Date())) as never);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", "Trips", "Routes", "Customers", "Products", "Orders", "Missing costs"]);
+    expect(wb.getWorksheet("Orders")!.getRow(2).getCell(9).value).toBe(-4.6);
   });
 
   it("agrees with a separate count of the records, and says so when it does not", async () => {
