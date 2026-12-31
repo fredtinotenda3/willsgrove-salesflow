@@ -9,7 +9,8 @@ import { getInsight, type InsightData } from "@/lib/insights/queries";
 import { isValidId } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { getOrderVsInvoiceTrend } from "@/lib/reporting/order-vs-invoice";
-import { OrderVsInvoiceChart } from "@/components/charts/order-vs-invoice";
+import { SalesOverTimeChart } from "@/components/charts/sales-over-time";
+import { salesOverTime } from "@/lib/reporting/sales-over-time";
 import Sidebar from "../components/sidebar";
 import { Board } from "./board";
 
@@ -97,7 +98,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                 <select name="product" aria-label="Product" defaultValue={productId ?? ""} className={`${field} max-w-[220px]`}><option value="">All products</option>{options.map((o) => <option key={o.id} value={o.id}>{o.itemName}</option>)}</select>
                 <button type="submit" className="rounded-lg border border-[#C9D5C3] px-3 py-1.5 text-xs font-semibold text-[#173D2E]">Show</button>
               </form>
-              <OrderVsInvoiceChart trend={trend} />
+              <SalesOverTimeChart sales={salesOverTime(trend, null)} />
             </section>
           ) : null}
           {!data ? (

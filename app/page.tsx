@@ -4,27 +4,25 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { type ActionQueueItem, type ActionQueueSeverity } from "@/lib/reporting/operational-dashboard";
 import { getDecisionDashboard, type DashboardKpi } from "@/lib/reporting/decision-dashboard";
-import { EarnedVsLostChart } from "@/components/charts/earned-vs-lost";
-import { ChartInsight } from "@/components/charts/chart-insight";
-import { getEarnedVsLost } from "@/lib/reporting/earned-vs-lost";
-import { earnedVsLostInsight } from "@/lib/lost-sales/insights";
+import { getShortageReport } from "@/lib/lost-sales/shortage-report-queries";
+import { salesOverTime } from "@/lib/reporting/sales-over-time";
+import { SalesOverTimeChart } from "@/components/charts/sales-over-time";
+import { WaitingOrdersChart } from "@/components/charts/waiting-orders";
+import { waitingByStep } from "@/lib/director/overview-core";
+import { getOrderStageCounts } from "@/lib/order-queries";
+import { waitingOrders } from "@/lib/director/waiting";
+import { bucketDateRange } from "@/lib/lost-sales/analytics-validation";
 import { listOrders } from "@/lib/order-queries";
 import { getEffectiveOrderStatus, formatOrderDate, formatOrderAmountWithEstimate, initialsFor, avatarColorFor } from "@/lib/order-display";
 import type { ReportFilters } from "@/lib/reporting/types";
 import Sidebar from "./components/sidebar";
-import { getInsight } from "@/lib/insights/queries";
-import { parseInsightFilters } from "@/lib/insights/filters";
-import { Bridge, TopShort } from "./insights/charts";
 import { CardTabs } from "@/components/money/card-tabs";
 import PortalOrdersAlert from "./components/portal-orders-alert";
 import { getSupplyShortfall, harareWindow, harareWindowBefore } from "@/lib/reporting/supply-shortfall";
 import { mostUnavailable } from "@/lib/reporting/supply-shortfall-core";
 import { getOrderVsInvoiceTrend } from "@/lib/reporting/order-vs-invoice";
-import { OrderVsInvoiceChart } from "@/components/charts/order-vs-invoice";
-import { getOrderStageCounts } from "@/lib/order-queries";
 import { Button } from "@/components/ui/button";
-import { MostUnavailableChart, OrdersByDayChart, TopProductsChart } from "@/components/charts/demand-charts";
-import { getOrdersByDay } from "@/lib/reporting/orders-by-day";
+import { MostUnavailableChart, TopProductsChart } from "@/components/charts/demand-charts";
 import { ordersToFix } from "@/lib/orders-to-fix";
 import { OrdersToFix } from "./components/orders-to-fix";
 
@@ -116,13 +114,6 @@ function KpiCard({ kpi }: { kpi: DashboardKpi }) {
 }
 
 // M65: the same steps, counted the same way, as the cards on the Orders page. Each order is in exactly one.
-const PIPELINE_STAGES: { key: "received" | "awaitingComparison" | "readyToDispatch" | "dispatched" | "delivered"; name: string; color: string }[] = [
-  { key: "received", name: "1. Received", color: "bg-blue-500" },
-  { key: "awaitingComparison", name: "2. To compare", color: "bg-purple-500" },
-  { key: "readyToDispatch", name: "3. Ready to dispatch", color: "bg-emerald-500" },
-  { key: "dispatched", name: "4. Out for delivery", color: "bg-orange-500" },
-  { key: "delivered", name: "5. Delivered", color: "bg-green-600" },
-];
 
 const SEVERITY_STYLES: Record<ActionQueueSeverity, { icon: typeof AlertTriangle; color: string }> = {
   urgent: { icon: AlertTriangle, color: "bg-red-50 text-red-600" },
@@ -170,7 +161,7 @@ function SectionHeading({
 }
 
 // Earned vs lost window per period toggle: 30 days by day, 12 weeks by week, 6 months by month.
-function earnedVsLostWindow(period: "day" | "week" | "month"): { dateFrom: string; dateTo: string } {
+function salesWindow(period: "day" | "week" | "month"): { dateFrom: string; dateTo: string } {
   const end = new Date(`${harareWindow(1).dateTo}T00:00:00Z`);
   const start = new Date(end);
   if (period === "day") start.setUTCDate(start.getUTCDate() - 29);
@@ -218,35 +209,37 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   };
 
   const rawPeriod = (await searchParams).period;
-  const earnedPeriod: "day" | "week" | "month" = rawPeriod === "week" || rawPeriod === "month" ? rawPeriod : "day";
+  const salesPeriod: "day" | "week" | "month" = rawPeriod === "week" || rawPeriod === "month" ? rawPeriod : "day";
+  const window = salesWindow(salesPeriod);
   const canSeeMoney = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
 
-  const [dashboard, recentOrders, earnedVsLost, supply, stageCounts, ordersByDay, toFix, insight, supplyBefore, trend] = await Promise.all([
+  const [dashboard, recentOrders, shortage, supply, stageCounts, waitingNow, toFix, supplyBefore, trend] = await Promise.all([
     getDecisionDashboard(user.id, user.role, filters),
     listOrders({ search: "", status: null, includeDemo: false, page: 1, pageSize: 5 }),
     // Money figures follow the dashboard's existing rule: management roles only.
-    canSeeMoney ? getEarnedVsLost({ ...earnedVsLostWindow(earnedPeriod), period: earnedPeriod }) : Promise.resolve(null),
+    canSeeMoney
+      ? getShortageReport({ from: window.dateFrom, to: window.dateTo, currency: "USD", customerId: null, productId: null, period: salesPeriod }).catch((error) => {
+          console.error("Dashboard shortage failed:", error);
+          return null;
+        })
+      : Promise.resolve(null),
     getSupplyShortfall(harareWindow(30)),
     getOrderStageCounts(),
-    canSeeMoney ? getOrdersByDay(14) : Promise.resolve([]),
+    waitingOrders(new Date()).catch((error) => {
+      console.error("Dashboard waiting orders failed:", error);
+      return null;
+    }),
     ordersToFix().catch((error) => {
       console.error("Orders to fix failed:", error);
       return null;
     }),
-    // M59: last 30 days, USD, selling figures only. A failure here must not take the dashboard down.
-    canSeeMoney
-      ? getInsight(parseInsightFilters(() => null), { includeCosts: false }).catch((error) => {
-          console.error("Dashboard order-vs-invoice section failed:", error);
-          return null;
-        })
-      : Promise.resolve(null),
     // M68: the 30 days before, so a product's share can be compared; and ordered against invoiced over time.
     getSupplyShortfall(harareWindowBefore(30)).catch((error) => {
       console.error("Dashboard earlier shortfall failed:", error);
       return null;
     }),
     canSeeMoney
-      ? getOrderVsInvoiceTrend({ ...earnedVsLostWindow(earnedPeriod), period: earnedPeriod, currency: "USD" }).catch((error) => {
+      ? getOrderVsInvoiceTrend({ ...window, period: salesPeriod, currency: "USD" }).catch((error) => {
           console.error("Dashboard order-vs-invoice trend failed:", error);
           return null;
         })
@@ -264,8 +257,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   // comment for why).
   const isManagement = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
   const visibleKpis: DashboardKpi[] = dashboard.kpis.filter((kpi) => (kpi.visibility === "all" || isManagement));
-  // M67: only products that really were short. Before, every ordered product was listed, with zeros, after a reset.
-  const lost = supply.rows.filter((row) => row.shortQty > 0);
   const demand = supply.rows
     .filter((row) => row.currency === "USD" && row.orderedValue > 0)
     .sort((a, b) => b.orderedValue - a.orderedValue)
@@ -276,21 +267,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const periods = (
     <div className="mb-3 flex gap-1" role="group" aria-label="Period">
       {(["day", "week", "month"] as const).map((p) => (
-        <Link key={p} href={p === "day" ? "/" : `/?period=${p}`} scroll={false} aria-current={earnedPeriod === p ? "true" : undefined} className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${earnedPeriod === p ? "bg-[#173D2E] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>
+        <Link key={p} href={p === "day" ? "/" : `/?period=${p}`} scroll={false} aria-current={salesPeriod === p ? "true" : undefined} className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${salesPeriod === p ? "bg-[#173D2E] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>
           {p === "day" ? "Daily" : p === "week" ? "Weekly" : "Monthly"}
         </Link>
       ))}
     </div>
   );
-  const note = (text: string) => <p className="mb-3 text-xs text-[#5E6B63]">{text}</p>;
-  const salesTabs = [
-    ...(trend ? [{ key: "invoiced", label: "Ordered and invoiced", content: <>{note(`By the date on the order, USD before VAT.${trend.unproven > 0 ? ` ${trend.unproven} imported invoice(s) do not show whether they include VAT.` : ""}`)}{periods}<OrderVsInvoiceChart trend={trend} /></> }] : []),
-    ...(earnedVsLost && earnedVsLost.series.length > 0
-      ? [{ key: "lost", label: "Got and lost", content: <>{note("By the date on the order: what SAP invoiced for it, and what could not be supplied")}{periods}<EarnedVsLostChart series={earnedVsLost.series} height={200} /><ChartInsight insight={earnedVsLostInsight(earnedVsLost.series.map((x) => x.totals))} /></> }]
-      : []),
-    ...(canSeeMoney ? [{ key: "taken", label: "Orders taken", content: <>{note("Value of the orders by order date, last 14 days, USD before VAT")}<OrdersByDayChart days={ordersByDay} /></> }] : []),
-  ];
-  const pipelineMax = Math.max(1, ...PIPELINE_STAGES.map((stage) => stageCounts[stage.key]));
+  const sales = trend ? salesOverTime(trend, shortage) : null;
+  const waitingRows = waitingNow ? waitingByStep(waitingNow.orders).rows : null;
 
   return (
     <div className="min-h-screen bg-[#F7F8F6]">
@@ -380,89 +364,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
           {toFix && toFix.total > 0 ? <OrdersToFix total={toFix.total} orders={toFix.orders} /> : null}
 
-          {/* M89: the money first, then two cards that each answer one question. Nothing is shown twice. */}
-          {insight && insight.orders.length > 0 ? (
-            <section aria-labelledby="order-invoice" className="rounded-xl border border-[#E8EBE6] bg-white p-5">
-              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="order-invoice" className="text-sm font-bold text-[#17251E]">Order vs invoice <span className="font-normal text-[#5E6B63]">{insight.orders.length} order{insight.orders.length === 1 ? "" : "s"} invoiced in the last 30 days, USD before VAT{insight.summary.fulfilmentPercent === null ? "" : `, ${insight.summary.fulfilmentPercent}% supplied`}</span></h2>
-                <Link href="/insights" className="text-xs font-semibold text-[#28583F] hover:underline">Every product and order</Link>
+          {/* M92: sales and products on the left, what is waiting on the right. Order against invoice has its own page. */}
+          <section className="grid items-start gap-4 *:min-w-0 xl:grid-cols-[1.5fr_1fr]">
+            <div className="space-y-4">
+            {canSeeMoney ? (
+              <div className="rounded-xl border border-[#E8EBE6] bg-white p-5">
+                <SectionHeading title="What became of the orders" description="By order date, USD before VAT. Click a bar to see its orders" action="Director's page" actionHref="/reports/director" />
+                {periods}
+                {sales ? <SalesOverTimeChart sales={sales} hrefs={sales.points.map((x) => { const d = bucketDateRange(x.bucket, salesPeriod); return `/reports/director/orders?from=${d.dateFrom < window.dateFrom ? window.dateFrom : d.dateFrom}&to=${d.dateTo > window.dateTo ? window.dateTo : d.dateTo}`; })} /> : <p role="alert" className="py-8 text-center text-sm font-semibold text-red-800">The sales chart could not be loaded. Reload the page to try again.</p>}
               </div>
-              <div className="grid gap-x-10 gap-y-6 xl:grid-cols-[1.5fr_1fr]">
-                <Bridge summary={insight.summary} currency="USD" />
-                <div className="xl:border-l xl:border-[#EEF1EE] xl:pl-10">
-                  <h3 className="mb-3 text-xs font-bold text-[#17251E]">Biggest short supply</h3>
-                  <TopShort summary={insight.summary} currency="USD" />
-                  <Link href="/lost-sales?short=1" className="mt-3 inline-block text-xs font-semibold text-[#28583F] hover:underline">All lost sales</Link>
-                </div>
-              </div>
-            </section>
-          ) : lost.length === 0 ? (
-            <p className="rounded-xl border border-[#E8EBE6] bg-white px-5 py-3 text-xs text-[#5E6B63]">
-              <span className="font-semibold text-[#17251E]">No lost sales in the last 30 days.</span> A lost sale is counted only when an order is compared with its SAP invoice.
-              {stageCounts.received + stageCounts.awaitingComparison > 0 ? <> {stageCounts.received + stageCounts.awaitingComparison} orders are not compared yet: <Link href={stageCounts.awaitingComparison > 0 ? "/invoicing" : "/orders?view=RECEIVED"} className="font-semibold text-[#28583F] hover:underline">open them</Link>.</> : null}
-            </p>
-          ) : null}
-
-          <section className="grid gap-4 *:min-w-0 xl:grid-cols-[1.5fr_1fr]">
-            {salesTabs.length > 0 ? <CardTabs title="Sales over time" tabs={salesTabs} /> : null}
-            {/* Order pipeline */}
-            <div className="rounded-xl border border-[#E8EBE6] bg-white p-5">
-
-              <SectionHeading
-                title="Orders by step"
-                description="Each order is in one step only"
-                action="View all orders"
-                actionHref="/orders"
-              />
-
-              <div className="space-y-2.5">
-
-                {PIPELINE_STAGES.map((stage) => {
-                  const count = stageCounts[stage.key];
-                  const width = count === 0 ? "0" : `${Math.max(2, Math.round((count / pipelineMax) * 100))}%`;
-
-                  return (
-                    <div key={stage.name}>
-
-                      <div className="mb-1 flex items-center justify-between">
-
-                        <p className="text-xs font-medium text-gray-600">
-                          {stage.name}
-                        </p>
-
-                        <p className="text-xs font-bold text-[#17251E]">
-                          {count}
-                        </p>
-
-                      </div>
-
-                      <div className="h-2 overflow-hidden rounded-full bg-gray-100">
-
-                        <div
-                          className={`h-full rounded-full ${stage.color}`}
-                          style={{ width }}
-                        />
-
-                      </div>
-
-                    </div>
-                  );
-                })}
-
-              </div>
-
-              <div className="mt-3 flex items-center justify-end border-t border-gray-100 pt-3">
-
-                <Link href="/reports/pipeline" className="text-xs font-semibold text-[#173D2E] hover:text-[#28583F]">
-                  Full pipeline report →
-                </Link>
-
-              </div>
-
-            </div>
-          </section>
-
-          <section className="grid gap-4 *:min-w-0 xl:grid-cols-[1.5fr_1fr]">
+            ) : null}
             <CardTabs
               title="Products, last 30 days"
               tabs={[
@@ -470,6 +381,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 { key: "ordered", label: "Most ordered", content: <><p className="mb-3 text-xs text-[#5E6B63]">By value: what to have in stock</p><TopProductsChart rows={demand} showMoney={canSeeMoney} /></> },
               ]}
             />
+            </div>
+            <div className="space-y-4">
+            <div className="rounded-xl border border-[#E8EBE6] bg-white p-5">
+              <SectionHeading title="Where orders are waiting" description="Each order is in one step only" action="View all orders" actionHref="/orders" />
+              {waitingRows ? <WaitingOrdersChart rows={waitingRows} listHref={canSeeMoney ? "/reports/director/waiting" : null} /> : <p role="alert" className="py-8 text-center text-sm font-semibold text-red-800">This part could not be loaded. Reload the page to try again.</p>}
+            </div>
             {/* Exceptions & priorities */}
             <div className="rounded-xl border border-[#E8EBE6] bg-white p-5">
 
@@ -521,6 +438,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
               </div>
 
+            </div>
             </div>
           </section>
 

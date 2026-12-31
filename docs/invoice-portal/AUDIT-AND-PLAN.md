@@ -1084,3 +1084,23 @@ report pages in the end. Definitions: `docs/reports/KPI-DEFINITIONS.md`. No data
 Known limits: the printed Director's brief still counts orders and shortages by the moment they were recorded, because it
 compares part-days; the per-line sales performance and customer reports still date a confirmed loss by its confirmation.
 Both are replaced in M92 to M95.
+
+## Milestone 92 -- the Director's page and the dashboard
+
+No database change. New dependency: `echarts`, loaded only when a chart is on the page.
+
+- `components/charts/echarts/` is the only code that talks to ECharts: engine (what is registered), theme (colours,
+  tooltip), chart (loading, failure, resize, print, a table of the same numbers). Recharts goes in M97.
+- Director's page: `lib/director/overview.ts` is the single read behind the page, its print-out and its Excel file. The
+  figures come from the reports that own them. The old `/brief` address opens the page.
+- One chart, "What became of the orders", replaces three; its parts always add up to the ordered value. A bar opens
+  `/reports/director/orders`, a waiting bar `/reports/director/waiting`. Both are for managers.
+- "Needs you" lists at most five problems, the most money first, at most two of them late steps.
+- The dashboard lost its "Order vs invoice" card, which showed another "supplied" percentage (invoiced orders only, by
+  invoice date) next to the main one. It stays on its own page.
+- A shortage counts only while its order is compared, now also in the shortfall report.
+- `db:check-reports` also compares the orders waiting with the Orders page.
+
+Assumption to confirm: the days after which an order is late. Known limits: the figures are USD, with orders in another
+currency counted beside them; the old briefing engine (`lib/director/{build,brief,analysis}*`, `components/briefing`) has
+no page any more and is deleted in M97.

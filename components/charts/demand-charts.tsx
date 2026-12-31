@@ -1,40 +1,8 @@
 import type { UnavailableProduct } from "@/lib/reporting/supply-shortfall-core";
 import Link from "next/link";
 import { formatCurrencyAmount } from "@/lib/format/currency";
-import type { OrderDay } from "@/lib/reporting/orders-by-day";
 
 const BAR = "#1F7A4D";
-const WEEKDAY = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
-const LONG = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
-const at = (day: string) => new Date(`${day}T00:00:00Z`);
-const short = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1)}m` : n >= 1000 ? `$${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : `$${Math.round(n)}`);
-
-/** Milestone 67 -- value of the orders taken each day. The best day and the latest are labelled; the rest show on hover or focus. */
-export function OrdersByDayChart({ days }: { days: OrderDay[] }) {
-  const max = Math.max(...days.map((d) => d.value), 0);
-  if (max === 0) return <p className="py-10 text-center text-sm text-[#5E6B63]">No priced orders in these {days.length} days.</p>;
-  const best = days.findIndex((d) => d.value === max);
-  return (
-    <figure>
-      <ol className="flex h-40 items-end gap-0.5 border-b border-[#C3CCC4]" aria-label="Value of orders by day">
-        {days.map((d, i) => (
-          <li key={d.day} tabIndex={0} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end outline-none" aria-label={`${LONG.format(at(d.day))}: ${d.orders} orders, ${formatCurrencyAmount("USD", d.value)}`}>
-            {(i === best || i === days.length - 1) && d.value > 0 ? <span aria-hidden className="text-center text-[11px] font-semibold tabular-nums text-[#17251E]">{short(d.value)}</span> : null}
-            <span aria-hidden className="mx-auto block w-full max-w-7 rounded-t transition group-hover:opacity-80 group-focus:opacity-80 motion-reduce:transition-none" style={{ height: `${(d.value / max) * 86}%`, minHeight: d.value > 0 ? 2 : 0, background: BAR }} />
-            <span aria-hidden className={`pointer-events-none absolute bottom-full z-10 hidden w-max rounded-lg border border-[#DDE3DD] bg-white px-3 py-2 text-xs text-[#17251E] shadow-lg group-hover:block group-focus:block ${i < days.length / 2 ? "left-0" : "right-0"}`} style={{ marginBottom: "-3rem" }}>
-              <span className="block font-semibold">{LONG.format(at(d.day))}</span>
-              <span className="block tabular-nums">{formatCurrencyAmount("USD", d.value)} from {d.orders} order{d.orders === 1 ? "" : "s"}</span>
-              {d.unpriced > 0 ? <span className="block text-amber-900">{d.unpriced} line(s) without a price not counted</span> : null}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <div aria-hidden className="mt-1 flex gap-0.5 text-center text-[10px] text-[#5E6B63]">
-        {days.map((d, i) => <span key={d.day} className={`min-w-0 flex-1 ${i % 2 === days.length % 2 ? "invisible sm:visible" : ""}`}>{WEEKDAY.format(at(d.day))}<br />{Number(d.day.slice(8))}</span>)}
-      </div>
-    </figure>
-  );
-}
 
 const SHORT = "#C2410C";
 

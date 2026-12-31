@@ -4,6 +4,8 @@ import { getInvoicedRevenueReport } from "@/lib/invoiced-revenue/report";
 import { getShortageReport } from "@/lib/lost-sales/shortage-report-queries";
 import { OPEN_CLAIM_STATUSES } from "@/lib/metrics/definitions";
 import { prisma } from "@/lib/prisma";
+import { getOrderStageCounts } from "@/lib/order-queries";
+import { waitingOrders } from "@/lib/director/waiting";
 import { tripResults } from "@/lib/director/graphs";
 import { getProfitabilityReport, resolveProfitPeriod } from "@/lib/profitability/report";
 import { getOperationalDashboard } from "@/lib/reporting/operational-dashboard";
@@ -27,7 +29,7 @@ export async function checkReportTotals(from: string, to: string, now = new Date
   const accepted = Prisma.sql`o."isDemo" = false AND o."source"::text <> 'SAP_INVOICE' AND o."status"::text NOT IN ('DRAFT','AWAITING_ACCEPTANCE','CANCELLED','REJECTED') AND ${day} BETWEEN ${from}::date AND ${to}::date`;
   const one = async (query: Prisma.Sql) => Number((await prisma.$queryRaw<{ n: unknown }[]>(query))[0]?.n ?? 0);
 
-  const [pipeline, trend, shortage, revenue, operational, profit, trips] = await Promise.all([
+  const [pipeline, trend, shortage, revenue, operational, profit, trips, waiting] = await Promise.all([
     getSalesPipelineReport(parsed.filters),
     getOrderVsInvoiceTrend({ dateFrom: from, dateTo: to, period: "month", currency: "USD" }),
     getShortageReport({ from, to, currency: "USD", customerId: null, productId: null, period: "month" }),
@@ -35,7 +37,9 @@ export async function checkReportTotals(from: string, to: string, now = new Date
     getOperationalDashboard("", "ADMINISTRATOR", parsed.filters),
     getProfitabilityReport(resolveProfitPeriod(from, to, now)),
     tripResults(from, to),
+    waitingOrders(now),
   ]);
+  const steps = await getOrderStageCounts();
   const orders = await one(Prisma.sql`SELECT COUNT(*) AS n FROM "CustomerOrder" o WHERE ${accepted}`);
   const ordered = await one(Prisma.sql`SELECT SUM(l."requestedQuantity" * COALESCE(l."approvedUnitPrice", l."customerUnitPrice")) AS n FROM "OrderLine" l JOIN "CustomerOrder" o ON o."id" = l."orderId" WHERE o."currency" = 'USD' AND ${accepted}`);
   const lost = await one(Prisma.sql`SELECT SUM(d."confirmedLostQuantity" * COALESCE(d."estimatedUnitPrice", l."approvedUnitPrice", l."customerUnitPrice")) AS n FROM "UnfulfilledDemand" d JOIN "OrderLine" l ON l."id" = d."orderLineId" JOIN "CustomerOrder" o ON o."id" = l."orderId" WHERE d."isDemo" = false AND d."status"::text <> 'SUPERSEDED' AND o."comparedAt" IS NOT NULL AND o."currency" = 'USD' AND ${accepted}`);
@@ -53,8 +57,10 @@ export async function checkReportTotals(from: string, to: string, now = new Date
       check("Lost sales, USD", shortage.totals.lost, lost),
       check("Invoiced sales before VAT, USD", Number(revenue.revenue.find((r) => r.currency === "USD")?.actual.net ?? 0), invoiced),
       check("Open claims now", operational.snapshot.openInvoiceClaims, claims),
-      // Both sides come from the reports here: the Director's brief and Profitability must show one contribution.
-      check("Contribution, USD: Profitability against the Director's brief", Number(profit.contribution.contribution), trips.reduce((sum, t) => sum + (t.amount ?? 0), 0)),
+      // Both sides come from the app here: the Director's page against the Orders page.
+      check("Orders waiting now: Director's page against the Orders page", waiting.orders.length, steps.received + steps.awaitingComparison + steps.readyToDispatch + steps.dispatched),
+      // And here: the Director's page and Profitability must show one contribution.
+      check("Contribution, USD: Profitability against the Director's page", Number(profit.contribution.contribution), trips.reduce((sum, t) => sum + (t.amount ?? 0), 0)),
     ],
     enteredLater,
     futureDated,

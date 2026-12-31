@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compositionInsight, earnedVsLostInsight, lossReasonInsight, rejectedReturnedInsight, shortageRateInsight } from "@/lib/lost-sales/insights";
+import { compositionInsight, lossReasonInsight, rejectedReturnedInsight, shortageRateInsight } from "@/lib/lost-sales/insights";
 import type { LostSalesAnalyticsResult } from "@/lib/lost-sales/analytics-queries";
 
 const composition = (c: Partial<LostSalesAnalyticsResult["composition"]>) =>
@@ -15,17 +15,6 @@ describe("chart insights", () => {
   it("is calm when every unit has an outcome", () => {
     expect(compositionInsight(composition({ confirmedLostQuantity: "10", totalUnavailableQuantity: "10" })).tone).toBe("watch");
     expect(compositionInsight(composition({})).tone).toBe("ok");
-  });
-
-  it("never mixes currencies in the earned-vs-lost message", () => {
-    const i = earnedVsLostInsight([
-      { currency: "USD", invoiced: 900, estimatedLost: 100 },
-      { currency: "ZWG", invoiced: 50, estimatedLost: 0 },
-    ]);
-    expect(i.text).toContain("USD");
-    expect(i.text).not.toContain("ZWG");
-    expect(i.text).toContain("10% of potential sales");
-    expect(i.tone).toBe("action");
   });
 
   it("ranks loss reasons by record count", () => {

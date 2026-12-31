@@ -97,13 +97,10 @@ describe.skipIf(!RUN)("M91 report figures on the database", () => {
   it("puts an order on its order date in every report", async () => {
     const { getOrderVsInvoiceTrend } = await import("@/lib/reporting/order-vs-invoice");
     const { getSupplyShortfall } = await import("@/lib/reporting/supply-shortfall");
-    const { getOrdersByDay } = await import("@/lib/reporting/orders-by-day");
     const { topCustomers } = await import("@/lib/director/graphs");
     const { getSalesPipelineReport } = await import("@/lib/reporting/sales-pipeline");
     const trend = await getOrderVsInvoiceTrend({ dateFrom: FROM, dateTo: TO, period: "day", currency: "USD" });
     expect(trend.points.filter((p) => p.orders > 0).map((p) => [p.bucket, p.orders, p.ordered])).toEqual([["2025-03-01", 1, 20], ["2025-03-10", 1, 20], ["2025-03-15", 1, 20]]);
-    const byDay = await getOrdersByDay(31, "USD", at("2025-03-31T10:00:00Z"));
-    expect(byDay.filter((d) => d.orders > 0).map((d) => d.day)).toEqual(["2025-03-01", "2025-03-10", "2025-03-15"]);
     const usd = (await getSupplyShortfall({ dateFrom: FROM, dateTo: TO })).rows.filter((r) => r.currency === "USD");
     expect(usd.reduce((s, r) => s + r.orderedValue, 0)).toBe(60);
     expect((await topCustomers(FROM, TO)).map((c) => [c.orders, c.value])).toEqual([[3, 60]]);
@@ -115,14 +112,11 @@ describe.skipIf(!RUN)("M91 report figures on the database", () => {
 
   it("shows one lost sales total everywhere, and never adds ZWG to dollars", async () => {
     const { getShortageReport } = await import("@/lib/lost-sales/shortage-report-queries");
-    const { getEarnedVsLost } = await import("@/lib/reporting/earned-vs-lost");
     const { getFinancialExposureReport } = await import("@/lib/reporting/financial-exposure");
     const { getDecisionDashboard } = await import("@/lib/reporting/decision-dashboard");
     const { loadLeakage } = await import("@/lib/profitability/leakage");
     const page = await getShortageReport({ from: FROM, to: TO, currency: "USD", customerId: null, productId: null, period: "day" });
     expect(page.totals.lost).toBe(8);
-    const series = (await getEarnedVsLost({ dateFrom: FROM, dateTo: TO, period: "month" })).series;
-    expect(series.map((s) => [s.currency, s.totals.estimatedLost])).toEqual([["USD", 8], ["ZWG", 20]]);
     const exposure = await getFinancialExposureReport(await filters());
     expect(exposure.lostSalesBySource.sourceB.byCurrency.map((c) => [c.currencyCode, c.estimatedValue])).toEqual([["USD", "8.00"], ["ZWG", "20.00"]]);
     const leak = await loadLeakage({ from: at("2025-02-28T22:00:00Z"), to: at("2025-03-31T22:00:00Z"), includeDemo: false });
@@ -171,7 +165,7 @@ describe.skipIf(!RUN)("M91 report figures on the database", () => {
     const r = await checkReportTotals(FROM, TO);
     expect(r.checks.map((c) => [c.figure, c.same])).toEqual(r.checks.map((c) => [c.figure, true]));
     expect(r.checks.slice(0, 4).map((c) => c.records)).toEqual([4, 60, 8, 20]);
-    expect(r.checks[5]).toMatchObject({ report: -4.6, records: -4.6 });
+    expect(r.checks.at(-1)).toMatchObject({ report: -4.6, records: -4.6 });
     expect(r.enteredLater).toBe(1);
   });
 });

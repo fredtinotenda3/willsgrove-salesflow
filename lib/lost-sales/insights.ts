@@ -115,25 +115,6 @@ export function lossReasonInsight(rows: LostSalesAnalyticsResult["lossReasonBrea
   return { tone: "action", text: parts.join(" ") };
 }
 
-// ---------------------------------------------------------------------------
-// Earned vs lost (dashboard + analytics)
-// ---------------------------------------------------------------------------
-
-export type EarnedVsLostTotals = { currency: string; invoiced: number; estimatedLost: number };
-
-export function earnedVsLostInsight(totals: EarnedVsLostTotals[]): Insight {
-  const withActivity = totals.filter((t) => t.invoiced > 0 || t.estimatedLost > 0);
-  if (withActivity.length === 0) return { tone: "ok", text: "No invoiced sales or shortages in this period yet." };
-  const main = [...withActivity].sort((a, b) => b.invoiced + b.estimatedLost - (a.invoiced + a.estimatedLost))[0]!;
-  const potential = main.invoiced + main.estimatedLost;
-  const lossShare = pct(main.estimatedLost, potential);
-  if (main.estimatedLost === 0) return { tone: "ok", text: `${main.currency} ${money(main.invoiced)} invoiced with no recorded shortages.` };
-  const text = `${main.currency}: ${money(main.invoiced)} invoiced vs ${money(main.estimatedLost)} lost to shortages (${lossShare}% of potential sales).`;
-  if (lossShare >= 10)
-    return { tone: "action", text: `${text} Shortages are a material revenue leak -- open Lost Sales analytics and fix the top shortage products.` };
-  return { tone: "watch", text };
-}
-
 /** Dashboard variant of trendInsight: works from the trend points alone. */
 export function dashboardTrendInsight(trend: LostSalesAnalyticsResult["trend"]): Insight {
   const requested = trend.reduce((s, p) => s + num(p.requestedQuantity), 0);

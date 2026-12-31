@@ -1,41 +1,26 @@
 import Link from "next/link";
 import { formatCurrencyAmount } from "@/lib/format/currency";
-import type { CustomerValue, splitTrips } from "@/lib/director/graphs-core";
+import type { splitTrips } from "@/lib/director/graphs-core";
 
 const link = "truncate font-medium text-[#17251E] hover:underline";
 const None = ({ children }: { children: string }) => <p className="py-10 text-center text-sm text-[#5E6B63]">{children}</p>;
 
-/** Milestone 74 -- where every open order is at this moment. */
-export function PipelineChart({ steps }: { steps: { name: string; count: number; href: string }[] }) {
-  const max = Math.max(...steps.map((s) => s.count), 0);
-  if (max === 0) return <None>No open orders.</None>;
+export type RankedRow = { key: string; name: string; href: string | null; value: number; detail: string };
+
+/** Milestone 92 -- a ranking in money: the name opens the records, the bar compares, the line under it explains. */
+export function RankedBars({ rows, colour, empty }: { rows: RankedRow[]; colour: string; empty: string }) {
+  if (rows.length === 0) return <None>{empty}</None>;
+  const max = Math.max(...rows.map((r) => r.value), 1);
   return (
     <ol className="space-y-2.5">
-      {steps.map((s) => (
-        <li key={s.name} className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-2 text-xs">
-          <Link href={s.href} className={link}>{s.name}</Link>
-          <span className="flex items-center gap-2">
-            <span aria-hidden className="h-5 rounded-r" style={{ width: `${(s.count / max) * 80}%`, minWidth: s.count > 0 ? 3 : 0, background: "#2F6DA8" }} />
-            <span className="text-sm font-bold tabular-nums text-[#17251E]">{s.count}</span>
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-export function TopCustomersChart({ rows }: { rows: CustomerValue[] }) {
-  if (rows.length === 0) return <None>No priced orders in this period.</None>;
-  const max = Math.max(...rows.map((r) => r.value));
-  return (
-    <ol className="space-y-1.5">
       {rows.map((r) => (
-        <li key={r.id} className="grid grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] items-center gap-2 text-xs">
-          <Link href={`/customers/${r.id}`} title={r.name} className={link}>{r.name}</Link>
-          <span className="flex flex-wrap items-center gap-x-2">
-            <span aria-hidden className="h-3.5 rounded-r" style={{ width: `${(r.value / max) * 50}%`, minWidth: 2, background: "#2F6DA8" }} />
-            <span className="tabular-nums text-[#17251E]"><span className="font-semibold">{formatCurrencyAmount("USD", r.value)}</span> <span className="text-[#5E6B63]">{r.orders} order{r.orders === 1 ? "" : "s"}{r.unpriced > 0 ? `, ${r.unpriced} line${r.unpriced === 1 ? "" : "s"} not priced` : ""}</span></span>
-          </span>
+        <li key={r.key} className="text-xs text-[#17251E]">
+          <p className="flex items-baseline justify-between gap-3">
+            {r.href ? <Link href={r.href} title={r.name} className={`min-w-0 ${link}`}>{r.name}</Link> : <span title={r.name} className="min-w-0 truncate font-medium">{r.name}</span>}
+            <span className="shrink-0 font-bold tabular-nums">{formatCurrencyAmount("USD", r.value)}</span>
+          </p>
+          <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-[#F1F4F1]"><span className="block h-full rounded-full" style={{ width: `${Math.max(0.5, (r.value / max) * 100)}%`, background: colour }} /></span>
+          <p className="mt-0.5 text-[11px] text-[#5E6B63]">{r.detail}</p>
         </li>
       ))}
     </ol>

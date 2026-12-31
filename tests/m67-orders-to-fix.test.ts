@@ -4,9 +4,8 @@ vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 import { lineProblems } from "@/lib/invoice-first/core";
 import { handoverTotal, moneyOf } from "@/lib/handover/build-handover-rows";
 import { firstProblem } from "@/lib/orders-to-fix";
-import { bucketByDay } from "@/lib/reporting/orders-by-day";
 
-/** Milestone 67 -- the links that open the exact place to correct, the file total, and the orders-by-day chart. */
+/** Milestone 67 -- the links that open the exact place to correct, and the file total. */
 const line = (n: number, over: object = {}) => ({ lineNumber: n, productId: "p", sapItemCodeSnapshot: null, unit: "KG", quantity: "2", unitPrice: "1.5", confirm: false, ...over });
 
 describe("where to correct an order", () => {
@@ -32,12 +31,5 @@ describe("the total of the invoicing file", () => {
   it("is never given for part of an order", () => {
     expect(handoverTotal([{ lineTotal: "1.00" }, { lineTotal: null }])).toBeNull();
     expect(handoverTotal([])).toBeNull();
-  });
-});
-
-describe("orders by day", () => {
-  it("stands on the order date, keeps empty days, and never counts a missing price as zero", () => {
-    const days = bucketByDay([{ day: "2026-12-26", lines: [{ quantity: 2, price: 3 }, { quantity: 5, price: null }] }], "2026-12-25", 3);
-    expect(days).toEqual([{ day: "2026-12-25", orders: 0, value: 0, unpriced: 0 }, { day: "2026-12-26", orders: 1, value: 6, unpriced: 1 }, { day: "2026-12-27", orders: 0, value: 0, unpriced: 0 }]);
   });
 });

@@ -62,7 +62,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Overview",
     items: [
       { name: "Dashboard", href: "/", icon: "LayoutDashboard" },
-      { name: "Director's brief", href: "/reports/director", icon: "Gauge", roles: MANAGERS },
+      { name: "Director's page", href: "/reports/director", icon: "Gauge", roles: MANAGERS },
     ],
   },
   {

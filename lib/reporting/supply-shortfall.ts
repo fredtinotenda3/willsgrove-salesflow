@@ -76,7 +76,8 @@ export async function getSupplyShortfall({ dateFrom, dateTo }: { dateFrom: strin
           const own = inOrderUnits({ quantity: m.quantityInvoiced, unit: m.unitOfMeasure, description: m.sapItemDescription }, l.requestedUnitCode);
           return { quantity: Number(own.quantity), unit: own.unit, value: value === null ? null : Number(value), currency: m.sapInvoice.currencyCode };
         }),
-        shortages: l.unfulfilledDemands.filter((d) => Number(d.confirmedLostQuantity) > 0).map((d) => ({ quantity: Number(d.confirmedLostQuantity), unitPrice: d.estimatedUnitPrice === null ? null : Number(d.estimatedUnitPrice) })),
+        // M92: as everywhere, a shortage counts only while its order is compared.
+        shortages: l.order.comparedAt === null ? [] : l.unfulfilledDemands.filter((d) => Number(d.confirmedLostQuantity) > 0).map((d) => ({ quantity: Number(d.confirmedLostQuantity), unitPrice: d.estimatedUnitPrice === null ? null : Number(d.estimatedUnitPrice) })),
       };
     })
   );
