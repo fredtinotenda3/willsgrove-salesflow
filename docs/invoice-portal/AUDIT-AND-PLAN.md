@@ -1050,3 +1050,15 @@ No migration. No figure is calculated differently; they are shown once instead o
 - **Order to invoice** (trip, dashboard, Order vs invoice page) is one chart line per reason (`StepBars`), the five biggest shortages, and a table of products to filter, search and page (`ProductTable`, rows from `lib/insights/product-rows.ts`). Product pictures are off on these pages and on the dashboard charts.
 - **Dashboard.** Order vs invoice first. Three time charts share one card, two product charts share another. "Needs attention" lists only what is above zero. The lost sales table is one link away (Lost sales).
 - Invoiced and Sales (TSP) can differ on a trip: TSP is the accepted quantity at the order's price. The notes under Orders and profit state both and the difference.
+
+## M90 Lost sales analytics, rebuilt
+
+No migration. `/lost-sales/analytics` went from about twenty sections to five questions: how much, when, which products, which customers, is it repeating. Then one searchable table and a CSV.
+
+**What was wrong, not only crowded.** The old page read shortages alone, so "requested" was only what had been asked for on lines already short, and its availability rate was far too low. It added kilograms to packets, ranked products by that quantity, and added ZWG to USD under one sign.
+
+- **One source** (`lib/lost-sales/shortage-report.ts`, pure; query in `shortage-report-queries.ts`): every line of real, accepted, compared orders, by the Harare day the order was taken, one currency at a time. Copies made from invoices are left out. Products, customers, dates and lines all add up to the total. Orders not compared yet are counted as waiting, never as supplied.
+- **Compared with before**: the same number of days just before, only when there were orders in them.
+- **The heat map** picks days, weeks or months to fit 16 columns, and appears from three dates up.
+- **Removed**: quantity totals across units, found/requested/unavailable charts, composition, percentiles and histogram, rate rankings, reason and source filters. Claims by reason stay on Invoice claims; returned goods keep their page and appear here as one linked figure.
+- The older export routes and `getLostSalesAnalytics` stay: the Director's brief and the dashboard use the latter.

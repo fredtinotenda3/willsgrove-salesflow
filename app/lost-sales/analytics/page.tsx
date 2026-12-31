@@ -1,932 +1,279 @@
-import { Trail } from "@/components/system/trail";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Download, X } from "lucide-react";
+import { Trail } from "@/components/system/trail";
+import { CardTabs } from "@/components/money/card-tabs";
+import { Figures } from "@/components/money/step-bars";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { getLostSalesAnalytics } from "@/lib/lost-sales/analytics-queries";
-import { getConsolidatedLostSalesAnalytics } from "@/lib/lost-sales/consolidated-analytics";
-import { getUnifiedLostSalesReport } from "@/lib/lost-sales/unified-queries";
-import { ReasonAnalyticsSection } from "../../reports/_components/reason-analytics-section";
-import { UnifiedLostSalesSummary } from "../../reports/_components/unified-lost-sales-summary";
-import { parseLostSalesAnalyticsPeriod, lostSalesAnalyticsPeriodValues, type LostSalesAnalyticsPeriod } from "@/lib/lost-sales/analytics-validation";
-import { LOST_SALES_MAX_PAGE_SIZE } from "@/lib/lost-sales/queries";
-import { unfulfilledDemandStatusValues } from "@/lib/lost-sales/validation";
-import {
-  UNFULFILLED_DEMAND_STATUS_LABELS,
-  UNFULFILLED_DEMAND_STATUS_STYLES,
-  LOST_SALE_REASON_LABELS,
-  LOST_SALE_SOURCE_LABELS,
-  LOST_SALE_SOURCE_STYLES,
-} from "@/lib/lost-sales/display";
-import { getReportFilterOptions } from "@/lib/reporting/filter-options";
-import { parseReportFilters, parsePagination, REPORT_DEFAULT_PAGE_SIZE, resolveEffectiveDateRange } from "@/lib/reporting/filters";
-import { toFlatSearchParams, toURLSearchParams, filtersOnly, type ReportSearchParams } from "../../reports/_components/search-params";
+import { getDeliveryReturnSummary } from "@/lib/lost-sales/delivery-returns";
+import { productsForShare, shortageFindings, type ShortageHeat, type ShortCustomer, type ShortProduct } from "@/lib/lost-sales/shortage-report";
+import { getShortageReport, parseShortageFilters, type ShortageData, type ShortageFilters } from "@/lib/lost-sales/shortage-report-queries";
+import { dayText, moneyText, quantityText } from "@/lib/lost-sales/shortage-text";
+import { prisma } from "@/lib/prisma";
 import Sidebar from "../../components/sidebar";
-import { PageHeader, SectionCard, MetricCard, RateStat, BarRow, Pagination, EmptyState } from "../../reports/_components/ui";
-import { ReportFilterBar } from "../../reports/_components/filter-bar";
-import {
-  RequestedVsUnavailableTrendChart,
-  EstimatedLostValueTrendChart,
-  TopUnavailableBarChart,
-  RequestedFoundUnavailableChart,
-  RequestedFoundUnavailableValueChart,
-  ShortageRateBarChart,
-  CompositionStackedBar,
-  UnavailableQuantityDistribution,
-} from "./_components/charts";
-import { AlertCircle, ChevronRight, Download, Info } from "lucide-react";
-import { formatCurrencyAmount } from "@/lib/format/currency";
-import { ChartInsight } from "@/components/charts/chart-insight";
-import { EarnedVsLostChart } from "@/components/charts/earned-vs-lost";
-import { getEarnedVsLost } from "@/lib/reporting/earned-vs-lost";
-import {
-  compositionInsight,
-  earnedVsLostInsight,
-  lossReasonInsight,
-  lostValueInsight,
-  shortageRateInsight,
-  topCustomersInsight,
-  topProductsInsight,
-  trendInsight,
-} from "@/lib/lost-sales/insights";
+import { Concentration, OverTime } from "./_components/graphs";
+import { LinesTable, ProductsTable } from "./_components/tables";
 
 /**
- * Additional Implementation Requirements (spec section 3: "Lost Sales
- * Analytics Overhaul"). Reached at /lost-sales/analytics (the
- * Operations-section URL namespace -- see app/components/sidebar.tsx's
- * "Lost Sales" entry), not under /reports/*, because this page's access
- * level matches /lost-sales itself (any authenticated user, not
- * management-only -- see lib/lost-sales/queries.ts's own GET
- * /api/lost-sales comment), unlike the management-only M13/M14/M15
- * "Intelligence" report pages. Same "deliberately simple Server
- * Component page, plain query-string filters" architecture as every
- * other /reports/* page -- only the chart rendering itself needs a
- * Client Component (app/lost-sales/analytics/_components/charts.tsx).
+ * Milestone 90 -- lost sales in five questions: how much, when, which products, which customers, and is it repeating.
+ * All from one list of compared order lines (lib/lost-sales/shortage-report.ts), so every part adds up to the total.
+ * Claims and returns have their own pages; returned goods are one linked figure here because they are a different loss.
  */
 export const instant = false;
 
-type RouteParams = { searchParams: Promise<ReportSearchParams> };
+const card = "rounded-xl border border-[#E8EBE6] bg-white p-5";
+const title = "text-sm font-bold text-[#17251E]";
+const link = "font-semibold text-[#173D2E] hover:underline";
+const DAY_MS = 86_400_000;
+const MAX_LINES = 1000;
+const TOP = 10;
 
-const EMPTY_FILTERS = {
-  dateFrom: null,
-  dateTo: null,
-  customerId: null,
-  productId: null,
-  salespersonId: null,
-  orderStatus: null,
-  quotationStatus: null,
-  fulfilmentStatus: null,
-  claimStatus: null,
-  communicationStatus: null,
-  includeDemo: false,
-  currency: null,
-  lostSalesReason: null,
-  unfulfilledDemandStatus: null,
-  lostSaleSource: null,
-  productCategory: null,
-  productSearch: null,
-  sapItemCode: null,
-  decisionCategory: null,
-  priority: null,
-  recommendationStatus: null,
-} as const;
+type Query = Partial<Record<"dateFrom" | "dateTo" | "customerId" | "productId" | "currency" | "period", string | null>>;
 
-const PERIOD_LABELS: Record<LostSalesAnalyticsPeriod, string> = { day: "Daily", week: "Weekly", month: "Monthly" };
-
-/** Money with its sign: "$1,234.50" (USD, also used where the source figure carries no currency); other currencies keep their code. */
-function money(value: string, currency?: string | null): string {
-  const formatted = formatCurrencyAmount(currency ?? "USD", value);
-  return formatted === "—" ? value : formatted;
-}
-
-function formatQuantity(value: string): string {
-  const n = Number.parseFloat(value);
-  return Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: 2 }) : value;
-}
-
-/**
- * Chart intelligence enhancement (spec section 5's own audit list
- * includes "loss reason breakdowns" and "customer decision breakdowns";
- * spec section 8's own drill-down example is literally "clicking a loss
- * reason filters the relevant records"). Mirrors
- * components/charts/rich-tooltip.tsx's buildHref exactly -- same small,
- * pure URL-building helper, duplicated here rather than imported across
- * the client/server boundary for no real benefit, since this is plain
- * query-string construction, not business/aggregation logic (the one
- * kind of duplication this codebase's "one implementation" rule is
- * actually about -- see analytics-queries.ts's own comment).
- */
-function buildDrillDownHref(basePath: string, baseQuery: Record<string, string>, extra: Record<string, string>): string {
-  const params = new URLSearchParams(baseQuery);
-  for (const [key, value] of Object.entries(extra)) {
-    if (value) params.set(key, value);
-  }
-  return `${basePath}?${params.toString()}`;
-}
-
-/**
- * Drill into one product / customer: same filters, that dimension pinned,
- * both drilldown tables back to page 1, scrolled to the combined drilldown.
- * Passing an empty value removes the pin (the "clear" chip).
- */
-function drillHref(basePath: string, baseQuery: Record<string, string>, pin: { productId?: string | null; customerId?: string | null }, anchor = "combined-drilldown"): string {
-  const params = new URLSearchParams(baseQuery);
-  params.delete("consolidatedPage");
-  for (const [key, value] of Object.entries(pin)) {
-    if (value) params.set(key, value);
-    else params.delete(key);
-  }
-  const query = params.toString();
-  return `${basePath}${query ? `?${query}` : ""}#${anchor}`;
-}
-
-function shareOf(part: string, whole: string): number {
-  const w = Number(whole);
-  return w > 0 ? Math.max(0, Math.min(100, (Number(part) / w) * 100)) : 0;
-}
-
-export default async function LostSalesAnalyticsPage({ searchParams }: RouteParams) {
+export default async function LostSalesAnalyticsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getCurrentUser();
-  if (!user) {
-    redirect("/login");
-  }
-
-  const resolvedSearchParams = await searchParams;
-  const flatSearchParams = toFlatSearchParams(resolvedSearchParams);
-  const urlSearchParams = toURLSearchParams(resolvedSearchParams);
-
-  const parsedFilters = parseReportFilters(urlSearchParams);
-  const parsedPagination = parsePagination(urlSearchParams);
-  const period = parseLostSalesAnalyticsPeriod(urlSearchParams.get("period"));
-
-  const filters = parsedFilters.ok ? parsedFilters.filters : EMPTY_FILTERS;
-  // lib/lost-sales/queries.ts's listUnfulfilledDemands/
-  // LOST_SALES_MAX_PAGE_SIZE is this module's own documented pagination
-  // cap (100) -- tighter than the generic REPORT_MAX_PAGE_SIZE (200) that
-  // parsePagination otherwise allows. Clamped here rather than loosened
-  // there, so the drilldown table never silently exceeds the bound every
-  // other lost-sales list view honors.
-  const rawPagination = parsedPagination.ok ? parsedPagination.pagination : { page: 1, pageSize: REPORT_DEFAULT_PAGE_SIZE };
-  const pagination = { page: rawPagination.page, pageSize: Math.min(rawPagination.pageSize, LOST_SALES_MAX_PAGE_SIZE) };
-
-  // Follow-up fix (consolidated lost-sales drilldown). Its own page
-  // number, under its own query-param name -- see Pagination's own
-  // `pageParam` comment for why this table cannot share "page" with the
-  // shortage-only order-level drilldown already on this same page.
-  // Reuses the same clamped pageSize as that table (pageSize is not
-  // independently filterable here -- one bound is enough).
-  const consolidatedPageRaw = Number.parseInt(urlSearchParams.get("consolidatedPage") ?? "1", 10);
-  const consolidatedPage = { page: Number.isFinite(consolidatedPageRaw) && consolidatedPageRaw >= 1 ? consolidatedPageRaw : 1, pageSize: pagination.pageSize };
-
-  // The claims/unified figures use the SAME effective date window as the
-  // rest of this page (the page's own 30-day default when none is set).
-  const { effectiveFrom, effectiveTo } = resolveEffectiveDateRange(filters);
-  const canSeeRevenue = user.role === "SALES_MANAGER" || user.role === "ADMINISTRATOR";
-  const [analytics, consolidated, unifiedReport, filterOptions, earnedVsLost] = await Promise.all([
-    getLostSalesAnalytics(filters, period, pagination),
-    getConsolidatedLostSalesAnalytics(filters, consolidatedPage),
-    getUnifiedLostSalesReport({ includeDemo: filters.includeDemo, customerId: filters.customerId, dateFrom: effectiveFrom, dateTo: effectiveTo }),
-    getReportFilterOptions(),
-    // Invoiced revenue is shown to management roles only (same rule as the dashboard's money KPIs).
-    canSeeRevenue && effectiveFrom && effectiveTo ? getEarnedVsLost({ dateFrom: effectiveFrom, dateTo: effectiveTo, period }) : Promise.resolve(null),
+  if (!user) redirect("/login");
+  const params = await searchParams;
+  const get = (key: string) => { const v = params[key]; return Array.isArray(v) ? v[0] : v; };
+  const f = parseShortageFilters(get);
+  const failed = (what: string) => (error: unknown) => { console.error(`Lost sales page, ${what} failed:`, error); return null; };
+  const range = { gte: new Date(`${f.from}T00:00:00+02:00`), lt: new Date(new Date(`${f.to}T00:00:00+02:00`).getTime() + DAY_MS) };
+  const [data, returned, customers, picked] = await Promise.all([
+    getShortageReport(f).catch(failed("report")),
+    getDeliveryReturnSummary({ includeDemo: false, dateRange: range, customerId: f.customerId, productId: f.productId }).catch(failed("returned goods")),
+    prisma.customer.findMany({ where: { isDemo: false, orders: { some: { isDemo: false } } }, orderBy: { name: "asc" }, take: 1000, select: { id: true, name: true } }),
+    f.productId ? prisma.product.findUnique({ where: { id: f.productId }, select: { itemName: true } }) : null,
   ]);
-
-  // "What to do" lines, all derived from the figures above (lib/lost-sales/insights.ts).
-  const insights = {
-    trend: trendInsight(analytics),
-    value: lostValueInsight(analytics),
-    topProducts: topProductsInsight(analytics.topUnavailableProducts, analytics),
-    topCustomers: topCustomersInsight(analytics.topUnavailableCustomers),
-    rateProduct: shortageRateInsight(analytics.shortageRateByProduct, "product"),
-    rateCustomer: shortageRateInsight(analytics.shortageRateByCustomer, "customer"),
-    composition: compositionInsight(analytics),
-    reasons: lossReasonInsight(analytics.lossReasonBreakdown),
-    earned: earnedVsLost ? earnedVsLostInsight(earnedVsLost.series.map((series) => series.totals)) : null,
+  const href = (change: Query) => {
+    const q = new URLSearchParams();
+    const all: Query = { dateFrom: f.from, dateTo: f.to, customerId: f.customerId, productId: f.productId, currency: f.currency === "USD" ? null : f.currency, period: get("period") ? f.period : null, ...change };
+    for (const [k, v] of Object.entries(all)) if (v) q.set(k, v);
+    return `/lost-sales/analytics?${q}`;
   };
-  const decisions = [insights.earned, insights.value, insights.topProducts, insights.topCustomers, insights.rateProduct, insights.composition, insights.reasons]
-    .filter((i): i is NonNullable<typeof i> => i !== null && i.tone === "action")
-    .slice(0, 5);
-
-  const basePath = "/lost-sales/analytics";
-  // Chart intelligence enhancement: every rich-tooltip drill-down link
-  // carries the page's CURRENT filters (minus `page`, which means
-  // nothing on the destination this links into -- see
-  // search-params.ts's own comment on filtersOnly), so clicking into a
-  // chart's product/customer/date never silently drops a filter the user
-  // already applied (spec section 9: "existing filters apply
-  // consistently... to tooltips and drill-down").
-  const baseQuery = filtersOnly(resolvedSearchParams);
+  const customerName = f.customerId ? (customers.find((c) => c.id === f.customerId)?.name ?? "this customer") : null;
+  const field = "h-8 rounded-lg border border-[#C9D5C3] bg-white px-2 text-xs text-[#17251E]";
 
   return (
     <div className="min-h-screen bg-[#F7F8F6]">
       <Sidebar />
-      <main className="min-h-screen md:pl-[260px]">
-        <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
+      <main className="min-h-screen md:pl-65">
+        <header className="sticky top-0 z-30 flex min-h-19 flex-wrap items-center justify-between gap-3 border-b border-[#E8EBE6] bg-white py-3 pl-20 pr-4 md:px-6">
           <div>
             <Trail parts={["Results", "Lost sales", "Analytics"]} />
-            <h2 className="mt-1 text-lg font-bold text-[#17251E]">Lost Sales Analytics</h2>
+            <h2 className="mt-1 text-lg font-bold text-[#17251E]">Lost sales analytics</h2>
           </div>
+          <a href={href({}).replace("/lost-sales/analytics?", "/api/lost-sales/shortages/export?")} className="inline-flex items-center gap-1.5 rounded-lg border border-[#C9D5C3] px-3 py-1.5 text-xs font-semibold text-[#173D2E] hover:bg-[#F1F6F2]"><Download size={13} aria-hidden /> CSV</a>
         </header>
 
-        <div className="space-y-6 p-8">
-          <PageHeader
-            breadcrumb="Money / Lost sales / Analytics"
-            title="Lost Sales Analytics"
-            description={`Unfulfilled demand, ${analytics.effectiveDateFrom} to ${analytics.effectiveDateTo}${analytics.dateRangeWasDefaulted ? " (default 30-day window -- set a date range below to change it)" : ""}. Figures use the same "current, non-superseded demand" scope throughout this page -- see the note on the Lost-Sales Management summary for how that differs from its own all-time confirmed-lost total.`}
-            actions={
-              <Link href="/lost-sales" className="text-sm font-semibold text-[#5E6B63] hover:text-[#17251E]">
-                &larr; Back to Lost Sales
-              </Link>
-            }
-          />
-
-          {!parsedFilters.ok && (
-            <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-              <AlertCircle size={18} className="mt-0.5 shrink-0" />
-              <p>{parsedFilters.message} Showing the default view instead.</p>
-            </div>
-          )}
-
-          {analytics.truncated && (
-            <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-              <Info size={18} className="mt-0.5 shrink-0" />
-              <p>
-                This filter matches more than {analytics.sampleSize.toLocaleString()} demand records -- the charts above are computed from
-                the first {analytics.sampleSize.toLocaleString()} only. Narrow the date range or add a filter for a complete picture.
-              </p>
-            </div>
-          )}
-
-          <div className="flex items-center gap-2 rounded-2xl border border-[#E7ECE7] bg-white p-3 shadow-sm">
-            <span className="px-2 text-xs font-semibold text-[#5E6B63]">Trend period</span>
-            {lostSalesAnalyticsPeriodValues.map((p) => (
-              <Link
-                key={p}
-                href={{ pathname: basePath, query: { ...flatSearchParams, period: p } }}
-                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
-                  period === p ? "bg-[#183B2D] text-white" : "text-[#536158] hover:bg-gray-50"
-                }`}
-              >
-                {PERIOD_LABELS[p]}
-              </Link>
-            ))}
+        <div className="space-y-4 p-4 lg:p-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <nav aria-label="Dates" className="flex flex-wrap gap-1.5">
+              {ranges(f.to).map((r) => {
+                const on = r.from === f.from && r.to === f.to;
+                return <Link key={r.label} href={href({ dateFrom: r.from, dateTo: r.to, period: null })} aria-current={on ? "true" : undefined} className={`rounded-full border px-3 py-1 text-xs font-semibold ${on ? "border-[#173D2E] bg-[#173D2E] text-white" : "border-[#D5DCD5] bg-white text-[#26352D] hover:bg-[#F1F6F2]"}`}>{r.label}</Link>;
+              })}
+            </nav>
+            <form method="get" className="flex flex-wrap items-end gap-2">
+              {f.productId ? <input type="hidden" name="productId" value={f.productId} /> : null}
+              <label className="grid gap-0.5 text-[11px] font-semibold text-[#5E6B63]">From<input type="date" name="dateFrom" defaultValue={f.from} className={field} /></label>
+              <label className="grid gap-0.5 text-[11px] font-semibold text-[#5E6B63]">To<input type="date" name="dateTo" defaultValue={f.to} className={field} /></label>
+              <label className="grid gap-0.5 text-[11px] font-semibold text-[#5E6B63]">Customer
+                <select name="customerId" defaultValue={f.customerId ?? ""} className={`${field} w-52`}><option value="">All customers</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+              </label>
+              <label className="grid gap-0.5 text-[11px] font-semibold text-[#5E6B63]">Currency<select name="currency" defaultValue={f.currency} className={field}><option>USD</option><option>ZWG</option></select></label>
+              <button type="submit" className="h-8 rounded-lg bg-[#173D2E] px-4 text-xs font-semibold text-white hover:brightness-110">Show</button>
+            </form>
           </div>
 
-          <ReportFilterBar
-            viewAction={basePath}
-            exportAction="/api/lost-sales/analytics/export"
-            searchParams={flatSearchParams}
-            customers={filterOptions.customers}
-            salespeople={filterOptions.salespeople}
-            showSalesperson
-            showProduct
-            showLostSalesReason
-            showLostSaleSource
-            statusFilter={{
-              queryKey: "unfulfilledDemandStatus",
-              label: "Demand status",
-              options: unfulfilledDemandStatusValues.map((value) => ({ value, label: UNFULFILLED_DEMAND_STATUS_LABELS[value] ?? value })),
-            }}
-          />
+          {customerName || f.productId ? (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-[#5E6B63]">
+              Only
+              {customerName ? <Link href={href({ customerId: null })} className="inline-flex items-center gap-1 rounded-full bg-[#E8F0EA] px-2.5 py-1 font-semibold text-[#173D2E]">{customerName}<X size={12} aria-label="Remove customer" /></Link> : null}
+              {f.productId ? <Link href={href({ productId: null })} className="inline-flex items-center gap-1 rounded-full bg-[#E8F0EA] px-2.5 py-1 font-semibold text-[#173D2E]">{picked?.itemName ?? "one product"}<X size={12} aria-label="Remove product" /></Link> : null}
+            </p>
+          ) : null}
 
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <MetricCard
-              title="Requested quantity"
-              value={formatQuantity(analytics.kpis.totalRequestedQuantity)}
-              description={`≈ ${money(analytics.kpis.totalRequestedValue)} in value${
-                analytics.kpis.demandsWithoutEstimate > 0 ? " (excludes demand(s) with no resolvable price)" : ""
-              }`}
-              dataQuality="actual"
-            />
-            <MetricCard
-              title="Found quantity"
-              value={formatQuantity(analytics.kpis.totalFoundQuantity)}
-              description={`≈ ${money(analytics.kpis.totalFoundValue)} in value${
-                analytics.kpis.demandsWithoutEstimate > 0 ? " (excludes demand(s) with no resolvable price)" : ""
-              }`}
-              dataQuality="actual"
-            />
-            <MetricCard
-              title="Unavailable quantity"
-              value={formatQuantity(analytics.kpis.totalUnavailableQuantity)}
-              description={`≈ ${money(analytics.kpis.totalEstimatedLostValue)} Lost Value (priced demands only) -- see below for the confirmed figure`}
-              dataQuality="actual"
-            />
-            <MetricCard title="Outstanding (awaiting supply)" value={formatQuantity(analytics.kpis.totalOutstandingQuantity)} dataQuality="actual" />
-            <MetricCard title="Confirmed lost quantity" value={formatQuantity(analytics.kpis.totalConfirmedLostQuantity)} dataQuality="actual" />
-          </section>
-
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard
-              title="Lost Value"
-              value={money(analytics.kpis.totalEstimatedLostValue)}
-              description={
-                analytics.kpis.demandsWithoutEstimate > 0
-                  ? `${analytics.kpis.demandsWithoutEstimate} demand(s) in scope have no resolvable price and are excluded from this total`
-                  : "Every demand in scope had a resolvable price"
-              }
-              dataQuality={analytics.kpis.demandsWithoutEstimate > 0 ? "provisional" : "calculated"}
-            />
-            <MetricCard
-              title="Confirmed lost value"
-              value={money(analytics.kpis.totalConfirmedLostValue)}
-              description="From actually-confirmed LostSaleRecord entries -- never blended with the estimated figure above"
-              dataQuality="actual"
-            />
-            <MetricCard title="Affected orders" value={analytics.kpis.affectedOrderCount.toLocaleString()} dataQuality="actual" />
-            <MetricCard title="Affected customers" value={analytics.kpis.affectedCustomerCount.toLocaleString()} dataQuality="actual" />
-          </section>
-
-          {analytics.kpis.mixedUnitsOfMeasure && (
-            <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-              <Info size={18} className="mt-0.5 shrink-0" />
-              <p>
-                The demand records in this view span more than one unit of measure, so the quantity totals above combine different units.
-                See each chart&apos;s own tooltip for a per-product breakdown with the correct unit for each product.
-              </p>
-            </div>
-          )}
-
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <RateStat label="Availability rate" ratePercent={analytics.kpis.availabilityRatePercent} sampleSize={analytics.sampleSize} sampleLabel="demand records" />
-            <RateStat label="Shortage rate" ratePercent={analytics.kpis.shortageRatePercent} sampleSize={analytics.sampleSize} sampleLabel="demand records" />
-          </section>
-
-          {/*
-            Follow-up fix ("Show returned-claim losses in the same Lost
-            Sales Analytics page, KPIs, charts and reports as
-            shortage-based lost sales... Show separate breakdowns by
-            source... Add source filters and drill-down..."). Everything
-            above this point is the pre-existing, UNCHANGED shortage-only
-            view (UnfulfilledDemand/LostSaleRecord) -- requested/found/
-            outstanding quantities have no meaningful equivalent for a
-            physical return (a return was never "requested" or "found"
-            during picking), so that view stays exactly as it was.
-            Everything in this section is the NEW combined view: both
-            sources, side by side, never isolated in a separate report.
-          */}
-          <SectionCard
-            title="Lost sales by source (combined)"
-            description="Confirmed losses from BOTH sources -- shortages never delivered, and physically returned goods found unsellable. Never double-counted: the two sources describe disjoint quantities of goods (undelivered vs. delivered-then-returned) -- see each row's own drill-down for the underlying record."
-          >
-            <div className="space-y-5">
-              <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <MetricCard
-                  title="Combined confirmed lost quantity"
-                  value={formatQuantity(consolidated.kpis.totalConfirmedLostQuantity)}
-                  description={consolidated.kpis.mixedUnitsOfMeasure ? "Spans more than one unit of measure -- see the by-product breakdown for each product's own unit" : consolidated.kpis.quantityUnitCode ?? undefined}
-                  dataQuality="actual"
-                />
-                <MetricCard title="From shortages" value={formatQuantity(consolidated.kpis.shortageConfirmedLostQuantity)} dataQuality="actual" />
-                <MetricCard title="From returned product" value={formatQuantity(consolidated.kpis.returnedConfirmedLostQuantity)} dataQuality="actual" />
-                <MetricCard title="Affected orders / customers" value={`${consolidated.kpis.affectedOrderCount.toLocaleString()} / ${consolidated.kpis.affectedCustomerCount.toLocaleString()}`} dataQuality="actual" />
-              </section>
-
-              {consolidated.kpis.recordsWithoutValue > 0 && (
-                <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                  <Info size={18} className="mt-0.5 shrink-0" />
-                  <p>
-                    {consolidated.kpis.recordsWithoutValue} record(s) in scope have no resolvable unit price and are excluded from every value total
-                    below -- never shown as a fabricated zero.
-                  </p>
-                </div>
-              )}
-
-              <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">Confirmed lost value by currency (never summed across currencies)</p>
-                {consolidated.valueByCurrency.length === 0 ? (
-                  <EmptyState message="No priced confirmed losses in the selected range." />
-                ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[#EEF1ED]">
-                    <table className="w-full text-left text-sm">
-                      <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
-                        <tr>
-                          <th className="px-4 py-2 font-semibold">Currency</th>
-                          <th className="px-4 py-2 text-right font-semibold">From shortages</th>
-                          <th className="px-4 py-2 text-right font-semibold">From returned product</th>
-                          <th className="px-4 py-2 text-right font-semibold">Combined</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#EEF1ED]">
-                        {consolidated.valueByCurrency.map((bucket) => (
-                          <tr key={bucket.currencyCode}>
-                            <td className="px-4 py-2 font-semibold text-[#17251E]">{bucket.currencyCode}</td>
-                            <td className="whitespace-nowrap px-4 py-2 text-right text-[#17251E]">{money(bucket.shortageValue, bucket.currencyCode)}</td>
-                            <td className="whitespace-nowrap px-4 py-2 text-right text-[#17251E]">{money(bucket.returnedValue, bucket.currencyCode)}</td>
-                            <td className="whitespace-nowrap px-4 py-2 text-right font-semibold text-[#17251E]">{money(bucket.totalValue, bucket.currencyCode)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">By source</p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {consolidated.bySource.map((row) => (
-                    <Link
-                      key={row.source}
-                      href={buildDrillDownHref(basePath, baseQuery, { lostSaleSource: row.source })}
-                      className="block rounded-xl border border-[#EEF1ED] p-4 transition hover:bg-gray-50"
-                    >
-                      <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${LOST_SALE_SOURCE_STYLES[row.source] ?? "bg-gray-100 text-gray-600"}`}>
-                        {LOST_SALE_SOURCE_LABELS[row.source] ?? row.source}
-                      </span>
-                      <p className="mt-2 text-sm text-[#17251E]">
-                        {row.recordCount.toLocaleString()} record(s) -- {formatQuantity(row.quantity)} unit(s)
-                      </p>
-                      <p className="mt-1 text-[11px] text-[#5E6B63]">
-                        {row.valueByCurrency.length === 0
-                          ? "No priced records"
-                          : row.valueByCurrency.map((v) => formatCurrencyAmount(v.currencyCode, v.value)).join(" · ")}
-                        {row.recordsWithoutValue > 0 ? ` (+${row.recordsWithoutValue} unpriced)` : ""}
-                      </p>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-                <TopLostTable
-                  title="Top products by combined lost quantity"
-                  emptyMessage="No confirmed losses match this filter."
-                  rows={consolidated.byProduct.map((row) => ({
-                    key: row.sapItemCodeSnapshot ?? row.productId ?? row.productDescriptionSnapshot ?? "unresolved",
-                    label: row.productDescriptionSnapshot ?? "Unspecified (claim-level return)",
-                    sublabel: row.sapItemCodeSnapshot,
-                    quantity: row.quantity,
-                    unit: row.mixedUnitsOfMeasure ? "mixed units" : row.unitOfMeasure,
-                    shortageQuantity: row.shortageQuantity,
-                    returnedQuantity: row.returnedQuantity,
-                    detail: `${row.recordCount} record(s) · ${row.affectedOrderCount} order(s) · ${row.affectedCustomerCount} customer(s)`,
-                    value: row.valueByCurrency.length === 0 ? null : row.valueByCurrency.map((v) => formatCurrencyAmount(v.currencyCode, v.value)).join(" · "),
-                    drillHref: row.productId ? drillHref(basePath, baseQuery, { productId: row.productId }) : null,
-                    active: Boolean(row.productId) && row.productId === filters.productId,
-                  }))}
-                />
-                <TopLostTable
-                  title="Top customers by combined lost quantity"
-                  emptyMessage="No confirmed losses match this filter."
-                  rows={consolidated.byCustomer.map((row) => ({
-                    key: row.customerId,
-                    label: row.customerName,
-                    sublabel: null,
-                    quantity: row.quantity,
-                    unit: "unit(s)",
-                    shortageQuantity: row.shortageQuantity,
-                    returnedQuantity: row.returnedQuantity,
-                    detail: `${row.recordCount} record(s) · ${row.affectedOrderCount} order(s)`,
-                    value: row.valueByCurrency.length === 0 ? null : row.valueByCurrency.map((v) => formatCurrencyAmount(v.currencyCode, v.value)).join(" · "),
-                    drillHref: drillHref(basePath, baseQuery, { customerId: row.customerId }),
-                    active: row.customerId === filters.customerId,
-                  }))}
-                />
-              </div>
-            </div>
-          </SectionCard>
-
-          <div id="combined-drilldown" className="scroll-mt-24" />
-          <SectionCard
-            title="Combined lost-sales drilldown"
-            description={`${consolidated.drilldown.pagination.totalItems} confirmed lost-sale record(s) match the current filters, across both sources -- product, customer, quantity, unit of measure, unit price and total value, with drill-down to the original order, invoice, claim and return`}
-          >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <DrillChips
-                productLabel={filters.productId ? (consolidated.drilldown.rows.find((r) => r.productId === filters.productId)?.productDescriptionSnapshot ?? "selected product") : null}
-                customerLabel={filters.customerId ? (consolidated.drilldown.rows.find((r) => r.customerId === filters.customerId)?.customerName ?? "selected customer") : null}
-                clearProductHref={drillHref(basePath, baseQuery, { productId: null })}
-                clearCustomerHref={drillHref(basePath, baseQuery, { customerId: null })}
-                hint="Click a customer or product in any row to drill into it."
-              />
-              <a
-                href={buildDrillDownHref("/api/lost-sales/analytics/consolidated-export", baseQuery, {})}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#D7E0D5] px-4 py-2 text-xs font-semibold text-[#17251E] transition hover:bg-gray-50"
-              >
-                <Download size={13} />
-                Export CSV (every row, both sources)
-              </a>
-            </div>
-            {consolidated.drilldown.rows.length === 0 ? (
-              <EmptyState message="No confirmed lost-sale records match this filter." />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
-                    <tr>
-                      <th className="px-5 py-3 font-semibold">Source</th>
-                      <th className="px-5 py-3 font-semibold">Date</th>
-                      <th className="px-5 py-3 font-semibold">Customer</th>
-                      <th className="px-5 py-3 font-semibold">Product</th>
-                      <th className="px-5 py-3 text-right font-semibold">Quantity</th>
-                      <th className="px-5 py-3 text-right font-semibold">Unit price</th>
-                      <th className="px-5 py-3 text-right font-semibold">Total value</th>
-                      <th className="px-5 py-3 font-semibold">Drill-down</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EEF1ED]">
-                    {consolidated.drilldown.rows.map((row) => (
-                      <tr key={`${row.source}-${row.id}`} className="hover:bg-gray-50">
-                        <td className="whitespace-nowrap px-5 py-3">
-                          <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${LOST_SALE_SOURCE_STYLES[row.source] ?? "bg-gray-100 text-gray-500"}`}>
-                            {LOST_SALE_SOURCE_LABELS[row.source] ?? row.source}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-[#17251E]">{new Date(row.date).toLocaleDateString("en-GB", { timeZone: "Africa/Harare" })}</td>
-                        <td className="px-5 py-3 font-medium text-[#17251E]">
-                          <Link href={drillHref(basePath, baseQuery, { customerId: row.customerId })} className="hover:text-[#173D2E] hover:underline" title="Drill into this customer">
-                            {row.customerName}
-                          </Link>
-                        </td>
-                        <td className="px-5 py-3 text-[#17251E]">
-                          <p className="font-medium">
-                            {row.productDescriptionSnapshot ? (
-                              row.productId ? (
-                                <Link href={drillHref(basePath, baseQuery, { productId: row.productId })} className="hover:text-[#173D2E] hover:underline" title="Drill into this product">
-                                  {row.productDescriptionSnapshot}
-                                </Link>
-                              ) : (
-                                row.productDescriptionSnapshot
-                              )
-                            ) : (
-                              <span className="italic text-[#5E6B63]">Unspecified</span>
-                            )}
-                          </p>
-                          {row.sapItemCodeSnapshot && <p className="text-[10px] text-gray-500">{row.sapItemCodeSnapshot}</p>}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">
-                          {formatQuantity(row.quantity)} {row.unitOfMeasure ?? ""}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">
-                          {row.unitPrice !== null ? money(row.unitPrice, row.currencyCode) : <span className="text-[#5E6B63]">--</span>}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">
-                          {row.totalValue !== null ? money(row.totalValue, row.currencyCode) : <span className="text-[#5E6B63]">--</span>}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3">
-                          <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-gray-500">
-                            {row.orderId && (
-                              <Link href={`/orders/${row.orderId}`} className="inline-flex items-center gap-0.5 hover:text-[#173D2E]">
-                                Order <ChevronRight size={12} />
-                              </Link>
-                            )}
-                            {row.source === "SHORTAGE" && row.unfulfilledDemandId && (
-                              <Link href={`/lost-sales/${row.unfulfilledDemandId}`} className="inline-flex items-center gap-0.5 hover:text-[#173D2E]">
-                                Demand <ChevronRight size={12} />
-                              </Link>
-                            )}
-                            {row.source === "RETURNED_PRODUCT" && row.sapInvoiceId && (
-                              <Link href={`/invoice-reconciliation/${row.sapInvoiceId}`} className="inline-flex items-center gap-0.5 hover:text-[#173D2E]">
-                                Invoice <ChevronRight size={12} />
-                              </Link>
-                            )}
-                            {row.source === "RETURNED_PRODUCT" && row.claimId && (
-                              <Link href={`/invoice-claims/${row.claimId}`} className="inline-flex items-center gap-0.5 hover:text-[#173D2E]" title={row.returnReference ? `Return ${row.returnReference}, rendered on this claim's own page` : undefined}>
-                                Claim &amp; return <ChevronRight size={12} />
-                              </Link>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <Pagination
-              basePath={basePath}
-              searchParams={flatSearchParams}
-              page={consolidated.drilldown.pagination.page}
-              totalPages={consolidated.drilldown.pagination.totalPages}
-              totalItems={consolidated.drilldown.pagination.totalItems}
-              pageSize={consolidated.drilldown.pagination.pageSize}
-              pageParam="consolidatedPage"
-            />
-          </SectionCard>
-
-          {/* Chart curation: the dual-axis "Quantity vs. lost value over time" and
-              "Requested and found quantity vs. sales amount, by product" charts
-              were removed -- they repeated, on two mixed axes, exactly what the
-              quantity and value charts below show on their own axes (with
-              drill-down). */}
-          <SectionCard title="Management & decisions" description="What the figures on this page say to do next -- each line is computed from the data in the current filters">
-            {decisions.length === 0 ? (
-              <ChartInsight insight={{ tone: "ok", text: "Nothing needs action in this period." }} />
-            ) : (
-              <div className="-mt-3">
-                {decisions.map((insight) => (
-                  <ChartInsight key={insight.text} insight={insight} />
-                ))}
-              </div>
-            )}
-          </SectionCard>
-
-          {earnedVsLost && (
-            <SectionCard
-              title="What we get vs. what we lose"
-              description={`Invoiced (SAP, by invoice date) vs. estimated lost (shortages, by date recorded) and confirmed lost (by date confirmed), ${period === "day" ? "daily" : period === "week" ? "weekly" : "monthly"} -- all customers, one chart per currency${earnedVsLost.unpricedShortages > 0 ? `; ${earnedVsLost.unpricedShortages} shortage(s) have no price and are not valued` : ""}`}
-            >
-              <EarnedVsLostChart series={earnedVsLost.series} />
-              {insights.earned && <ChartInsight insight={insights.earned} />}
-            </SectionCard>
-          )}
-
-          <SectionCard title="Requested vs. unavailable quantity over time" description="Same unit (quantity), one shared axis -- hover a point for the full product/customer breakdown behind it">
-            <RequestedVsUnavailableTrendChart data={analytics.trend} basePath={basePath} baseQuery={baseQuery} />
-            <ChartInsight insight={insights.trend} />
-          </SectionCard>
-
-          <SectionCard title="Requested vs. unavailable value (Total) over time" description="Order-line Total (Amount) for the same quantities as above -- a currency scale, so its own chart and axis -- hover a point for the product-contribution table and the estimated-vs-confirmed split">
-            <EstimatedLostValueTrendChart data={analytics.trend} basePath={basePath} baseQuery={baseQuery} />
-            <ChartInsight insight={insights.value} />
-          </SectionCard>
-
-          <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <SectionCard title="Top unavailable products" description={`Top ${analytics.topUnavailableProducts.length} by unavailable quantity -- hover a bar for its full breakdown`}>
-              <TopUnavailableBarChart rows={analytics.topUnavailableProducts} entityLabel="products" kind="product" basePath={basePath} baseQuery={baseQuery} />
-              <ChartInsight insight={insights.topProducts} />
-            </SectionCard>
-            <SectionCard title="Top unavailable customers" description={`Top ${analytics.topUnavailableCustomers.length} by unavailable quantity -- hover a bar for its full breakdown`}>
-              <TopUnavailableBarChart rows={analytics.topUnavailableCustomers} entityLabel="customers" kind="customer" basePath={basePath} baseQuery={baseQuery} />
-              <ChartInsight insight={insights.topCustomers} />
-            </SectionCard>
-          </section>
-
-          <SectionCard title="Requested vs. found vs. unavailable, by product" description="Same top-10-by-unavailable product set as above, all three measures -- hover a bar for its full breakdown">
-            <RequestedFoundUnavailableChart data={analytics.requestedFoundUnavailableByProduct} basePath={basePath} baseQuery={baseQuery} />
-          </SectionCard>
-
-          <SectionCard title="Requested vs. found vs. unavailable value (Total), by product" description="The same products as above measured in value (order-line Total) instead of quantity -- hover a bar for its full breakdown">
-            <RequestedFoundUnavailableValueChart data={analytics.requestedFoundUnavailableByProduct} basePath={basePath} baseQuery={baseQuery} />
-          </SectionCard>
-
-          <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <SectionCard title="Shortage rate by product" description="Ranked only among products with 3+ demand records -- a single-record 100% is never shown as a rate">
-              <ShortageRateBarChart rows={analytics.shortageRateByProduct} entityLabel="product" kind="product" basePath={basePath} baseQuery={baseQuery} />
-              <ChartInsight insight={insights.rateProduct} />
-            </SectionCard>
-            <SectionCard title="Shortage rate by customer" description="Ranked only among customers with 3+ demand records -- a single-record 100% is never shown as a rate">
-              <ShortageRateBarChart rows={analytics.shortageRateByCustomer} entityLabel="customer" kind="customer" basePath={basePath} baseQuery={baseQuery} />
-              <ChartInsight insight={insights.rateCustomer} />
-            </SectionCard>
-          </section>
-
-          <SectionCard title="Composition of unavailable quantity" description="What became of every unavailable unit -- confirmedLost is a subset of cancelled, split out rather than double-counted">
-            <CompositionStackedBar composition={analytics.composition} />
-            <ChartInsight insight={insights.composition} />
-          </SectionCard>
-
-          <SectionCard title="Distribution of unavailable quantity per demand" description="Percentiles and a histogram -- shown only once the sample is large enough to be meaningful">
-            <UnavailableQuantityDistribution distribution={analytics.distribution} />
-          </SectionCard>
-
-          {/*
-            Real Business Data Onboarding round (spec PART A): the "By
-            customer decision" breakdown is removed outright, not just
-            hidden -- no surviving code path ever creates a new
-            CustomerDecisionEvent to break down any more (see
-            lib/lost-sales/analytics-queries.ts's own comment on why
-            decisionTypeBreakdown no longer exists on this analytics
-            result). "By loss reason" survives unchanged: LostSaleRecord
-            and its reason enum are untouched by this round -- every
-            shortage is still reasoned (INSUFFICIENT_QUANTITY /
-            PRODUCT_UNAVAILABLE, picked automatically; see
-            create-unfulfilled-demand.ts), just no longer through a human
-            decision step.
-          */}
-          <SectionCard title="By loss reason" description="LostSaleRecord.reason, across every confirmed-lost record in scope -- click a reason to see its records">
-            {analytics.lossReasonBreakdown.length === 0 ? (
-              <EmptyState message="No confirmed lost-sale records in the selected range." />
-            ) : (
-              <div className="space-y-4">
-                {analytics.lossReasonBreakdown.map((row) => (
-                  <Link
-                    key={row.reason}
-                    href={buildDrillDownHref(basePath, baseQuery, { lostSalesReason: row.reason })}
-                    className="-m-1.5 block rounded-lg p-1.5 transition hover:bg-gray-50"
-                  >
-                    <BarRow
-                      label={LOST_SALE_REASON_LABELS[row.reason] ?? row.reason}
-                      count={row.recordCount}
-                      maxCount={Math.max(...analytics.lossReasonBreakdown.map((r) => r.recordCount))}
-                      color="bg-[#2a78d6]"
-                    />
-                    <p className="mt-1 text-[11px] text-[#5E6B63]">
-                      {formatQuantity(row.totalQuantity)} unit(s) -- confirmed value {money(row.totalConfirmedValue)}
-                    </p>
-                  </Link>
-                ))}
-              </div>
-            )}
-            <ChartInsight insight={insights.reasons} />
-          </SectionCard>
-
-          <UnifiedLostSalesSummary unified={unifiedReport.unified} periodLabel={`${effectiveFrom} to ${effectiveTo}`} />
-
-          <ReasonAnalyticsSection breakdown={unifiedReport.reasons} periodLabel={`${effectiveFrom} to ${effectiveTo}`} truncated={unifiedReport.truncated} />
-
-          <div id="order-drilldown" className="scroll-mt-24" />
-          <SectionCard title="Order-level drilldown" description={`${analytics.drilldown.pagination.totalItems} unfulfilled-demand (shortage) record(s) match the current filters -- one row per order line`}>
-            <div className="mb-4">
-              <DrillChips
-                productLabel={filters.productId ? (analytics.drilldown.demands.find((d) => d.productId === filters.productId)?.productDescriptionSnapshot ?? "selected product") : null}
-                customerLabel={filters.customerId ? (analytics.drilldown.demands.find((d) => d.customerId === filters.customerId)?.customerName ?? "selected customer") : null}
-                clearProductHref={drillHref(basePath, baseQuery, { productId: null }, "order-drilldown")}
-                clearCustomerHref={drillHref(basePath, baseQuery, { customerId: null }, "order-drilldown")}
-                hint="Click the order to open it, or a customer / product to drill into it."
-              />
-            </div>
-            {analytics.drilldown.demands.length === 0 ? (
-              <EmptyState message="No unfulfilled-demand records match this filter." />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-[#F7F8F6] text-[11px] uppercase tracking-wide text-[#5E6B63]">
-                    <tr>
-                      <th className="px-5 py-3 font-semibold">Order</th>
-                      <th className="px-5 py-3 font-semibold">Customer</th>
-                      <th className="px-5 py-3 font-semibold">Product</th>
-                      <th className="px-5 py-3 text-right font-semibold">Requested</th>
-                      <th className="px-5 py-3 text-right font-semibold">Unavailable</th>
-                      <th className="px-5 py-3 text-right font-semibold">Outstanding</th>
-                      <th className="px-5 py-3 text-right font-semibold">Lost qty</th>
-                      <th className="px-5 py-3 text-right font-semibold">Unit price</th>
-                      <th className="px-5 py-3 text-right font-semibold">Lost Value</th>
-                      <th className="px-5 py-3 font-semibold">Status</th>
-                      <th className="px-5 py-3" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EEF1ED]">
-                    {analytics.drilldown.demands.map((demand) => (
-                      <tr key={demand.id} className="hover:bg-gray-50">
-                        <td className="whitespace-nowrap px-5 py-3">
-                          <Link href={`/orders/${demand.orderId}`} className="font-semibold text-[#173D2E] hover:underline">
-                            {demand.orderReference}
-                          </Link>
-                        </td>
-                        <td className="px-5 py-3 font-medium text-[#17251E]">
-                          <Link href={drillHref(basePath, baseQuery, { customerId: demand.customerId }, "order-drilldown")} className="hover:text-[#173D2E] hover:underline" title="Drill into this customer">
-                            {demand.customerName}
-                          </Link>
-                        </td>
-                        <td className="px-5 py-3 text-[#17251E]">
-                          <p className="font-medium">
-                            {demand.productId ? (
-                              <Link href={drillHref(basePath, baseQuery, { productId: demand.productId }, "order-drilldown")} className="hover:text-[#173D2E] hover:underline" title="Drill into this product">
-                                {demand.productDescriptionSnapshot}
-                              </Link>
-                            ) : (
-                              demand.productDescriptionSnapshot
-                            )}
-                          </p>
-                          {demand.sapItemCodeSnapshot && <p className="text-[10px] text-gray-500">{demand.sapItemCodeSnapshot}</p>}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">{demand.requestedQuantity}</td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">{demand.unavailableQuantity}</td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">{demand.outstandingQuantity}</td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">{demand.confirmedLostQuantity}</td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-[#17251E]">
-                          {demand.estimatedUnitPrice !== null ? money(demand.estimatedUnitPrice, demand.currencyCode) : <span className="text-[#5E6B63]">--</span>}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right font-semibold text-[#17251E]">
-                          {demand.estimatedValue !== null ? money(demand.estimatedValue, demand.currencyCode) : <span className="text-[#5E6B63]">--</span>}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3">
-                          <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${UNFULFILLED_DEMAND_STATUS_STYLES[demand.status] ?? "bg-gray-100 text-gray-500"}`}>
-                            {UNFULFILLED_DEMAND_STATUS_LABELS[demand.status] ?? demand.status}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right">
-                          <Link href={`/lost-sales/${demand.id}`} className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 hover:text-[#173D2E]">
-                            Open
-                            <ChevronRight size={13} />
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <Pagination
-              basePath={basePath}
-              searchParams={flatSearchParams}
-              page={analytics.drilldown.pagination.page}
-              totalPages={analytics.drilldown.pagination.totalPages}
-              totalItems={analytics.drilldown.pagination.totalItems}
-              pageSize={analytics.drilldown.pagination.pageSize}
-            />
-          </SectionCard>
+          {data === null ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">These figures could not be loaded. Try again.</p> : <Report data={data} f={f} href={href} returned={returned} />}
         </div>
       </main>
     </div>
   );
 }
 
-type TopLostRow = {
-  key: string;
-  label: string;
-  sublabel: string | null;
-  quantity: string;
-  unit: string | null;
-  shortageQuantity: string;
-  returnedQuantity: string;
-  detail: string;
-  value: string | null;
-  drillHref: string | null;
-  active: boolean;
-};
+/** Ranges that end on the day shown, so stepping between them compares like with like. */
+function ranges(to: string) {
+  const back = (days: number) => new Date(Date.parse(`${to}T00:00:00Z`) - (days - 1) * DAY_MS).toISOString().slice(0, 10);
+  return [
+    { label: "7 days", from: back(7), to },
+    { label: "30 days", from: back(30), to },
+    { label: "90 days", from: back(90), to },
+    { label: `${to.slice(0, 4)} so far`, from: `${to.slice(0, 4)}-01-01`, to },
+  ];
+}
 
-/** Ranked top-10 table: quantity with a shortage/returned split bar, value, and a drill-down per row. */
-function TopLostTable({ title, rows, emptyMessage }: { title: string; rows: TopLostRow[]; emptyMessage: string }) {
+function Report({ data, f, href, returned }: { data: ShortageData; f: ShortageFilters; href: (change: Query) => string; returned: Awaited<ReturnType<typeof getDeliveryReturnSummary>> | null }) {
+  const { totals: t, before } = data;
+  const money = (v: number) => moneyText(f.currency, v);
+  const waiting = data.waiting > 0 ? (
+    <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+      {data.waiting} order{data.waiting === 1 ? " is" : "s are"} not compared with an invoice yet, so what was short on {data.waiting === 1 ? "it" : "them"} is not known and not counted here. <Link href="/invoicing" className="font-semibold underline">Compare orders</Link>
+    </p>
+  ) : null;
+  if (t.orders === 0 || t.ordersShort === 0) {
+    return (
+      <>
+        {waiting}
+        <section className={`${card} py-12 text-center`}>
+          <p className="text-sm font-bold text-[#17251E]">{t.orders === 0 ? "No compared orders in these dates" : `Nothing was short on ${t.orders} compared order${t.orders === 1 ? "" : "s"}`}</p>
+          <p className="mt-1 text-xs text-[#5E6B63]">{t.orders === 0 ? "Lost sales are counted when an order is compared with its SAP invoice. Choose other dates, or compare the orders that are waiting." : `${dayText(f.from)} to ${dayText(f.to)}`}</p>
+        </section>
+      </>
+    );
+  }
+  const change = before.orders > 0 && before.lostPercent !== null && t.lostPercent !== null ? Math.round((t.lostPercent - before.lostPercent) * 10) / 10 : null;
+  const back = returned?.byCurrency.find((c) => c.currencyCode === f.currency);
+  const findings = shortageFindings(data, money);
+  const half = productsForShare(data.products, 50);
+  const shown = data.lines.slice(0, MAX_LINES);
+
   return (
-    <div className="overflow-hidden rounded-xl border border-[#EEF1ED]">
-      <p className="border-b border-[#EEF1ED] bg-[#F7F8F6] px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-[#5E6B63]">{title}</p>
-      {rows.length === 0 ? (
-        <div className="p-4">
-          <EmptyState message={emptyMessage} />
+    <>
+      {waiting}
+      {data.truncated ? <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">Too many order lines for one page: the oldest are left out. Choose fewer days.</p> : null}
+      {t.unpriced > 0 ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">{t.unpriced} short line{t.unpriced === 1 ? " has" : "s have"} no price, so the real loss is higher.</p> : null}
+
+      <Figures
+        items={[
+          { label: "Lost sales", value: money(t.lost), hint: `of ${money(t.asked)} asked for`, tone: "bad" },
+          { label: "Not supplied", value: t.lostPercent === null ? "—" : `${t.lostPercent}%`, hint: change === null ? "By value; no earlier orders to compare" : change === 0 ? "Same as the period before" : `${Math.abs(change)} points ${change > 0 ? "worse" : "better"} than the period before` },
+          { label: "Orders short", value: `${t.ordersShort} of ${t.orders}`, hint: "Compared orders" },
+          { label: "Products short", value: String(data.products.length) },
+          { label: "Customers short", value: `${t.customersShort} of ${t.customers}` },
+        ]}
+      />
+
+      <div className="grid gap-4 *:min-w-0 xl:grid-cols-[1.7fr_1fr]">
+        <section className={card} aria-labelledby="over-time">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 id="over-time" className={title}>What was asked for, by order date</h3>
+            <nav aria-label="Group by" className="flex gap-1">
+              {(["day", "week", "month"] as const).map((p) => <Link key={p} href={href({ period: p })} scroll={false} aria-current={f.period === p ? "true" : undefined} className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${f.period === p ? "bg-[#173D2E] text-white" : "bg-[#F1F4F1] text-[#26352D] hover:bg-[#E3E8E3]"}`}>{p === "day" ? "Daily" : p === "week" ? "Weekly" : "Monthly"}</Link>)}
+            </nav>
+          </div>
+          <OverTime points={data.points} currency={f.currency} />
+        </section>
+        <section className={card} aria-labelledby="findings">
+          <h3 id="findings" className={`${title} mb-3`}>What this says</h3>
+          <ul className="space-y-3 text-[13px] leading-relaxed text-[#26352D]">{findings.map((x) => <li key={x} className="border-l-2 border-[#B42318] pl-3">{x}</li>)}</ul>
+          {back && Number(back.value) > 0 ? <p className="mt-4 border-t border-[#EEF1EE] pt-3 text-xs text-[#5E6B63]">Also {money(Number(back.value))} of goods came back at delivery in these dates. They are not in the lost sales above. <Link href="/lost-sales/returned-goods" className={link}>Returned goods</Link></p> : null}
+        </section>
+      </div>
+
+      <div className={`grid gap-4 *:min-w-0 empty:hidden ${data.products.length > 1 && data.customers.length > 1 ? "xl:grid-cols-2" : ""}`}>
+        {data.products.length > 1 ? (
+          <section className={card} aria-labelledby="products">
+            <h3 id="products" className={`${title} mb-4`}>Products that cost the most</h3>
+            <RankedProducts products={data.products.slice(0, TOP)} money={money} href={href} />
+          </section>
+        ) : null}
+        <div className="grid content-start gap-4 empty:hidden">
+          {data.customers.length > 1 ? (
+            <section className={card} aria-labelledby="customers">
+              <h3 id="customers" className={`${title} mb-1`}>Customers short the most</h3>
+              <p className="mb-4 text-xs text-[#5E6B63]">Bar: what each asked for. Red: what it did not get.</p>
+              <Customers customers={data.customers.slice(0, 8)} money={money} href={href} />
+            </section>
+          ) : null}
+          {data.products.length > 4 ? (
+            <section className={card} aria-labelledby="concentration">
+              <h3 id="concentration" className={`${title} mb-2`}>{half} of {data.products.length} products make half the loss</h3>
+              <Concentration products={data.products} half={half} />
+            </section>
+          ) : null}
         </div>
-      ) : (
-        <table className="w-full table-fixed text-left text-sm">
-          <thead className="text-[10px] uppercase tracking-wide text-[#5E6B63]">
-            <tr>
-              <th className="w-8 px-3 py-2 font-semibold">#</th>
-              <th className="px-3 py-2 font-semibold">Name</th>
-              <th className="w-40 px-3 py-2 font-semibold">Lost quantity</th>
-              <th className="w-24 px-3 py-2 text-right font-semibold" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#EEF1ED]">
-            {rows.map((row, index) => {
-              const shortagePct = shareOf(row.shortageQuantity, row.quantity);
-              const returnedPct = shareOf(row.returnedQuantity, row.quantity);
-              return (
-                <tr key={row.key} className={row.active ? "bg-[#EEF3EF]" : "hover:bg-gray-50"}>
-                  <td className="px-3 py-2.5 align-top text-xs tabular-nums text-[#5E6B63]">{index + 1}</td>
-                  <td className="px-3 py-2.5 align-top">
-                    <p className="truncate font-medium text-[#17251E]" title={row.label}>{row.label}</p>
-                    <p className="truncate text-[10px] text-gray-500">{[row.sublabel, row.detail].filter(Boolean).join(" · ")}</p>
-                    <p className="truncate text-[10px] text-[#5E6B63]">{row.value ?? "No priced records"}</p>
-                  </td>
-                  <td className="px-3 py-2.5 align-top">
-                    <p className="text-xs font-semibold tabular-nums text-[#17251E]">
-                      {formatQuantity(row.quantity)} <span className="font-normal text-gray-500">{row.unit ?? ""}</span>
-                    </p>
-                    <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-gray-100" aria-hidden>
-                      <span className="bg-amber-400" style={{ width: `${shortagePct}%` }} />
-                      <span className="bg-rose-400" style={{ width: `${returnedPct}%` }} />
-                    </div>
-                    <p className="mt-1 text-[10px] tabular-nums text-gray-500">
-                      shortage {formatQuantity(row.shortageQuantity)} · returned {formatQuantity(row.returnedQuantity)}
-                    </p>
-                  </td>
-                  <td className="px-3 py-2.5 text-right align-top">
-                    {row.drillHref ? (
-                      <Link href={row.drillHref} className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#173D2E] hover:underline">
-                        {row.active ? "Viewing" : "Drill down"} <ChevronRight size={12} />
-                      </Link>
-                    ) : (
-                      <span className="text-[10px] text-gray-300">--</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-    </div>
+      </div>
+
+      {data.heat ? (
+        <section className={card} aria-labelledby="heat">
+          <h3 id="heat" className={title}>Is it repeating?</h3>
+          <p className="mb-4 mt-1 text-xs text-[#5E6B63]">Loss by order date for the costliest products. A row that stays dark is short again and again. White: ordered and supplied. Dot: not ordered.</p>
+          <Heat heat={data.heat} money={money} />
+        </section>
+      ) : null}
+
+      <CardTabs
+        title="Everything that was short"
+        tabs={[
+          { key: "products", label: `By product (${data.products.length})`, content: <ProductsTable products={data.products} currency={f.currency} total={t.lost} /> },
+          { key: "lines", label: `By order line (${data.lines.length})`, content: <>{data.lines.length > MAX_LINES ? <p className="mb-3 text-xs text-[#5E6B63]">The {MAX_LINES} costliest lines. The CSV has all of them.</p> : null}<LinesTable lines={shown} currency={f.currency} /></> },
+        ]}
+      />
+    </>
   );
 }
 
-/** Shows what the tables are currently drilled into, each with a one-click clear. */
-function DrillChips({
-  productLabel,
-  customerLabel,
-  clearProductHref,
-  clearCustomerHref,
-  hint,
-}: {
-  productLabel: string | null;
-  customerLabel: string | null;
-  clearProductHref: string;
-  clearCustomerHref: string;
-  hint: string;
-}) {
-  if (!productLabel && !customerLabel) return <p className="text-[11px] text-[#5E6B63]">{hint}</p>;
+function RankedProducts({ products, money, href }: { products: ShortProduct[]; money: (v: number) => string; href: (change: Query) => string }) {
+  const most = Math.max(...products.map((p) => p.lost), 1);
   return (
-    <div className="flex flex-wrap items-center gap-2 text-[11px]">
-      <span className="text-[#5E6B63]">Drilled into:</span>
-      {customerLabel && (
-        <Link href={clearCustomerHref} className="inline-flex items-center gap-1 rounded-full bg-[#EEF3EF] px-2.5 py-1 font-semibold text-[#173D2E] hover:bg-[#E1EAE3]" title="Clear customer">
-          Customer: {customerLabel} <span aria-hidden>×</span>
-        </Link>
-      )}
-      {productLabel && (
-        <Link href={clearProductHref} className="inline-flex items-center gap-1 rounded-full bg-[#EEF3EF] px-2.5 py-1 font-semibold text-[#173D2E] hover:bg-[#E1EAE3]" title="Clear product">
-          Product: {productLabel} <span aria-hidden>×</span>
-        </Link>
-      )}
+    <ol className="space-y-3">
+      {products.map((p, i) => (
+        <li key={p.key} className="grid grid-cols-[1.25rem_1fr] gap-x-2 text-xs text-[#17251E]">
+          <span className="tabular-nums text-[#5E6B63]">{i + 1}</span>
+          <div className="min-w-0">
+            <p className="flex items-baseline justify-between gap-3">
+              {p.productId ? <Link href={href({ productId: p.productId })} className="min-w-0 truncate font-semibold hover:underline" title={`Only ${p.product}`}>{p.product}</Link> : <span className="min-w-0 truncate font-semibold">{p.product}</span>}
+              <span className="shrink-0 font-bold tabular-nums">{money(p.lost)}</span>
+            </p>
+            <span className="mt-1 block h-2 rounded-full bg-[#F1F4F1]" aria-hidden><span className="block h-full rounded-full bg-[#B42318]" style={{ width: `${Math.max(0.5, (p.lost / most) * 100)}%` }} /></span>
+            <p className="mt-1 text-[11px] text-[#5E6B63]">{quantityText(p.short, p.unit)} of {quantityText(p.ordered, p.unit)} not supplied, on {p.ordersShort} of {p.orders} order{p.orders === 1 ? "" : "s"}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Customers({ customers, money, href }: { customers: ShortCustomer[]; money: (v: number) => string; href: (change: Query) => string }) {
+  const most = Math.max(...customers.map((c) => c.asked), 1);
+  return (
+    <ol className="space-y-3">
+      {customers.map((c) => (
+        <li key={c.customerId} className="text-xs text-[#17251E]">
+          <p className="flex items-baseline justify-between gap-3">
+            <Link href={href({ customerId: c.customerId })} className="min-w-0 truncate font-semibold hover:underline" title={c.customer}>{c.customer}</Link>
+            <span className="shrink-0 tabular-nums"><span className="font-bold">{money(c.lost)}</span>{c.lostPercent === null ? null : <span className="ml-2 inline-block w-11 text-right text-[#5E6B63]">{c.lostPercent}%</span>}</span>
+          </p>
+          <span className="mt-1 flex h-2 gap-px overflow-hidden rounded-full" style={{ width: `${Math.max(2, (c.asked / most) * 100)}%` }} aria-hidden>
+            <span className="bg-[#B42318]" style={{ width: `${c.lostPercent ?? 0}%` }} /><span className="flex-1 bg-[#AFC7B7]" />
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** One hue, light to dark, with the money written in every cell. */
+const SHADES = [["#FCE9E6", "#17251E"], ["#F5C1B9", "#17251E"], ["#E58A7D", "#17251E"], ["#C8412F", "#FFFFFF"], ["#8E1B12", "#FFFFFF"]] as const;
+
+function Heat({ heat, money }: { heat: ShortageHeat; money: (v: number) => string }) {
+  const shade = (v: number) => SHADES[Math.min(SHADES.length - 1, Math.floor(Math.sqrt(v / heat.max) * SHADES.length))]!;
+  return (
+    <div className="relative overflow-x-auto">
+      <div role="table" aria-label="Loss by product and order date" className="grid min-w-max gap-0.5 text-[11px] tabular-nums" style={{ gridTemplateColumns: `minmax(170px, 230px) repeat(${heat.columns.length}, minmax(56px, 1fr))` }}>
+        <div role="row" className="contents">
+          <span role="columnheader" className="sr-only">Product</span><span aria-hidden />
+          {heat.columns.map((c) => <span role="columnheader" key={c.bucket} className="px-1 pb-1 text-center font-semibold text-[#5E6B63]">{c.label.replace(/^(\d\d \w{3}) \d{4}$/, "$1")}</span>)}
+        </div>
+        {heat.rows.map((r) => (
+          <div role="row" key={r.key} className="contents">
+            <span role="rowheader" className="sticky left-0 truncate bg-white py-2 pr-3 text-xs font-semibold text-[#17251E]" title={r.product}>{r.product}</span>
+            {r.cells.map((c, i) => {
+              const [bg, ink] = c.lost > 0 ? shade(c.lost) : ["#FFFFFF", "#5E6B63"];
+              return <span role="cell" key={heat.columns[i]!.bucket} title={`${r.product}, ${heat.columns[i]!.label}: ${c.lost > 0 ? money(c.lost) : c.ordered ? "supplied" : "not ordered"}`} className={`grid place-items-center rounded px-1 py-2 ${c.lost > 0 ? "" : "border border-[#EEF1EE]"}`} style={{ background: bg, color: ink }}>{c.lost > 0 ? Math.round(c.lost).toLocaleString("en-GB") : c.ordered ? <span className="sr-only">supplied</span> : <>·<span className="sr-only">not ordered</span></>}</span>;
+            })}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
