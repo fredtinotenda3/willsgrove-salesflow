@@ -1,7 +1,7 @@
 # What each figure means
 
 One definition per figure (Milestone 91). The rules live in `lib/metrics/definitions.ts` and `lib/metrics/order-day.ts`;
-pages and exports use those, and the Power BI views will too. USD and ZWG are never added together. Days are Harare days.
+pages, exports and the Power BI views ([POWER-BI.md](POWER-BI.md)) use those. USD and ZWG are never added together. Days are Harare days.
 
 | Figure | Definition | Dated by |
 |---|---|---|
@@ -35,4 +35,4 @@ pages and exports use those, and the Power BI views will too. USD and ZWG are ne
 | Contribution of a customer, product, route or order | The same contribution. An order's trip cost is shared over its lines by selling value. Only trips with every cost known; every table adds up to the same total | Departure |
 | Coverage | Share of sales value whose purchase cost is known | Departure |
 
-`npm run db:check-reports` compares the report totals with a separate count of the records. It only reads.
+`npm run db:check-reports` compares the report totals with a separate count of the records. It only reads. `npm run db:powerbi` does the same for the Power BI views.

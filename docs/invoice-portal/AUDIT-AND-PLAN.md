@@ -1192,3 +1192,19 @@ No database change. Recharts is removed; every chart is ECharts.
 
 Not carried over: quotation acceptance rates, new against repeat customers, and the weekly pack as its own file (the
 Director's page prints and exports the same week or month).
+
+## Milestone 98 -- Power BI, read only
+
+No change to an existing table. Two new database schemas, made by `npm run db:powerbi` and not by Prisma.
+
+- `reporting` holds 16 views in plain names (`lib/powerbi/views.ts`). Simple facts are read live from the records with the
+  rules of the app written in SQL. `lib/powerbi/check.ts` compares 19 figures with the reports, and a database test does too.
+- The contribution is not written in SQL: that would be a second definition. The app stores its own result in
+  `reporting_store` (`lib/powerbi/store.ts`), replaced in one transaction, each morning with the invoice reminders.
+- Two logins, as in the app: one without costs and salespeople, one with. They own nothing, belong to no group and read
+  only their views. The command asks the database what the login could do and undoes everything if it is more than that.
+- No personal or credit data is in any view.
+- Nothing is embedded or published: that waits for the licence cost.
+
+Known limits: a change to a column that a view reads needs `--off` first. Contribution is as old as the last morning run.
+Power BI itself was not tried here; the login was tested with a PostgreSQL client.

@@ -25,6 +25,7 @@
     "build:import-files": "tsx --conditions=react-server scripts/build-import-files.ts",
     "db:sap-catalogue": "tsx --conditions=react-server scripts/sap-catalogue.ts",
     "db:check-reports": "tsx --conditions=react-server scripts/check-reports.ts",
+    "db:powerbi": "tsx --conditions=react-server scripts/powerbi.ts",
     "db:fix-orders": "tsx --conditions=react-server scripts/sap-catalogue.ts --only orders",
     "db:seed-trip-cash-rates": "tsx --conditions=react-server scripts/seed-trip-cash-rates.ts",
     "db:audit-line-prices": "tsx --conditions=react-server scripts/audit-order-line-prices.ts",
