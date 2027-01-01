@@ -189,21 +189,5 @@ export const productsForShare = (products: readonly ShortProduct[], share: numbe
   return at < 0 ? products.length : at + 1;
 };
 
-const list = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 /** A shortage on this many orders is a habit, not an accident. */
 export const REPEAT_ORDERS = 3;
-
-/** What the figures say, in order of money. Each sentence is counted from the report; nothing is assumed about why. */
-export function shortageFindings(r: ShortageReport, money: (v: number) => string): string[] {
-  if (r.totals.lost <= 0) return [];
-  const out: string[] = [];
-  const half = productsForShare(r.products, 50);
-  if (r.products.length > 1) out.push(`${half === 1 ? "One product makes" : `${half} of ${r.products.length} short products make`} half of the loss. Start with ${list(r.products.slice(0, Math.min(3, half)).map((p) => p.product))}.`);
-  const none = percent(r.totals.nothingSupplied, r.totals.lost) ?? 0;
-  if (none >= 1) out.push(`${Math.round(none)}% of the loss is lines where nothing at all was supplied${none < 99.5 ? "; the rest was supplied in part" : ""}.`);
-  const repeat = r.products.filter((p) => p.ordersShort >= REPEAT_ORDERS);
-  if (repeat.length > 0 && r.products.length > 1) out.push(`${repeat.length} product${repeat.length === 1 ? " was" : "s were"} short on ${REPEAT_ORDERS} or more orders, worth ${money(round(repeat.reduce((s, p) => s + p.lost, 0)))}.`);
-  const worst = r.customers[0];
-  if (worst && r.customers.length > 1) out.push(`${worst.customer} went short the most: ${money(worst.lost)}${worst.lostPercent === null ? "" : `, ${worst.lostPercent}% of what it asked for`}.`);
-  return out;
-}

@@ -53,7 +53,7 @@ const EACH = 6;
 export type SignedRow = { key: string; label: string; value: number; href?: string; tip: { name: string; value: string }[]; note?: string };
 
 /** The best and the worst of a list, in money. With twelve or fewer, all of them. A bar opens its records. */
-export function SignedBarsChart({ rows, noun, currency = "USD", what, empty, pick = "both ends" }: { rows: SignedRow[]; noun: string; currency?: string; /** Named to a screen reader. */ what: string; empty: string; /** Which bars, when there are more than twelve: the best and the worst, or the furthest from zero. */ pick?: "both ends" | "largest" }) {
+export function SignedBarsChart({ rows, noun, currency = "USD", what, empty, pick = "both ends", tone }: { rows: SignedRow[]; noun: string; currency?: string; /** Named to a screen reader. */ what: string; empty: string; /** Which bars, when there are more than twelve: the best and the worst, or the furthest from zero. */ pick?: "both ends" | "largest"; /** Every bar is a loss, written without a minus. */ tone?: "loss" }) {
   const router = useRouter();
   const shown = useMemo(() => {
     const best = [...rows].sort((a, b) => b.value - a.value);
@@ -72,11 +72,11 @@ export function SignedBarsChart({ rows, noun, currency = "USD", what, empty, pic
     },
     series: [{
       type: "bar", barWidth: 14, emphasis: { disabled: true }, cursor: "pointer",
-      data: shown.map((r) => ({ value: r.value, itemStyle: { color: colour(r.value), borderRadius: r.value < 0 ? [3, 0, 0, 3] : [0, 3, 3, 0] } })),
+      data: shown.map((r) => ({ value: r.value, itemStyle: { color: tone === "loss" ? COLOURS.lost : colour(r.value), borderRadius: r.value < 0 ? [3, 0, 0, 3] : [0, 3, 3, 0] } })),
       // Always on the right of its bar, so a loss never writes over the names.
       label: { show: true, position: "right", color: INK, fontSize: 11, fontWeight: "bold", formatter: (p: { value: number }) => money(currency, p.value) },
     }],
-  }), [shown, currency]);
+  }), [shown, currency, tone]);
   if (rows.length === 0) return <p className="py-10 text-center text-sm text-[#5E6B63]">{empty}</p>;
   return (
     <div>

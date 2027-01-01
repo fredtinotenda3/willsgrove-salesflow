@@ -1138,3 +1138,19 @@ No database change, no new dependency. Address unchanged: `/insights`.
   (`getTripInsight`), which counts products not on the order as invoiced.
 - `app/reports/_components/report-page.tsx` is the frame of every report from now on; Profitability uses it.
 - The CSV export is an Excel file. The before and after trip money per order is on Profitability, for managers.
+
+## Milestone 95 -- Lost sales, claims and returned goods
+
+No database change, no new dependency. One report at `/lost-sales`.
+
+- Three things side by side, never added up: lost sales (never supplied, an estimate), claims (in dispute until settled)
+  and returned goods (a loss only when thrown away). Rejected goods can also be in a claim.
+- `lib/lost-sales/loss-core.ts` (pure) builds claims and returns in parts that add up; `loss-report.ts` reads. Lost sales
+  still come from `getShortageReport`, the cost of thrown goods from the same rule as the write-offs.
+- The newest approved decision of a claim replaces an earlier one, as in credit note matching.
+- The product buying list and the shortage records moved to `/lost-sales/records`. `/lost-sales/analytics` and
+  `/lost-sales/returned-goods` send old links to the report with their dates and filters.
+- Purchase cost needs the prices permission, on the page and in the Excel file. The CSV of short lines is now Excel, audited.
+
+Known limits: goods taken back on a claim (not at the door) have no purchase cost and are only counted. A rejected claim
+that somebody then closes counts as settled without a credit note.

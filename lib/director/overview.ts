@@ -33,7 +33,7 @@ export async function directorOverview(view: DirectorView, anchor: string, now: 
   const p = graphPeriod(view, anchor, now);
   const { dateFrom: from, dateTo: to } = p;
   const before = comparisonSpan(view, from, to, now);
-  const lostHref = `/lost-sales/analytics?dateFrom=${from}&dateTo=${to}`;
+  const lostHref = `/lost-sales?tab=lost&from=${from}&to=${to}`;
   // One part that fails is left out and named; the others still show.
   const failed: string[] = [];
   const read = async <T,>(name: string, load: Promise<T>): Promise<T | null> => load.catch((error: unknown) => { console.error(`[director] ${name} failed`, error); failed.push(name); return null; });

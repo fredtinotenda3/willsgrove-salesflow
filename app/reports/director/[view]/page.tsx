@@ -153,7 +153,7 @@ export default async function DirectorViewPage({ params, searchParams }: { param
               <RankedBars colour="#3E78A8" empty="No priced orders in this period." rows={(r.customers ?? []).map((c) => ({ key: c.id, name: c.name, href: `/customers/${c.id}`, value: c.value, detail: `${c.orders} order${c.orders === 1 ? "" : "s"}${c.unpriced ? `, ${c.unpriced} line(s) without a price` : ""}` }))} />
             </Card>
             <Card id="short" title="Not supplied" sub="products that cost the most" more={{ href: r.lostHref, label: "Lost sales" }} failed={r.products === null}>
-              <RankedBars colour={COLOURS.lost} empty="Nothing was short on the orders compared in this period." rows={(r.products ?? []).filter((x) => x.lost > 0).map((x) => ({ key: x.key, name: x.product, href: x.productId ? `${r.lostHref}&productId=${x.productId}` : null, value: x.lost, detail: `${x.short.toLocaleString("en-US")} of ${x.ordered.toLocaleString("en-US")} ${x.unit}, on ${x.ordersShort} of ${x.orders} order${x.orders === 1 ? "" : "s"}` }))} />
+              <RankedBars colour={COLOURS.lost} empty="Nothing was short on the orders compared in this period." rows={(r.products ?? []).filter((x) => x.lost > 0).map((x) => ({ key: x.key, name: x.product, href: x.productId ? `${r.lostHref}&product=${x.productId}` : null, value: x.lost, detail: `${x.short.toLocaleString("en-US")} of ${x.ordered.toLocaleString("en-US")} ${x.unit}, on ${x.ordersShort} of ${x.orders} order${x.orders === 1 ? "" : "s"}` }))} />
             </Card>
           </div>
         </div>

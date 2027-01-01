@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildShortageReport, productsForShare, shortageFindings, type ShortageLine } from "@/lib/lost-sales/shortage-report";
+import { buildShortageReport, productsForShare, type ShortageLine } from "@/lib/lost-sales/shortage-report";
 
 /** Milestone 90: lost sales measured against everything asked for, in money, with parts that add up. */
 let n = 0;
 const line = (x: Partial<ShortageLine>): ShortageLine => ({ orderId: `o${++n}`, reference: `ORD-${n}`, day: "2026-12-28", customerId: "a", customer: "Shop A", productId: "p1", sapItemCode: "C1", product: "Carrots", unit: "PKT", ordered: 10, price: 2, short: 0, shortPrice: null, ...x });
 const f = { from: "2026-12-26", to: "2026-12-30", period: "day" as const };
-const money = (v: number) => `$${v.toFixed(2)}`;
 
 describe("M90 lost sales report", () => {
   it("measures the loss against every line asked for, not only the short ones", () => {
@@ -48,10 +47,7 @@ describe("M90 lost sales report", () => {
     expect(r.heat!.rows.find((x) => x.product === "Kale")!.cells.map((c) => [c.lost, c.ordered])).toEqual([[20, true], [0, false], [0, false]]);
     expect(buildShortageReport(lines.slice(0, 3), f).heat).toBeNull();
   });
-  it("counts how few products make half the loss, and writes only what the figures show", () => {
+  it("counts how few products make half the loss", () => {
     expect(productsForShare(r.products, 50)).toBe(1);
-    const says = shortageFindings(r, money);
-    expect(says).toEqual(["One product makes half of the loss. Start with Carrots.", "42% of the loss is lines where nothing at all was supplied; the rest was supplied in part.", "1 product was short on 3 or more orders, worth $28.00.", "Shop A went short the most: $40.00, 57.1% of what it asked for."]);
-    expect(shortageFindings(buildShortageReport([line({})], f), money)).toEqual([]);
   });
 });

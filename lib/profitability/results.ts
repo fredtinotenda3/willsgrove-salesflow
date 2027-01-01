@@ -137,7 +137,7 @@ export function findings(results: Results, link: (tab: Tab, extra?: Record<strin
   const routes = losing(results.routes).filter((r) => r.key !== NO_ROUTE);
   if (routes.length > 0) out.push({ key: "routes", title: `${n(routes.length, "route")} lost money`, detail: `Worst: ${routes[0]!.label}, ${n(routes[0]!.trips, "trip")}.`, action: "Fill the truck more or go less often.", href: link("trips"), amount: -add(routes, (r) => r.contribution) });
   const thrown = add(results.products, (p) => p.thrown);
-  if (thrown > 0) { const worst = [...results.products].sort((a, b) => b.thrown - a.thrown)[0]!; out.push({ key: "thrown", title: "Rejected goods were thrown away", detail: `At purchase cost. Most on ${worst.label}.`, action: "Check quality before loading.", href: "/lost-sales/returned-goods", amount: thrown }); }
+  if (thrown > 0) { const worst = [...results.products].sort((a, b) => b.thrown - a.thrown)[0]!; out.push({ key: "thrown", title: "Rejected goods were thrown away", detail: `At purchase cost. Most on ${worst.label}.`, action: "Check quality before loading.", href: "/lost-sales?tab=returns&show=thrown", amount: thrown }); }
   return out.filter((f) => f.amount >= 1).sort((a, b) => b.amount - a.amount);
 }
 

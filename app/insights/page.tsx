@@ -41,7 +41,7 @@ export default async function OrderAgainstInvoicePage({ searchParams }: { search
   const link: LinkTo = (t, extra = {}) => `/insights?${new URLSearchParams({ tab: t, from: f.from, to: f.to, ...keep, ...extra })}`;
   const money: Money = (v) => `${v < 0 ? "-" : ""}${f.currency === "USD" ? "$" : `${f.currency} `}${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   // Lost sales has the same dates and filters, by the same order date.
-  const lostHref = `/lost-sales/analytics?${new URLSearchParams({ dateFrom: f.from, dateTo: f.to, currency: f.currency, ...(f.customerId ? { customerId: f.customerId } : {}), ...(f.productId ? { productId: f.productId } : {}) })}`;
+  const lostHref = `/lost-sales?${new URLSearchParams({ tab: "lost", from: f.from, to: f.to, ...keep })}`;
   return (
     <ReportPage
       title="Order against invoice" what="Orders of" path="/insights" tabs={TABS.map((t) => (t.id === "lines" && r.lines.length > 0 ? { ...t, label: `${t.label} (${differing(r).length})` } : t))} tab={tab} from={f.from} to={f.to} now={now} keep={keep}

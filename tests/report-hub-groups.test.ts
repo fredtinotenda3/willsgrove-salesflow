@@ -3,7 +3,7 @@ import { REPORT_GROUPS, visibleReportGroups } from "@/lib/reports/hub-groups";
 
 const MANAGEMENT_ROUTES = ["/reports/sales-performance", "/reports/customer-intelligence", "/reports/product-intelligence", "/reports/decision-intelligence", "/reports/management"];
 const ORIGINAL_TEN = [
-  "/reports/pipeline", "/reports/fulfilment", "/reports/financial-exposure", "/reports/communications", "/lost-sales/analytics",
+  "/reports/pipeline", "/reports/fulfilment", "/reports/financial-exposure", "/reports/communications", "/lost-sales",
   "/reports/sales-performance", "/reports/customer-intelligence", "/reports/product-intelligence", "/reports/decision-intelligence", "/reports/management",
 ];
 

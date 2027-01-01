@@ -67,7 +67,7 @@ export default async function LostSaleDetailPage({ params }: RouteParams) {
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">{demand.productDescriptionSnapshot}</h2>
           </div>
           <Link
-            href="/lost-sales"
+            href="/lost-sales/records"
             className="flex items-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50"
           >
             <ArrowLeft size={15} />

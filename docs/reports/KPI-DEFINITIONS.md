@@ -18,6 +18,9 @@ pages and exports use those, and the Power BI views will too. USD and ZWG are ne
 | Late | Longer than 1 day at Received, 2 at To compare, 1 at Ready to dispatch, 2 at Out for delivery (`WAITING_STEPS`) | Now |
 | Open claims | Not resolved, rejected or closed. Approved and partly resolved are still open | Now |
 | Value of open claims | What is in dispute on open claims, at invoice prices. Not a credit note | Now |
+| Claims raised | What customers claimed, by the day they raised it. Claimed less rejected, settled without a credit note and still open is what SAP credited | Claim date |
+| Approved, not credited | Newest approved amount of a claim less its SAP credit notes | Now |
+| Credited by SAP | Credit notes, linked to a claim or not | Credit note date |
 | Goods thrown away | Rejected goods recorded as thrown away, at purchase cost, USD orders | Delivery |
 | Goods that came back | Rejected goods at selling price. Not a loss by itself | Delivery |
 | Trip cost | The trip's cash (advance until settled, then actual spend) and truck hire | Departure |

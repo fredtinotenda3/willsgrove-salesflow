@@ -24,6 +24,23 @@ export type WriteOffs = {
 
 export type WriteOffFilters = { includeDemo: boolean; customerId?: string | null; dateRange?: ReturnDateRange };
 
+type CostRow = Prisma.ProductCostGetPayload<{ select: { productId: true; currency: true; unitCost: true; unitOfMeasure: true; effectiveFrom: true; enteredAt: true } }>;
+
+/** The USD purchase costs of these products. */
+export async function costsOf(productIds: readonly string[]): Promise<CostRow[]> {
+  return productIds.length === 0 ? [] : prisma.productCost.findMany({ where: { productId: { in: [...productIds] }, currency: "USD" }, select: { productId: true, currency: true, unitCost: true, unitOfMeasure: true, effectiveFrom: true, enteredAt: true } });
+}
+
+/** What one unit of a returned line cost to buy, as of its departure: the cost the trip contribution uses. Null when unknown. */
+export function returnedUnitCost(line: { productId: string | null; requestedUnitCode: string; unitCost: Prisma.Decimal | null; unitCostSource: string | null; createdAt: Date }, costs: readonly CostRow[], at: Date): string | null {
+  const cost = pickUnitCost({
+    row: line.productId ? resolveEffectiveCost(costs.filter((c) => c.productId === line.productId), "USD", businessDate(at)) : null,
+    lineUnit: line.requestedUnitCode,
+    frozen: line.unitCost ? { unitCost: line.unitCost, enteredOn: businessDate(line.createdAt), source: line.unitCostSource } : null,
+  });
+  return cost.status === "COSTED" ? String(cost.unitCost) : null;
+}
+
 /** `withCost` only for people allowed to see purchase costs; without it the value never leaves this function. */
 export async function getWriteOffs(filters: WriteOffFilters, withCost: boolean): Promise<WriteOffs> {
   const [returnedLines, notRecordedLines, lines, damagedOnClaims] = await Promise.all([
@@ -53,21 +70,16 @@ export async function getWriteOffs(filters: WriteOffFilters, withCost: boolean):
     }),
   ]);
   const productIds = [...new Set(lines.flatMap((l) => l.dispatchLine.orderLine.productId ?? []))];
-  const costs = withCost && productIds.length > 0 ? await prisma.productCost.findMany({ where: { productId: { in: productIds }, currency: "USD" }, select: { productId: true, currency: true, unitCost: true, unitOfMeasure: true, effectiveFrom: true, enteredAt: true } }) : [];
+  const costs = withCost ? await costsOf(productIds) : [];
   let value = new Prisma.Decimal(0);
   let valued = 0;
   if (withCost) {
     for (const l of lines) {
       const ol = l.dispatchLine.orderLine;
       if (ol.order.currency !== "USD") continue;
-      const date = businessDate(l.dispatchLine.dispatchRecord.departedAt ?? l.deliveryRecord.recordedAt);
-      const cost = pickUnitCost({
-        row: ol.productId ? resolveEffectiveCost(costs.filter((c) => c.productId === ol.productId), "USD", date) : null,
-        lineUnit: ol.requestedUnitCode,
-        frozen: ol.unitCost ? { unitCost: ol.unitCost, enteredOn: businessDate(ol.createdAt), source: ol.unitCostSource } : null,
-      });
-      if (cost.status !== "COSTED") continue;
-      value = value.plus(new Prisma.Decimal(cost.unitCost).times(l.writtenOffQuantity!));
+      const cost = returnedUnitCost(ol, costs, l.dispatchLine.dispatchRecord.departedAt ?? l.deliveryRecord.recordedAt);
+      if (cost === null) continue;
+      value = value.plus(new Prisma.Decimal(cost).times(l.writtenOffQuantity!));
       valued++;
     }
   }
