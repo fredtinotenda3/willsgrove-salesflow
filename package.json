@@ -68,6 +68,7 @@
     "react-dom": "19.3.0",
     "react-leaflet": "^5.0.0",
     "react-resizable-panels": "^4.24.1",
+    "recharts": "^3.11.3",
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.0",
