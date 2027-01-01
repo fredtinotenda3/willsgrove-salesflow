@@ -31,7 +31,7 @@ import { prisma } from "@/lib/prisma";
 import { coordinatesHash } from "@/lib/maps/geo";
 import { loadContribution } from "@/lib/contribution/queries";
 import { listPlannableOrders } from "@/lib/trips/plan";
-import { getInsight } from "@/lib/insights/queries";
+import { getTripInsight } from "@/lib/insights/queries";
 import { Figures } from "@/components/money/step-bars";
 import { Bridge, Products, TopShort, usd as moneyText } from "@/app/insights/charts";
 import { ContributionChart, MoneyNotes, MoneyWarnings, OrdersMoney, usdText } from "./trip-money";
@@ -118,7 +118,7 @@ export default async function TripPage({ params }: Params) {
   const loaded = await Promise.all(
     (["USD", "ZWG"] as const).map(async (currency) => ({
       currency,
-      data: await getInsight({ from: "2000-01-01", to: "2100-12-31", currency, customerId: null, stage: "all", tripId: trip.id }, { includeCosts: false }).catch((error) => {
+      data: await getTripInsight(trip.id, currency).catch((error) => {
         console.error("Trip products section failed:", error);
         return null;
       }),

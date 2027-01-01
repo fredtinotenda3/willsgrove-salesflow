@@ -144,7 +144,7 @@ export default async function DirectorViewPage({ params, searchParams }: { param
           </div>
 
           <Card id="sales" title="What became of the orders" sub={`${p.trendLabel}, by order date, before VAT`} more={{ href: r.lostHref, label: "Lost sales" }} failed={r.sales === null}>
-            {r.sales ? <SalesOverTimeChart sales={r.sales} hrefs={r.sales.points.map((x) => { const d = bucketDateRange(x.bucket, "day"); return `/reports/director/orders?from=${d.dateFrom}&to=${d.dateTo}`; })} /> : null}
+            {r.sales ? <SalesOverTimeChart sales={r.sales} hrefs={r.sales.points.map((x) => { const d = bucketDateRange(x.bucket, "day"); return `/insights?tab=orders&from=${d.dateFrom}&to=${d.dateTo}`; })} whyHref={`/insights?tab=lines&from=${p.trendFrom}&to=${p.dateTo}`} /> : null}
           </Card>
 
           <div className={`grid items-start gap-4 *:min-w-0 print:grid-cols-2 print:gap-2 ${r.canSeeCosts ? "xl:grid-cols-3" : "xl:grid-cols-2"}`}>

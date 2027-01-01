@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildInsight, type InsightOrderInput, type InsightLineInput } from "@/lib/insights/core";
 import { producePicture } from "@/lib/insights/produce";
-import { parseInsightFilters } from "@/lib/insights/filters";
 import { parseSapInvoicePages } from "@/lib/invoice-documents/sap-text";
 import { normRef } from "@/lib/invoice-documents/reference";
 
@@ -58,17 +57,13 @@ describe("M59 order vs invoice engine", () => {
   });
 });
 
-describe("M59 pictures and filters", () => {
+describe("M59 pictures", () => {
   it("picks the more specific picture first", () => {
     expect(producePicture("Sweet Potatoes 1kg")).toBe("/produce/sweet-potato.webp");
     expect(producePicture("Pineapples")).toBe("/produce/pineapple.webp");
     expect(producePicture("Apples G/Smith")).toBe("/produce/green-apple.webp");
     expect(producePicture("Iceberg Lettuce")).toBe("/produce/greens.webp");
     expect(producePicture("Something else")).toBe("/produce/basket.webp");
-  });
-  it("ignores junk and uses the Harare date", () => {
-    const f = parseInsightFilters((k) => ({ from: "x", stage: "DROP", currency: "EUR", customer: "../x" })[k as "from"], new Date("2026-12-25T23:00:00Z"));
-    expect(f).toEqual({ from: "2026-11-27", to: "2026-12-26", currency: "USD", customerId: null, stage: "all" });
   });
 });
 

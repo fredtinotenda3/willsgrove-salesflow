@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import type { SalesOverTime, SalesPoint } from "@/lib/reporting/sales-over-time";
@@ -10,7 +11,7 @@ type Part = "invoiced" | "lost" | "waiting" | "other";
 const short = (label: string) => label.replace("Week of ", "").replace(/ \d{4}$/, "");
 
 /** Milestone 92 -- each bar is what customers ordered that day; its parts say what became of it. `hrefs[i]` opens the orders behind bar i. */
-export function SalesOverTimeChart({ sales, hrefs, height = 230 }: { sales: SalesOverTime; hrefs?: string[]; height?: number }) {
+export function SalesOverTimeChart({ sales, hrefs, whyHref, height = 230 }: { sales: SalesOverTime; hrefs?: string[]; /** Opens the lines behind "Other difference". */ whyHref?: string; height?: number }) {
   const router = useRouter();
   const { totals: t, currency, splitsLost } = sales;
   const parts = useMemo(() => ([
@@ -60,7 +61,7 @@ export function SalesOverTimeChart({ sales, hrefs, height = 230 }: { sales: Sale
           </table>
         }
       />
-      {parts.some((x) => x.key === "other") ? <p className="mt-1 text-[11px] text-[#5E6B63]">Other difference: a changed price or quantity, or an invoice line that is not linked to its order.</p> : null}
+      {parts.some((x) => x.key === "other") ? <p className="mt-1 text-[11px] text-[#5E6B63]">Other difference: a changed price or quantity, or an invoice line that is not linked to its order.{whyHref ? <> <Link href={whyHref} className="font-semibold text-[#28583F] underline" data-print-hide>See the lines</Link></> : null}</p> : null}
       {sales.unpriced > 0 || sales.unproven > 0 ? <p className="mt-1 text-[11px] text-[#5E6B63]">{sales.unpriced > 0 ? `${sales.unpriced} line${sales.unpriced === 1 ? "" : "s"} without a price not counted. ` : ""}{sales.unproven > 0 ? `${sales.unproven} imported invoice(s) do not show whether they include VAT.` : ""}</p> : null}
     </div>
   );

@@ -1,7 +1,7 @@
 import "server-only";
 import { contributionSteps } from "@/lib/contribution/core";
 import { loadContribution } from "@/lib/contribution/queries";
-import { addDays, addMonths, localDate, monthStartOf, startOfLocalDay } from "@/lib/director/period";
+import { addDays, localDate, startOfLocalDay } from "@/lib/director/period";
 import { weekStart } from "@/lib/profitability/economics";
 import { loadEconomics } from "@/lib/profitability/queries";
 import { buildResults, contributionWeeks, missingCosts, type TripFacts } from "@/lib/profitability/results";
@@ -25,18 +25,6 @@ export function resolveProfitPeriod(fromRaw: string | undefined, toRaw: string |
   if ((Date.parse(to) - Date.parse(from)) / 86400000 + 1 > MAX_DAYS) from = addDays(to, -(MAX_DAYS - 1));
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
   return { from, to, days, priorFrom: addDays(from, -days), priorTo: addDays(from, -1) };
-}
-
-/** The periods people ask for, so that nobody has to type dates. */
-export function profitPresets(now: Date): { label: string; from: string; to: string }[] {
-  const today = localDate(now);
-  const month = monthStartOf(today);
-  return [
-    { label: "This week", from: weekStart(today), to: today },
-    { label: "4 weeks", from: addDays(today, -27), to: today },
-    { label: "This month", from: month, to: today },
-    { label: "Last month", from: addMonths(month, -1), to: addDays(month, -1) },
-  ];
 }
 
 const WEEKS = 8;

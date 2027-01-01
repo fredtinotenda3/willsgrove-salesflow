@@ -101,7 +101,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Results",
     items: [
-      { name: "Order vs invoice", href: "/insights", icon: "PieChart" },
+      { name: "Order against invoice", href: "/insights", icon: "PieChart" },
       { name: "Lost sales", href: "/lost-sales", icon: "TrendingDown" },
       { name: "Forecast and advice", href: "/reports/outlook", icon: "TrendingUp", roles: MANAGERS },
       { name: "Reports", href: "/reports", icon: "BarChart3" },

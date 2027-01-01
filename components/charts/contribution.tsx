@@ -50,44 +50,52 @@ export function ContributionWeeksChart({ weeks }: { weeks: ContributionWeek[] })
 }
 
 const EACH = 6;
+export type SignedRow = { key: string; label: string; value: number; href?: string; tip: { name: string; value: string }[]; note?: string };
 
-/** Who earns and who loses: the best and the worst. With twelve or fewer, all of them. A bar opens its records. */
-export function EarnersChart({ rows, hrefs, noun }: { rows: Result[]; /** By result key. */ hrefs: Record<string, string>; noun: string }) {
+/** The best and the worst of a list, in money. With twelve or fewer, all of them. A bar opens its records. */
+export function SignedBarsChart({ rows, noun, currency = "USD", what, empty, pick = "both ends" }: { rows: SignedRow[]; noun: string; currency?: string; /** Named to a screen reader. */ what: string; empty: string; /** Which bars, when there are more than twelve: the best and the worst, or the furthest from zero. */ pick?: "both ends" | "largest" }) {
   const router = useRouter();
   const shown = useMemo(() => {
-    const best = [...rows].sort((a, b) => b.contribution - a.contribution);
+    const best = [...rows].sort((a, b) => b.value - a.value);
+    if (pick === "largest") return [...best].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, EACH * 2).sort((a, b) => b.value - a.value);
     return best.length <= EACH * 2 ? best : [...best.slice(0, EACH), ...best.slice(-EACH)];
-  }, [rows]);
-  const cut = rows.length > shown.length;
+  }, [rows, pick]);
+  const say = (v: number) => money(currency, v);
   const option = useMemo(() => ({
     animation: false,
-    grid: { left: 4, right: 58, top: 4, bottom: 2, containLabel: true },
+    grid: { left: 4, right: 62, top: 4, bottom: 2, containLabel: true },
     xAxis: { type: "value", splitNumber: 4, axisLabel: { ...AXIS_LABEL, formatter: compact, hideOverlap: true }, splitLine: GRID_LINE },
     yAxis: { type: "category", inverse: true, data: shown.map((r) => r.key), axisTick: { show: false }, axisLine: { onZero: false, show: false }, axisLabel: { ...AXIS_LABEL, color: INK, formatter: (key: string) => shortName(shown.find((r) => r.key === key)?.label ?? "") } },
     tooltip: {
       ...TOOLTIP_BOX, trigger: "axis", axisPointer: { type: "shadow", shadowStyle: { color: "rgba(23,37,30,0.05)" } },
-      formatter: (items: { dataIndex: number }[]) => {
-        const r = shown[items[0]?.dataIndex ?? -1];
-        return r ? tooltip(r.label, [{ name: "Sales", value: usd(r.sales) }, { name: "Purchase cost", value: usd(-r.purchase) }, ...(r.thrown ? [{ name: "Thrown away", value: usd(-r.thrown) }] : []), { name: "Trip cost", value: usd(-r.tripCost) }, { name: "Contribution", value: usd(r.contribution) }], r.percent === null ? undefined : `${r.percent}% of sales, ${r.orders} order${r.orders === 1 ? "" : "s"}`) : "";
-      },
+      formatter: (items: { dataIndex: number }[]) => { const r = shown[items[0]?.dataIndex ?? -1]; return r ? tooltip(r.label, r.tip, r.note) : ""; },
     },
     series: [{
       type: "bar", barWidth: 14, emphasis: { disabled: true }, cursor: "pointer",
-      data: shown.map((r) => ({ value: r.contribution, itemStyle: { color: colour(r.contribution), borderRadius: r.contribution < 0 ? [3, 0, 0, 3] : [0, 3, 3, 0] } })),
+      data: shown.map((r) => ({ value: r.value, itemStyle: { color: colour(r.value), borderRadius: r.value < 0 ? [3, 0, 0, 3] : [0, 3, 3, 0] } })),
       // Always on the right of its bar, so a loss never writes over the names.
-      label: { show: true, position: "right", color: INK, fontSize: 11, fontWeight: "bold", formatter: (p: { value: number }) => usd(p.value) },
+      label: { show: true, position: "right", color: INK, fontSize: 11, fontWeight: "bold", formatter: (p: { value: number }) => money(currency, p.value) },
     }],
-  }), [shown]);
-  if (rows.length === 0) return <p className="py-10 text-center text-sm text-[#5E6B63]">Nothing with every cost known in this period.</p>;
+  }), [shown, currency]);
+  if (rows.length === 0) return <p className="py-10 text-center text-sm text-[#5E6B63]">{empty}</p>;
   return (
     <div>
-      {cut ? <p className="mb-1 text-[11px] text-[#5E6B63]">The {EACH} best and the {EACH} worst of {rows.length} {noun}.</p> : null}
+      {rows.length > shown.length ? <p className="mb-1 text-[11px] text-[#5E6B63]">{pick === "largest" ? `The ${EACH * 2} largest` : `The ${EACH} best and the ${EACH} worst`} of {rows.length} {noun}.</p> : null}
       <EChart
         option={option} height={shown.length * 26 + 26}
-        label={`Contribution of ${noun}. ${shown.map((r) => `${r.label}: ${usd(r.contribution)}`).join(". ")}.`}
-        onPick={(i) => { const href = hrefs[shown[i]?.key ?? ""]; if (href) router.push(href); }}
-        table={<ul>{shown.map((r) => <li key={r.key} className="flex justify-between gap-4 border-b border-[#EEF1EE] px-2 py-1">{hrefs[r.key] ? <Link href={hrefs[r.key]!} className="hover:underline">{r.label}</Link> : r.label}<span className="tabular-nums">{usd(r.contribution)}</span></li>)}</ul>}
+        label={`${what} of ${noun}. ${shown.map((r) => `${r.label}: ${say(r.value)}`).join(". ")}.`}
+        onPick={(i) => { const href = shown[i]?.href; if (href) router.push(href); }}
+        table={<ul>{shown.map((r) => <li key={r.key} className="flex justify-between gap-4 border-b border-[#EEF1EE] px-2 py-1">{r.href ? <Link href={r.href} className="hover:underline">{r.label}</Link> : r.label}<span className="tabular-nums">{say(r.value)}</span></li>)}</ul>}
       />
     </div>
   );
+}
+
+/** Milestone 93 -- who earns and who loses. */
+export function EarnersChart({ rows, hrefs, noun }: { rows: Result[]; /** By result key. */ hrefs: Record<string, string>; noun: string }) {
+  return <SignedBarsChart what="Contribution" noun={noun} empty="Nothing with every cost known in this period." rows={rows.map((r) => ({
+    key: r.key, label: r.label, value: r.contribution, href: hrefs[r.key],
+    tip: [{ name: "Sales", value: usd(r.sales) }, { name: "Purchase cost", value: usd(-r.purchase) }, ...(r.thrown ? [{ name: "Thrown away", value: usd(-r.thrown) }] : []), { name: "Trip cost", value: usd(-r.tripCost) }, { name: "Contribution", value: usd(r.contribution) }],
+    note: r.percent === null ? undefined : `${r.percent}% of sales, ${r.orders} order${r.orders === 1 ? "" : "s"}`,
+  }))} />;
 }

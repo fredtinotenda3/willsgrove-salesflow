@@ -130,7 +130,7 @@ export function buildOutlookFindings(f: OutlookFacts, rules: OutlookRules): Mana
       priority: f.change.percent <= -30 ? "HIGH" : "MEDIUM",
       expectedOutcome: "The cause is known and sales recover or the plan is adjusted.",
       measurement: "The same comparison, 4 weeks from now.",
-      links: [page, link("Order vs invoice", "/insights")],
+      links: [page, link("Order against invoice", "/insights")],
       basis: { kind: "ACTUAL", calculation: "Price part = change in average price x new quantity. Quantity part = change in quantity x old average price.", assumptions: ["All SAP invoices of these weeks are in SalesFlow.", "The parts show where the change is, not why customers changed."], confidence: bySize(Math.min(f.change.before.invoices, f.change.now.invoices)), confidenceWhy: `${f.change.before.invoices} invoices before, ${f.change.now.invoices} now.` },
     });
   }

@@ -43,9 +43,11 @@ describe.skipIf(!RUN)("M59 on the database", () => {
   let docIds: string[] = [];
   let file: Buffer;
   const admin = () => ({ id: ids.admin, role: "ADMINISTRATOR" });
-  const insight = async (includeCosts = false) => {
-    const { getInsight } = await import("@/lib/insights/queries");
-    return getInsight({ from: "2026-12-01", to: "2027-01-31", currency: "USD", customerId: ids.customer, stage: "all" }, { includeCosts });
+  const report = async (currency: "USD" | "ZWG" = "USD") => {
+    const { getOrderReport } = await import("@/lib/insights/report");
+    const { localDate } = await import("@/lib/director/period");
+    const today = localDate(new Date());
+    return getOrderReport({ from: "2026-12-01", to: today > "2027-01-31" ? today : "2027-01-31", currency, customerId: ids.customer, productId: null });
   };
 
   beforeAll(async () => {
@@ -156,17 +158,15 @@ describe.skipIf(!RUN)("M59 on the database", () => {
     expect(await demands()).toBe(1);
   });
 
-  it("shows ordered against invoiced, with no cost figures unless asked", async () => {
-    const data = await insight();
-    expect(data.orders).toHaveLength(2);
-    expect(data.summary).toMatchObject({ orderValue: "60.00", invoiceValue: "56.00", variance: "-4.00", exceptions: 1 });
-    expect(data.orders.every((o) => o.stage === "NO_TRIP" && o.trip === null)).toBe(true);
-    expect(data.money.size).toBe(0);
+  it("shows ordered against invoiced, with one reason for the difference", async () => {
+    const r = await report();
+    expect(r.orders).toHaveLength(2);
+    expect(r.totals).toMatchObject({ ordered: 60, invoiced: 56, difference: -4, waiting: 0 });
+    expect(r.lines).toHaveLength(1);
+    expect(JSON.stringify(r)).not.toMatch(/unitCost|purchase/i);
   });
 
   it("does not count a USD order in the ZWG view", async () => {
-    const { getInsight } = await import("@/lib/insights/queries");
-    const zwg = await getInsight({ from: "2026-12-01", to: "2027-01-31", currency: "ZWG", customerId: ids.customer, stage: "all" }, { includeCosts: false });
-    expect(zwg.orders).toHaveLength(0);
+    expect((await report("ZWG")).orders).toHaveLength(0);
   });
 });

@@ -20,8 +20,6 @@ export const STAGE_LABELS: Record<TripStage, string> = {
   TRIP_SETTLED: "Trip settled",
   NO_TRIP_DELIVERED: "Delivered without a trip",
 };
-/** History: nothing more is expected to change on these. */
-export const SETTLED_STAGES: ReadonlySet<TripStage> = new Set(["TRIP_SETTLED", "NO_TRIP_DELIVERED"]);
 
 export type InsightLineInput = {
   product: string;

@@ -117,15 +117,21 @@ describe.skipIf(!RUN)("M92 Director page on the database", () => {
     expect(r.problems.some((p) => p.key === "trips" || p.key === "unknown")).toBe(false);
   });
 
-  it("lists exactly the orders behind a bar", async () => {
-    const { ordersOfDates } = await import("@/lib/director/orders-of-dates");
-    const r = await overview(false);
-    for (const p of r.sales!.points.filter((x) => x.orders > 0)) {
-      const { orders } = await ordersOfDates(p.bucket, p.bucket);
-      const sum = (of: (o: (typeof orders)[number]) => number) => orders.reduce((s, o) => s + of(o), 0);
-      expect([orders.length, sum((o) => o.ordered), sum((o) => o.invoiced), sum((o) => o.lost)]).toEqual([p.orders, p.ordered, p.invoiced, p.lost]);
+  it("Order against invoice shows the same orders, day by day, and the same totals (M94)", async () => {
+    const { getOrderReport } = await import("@/lib/insights/report");
+    const { getShortageReport } = await import("@/lib/lost-sales/shortage-report-queries");
+    const f = { from: FROM, to: TO, currency: "USD" as const, customerId: null, productId: null };
+    const [r, page, shortage] = [await overview(false), await getOrderReport(f), await getShortageReport({ ...f, period: "day" })];
+    expect(page.sales.points).toEqual(r.sales!.points);
+    expect(page.sales.totals).toEqual(r.sales!.totals);
+    expect([page.totals.lost, page.totals.supplied]).toEqual([shortage.totals.lost, 100 - shortage.totals.lostPercent!]);
+    const withOrders = page.sales.points.filter((x) => x.orders > 0);
+    expect(withOrders.length).toBeGreaterThan(1);
+    // The orders behind a bar are the orders of that day.
+    for (const p of withOrders) {
+      const day = await getOrderReport({ ...f, from: p.bucket, to: p.bucket });
+      expect([day.orders.length, day.totals.ordered, day.totals.invoiced, day.totals.lost]).toEqual([p.orders, p.ordered, p.invoiced, p.lost]);
     }
-    expect(r.sales!.points.some((p) => p.orders > 0)).toBe(true);
   });
 
   it("counts waiting orders as the Orders page does, step by step", async () => {

@@ -11,6 +11,9 @@ pages and exports use those, and the Power BI views will too. USD and ZWG are ne
 | Supplied | 100% less the share lost, by value, on compared orders | Order date |
 | Lost sales | Ordered, not supplied, at order price, on compared orders. An estimate | Order date |
 | What became of the orders | Ordered = invoiced + not supplied + waiting for its invoice + other difference (price, quantity, or an invoice line not linked to its order; below zero when SAP invoiced more). Always adds up | Order date |
+| Short for another reason | Short on the invoice but not recorded as a lost sale: the customer asked for less, another invoice is to come, left off by mistake | Order date |
+| Another price | Invoiced value less invoiced quantity at the order price, beyond SAP's rounding to the cent. Below and above are listed apart | Order date |
+| Not on the order | Invoice lines of an order's invoice that are linked to no order line. Shown beside the figures, never in them | Order date |
 | Orders waiting | Accepted orders at one of the four steps of the Orders page. Age runs from the start of the step | Now |
 | Late | Longer than 1 day at Received, 2 at To compare, 1 at Ready to dispatch, 2 at Out for delivery (`WAITING_STEPS`) | Now |
 | Open claims | Not resolved, rejected or closed. Approved and partly resolved are still open | Now |

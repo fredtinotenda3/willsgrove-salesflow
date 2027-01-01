@@ -371,7 +371,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               <div className="rounded-xl border border-[#E8EBE6] bg-white p-5">
                 <SectionHeading title="What became of the orders" description="By order date, USD before VAT. Click a bar to see its orders" action="Director's page" actionHref="/reports/director" />
                 {periods}
-                {sales ? <SalesOverTimeChart sales={sales} hrefs={sales.points.map((x) => { const d = bucketDateRange(x.bucket, salesPeriod); return `/reports/director/orders?from=${d.dateFrom < window.dateFrom ? window.dateFrom : d.dateFrom}&to=${d.dateTo > window.dateTo ? window.dateTo : d.dateTo}`; })} /> : <p role="alert" className="py-8 text-center text-sm font-semibold text-red-800">The sales chart could not be loaded. Reload the page to try again.</p>}
+                {sales ? <SalesOverTimeChart sales={sales} hrefs={sales.points.map((x) => { const d = bucketDateRange(x.bucket, salesPeriod); return `/insights?tab=orders&from=${d.dateFrom < window.dateFrom ? window.dateFrom : d.dateFrom}&to=${d.dateTo > window.dateTo ? window.dateTo : d.dateTo}`; })} whyHref={`/insights?tab=lines&from=${window.dateFrom}&to=${window.dateTo}`} /> : <p role="alert" className="py-8 text-center text-sm font-semibold text-red-800">The sales chart could not be loaded. Reload the page to try again.</p>}
               </div>
             ) : null}
             <CardTabs

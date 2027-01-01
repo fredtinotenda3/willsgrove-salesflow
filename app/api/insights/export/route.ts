@@ -1,35 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUserOrResponse } from "@/lib/auth/current-user";
-import { prisma } from "@/lib/prisma";
-import { toCsv } from "@/lib/admin/csv";
-import { parseInsightFilters } from "@/lib/insights/filters";
-import { getInsight } from "@/lib/insights/queries";
-import { ROW_STATUS_LABELS, STAGE_LABELS } from "@/lib/insights/core";
+import { getOrderReport, parseReportFilters } from "@/lib/insights/report";
+import { orderReportSheets } from "@/lib/insights/sheets";
+import { recordReportExport } from "@/lib/reporting/export-csv";
+import { reportWorkbook } from "@/lib/reporting/workbook";
 
-/** GET /api/insights/export (M59) -- the line table of the Order vs invoice page. Selling figures only. Audited. */
+/** GET /api/insights/export (M59, Excel since M94) -- the tables of Order against invoice. Every member of staff: selling figures only. Audited. */
 export async function GET(request: NextRequest) {
   const auth = await requireUserOrResponse();
   if (!auth.ok) return auth.response;
-  const filters = parseInsightFilters((k) => request.nextUrl.searchParams.get(k));
+  const now = new Date();
+  const f = parseReportFilters((k) => request.nextUrl.searchParams.get(k), now);
   try {
-    const data = await getInsight(filters, { includeCosts: false });
-    const rows = data.orders.flatMap((o) =>
-      o.rows.map((r) => [o.customerName, o.customerPoReference, o.reference, o.invoiceNumbers.join(" "), o.invoiceDate, STAGE_LABELS[o.stage], o.trip?.reference ?? null, o.currency, r.product, r.unit, r.ordered, r.invoiced, r.variance, r.orderPrice, r.invoicePrice, r.orderValue, r.invoiceValue, ROW_STATUS_LABELS[r.status], r.note])
-    );
-    await prisma.auditEvent.create({
-      data: { actorId: auth.user.id, action: "DATA_EXPORT", entityType: "OrderVsInvoice", entityId: `${filters.from}..${filters.to}`, afterData: { rows: rows.length, stage: filters.stage, truncated: data.truncated } },
-    });
-    const csv = toCsv(["Customer", "Customer PO", "Order", "Invoices", "Invoice date", "Trip stage", "Trip", "Currency", "Product", "Unit", "Ordered", "Invoiced", "Difference", "Order price", "Invoice price", "Order value", "Invoice value excl VAT", "Status", "Note"], rows);
-    return new Response(csv, {
+    const sheets = orderReportSheets(await getOrderReport(f), f);
+    const buffer = await reportWorkbook(sheets, now);
+    await recordReportExport({ actorId: auth.user.id, reportId: "order-against-invoice", filters: { ...f, format: "xlsx" }, rowCount: sheets.reduce((s, x) => s + x.rows.length, 0) });
+    return new NextResponse(new Uint8Array(buffer), {
       headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="order-vs-invoice-${filters.from}-to-${filters.to}.csv"`,
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="order-against-invoice-${f.from}-to-${f.to}.xlsx"`,
         "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {
-    console.error("Order vs invoice export failed:", error);
+    console.error("[order against invoice] export failed", error instanceof Error ? error.message : "unknown error");
     return NextResponse.json({ success: false, message: "The export failed. Try again." }, { status: 500 });
   }
 }

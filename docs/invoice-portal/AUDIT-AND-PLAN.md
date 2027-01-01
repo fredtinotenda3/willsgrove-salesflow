@@ -1122,3 +1122,19 @@ No database change, no new dependency.
 - Old links with `tab=routes` and `tab=fleet` still open the right tab.
 
 Known limit: a trip with one missing cost is left out completely until that cost is filled in.
+
+## Milestone 94 -- Order against invoice
+
+No database change, no new dependency. Address unchanged: `/insights`.
+
+- The page now goes by the order date and includes orders that still wait for their invoice, so Ordered, Invoiced, Not
+  supplied and Waiting are the figures of the Director's page. Before it went by invoice date and showed only invoiced
+  orders, which gave another "supplied" percentage. A database test holds the two pages together, day by day.
+- `lib/insights/report-core.ts` (pure) gives every dollar between order and invoice one reason. "Not supplied" is the
+  recorded lost sale, so it equals Lost sales. Invoice lines not on the order are listed beside the figures.
+- "Other difference" on the Director's page and the dashboard opens the lines behind it.
+- Prices too low and too high are separate findings: together they can hide each other.
+- `/reports/director/orders` (M92) is gone; bars open the Orders tab here. The trip page keeps its own comparison
+  (`getTripInsight`), which counts products not on the order as invoiced.
+- `app/reports/_components/report-page.tsx` is the frame of every report from now on; Profitability uses it.
+- The CSV export is an Excel file. The before and after trip money per order is on Profitability, for managers.
