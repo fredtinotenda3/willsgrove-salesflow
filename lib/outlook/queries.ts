@@ -7,7 +7,7 @@ import { classifyInvoice } from "@/lib/invoiced-revenue/core";
 import { loadEconomics } from "@/lib/profitability/queries";
 import { weeklySeries, weekList, type WeekPoint } from "@/lib/profitability/views";
 import { finishIntelligence, type ManagementIntelligence } from "@/lib/management-intelligence/types";
-import { addDays, customerStandings, dayLabel, daysBetween, dependence, mondayOf, oddPrices, productOutlook, salesChange, weeklyTotals, STANDING_RULES, type CustomerStanding, type Demand, type Dependence, type OddPrice, type ProductOutlook, type Sale, type SalesChange } from "./analysis";
+import { NO_CUSTOMER, addDays, customerStandings, dayLabel, daysBetween, dependence, mondayOf, oddPrices, productOutlook, salesChange, weeklyTotals, STANDING_RULES, type CustomerStanding, type Demand, type Dependence, type OddPrice, type ProductOutlook, type Sale, type SalesChange } from "./analysis";
 import { buildOutlookFindings, OUTLOOK_CURRENCY, OUTLOOK_REPORT_ID, type TripCostChange } from "./findings";
 import { forecastWeeks, type Forecast } from "./stats";
 
@@ -98,7 +98,7 @@ export async function getBusinessOutlook(currency: string, now: Date = new Date(
     }
     sales.push({
       id: inv.id, number: inv.sapDocNum, date: inv.invoiceDate!.toISOString().slice(0, 10),
-      customerId: inv.matchedCustomer?.id ?? null, customer: inv.matchedCustomer?.name ?? inv.customerName ?? "Customer not matched",
+      customerId: inv.matchedCustomer?.id ?? null, customer: inv.matchedCustomer?.name ?? inv.customerName ?? NO_CUSTOMER,
       net: Number(basis.net),
       lines: basis.lineNetKnown ? inv.lines.map((l) => ({ product: productKey(l.sapItemCode, null, l.sapItemDescription ?? ""), name: l.sapItemDescription ?? l.sapItemCode ?? "Not named", unit: norm(l.unitOfMeasure), quantity: Number(l.quantityInvoiced), net: num(l.netAmount ?? l.lineTotal) ?? 0 })) : [],
     });

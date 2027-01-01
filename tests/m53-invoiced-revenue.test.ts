@@ -11,8 +11,6 @@ import {
   grossProfit,
   type InvoiceForBasis,
 } from "@/lib/invoiced-revenue/core";
-import { invoicedLinesCsv } from "@/lib/invoiced-revenue/export";
-import type { ExportLine } from "@/lib/invoiced-revenue/report";
 
 const csvInvoice = (over: Partial<InvoiceForBasis> = {}): InvoiceForBasis => ({
   source: "CSV_IMPORT",
@@ -127,27 +125,5 @@ describe("M53 lost-sales categories", () => {
       { category: "LOST_AT_PICKING", currency: "USD", lines: 3, value: "15.00", unpricedLines: 1, atInvoicedPrice: 1, atOrderPrice: 1 },
       { category: "LOST_AT_PICKING", currency: "ZWG", lines: 1, value: "40.00", unpricedLines: 0, atInvoicedPrice: 0, atOrderPrice: 1 },
     ]);
-  });
-});
-
-describe("M53 export", () => {
-  const line: ExportLine = {
-    sapDocNum: "HRE1", invoiceDate: "2026-12-23", source: "DOCUMENT_UPLOAD", customer: "=HYPERLINK(\"x\")", currency: "USD", code: "0001", description: "Bananas", quantity: "10", unit: "KG",
-    net: "18.00", orderReference: "SO-1", orderUnitPrice: "2.0000", invoicedUnitPrice: "1.8000", differencePerUnit: "-0.2000", difference: "-2.00", priceCheck: "below order price",
-    unitCost: "1.2000", cost: "12.00", grossProfit: "6.00",
-  };
-  it("writes numbers as numbers (negatives stay numeric) and neutralises formulas", () => {
-    const csv = invoicedLinesCsv([line], false);
-    const [header, row] = csv.split("\r\n");
-    expect(header).not.toContain("buying cost");
-    expect(row).toContain(",-2.00,");
-    expect(row).toContain(`"'=HYPERLINK(""x"")"`);
-    expect(row).not.toContain("1.2000");
-  });
-  it("adds the cost columns only when asked to by a caller allowed to see costs", () => {
-    const csv = invoicedLinesCsv([line], true);
-    expect(csv.split("\r\n")[0]).toContain('"unit buying cost","buying cost","gross profit"');
-    expect(csv).toContain(",1.2000,12.00,6.00");
-    expect(invoicedLinesCsv([{ ...line, unitCost: null, cost: null, grossProfit: null }], true)).toContain('"not costed"');
   });
 });

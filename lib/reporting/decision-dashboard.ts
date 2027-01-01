@@ -125,7 +125,7 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
   ].filter((b) => b.amount > 0).map((b) => ({ currencyCode: b.currencyCode, amount: formatOrderAmount(b.amount.toFixed(2), b.currencyCode) }));
   const openClaimsCount = openClaimCount(claims.statusCounts);
   const lostDays = Math.round((Date.parse(lostRange.to) - Date.parse(lostRange.from)) / 86_400_000) + 1;
-  const lostHref = `/lost-sales/analytics?${new URLSearchParams({ dateFrom: lostRange.from, dateTo: lostRange.to })}`;
+  const lostHref = `/lost-sales?${new URLSearchParams({ tab: "lost", from: lostRange.from, to: lostRange.to })}`;
   const share = (v: number | null) => (v === null ? "—" : `${v}%`);
   const suppliedNow = suppliedPercent(shortage.totals.lostPercent);
   const suppliedBefore = suppliedPercent(shortage.before.lostPercent);
@@ -192,7 +192,7 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
         sampleSize: currentFulfilment.rates.deliveryLineSampleSize,
       },
       visibility: "all",
-      drillDown: { label: "View fulfilment report", href: "/reports/fulfilment" },
+      drillDown: { label: "View trips and delivery", href: "/reports/fulfilment" },
       definition: "Of dispatched quantity with a recorded delivery outcome in the period, the fraction the customer actually accepted.",
     },
     {
@@ -246,7 +246,7 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
       unit: "currency",
       comparison: { kind: "pointInTime", asOfLabel: writeOffs.notRecordedLines > 0 ? `${writeOffs.notRecordedLines} returned, not recorded` : `last ${lostDays} days` },
       visibility: "management",
-      drillDown: { label: "View returned goods", href: `/lost-sales/returned-goods?from=${lostRange.from}&to=${lostRange.to}` },
+      drillDown: { label: "View returned goods", href: `/lost-sales?tab=returns&from=${lostRange.from}&to=${lostRange.to}` },
       definition: `${DEFINITIONS.thrownAway}${writeOffs.notValuedLines > 0 ? ` ${writeOffs.notValuedLines} line(s) have no cost and are not in the figure.` : ""}`,
     },
   ];
@@ -265,7 +265,7 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
       label: "Dispatches overdue to depart",
       count: dispatchesOverdue,
       severity: dispatchesOverdue > 0 ? "urgent" : "info",
-      drillDown: { label: "View fulfilment report", href: "/reports/fulfilment" },
+      drillDown: { label: "View trips and delivery", href: "/reports/fulfilment" },
     },
   ];
 
@@ -280,7 +280,7 @@ export async function getDecisionDashboard(viewerId: string, viewerRole: string,
       demandCount: product.ordersShort,
       unavailableQuantity: String(product.short),
       unitOfMeasure: product.unit || null,
-      href: product.productId ? `${lostHref}&productId=${product.productId}` : lostHref,
+      href: product.productId ? `${lostHref}&product=${product.productId}` : lostHref,
     }));
 
   return {

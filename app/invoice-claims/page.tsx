@@ -106,11 +106,11 @@ export default async function InvoiceClaimsPage({ searchParams }: RouteParams) {
           </div>
           <div className="flex items-center gap-2">
             <Link
-              href="/invoice-claims/dashboard"
+              href="/lost-sales?tab=claims"
               className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50"
             >
               <BarChart3 size={14} />
-              Dashboard
+              Report
             </Link>
             <Link
               href="/invoice-claims/new"

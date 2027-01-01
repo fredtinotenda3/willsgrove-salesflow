@@ -30,8 +30,7 @@ const MAX_DELIVERIES = 20_000;
 const USD = "USD";
 
 export function parseDeliveryFilters(get: (key: string) => string | null | undefined, now: Date): DeliveryFilters {
-  // Links made before this report used other names for the dates.
-  const { from, to } = parseReportFilters((key) => get(key) || (key === "from" ? get("dateFrom") : key === "to" ? get("dateTo") : undefined), now);
+  const { from, to } = parseReportFilters(get, now);
   const id = (key: string) => { const v = get(key) ?? ""; return isValidId(v) ? v : null; };
   return { from, to, routeId: id("route"), vehicleId: id("truck") };
 }

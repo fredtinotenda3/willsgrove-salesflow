@@ -18,6 +18,8 @@ pages and exports use those, and the Power BI views will too. USD and ZWG are ne
 | Late | Longer than 1 day at Received, 2 at To compare, 1 at Ready to dispatch, 2 at Out for delivery (`WAITING_STEPS`) | Now |
 | Open claims | Not resolved, rejected or closed. Approved and partly resolved are still open | Now |
 | Value of open claims | What is in dispute on open claims, at invoice prices. Not a credit note | Now |
+| Salesperson | The salesperson named on the order, not who typed it in. Orders without one are credited to nobody | Order date |
+| SAP invoices | Net of VAT, all SAP invoices that show it, with or without an order here. Credit notes beside it, not taken off | Invoice date |
 | Claims raised | What customers claimed, by the day they raised it. Claimed less rejected, settled without a credit note and still open is what SAP credited | Claim date |
 | Approved, not credited | Newest approved amount of a claim less its SAP credit notes | Now |
 | Credited by SAP | Credit notes, linked to a claim or not | Credit note date |

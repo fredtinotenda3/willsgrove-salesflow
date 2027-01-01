@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { OLD_PAGES } from "./lib/reports/old-pages";
 import { DEFAULT_TILE_URL, tileHostFromTemplate } from "./lib/maps/provider-select";
 
 /**
@@ -108,6 +109,8 @@ const nextConfig: NextConfig = {
     },
   },
   headers,
+  // Milestone 97: pages that were merged into one of the six reports.
+  redirects: async () => OLD_PAGES.map((p) => ({ ...p, permanent: false })),
 };
 
 export default nextConfig;

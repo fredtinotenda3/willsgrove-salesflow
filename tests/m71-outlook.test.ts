@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, customerStandings, dependence, mondayOf, oddPrices, productOutlook, salesChange, weeklyTotals, type Demand, type Sale } from "@/lib/outlook/analysis";
+import { NO_CUSTOMER, addDays, customerStandings, dependence, mondayOf, oddPrices, productOutlook, salesChange, weeklyTotals, type Demand, type Sale } from "@/lib/outlook/analysis";
 import { buildOutlookFindings, type OutlookFacts } from "@/lib/outlook/findings";
 import { forecastWeeks, missWithin, NEXT_WEEK } from "@/lib/outlook/stats";
 
@@ -88,6 +88,11 @@ describe("customers", () => {
     const rows = customerStandings([...weekly("a", "2026-12-28", 6, { missing: 3 }), ...weekly("b", "2026-12-28", 6, { missing: 3, value: null })], [], new Map(), TODAY);
     expect(rows.find((r) => r.name === "a")).toMatchObject({ missingPercent: 30, standing: "ATTENTION" });
     expect(rows.find((r) => r.name === "b")).toMatchObject({ missingPercent: null, standing: "GOOD" });
+  });
+  it("M97: does not take invoices without a customer for one big customer", () => {
+    const d = dependence([sale("2026-12-01", 60, { customerId: null, customer: NO_CUSTOMER }), sale("2026-12-02", 30), sale("2026-12-02", 10, { customerId: "c2", customer: "Two" })], TODAY)!;
+    expect([d.net, d.unmatched, d.customers, d.top[0]!.share]).toEqual([100, 60, 2, 30]);
+    expect(dependence([sale("2026-12-01", 60, { customerId: null, customer: NO_CUSTOMER })], TODAY)).toBeNull();
   });
   it("measures dependence", () => {
     const d = dependence([sale("2026-12-01", 75), sale("2026-12-02", 25, { customerId: "c2", customer: "Two" })], TODAY)!;

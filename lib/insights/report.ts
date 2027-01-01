@@ -17,7 +17,10 @@ const MAX_ORDERS = 3000;
 const MAX_DAYS = 366;
 
 /** The last 30 days in USD unless asked otherwise; never past today's date, at most a year. */
-export function parseReportFilters(get: (key: string) => string | null | undefined, now: Date): ReportFilters {
+export function parseReportFilters(read: (key: string) => string | null | undefined, now: Date): ReportFilters {
+  // Links made before these reports used other names for the same filters.
+  const old: Record<string, string> = { from: "dateFrom", to: "dateTo", customer: "customerId", product: "productId" };
+  const get = (key: string) => read(key) || (old[key] ? read(old[key]) : undefined);
   const day = (key: string, otherwise: string) => { const v = get(key) ?? ""; return isValidDateOnlyString(v) ? v : otherwise; };
   const id = (key: string) => { const v = get(key) ?? ""; return isValidId(v) ? v : null; };
   const a = day("to", localDate(now));
@@ -38,7 +41,7 @@ export async function getOrderReport(f: ReportFilters): Promise<OrderReportData>
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     take: MAX_ORDERS + 1,
     select: {
-      id: true, reference: true, customerPoReference: true, orderDate: true, createdAt: true, comparedAt: true, customer: { select: { id: true, name: true } },
+      id: true, reference: true, customerPoReference: true, orderDate: true, createdAt: true, comparedAt: true, salesperson: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } },
       assignedSapInvoices: { where: sameCurrency, select: { sapDocNum: true, lines: { where: { matchedOrderLineId: null }, select: { sapItemDescription: true, unitOfMeasure: true, quantityInvoiced: true, netAmount: true, lineTotal: true } } } },
       lines: {
         where: line, orderBy: { lineNumber: "asc" },
@@ -62,7 +65,7 @@ export async function getOrderReport(f: ReportFilters): Promise<OrderReportData>
       const unit = (l.requestedUnitCode ?? "").trim().toUpperCase();
       const reason = l.invoiceDifferences[0];
       lines.push({
-        orderId: o.id, reference: o.reference, po: o.customerPoReference, day: orderDay(o), customerId: o.customer.id, customer: o.customer.name, compared: o.comparedAt !== null, invoices,
+        orderId: o.id, reference: o.reference, po: o.customerPoReference, day: orderDay(o), customerId: o.customer.id, customer: o.customer.name, compared: o.comparedAt !== null, invoices, salesperson: o.salesperson,
         productId: l.productId, product: l.product?.itemName ?? l.originalProductDescription, unit,
         ordered: l.requestedQuantity.toString(), price: price?.toString() ?? null,
         invoiced: sum(own.map((m) => m.quantity)).toString(),

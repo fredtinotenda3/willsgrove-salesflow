@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowRight, ChevronLeft, ChevronRight, FileSpreadsheet } from "lucide-react";
 import Sidebar from "@/app/components/sidebar";
-import { PrintButton } from "@/app/reports/management/pack/print-button";
+import { PrintButton } from "@/app/reports/_components/print-button";
 import { RankedBars, TripResultsChart } from "@/components/charts/director-graphs";
 import { COLOURS } from "@/components/charts/echarts/theme";
 import { SalesOverTimeChart } from "@/components/charts/sales-over-time";

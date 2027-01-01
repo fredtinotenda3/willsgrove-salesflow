@@ -88,7 +88,7 @@ export async function listAssignableWork(query: AssignmentQuery): Promise<{ tota
     prisma.managementAction.count({ where }),
     prisma.managementAction.findMany({ where, orderBy, skip, take, select: { id: true, title: true, status: true, updatedAt: true, assignedTo: { select: { id: true, name: true } } } }),
   ]);
-  return { total, rows: rows.map((r) => ({ id: r.id, label: r.title, detail: "Management action", owner: r.assignedTo, status: r.status, updatedAt: r.updatedAt, ageDays: age(r.updatedAt), href: "/reports/management/actions" })) };
+  return { total, rows: rows.map((r) => ({ id: r.id, label: r.title, detail: "Management action", owner: r.assignedTo, status: r.status, updatedAt: r.updatedAt, ageDays: age(r.updatedAt), href: "/reports/outlook?tab=actions" })) };
 }
 
 export async function listActiveAssignees() {

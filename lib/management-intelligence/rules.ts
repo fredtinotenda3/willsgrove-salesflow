@@ -56,7 +56,7 @@ export function buildOperationalSummaryIntelligence(f: OperationalFacts, T: Inte
           key: "supplied-low",
           topic: "supplied-low",
           tag: "shortage",
-          title: "Less is supplied than the review line allows",
+          title: "Too much of what customers order is not supplied",
           finding: `Only ${pct(f.suppliedRatePercent)} of what customers ordered, by value, was supplied in ${f.periodLabel}.`,
           evidence: [ev("Supplied", pct(f.suppliedRatePercent)), ev("Compared orders", String(f.suppliedOrderSampleSize)), ev("Rule parameter", `flag below ${T.pickingAvailabilityLowPercent}%`)],
           businessImpact: "Each shortfall is a sale that is delayed or lost and a customer who sees a short delivery.",
@@ -65,7 +65,7 @@ export function buildOperationalSummaryIntelligence(f: OperationalFacts, T: Inte
           priority: critical ? "CRITICAL" : "HIGH",
           expectedOutcome: "Fewer short lines on the products reviewed.",
           measurement: "The supplied share for the same period length, compared with this figure.",
-          links: [link("Lost sales analytics", "/lost-sales/analytics")],
+          links: [link("Lost sales report", "/lost-sales?tab=lost")],
         })
       );
     }
@@ -82,7 +82,7 @@ export function buildOperationalSummaryIntelligence(f: OperationalFacts, T: Inte
           key: "delivery-acceptance-low",
           topic: "delivery-acceptance-low",
           tag: "product-rejection",
-          title: "Customers are rejecting more deliveries than the review line allows",
+          title: "Customers send back too many deliveries",
           finding: `${pct(f.deliveryAcceptanceRatePercent)} of delivered quantity was accepted in ${f.periodLabel}.`,
           evidence: [ev("Acceptance rate", pct(f.deliveryAcceptanceRatePercent)), ev("Delivered lines", String(f.deliveryLineSampleSize)), ev("Rule parameter", `flag below ${T.deliveryAcceptanceLowPercent}%`)],
           businessImpact: "Rejected goods become claims, returns and credit notes, and cost goodwill with the customer.",
@@ -91,7 +91,7 @@ export function buildOperationalSummaryIntelligence(f: OperationalFacts, T: Inte
           priority: critical ? "CRITICAL" : "HIGH",
           expectedOutcome: "A higher share of delivered quantity accepted in full.",
           measurement: "Delivery acceptance rate and the number of rejected deliveries for the same period length.",
-          links: [link("Delivery exceptions report", "/reports/management/delivery-exceptions"), link("Invoice claims dashboard", "/invoice-claims/dashboard")],
+          links: [link("Deliveries with goods sent back", "/reports/fulfilment?tab=deliveries&show=back"), link("Claims report", "/lost-sales?tab=claims")],
         })
       );
     }
@@ -113,7 +113,7 @@ export function buildOperationalSummaryIntelligence(f: OperationalFacts, T: Inte
         priority: "HIGH",
         expectedOutcome: "No dispatch left past its planned departure without a recorded reason.",
         measurement: "Overdue-to-depart dispatch count at the next daily review.",
-        links: [link("Orders awaiting fulfilment", "/reports/management/awaiting-fulfilment")],
+        links: [link("Orders waiting", "/reports/director/waiting")],
       })
     );
   } else {
@@ -141,7 +141,7 @@ function failedMessagesFinding(reportId: string, failed: number, orders: number,
     priority: failed >= T.failedMessagesCritical || exceptionsNotNotified > 0 ? "HIGH" : "MEDIUM",
     expectedOutcome: "No customer-facing message left in a failed state without follow-up.",
     measurement: "Failed outbound message count for the same period length.",
-    links: [link("Communication failures report", "/reports/management/communication-failures")],
+    links: [link("Failed messages", "/communications?status=FAILED")],
   });
 }
 
@@ -182,7 +182,7 @@ function orderAgeIntelligence(id: "outstanding-orders" | "awaiting-fulfilment", 
         priority: f.criticalAgedCount > 0 ? "CRITICAL" : f.agedCount >= T.minSample ? "HIGH" : "MEDIUM",
         expectedOutcome: "Aged orders are either moved forward or closed with a recorded reason.",
         measurement: `Number of orders older than ${cfg.thresholdDays} days at the next weekly review.`,
-        links: [link(`${cfg.noun} orders report`, `/reports/management/${id}`)],
+        links: [link("Orders waiting", "/reports/director/waiting")],
       })
     );
   }
@@ -203,7 +203,7 @@ function orderAgeIntelligence(id: "outstanding-orders" | "awaiting-fulfilment", 
         priority: "MEDIUM",
         expectedOutcome: "Orders flow past that stage instead of accumulating.",
         measurement: "Share of outstanding orders at that stage.",
-        links: [link("Outstanding orders report", "/reports/management/outstanding-orders")],
+        links: [link("Orders waiting", "/reports/director/waiting")],
       })
     );
   }
@@ -269,7 +269,7 @@ export function buildPickingShortagesIntelligence(f: ShortageFacts, T: Intellige
         priority: p.lineCount >= T.repeatShortageCriticalLines ? "CRITICAL" : "HIGH",
         expectedOutcome: "Fewer short lines for this product in the next period.",
         measurement: "Short line count and quantity not available for this product, same period length.",
-        links: [link("Picking shortages report", "/reports/management/picking-shortages"), link("Lost sales analytics", "/lost-sales/analytics")],
+        links: [link("Short products", "/lost-sales?tab=lost"), link("Lost sales report", "/lost-sales?tab=lost")],
       })
     );
   }
@@ -310,7 +310,7 @@ export function buildDeliveryExceptionsIntelligence(f: DeliveryExceptionFacts, T
         priority: f.fullyRejected >= 3 ? "CRITICAL" : "HIGH",
         expectedOutcome: "Every full rejection has a recorded cause and a decision on the goods.",
         measurement: "Fully rejected deliveries in the next period of the same length.",
-        links: [link("Delivery exceptions report", "/reports/management/delivery-exceptions"), link("Invoice claims", "/invoice-claims")],
+        links: [link("Deliveries with goods sent back", "/reports/fulfilment?tab=deliveries&show=back"), link("Invoice claims", "/invoice-claims")],
       })
     );
   }
@@ -331,7 +331,7 @@ export function buildDeliveryExceptionsIntelligence(f: DeliveryExceptionFacts, T
         priority: c.count >= T.repeatCustomerClaims ? "HIGH" : "MEDIUM",
         expectedOutcome: "The customer's rejections fall or the cause is documented and agreed.",
         measurement: "Rejected deliveries for this customer in the next period of the same length.",
-        links: [link("Delivery exceptions report", "/reports/management/delivery-exceptions")],
+        links: [link("Deliveries with goods sent back", "/reports/fulfilment?tab=deliveries&show=back")],
       })
     );
   }
@@ -494,7 +494,7 @@ export function reasonFindings(reportId: string, reasons: ReasonFact[], totalCla
         key: `claim-reason:${top.reasonCategory}`,
         topic: `claim-reason:${top.reasonCategory}`,
         tag: "product-rejection",
-        title: `One claim reason dominates: ${top.label}`,
+        title: top.label === "No standardised reason recorded" ? "Most claims have no reason recorded" : `Most claims have one reason: ${top.label}`,
         finding: `${top.label} accounts for ${pct(top.claimSharePercent)} of claims in the period.`,
         evidence: [ev("Reason", top.label), ev("Claims", `${top.claimCount} of ${totalClaims}`), ev("Still open", String(top.openClaimCount)), ev("Rule parameter", `flag at ${T.reasonConcentrationPercent}% or more`)],
         businessImpact: "When most claims share one cause, fixing that cause removes more disputes than handling each claim.",
@@ -503,7 +503,7 @@ export function reasonFindings(reportId: string, reasons: ReasonFact[], totalCla
         priority: top.openClaimCount >= T.minSample ? "HIGH" : "MEDIUM",
         expectedOutcome: "A lower share of claims under this reason.",
         measurement: "Claims under this reason, and its share of all claims, for the same period length.",
-        links: [link("Claims by reason", "/invoice-claims/dashboard"), link("Lost sales analytics", "/lost-sales/analytics")],
+        links: [link("Claims report", "/lost-sales?tab=claims"), link("Lost sales report", "/lost-sales?tab=lost")],
       }),
     ],
   };
@@ -537,7 +537,7 @@ export function buildLostSalesIntelligence(f: LostSalesFacts, T: IntelligenceThr
         key: `top-unavailable:${topProduct.description}`,
         topic: `shortage-product:${topProduct.description}`,
         tag: "shortage",
-        title: `Most unfulfilled demand: ${topProduct.description}`,
+        title: topProduct.description === "(unresolved product)" ? "Most of what was not supplied has no product linked" : `Least supplied product: ${topProduct.description}`,
         finding: `${topProduct.description} has the largest unavailable quantity (${topProduct.totalQuantity}) across ${plural(f.unfulfilledDemandCount, "unfulfilled demand record")}.`,
         evidence: [ev("Product", topProduct.description), ev("Unavailable quantity", topProduct.totalQuantity), ev("Demand records (all products)", String(f.unfulfilledDemandCount))],
         businessImpact: "Demand that could not be supplied is revenue the business already had a customer for.",
@@ -546,7 +546,7 @@ export function buildLostSalesIntelligence(f: LostSalesFacts, T: IntelligenceThr
         priority: "MEDIUM",
         expectedOutcome: "Less unavailable quantity for this product.",
         measurement: "Unavailable quantity for this product, same period length.",
-        links: [link("Lost sales analytics", "/lost-sales/analytics"), link("Picking shortages report", "/reports/management/picking-shortages")],
+        links: [link("Lost sales report", "/lost-sales?tab=lost"), link("Short products", "/lost-sales?tab=lost")],
       })
     );
   }
@@ -567,7 +567,7 @@ export function buildLostSalesIntelligence(f: LostSalesFacts, T: IntelligenceThr
         priority: "HIGH",
         expectedOutcome: "Fewer shortage records for this customer.",
         measurement: "Shortage records for this customer, same period length.",
-        links: [link("Lost sales analytics", "/lost-sales/analytics")],
+        links: [link("Lost sales report", "/lost-sales?tab=lost")],
       })
     );
   }
@@ -587,7 +587,7 @@ export function buildLostSalesIntelligence(f: LostSalesFacts, T: IntelligenceThr
         priority: f.openClaimCount >= T.minSample ? "HIGH" : "MEDIUM",
         expectedOutcome: "Open claims reach a recorded decision.",
         measurement: "Open claim count and under-dispute value at the next weekly review.",
-        links: [link("Invoice claims", "/invoice-claims"), link("Invoice claims and exposure report", "/reports/management/invoice-claims-exposure")],
+        links: [link("Invoice claims", "/invoice-claims"), link("Claims report", "/lost-sales?tab=claims")],
       })
     );
   }
@@ -611,7 +611,7 @@ export function buildLostSalesIntelligence(f: LostSalesFacts, T: IntelligenceThr
         priority: "LOW",
         expectedOutcome: "Fewer records excluded from value.",
         measurement: "Count of records without a price.",
-        links: [link("Lost sales analytics", "/lost-sales/analytics")],
+        links: [link("Lost sales report", "/lost-sales?tab=lost")],
       })
     );
   }
@@ -738,7 +738,7 @@ export function buildInvoiceClaimsIntelligence(f: ClaimsExposureFacts, T: Intell
         priority: "MEDIUM",
         expectedOutcome: "A shorter average resolution time.",
         measurement: "Average resolution days.",
-        links: [link("Invoice claims dashboard", "/invoice-claims/dashboard")],
+        links: [link("Claims report", "/lost-sales?tab=claims")],
       })
     );
   }
@@ -811,7 +811,7 @@ export function buildCommunicationFailuresIntelligence(f: CommunicationFacts, T:
         priority: "HIGH",
         expectedOutcome: "No delivery exception without a confirmed customer notification.",
         measurement: "Delivery exceptions with no successful notification.",
-        links: [link("Delivery exceptions report", "/reports/management/delivery-exceptions")],
+        links: [link("Deliveries with goods sent back", "/reports/fulfilment?tab=deliveries&show=back")],
       })
     );
   }

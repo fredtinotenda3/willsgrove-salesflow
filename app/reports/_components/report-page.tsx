@@ -4,7 +4,7 @@ import { ArrowRight, FileSpreadsheet } from "lucide-react";
 import Sidebar from "@/app/components/sidebar";
 import { dayLabel } from "@/lib/director/period";
 import { periodPresets } from "@/lib/reporting/period-presets";
-import { PrintButton } from "../management/pack/print-button";
+import { PrintButton } from "./print-button";
 
 /** Milestone 94 -- the frame of every report: name, dates, tabs, print and Excel, always in the same place. */
 const PRINT_CSS = `
@@ -18,11 +18,11 @@ const PRINT_CSS = `
 }`;
 export const reportField = "h-8 rounded-md border border-[#D5DDD6] bg-white px-2 text-xs text-[#17251E]";
 
-export function ReportPage({ title, what, path, tabs, tab, from, to, now, keep = {}, filters, exportHref, children }: {
-  title: string; /** What the dates are of, e.g. "Trips that left". */ what: string; path: string; tabs: { id: string; label: string }[]; tab: string; from: string; to: string; now: Date;
+export function ReportPage({ title, what, path, tabs, tab, from, to, now, sub, keep = {}, filters, exportHref, children }: {
+  title: string; /** What the dates are of, e.g. "Trips that left". */ what: string; path: string; tabs: { id: string; label: string }[]; tab: string; /** Left out by a report that always looks at the same weeks. */ from?: string; to?: string; now: Date; /** Written under the title instead of the dates. */ sub?: string;
   /** Filters carried from tab to tab and to another period. */ keep?: Record<string, string>; /** More fields for the form with the dates. */ filters?: ReactNode; exportHref: string; children: ReactNode;
 }) {
-  const href = (extra: Record<string, string>) => `${path}?${new URLSearchParams({ tab, from, to, ...keep, ...extra })}`;
+  const href = (extra: Record<string, string>) => `${path}?${new URLSearchParams({ tab, ...(from && to ? { from, to } : {}), ...keep, ...extra })}`;
   return (
     <div className="min-h-screen bg-[#F7F8F6] print:bg-white">
       <style>{PRINT_CSS}</style>
@@ -32,16 +32,15 @@ export function ReportPage({ title, what, path, tabs, tab, from, to, now, keep =
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
             <div className="mr-auto max-md:min-h-12 max-md:pl-14">
               <h1 className="text-lg font-bold text-[#17251E]">{title}</h1>
-              <p className="text-xs text-[#5E6B63]">{what} {dayLabel(from)} to {dayLabel(to)}</p>
+              <p className="text-xs text-[#5E6B63]">{from && to ? `${what} ${dayLabel(from)} to ${dayLabel(to)}` : what}{sub ? `. ${sub}` : ""}</p>
             </div>
-            <form action={path} className="flex flex-wrap items-center gap-1.5" data-print-hide>
-              {periodPresets(now).map((p) => { const on = p.from === from && p.to === to; return <Link key={p.label} href={href({ from: p.from, to: p.to })} aria-current={on ? "true" : undefined} className={`flex h-8 items-center rounded-md px-3 text-xs font-semibold ${on ? "bg-[#173D2E] text-white" : "bg-[#EEF2EE] text-[#3D4A42] hover:bg-[#E2E9E3]"}`}>{p.label}</Link>; })}
+            {from || filters ? <form action={path} className="flex flex-wrap items-center gap-1.5" data-print-hide>
+              {from && to ? periodPresets(now).map((p) => { const on = p.from === from && p.to === to; return <Link key={p.label} href={href({ from: p.from, to: p.to })} aria-current={on ? "true" : undefined} className={`flex h-8 items-center rounded-md px-3 text-xs font-semibold ${on ? "bg-[#173D2E] text-white" : "bg-[#EEF2EE] text-[#3D4A42] hover:bg-[#E2E9E3]"}`}>{p.label}</Link>; }) : null}
               <input type="hidden" name="tab" value={tab} />
-              <input type="date" name="from" aria-label="From" defaultValue={from} className={reportField} />
-              <input type="date" name="to" aria-label="To" defaultValue={to} className={reportField} />
+              {from && to ? <><input type="date" name="from" aria-label="From" defaultValue={from} className={reportField} /><input type="date" name="to" aria-label="To" defaultValue={to} className={reportField} /></> : null}
               {filters}
               <button type="submit" className="h-8 rounded-md bg-[#173D2E] px-3 text-xs font-semibold text-white hover:bg-[#28583F]">Show</button>
-            </form>
+            </form> : null}
           </div>
           <div className="flex flex-wrap items-end justify-between gap-x-4 px-4 sm:px-6" data-print-hide>
             <nav aria-label={title} className="flex min-w-0 gap-1 overflow-x-auto">

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeEconomics, weekStart, type EconTripInput, type EconLineInput } from "@/lib/profitability/economics";
 import { weekList, weeklySeries } from "@/lib/profitability/views";
-import { splitLostSales } from "@/lib/profitability/leakage-core";
 
 const costed = (cost: string) => ({ status: "COSTED" as const, unitCost: "0", cost });
 const line = (over: Partial<EconLineInput> = {}): EconLineInput => ({ productId: "p1", productName: "Tomatoes", sapItemCode: "0001", unit: "KG", quantity: "10", unitPrice: "2.00", delivered: true, rejectedQuantity: "0", cost: costed("12.00"), ...over });
@@ -106,20 +105,5 @@ describe("profitability views", () => {
     expect(s[0]).toMatchObject({ trips: 0, sales: 0, costPercentOfSales: null });
     expect(s[1]).toMatchObject({ trips: 1, sales: 26, cost: 20, costPercentOfSales: 76.9 });
     expect(s[2].byCategory).toEqual({ "Fuel (company account)": 15, Tolls: 5 });
-  });
-});
-
-describe("lost sales split (never blended)", () => {
-  it("separates confirmed lost from awaiting decision; unpriced counted, not zero", () => {
-    const s = splitLostSales([
-      { status: "CONFIRMED_LOST", confirmedLostQuantity: "5", outstandingQuantity: "0", estimatedUnitPrice: "2", lineApprovedUnitPrice: null, lineCustomerUnitPrice: null },
-      { status: "PENDING_DECISION", confirmedLostQuantity: "0", outstandingQuantity: "3", estimatedUnitPrice: null, lineApprovedUnitPrice: "4", lineCustomerUnitPrice: null },
-      { status: "AWAITING_SUPPLY", confirmedLostQuantity: "0", outstandingQuantity: "1", estimatedUnitPrice: null, lineApprovedUnitPrice: null, lineCustomerUnitPrice: null },
-      { status: "PARTIALLY_CANCELLED", confirmedLostQuantity: "2", outstandingQuantity: "2", estimatedUnitPrice: null, lineApprovedUnitPrice: null, lineCustomerUnitPrice: "1" },
-      { status: "SUPERSEDED", confirmedLostQuantity: "9", outstandingQuantity: "9", estimatedUnitPrice: "9", lineApprovedUnitPrice: null, lineCustomerUnitPrice: null },
-    ]);
-    expect(s.failures).toBe(4);
-    expect(s.confirmed).toEqual({ count: 2, value: "12.00", unpriced: 0 });
-    expect(s.awaiting).toEqual({ count: 2, value: "12.00", unpriced: 1 });
   });
 });

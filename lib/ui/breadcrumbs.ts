@@ -29,11 +29,7 @@ export const CRUMB_LINKS: Record<string, string> = {
   "Lost sales": "/lost-sales",
   "Price lists": "/price-lists",
   Reports: "/reports",
-  "Customer Intelligence": "/reports/customer-intelligence",
-  "Product Intelligence": "/reports/product-intelligence",
   "SAP invoice deliveries": "/delivered-orders",
-  "Management Reports": "/reports/management",
-  "Decision Intelligence": "/reports/decision-intelligence",
   "SAP integration": "/integrations/sap",
 };
 

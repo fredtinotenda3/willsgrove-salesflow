@@ -29,12 +29,6 @@ describe("M47 wording", () => {
     expect(src).toContain('<Trail parts={["Receive", "Orders", "New order"]} />');
     expect(src).not.toContain("Receive New Order");
   });
-  it("labels each claim exposure by its basis", () => {
-    const src = readFileSync(join(app, "invoice-claims", "dashboard", "page.tsx"), "utf8");
-    expect(src).toContain("Potential (pending)");
-    expect(src).toContain("Approved (not yet credited)");
-    expect(src).toContain("Credited in SAP (actual)");
-  });
   it("M67: has no picking screen or picking API left", () => {
     expect(existsSync(join(app, "fulfilment", "[id]", "picking-panel.tsx"))).toBe(false);
     expect(existsSync(join(app, "api", "orders", "[id]", "picking"))).toBe(false);

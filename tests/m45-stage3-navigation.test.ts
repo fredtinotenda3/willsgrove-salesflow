@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_SECTIONS, OTHER_PAGES, PRICING_TABS, activeHref, navLocation, visibleItems } from "@/lib/ui/navigation";
+import { NAV_SECTIONS, OTHER_PAGES, activeHref, navLocation, visibleItems } from "@/lib/ui/navigation";
 import { capped, emptyResult, normaliseTerm, PER_KIND, totalHits, MAX_TERM } from "@/lib/search/terms";
 import { formatStageAge, orderRowNextStep, orderStageAge, type OrderRowInput } from "@/lib/order-row-guide";
 
@@ -17,7 +17,7 @@ const BEFORE: Record<string, string[] | null> = {
   "/insights": null,
   // Milestone 71 adds one, deliberately: Forecast and advice, managers only like the management reports.
   "/reports/outlook": MANAGERS,
-  "/returns-credits": null, "/lost-sales": null, "/communications": null, "/reports": null,
+  "/returns-credits": null, "/lost-sales": null, "/communications": null,
   "/reports/director": MANAGERS, "/reports/profitability": MANAGERS, "/routes-costs": MANAGERS, "/trips/planner": MANAGERS,
   "/catalogue/health": null, "/tax-codes/import": MANAGERS, "/item-master/import": MANAGERS, "/prices": null, "/price-lists": null,
   "/price-lists/import": null, "/price-lists/customers": null, "/customers/master-import": MANAGERS,
@@ -38,10 +38,19 @@ describe("M45 navigation model", () => {
     expect(new Set(all).size).toBe(all.length);
     // Pricing pages in the tab bar, and /fulfilment, a redirect to the comparison queue.
     const elsewhere = ["/price-lists/customers", "/price-lists/import", "/fulfilment"];
-    const added = ["/more", "/invoice-reconciliation/uploads"];
+    // M97: the Reports list is gone, because every report is on the menu; Trips and delivery and Message health came from it.
+    const added = ["/more", "/invoice-reconciliation/uploads", "/reports/fulfilment", "/reports/communications"];
     expect(new Set([...all.filter((h) => !added.includes(h)), ...elsewhere])).toEqual(new Set(Object.keys(BEFORE)));
     for (const i of [...items, ...others]) if (!added.includes(i.href)) expect(i.roles ? [...i.roles].sort() : null, i.href).toEqual(BEFORE[i.href] ? [...BEFORE[i.href]!].sort() : null);
     expect(items.some((i) => /pick/i.test(i.name))).toBe(false);
+  });
+
+  it("M97: holds each of the six reports once, and hides the two with costs or advice from salespeople", () => {
+    const results = NAV_SECTIONS.find((s) => s.title === "Results")!;
+    expect(results.items.map((i) => i.href)).toEqual(["/insights", "/reports/profitability", "/lost-sales", "/reports/fulfilment", "/reports/outlook"]);
+    expect(visibleItems(results, "SALESPERSON").map((i) => i.href)).toEqual(["/insights", "/lost-sales", "/reports/fulfilment"]);
+    expect(activeHref("/reports/profitability")).toBe("/reports/profitability");
+    expect(activeHref("/reports/director/waiting")).toBe("/reports/director");
   });
 
   it("hides restricted links by role and while the role is unknown", () => {

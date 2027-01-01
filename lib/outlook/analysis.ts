@@ -124,7 +124,10 @@ export function salesChange(sales: readonly Sale[], today: string): SalesChange 
 // ---------------------------------------------------------------------------------------------------------------
 // How much rests on a few customers
 
-export type Dependence = { from: string; to: string; net: number; customers: number; top: { customerId: string | null; name: string; net: number; share: number }[]; topFiveShare: number; /** The number of equal customers that would spread the risk the same way (1 / sum of squared shares). */ likeEqual: number };
+export type Dependence = { from: string; to: string; net: number; customers: number; top: { customerId: string | null; name: string; net: number; share: number }[]; topFiveShare: number; /** The number of equal customers that would spread the risk the same way (1 / sum of squared shares). */ likeEqual: number; /** Invoiced with nobody's name on it: in `net`, but it is no customer. */ unmatched: number };
+
+/** Stands for the customer of an invoice that names none. */
+export const NO_CUSTOMER = "Customer not matched";
 
 export function dependence(sales: readonly Sale[], today: string, days = 91): Dependence | null {
   const from = addDays(today, 1 - days);
@@ -133,17 +136,20 @@ export function dependence(sales: readonly Sale[], today: string, days = 91): De
   if (net <= 0) return null;
   const by = new Map<string, { customerId: string | null; name: string; net: number }>();
   for (const s of rows) {
+    if (s.customerId === null && s.customer === NO_CUSTOMER) continue;
     const key = s.customerId ?? s.customer;
     const c = by.get(key) ?? { customerId: s.customerId, name: s.customer, net: 0 };
     c.net += s.net;
     by.set(key, c);
   }
   const all = [...by.values()].sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
+  if (all.length === 0) return null;
   const share = (n: number) => Math.round((n / net) * 1000) / 10;
   return {
     from,
     to: today,
     net: round(net),
+    unmatched: round(net - all.reduce((s, c) => s + c.net, 0)),
     customers: all.length,
     top: all.slice(0, 5).map((c) => ({ ...c, net: round(c.net), share: share(c.net) })),
     topFiveShare: share(all.slice(0, 5).reduce((s, c) => s + c.net, 0)),

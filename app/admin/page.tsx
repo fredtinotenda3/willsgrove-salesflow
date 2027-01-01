@@ -61,7 +61,7 @@ export default async function AdminCommandCentrePage({ searchParams }: { searchP
               })}</tbody></table>
           )}
         </Panel>
-        <Panel title="Open claim exposure" description="Calculated by the same routine as the claims dashboard." actions={<Link href="/invoice-claims/dashboard" className="text-xs font-semibold text-[#1F7A4D]">Claims dashboard →</Link>}>
+        <Panel title="Open claim exposure" description="What open claims could cost." actions={<Link href="/lost-sales?tab=claims" className="text-xs font-semibold text-[#1F7A4D]">Claims report →</Link>}>
           {c.money.claimExposure.length === 0 ? <EmptyState compact message="No open claims carry financial exposure." /> : (
             <table className="w-full text-sm"><thead className="text-left text-xs text-[#5E6B63]"><tr><th className="px-4 py-2 font-medium">Currency</th><th className="px-4 py-2 text-right font-medium">Potential</th><th className="px-4 py-2 text-right font-medium">Approved</th><th className="px-4 py-2 text-right font-medium">Credited in SAP</th></tr></thead>
               <tbody>{c.money.claimExposure.map((e) => <tr key={e.currencyCode} className="border-t border-[#EEF1ED]"><td className="px-4 py-2 font-semibold">{e.currencyCode}</td><td className="px-4 py-2 text-right tabular-nums">{fmtMoney(e.currencyCode, e.potentialCreditExposure)}</td><td className="px-4 py-2 text-right tabular-nums">{fmtMoney(e.currencyCode, e.approvedCreditExposure)}</td><td className="px-4 py-2 text-right tabular-nums">{fmtMoney(e.currencyCode, e.actualSapCreditedAmount)}</td></tr>)}</tbody></table>

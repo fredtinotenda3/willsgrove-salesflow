@@ -21,11 +21,7 @@ export type LossReport = { shortage: ShortageData | null; claims: (ClaimsReport 
 const MAX_CLAIMS = 3000;
 const MAX_LINES = 40_000;
 
-/** Links made before this report used other names for the same filters. */
-export const parseLossFilters = (get: (key: string) => string | null | undefined, now: Date): ReportFilters => {
-  const old: Record<string, string> = { from: "dateFrom", to: "dateTo", customer: "customerId", product: "productId" };
-  return parseReportFilters((key) => get(key) || (old[key] ? get(old[key]) : undefined), now);
-};
+export const parseLossFilters = parseReportFilters;
 
 const label = (category: string | null) => (category ? CLAIM_LINE_REASON_CATEGORY_LABELS[category as AnyStoredClaimLineReasonCategory] : null);
 const dateOnly = (d: Date) => d.toISOString().slice(0, 10);

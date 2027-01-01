@@ -1172,3 +1172,23 @@ No database change, no new dependency. Address unchanged: `/reports/fulfilment` 
 
 Known limits: a delivery has only the day it was recorded, so recording late looks like delivering late. Repairs, tyres
 and insurance of our own trucks are not recorded, so own against hired compares the trip only.
+
+## Milestone 97 -- six reports, one menu
+
+No database change. Recharts is removed; every chart is ECharts.
+
+- The reports are: Director's page, Order against invoice, Profitability, Lost sales and claims, Trips and delivery,
+  Forecast and advice. All are on the menu, so the Reports list is gone.
+- `lib/reports/old-pages.ts` sends every address that was merged to the report that answers the question now
+  (`next.config.ts` reads it). A test checks that each destination exists and that no link in the app is dead.
+- Order against invoice has two new tabs for managers: Salespeople (by the salesperson on the order) and SAP invoices
+  (all of them, by invoice date: the Invoiced figure of the Director's page opens it).
+- Forecast and advice keeps the forecast and the rules of M71. The Action Centre is its Actions tab; matters that repeat
+  per customer are one line. Invoices without a customer no longer count as one big customer.
+- Deleted: the old Director engine, management reports and pack, Decision Intelligence, the sales, customer, product,
+  pipeline, revenue and exposure reports, the claims dashboard, their APIs and the tests that covered only them. The
+  `DecisionRecommendation` table and its rows stay in the database, unread.
+- Message health (`/reports/communications`) is no report of the business: it is under Other pages.
+
+Not carried over: quotation acceptance rates, new against repeat customers, and the weekly pack as its own file (the
+Director's page prints and exports the same week or month).

@@ -99,12 +99,13 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    title: "Results",
+    title: "Results", // M97: the six reports, with the Director's page on top. No other page repeats them.
     items: [
       { name: "Order against invoice", href: "/insights", icon: "PieChart" },
-      { name: "Lost sales", href: "/lost-sales", icon: "TrendingDown" },
+      { name: "Profitability", href: "/reports/profitability", icon: "DollarSign", roles: MANAGERS },
+      { name: "Lost sales and claims", href: "/lost-sales", icon: "TrendingDown" },
+      { name: "Trips and delivery", href: "/reports/fulfilment", icon: "MapPinned" },
       { name: "Forecast and advice", href: "/reports/outlook", icon: "TrendingUp", roles: MANAGERS },
-      { name: "Reports", href: "/reports", icon: "BarChart3" },
     ],
   },
   {
@@ -127,6 +128,7 @@ export const OTHER_PAGES: { title: string; items: (NavItem & { note: string })[]
       { name: "Approvals", href: "/approvals", icon: "ShieldCheck", note: "Requests waiting for a manager" },
       { name: "Route planner", href: "/trips/planner", icon: "Navigation", roles: MANAGERS, note: "Suggests how to group orders into trips" },
       { name: "Sent messages", href: "/communications", icon: "Send", note: "Messages sent to customers" },
+      { name: "Message health", href: "/reports/communications", icon: "Activity", note: "Messages received and sent, and those that failed" },
     ],
   },
   {
@@ -134,7 +136,6 @@ export const OTHER_PAGES: { title: string; items: (NavItem & { note: string })[]
     items: [
       { name: "Invoice reconciliation", href: "/invoice-reconciliation", icon: "Receipt", note: "Every SAP invoice and what it is matched to" },
       { name: "Invoice ageing", href: "/invoice-reconciliation/ageing", icon: "Hourglass", note: "Orders waiting too long for an invoice" },
-      { name: "Profitability", href: "/reports/profitability", icon: "PieChart", roles: MANAGERS, note: "Contribution by order, customer and product" },
       { name: "Routes and costs", href: "/routes-costs", icon: "MapPinned", roles: MANAGERS, note: "Distances and standard trip costs" },
     ],
   },

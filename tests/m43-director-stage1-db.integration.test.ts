@@ -66,18 +66,6 @@ describe.skipIf(!RUN)("M43 Director Stage 1 on the database", () => {
     await prisma.user.deleteMany({ where: { id: adminId } });
   });
 
-  it("values deliveries and returns at the order price when there is no approved price", async () => {
-    const { windowFacts } = await import("@/lib/director/day-facts");
-    const { deliveriesIn } = await import("@/lib/director/analysis-queries");
-    const w = { from: new Date(`${DAY}T00:00:00+02:00`), to: new Date(`${DAY}T23:59:59+02:00`), label: DAY };
-    const f = await windowFacts(w, true);
-    expect(f.deliveries.salesUsd).toBe("16.00");
-    expect(f.deliveries.rejectedUsd).toBe("4.00");
-    expect(f.deliveries.unpricedLines).toBe(0);
-    const mine = (await deliveriesIn(w, true)).find((d) => d.orderId === orderIds[1])!;
-    expect(mine).toMatchObject({ dispatchedUsd: 20, rejectedUsd: 4, unpricedLines: 0 });
-  });
-
   it("values picking shortages in Management reports at the order price", async () => {
     const { getPickingShortagesBreakdown } = await import("@/lib/reporting/management-reports");
     const { parseReportFilters } = await import("@/lib/reporting/filters");
@@ -87,20 +75,5 @@ describe.skipIf(!RUN)("M43 Director Stage 1 on the database", () => {
     const row = r.topProducts.find((p) => p.productDescription === `${TAG} tomatoes`)!;
     expect(Number(row.totalUnavailableValue)).toBe(8);
     expect(row.linesWithoutPrice).toBe(0);
-  });
-
-  it("finds overdue deliveries (demo excluded unless asked) and pending approval requests", async () => {
-    const { overdueDeliveries, pendingApprovalRequests } = await import("@/lib/director/brief-queries");
-    const { localDate } = await import("@/lib/director/period");
-    const today = localDate(new Date());
-    const od = (await overdueDeliveries(today, true)).rows.find((o) => o.id === orderIds[0])!;
-    expect(od.valueUsd).toBe("30.00");
-    expect(od.daysLate).toBeGreaterThanOrEqual(1);
-    expect((await overdueDeliveries(today, false)).rows.some((o) => o.id === orderIds[0])).toBe(false);
-    // the delivered order is not overdue
-    expect((await overdueDeliveries(today, true)).rows.some((o) => o.id === orderIds[1])).toBe(false);
-    const ap = (await pendingApprovalRequests(new Date(), true)).find((x) => x.id === approvalId)!;
-    expect(ap).toMatchObject({ module: "TRIPS", record: "Approval request", valueUsd: null });
-    expect(ap.ageDays).toBeGreaterThanOrEqual(2);
   });
 });

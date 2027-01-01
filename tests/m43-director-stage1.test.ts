@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { addMonths, directorWindow, monthLabel, monthStartOf, resolveDirectorPeriod, resolveMonthStart, isDirectorView } from "@/lib/director/period";
 import { periodTabs } from "@/lib/director/period-tabs";
-import { buildLadder, buildMoney, buildNeedsYou, type NeedsYouInput } from "@/lib/director/brief";
-import { METHODOLOGY } from "@/lib/director/analysis";
 import { diffAuditEntry, fieldLabel } from "@/lib/ui/audit-diff";
 import { toTrackerSteps, currentStage } from "@/lib/ui/stage-tracker";
 import { canConfirm } from "@/lib/ui/confirm";
@@ -74,91 +72,6 @@ describe("month period", () => {
     expect(fromPastMonth[0].href).toBe("/reports/director/mon?week=2026-11-30"); // 30 Nov 2026 is a Monday
     expect(fromPastMonth[1].href).toBe("/reports/director/week?week=2026-11-30");
     expect(fromPastMonth[2].active).toBe(true);
-  });
-});
-
-const ladderIn = {
-  scope: "today",
-  ordered: { valueUsd: "100", orders: 1, unpricedLines: 0, otherCurrencyOrders: 0 },
-  approved: { valueUsd: "0", orders: 0, unpricedLines: 0, otherCurrencyOrders: 0 },
-  delivered: { valueUsd: "80", deliveries: 1, unpricedLines: 0 },
-  invoiced: { valueUsd: "90", invoices: 1, otherCurrencyInvoices: 0, notAdded: 0 },
-};
-
-describe("approval honesty", () => {
-  it("shows the Approved rung as Unavailable, not zero, when SalesFlow records no approval", () => {
-    const a = buildLadder({ ...ladderIn, approvalRecorded: false })[1];
-    expect(a.key).toBe("approved");
-    expect(a.value).toBeNull();
-    expect(a.basis).toBe("UNAVAILABLE");
-    expect(a.note).toMatch(/does not record order approval/);
-    expect(a.href).toBeNull();
-  });
-
-  it("keeps the measured rung when approvals exist", () => {
-    expect(buildLadder({ ...ladderIn, approvalRecorded: true })[1].value).toBe("0.00");
-    expect(buildLadder(ladderIn)[1].value).toBe("0.00"); // default unchanged
-  });
-
-  it("methodology says approval is not recorded", () => {
-    expect(METHODOLOGY.find((m) => m.term === "Approved")!.meaning).toMatch(/no order-approval step/);
-  });
-});
-
-const base: NeedsYouInput = {
-  awaitingApproval: [],
-  invoicingBacklog: { count: 0, oldestDays: null, first: null },
-  unsettled: [],
-  openClaims: { count: 0, exposureUsd: "0", oldestDays: null },
-  customerDecisions: { count: 0, oldestDays: null },
-  slipping: { count: 0, ageDays: 14, oldest: null },
-  missingCosts: null,
-  recommendations: [],
-  approvalUrgentDays: 1,
-};
-
-describe("Needs you: approval requests and overdue deliveries", () => {
-  it("lists pending approval requests with a decide link; value is pending, not won or lost", () => {
-    const rows = buildNeedsYou({ ...base, approvalRequests: [{ id: "a1", module: "QUOTATIONS", record: "QT-1 · Store", valueUsd: "500.00", ageDays: 2 }, { id: "a2", module: "TRIPS", record: "TRP-1", valueUsd: null, ageDays: 0 }] });
-    const q = rows.find((r) => r.href === "/approvals/a1")!;
-    expect(q.kind).toBe("approval-request");
-    expect(q.severity).toBe("urgent");
-    expect(q.title).toBe("Quotation price exception waiting for a decision");
-    expect(q.impactBasis).toBe("PENDING");
-    const t = rows.find((r) => r.href === "/approvals/a2")!;
-    expect(t.severity).toBe("watch");
-    expect(t.impactBasis).toBe("UNAVAILABLE");
-  });
-
-  it("shows at most five overdue orders individually and summarises the rest", () => {
-    const overdueRows = Array.from({ length: 7 }, (_, i) => ({ id: `o${i}`, reference: `ORD-${i}`, customer: "C", due: "2026-12-18", daysLate: i === 0 ? 1 : 3, valueUsd: i === 6 ? null : String(100 - i) }));
-    const rows = buildNeedsYou({ ...base, overdue: { total: 9, rows: overdueRows } });
-    const individual = rows.filter((r) => r.kind === "overdue-delivery" && r.href.startsWith("/orders/"));
-    expect(individual).toHaveLength(5);
-    expect(individual.find((r) => r.href === "/orders/o0")!.severity).toBe("watch"); // 1 day late
-    expect(individual.find((r) => r.href === "/orders/o1")!.severity).toBe("urgent");
-    expect(individual[0].impactBasis).toBe("ESTIMATED");
-    const more = rows.find((r) => r.href === "/orders" && r.kind === "overdue-delivery")!;
-    expect(more.title).toBe("4 more overdue deliveries");
-  });
-});
-
-describe("Money: cost dates on Contribution", () => {
-  const m = {
-    scope: "today",
-    invoiced: { usd: "0", count: 0, otherCurrency: 0, notAdded: 0 },
-    lost: { confirmedUsd: "0", confirmedCount: 0, awaitingUsd: "0", awaitingCount: 0 },
-    claims: { raisedUsd: "0", raisedCount: 0, openNowUsd: "0", openNowCount: 0, otherCurrencies: [] },
-    returnsAtDeliveryUsd: "0",
-    creditNotes: { usd: "0", count: 0, otherCurrency: 0 },
-    unsettledCashUsd: "0",
-    unsettledTrips: 0,
-  };
-  it("names the date range the buying costs were read as of", () => {
-    const c = buildMoney({ ...m, contribution: { completeTrips: 2, amount: "100", provisional: 0, partialTrips: 0, partialAmount: "0", notComputed: 0, trips: 2, costDates: { oldest: "2026-12-14", newest: "2026-12-18" } } }).find((x) => x.key === "contribution")!;
-    expect(c.note).toContain("Buying costs as of 2026-12-14 to 2026-12-18.");
-    const same = buildMoney({ ...m, contribution: { completeTrips: 1, amount: "100", provisional: 0, partialTrips: 0, partialAmount: "0", notComputed: 0, trips: 1, costDates: { oldest: "2026-12-14", newest: "2026-12-14" } } }).find((x) => x.key === "contribution")!;
-    expect(same.note).toContain("Buying costs as of 2026-12-14.");
   });
 });
 

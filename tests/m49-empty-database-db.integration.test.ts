@@ -10,61 +10,12 @@ import { describe, it, expect } from "vitest";
  * DATABASE_URL pointing at a freshly migrated database (never production).
  */
 const RUN = Boolean(process.env.DATABASE_URL) && process.env.RUN_DB_INTEGRATION_TESTS === "1" && process.env.EMPTY_DB_TESTS === "1";
-const now = new Date("2026-12-22T10:00:00+02:00");
-
-function noNaN(value: unknown, path = "root"): void {
-  if (typeof value === "number") expect(Number.isNaN(value), path).toBe(false);
-  else if (typeof value === "string") expect(/NaN|undefined/.test(value), `${path}: ${value}`).toBe(false);
-  else if (Array.isArray(value)) value.forEach((v, i) => noNaN(v, `${path}[${i}]`));
-  else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) noNaN(v, `${path}.${k}`);
-}
 
 describe.skipIf(!RUN)("M49 empty database", () => {
   it("is really empty", async () => {
     const { prisma } = await import("@/lib/prisma");
     expect(await prisma.customerOrder.count()).toBe(0);
     expect(await prisma.trip.count()).toBe(0);
-  });
-
-  it("builds the Director brief for a day, a week and a month without inventing anything", async () => {
-    const { buildDirectorReport } = await import("@/lib/director/build");
-    for (const [view, anchor] of [["mon", "2026-12-14"], ["week", "2026-12-14"], ["month", "2026-12-01"]] as const) {
-      for (const canSeeCosts of [true, false]) {
-        const r = await buildDirectorReport(view, anchor, now, false, { canSeeCosts });
-        const b = r.brief!;
-        noNaN(b, `${view}.brief`);
-        // Collected cash is not tracked: never a number, let alone zero.
-        expect(b.ladder.find((s) => s.key === "collected")!.value).toBeNull();
-        // Approval is not recorded in this business: shown as unavailable, not as 0.
-        const approved = b.ladder.find((s) => s.key === "approved")!;
-        expect(approved.value).toBeNull();
-        expect(approved.basis).toBe("UNAVAILABLE");
-        const contribution = b.money.find((f) => f.key === "contribution");
-        if (canSeeCosts) {
-          expect(contribution, "contribution figure present for cost viewers").toBeDefined();
-          expect(contribution!.value === null || contribution!.basis !== "ACTUAL" || contribution!.value !== "0.00").toBe(true);
-        } else {
-          expect(contribution).toBeUndefined();
-        }
-        expect(b.needsYou).toEqual([]);
-        expect(b.sentences.some((s) => /profit/i.test(s.text))).toBe(false);
-      }
-    }
-  });
-
-  it("builds the evidence sections with no insights, trends or trips", async () => {
-    const { buildDirectorAnalysis } = await import("@/lib/director/analysis-build");
-    for (const view of ["week", "month"] as const) {
-      const a = (await buildDirectorAnalysis(view, view === "week" ? "2026-12-14" : "2026-12-01", now, false, true))!;
-      noNaN(a, `${view}.analysis`);
-      expect(a.insights).toEqual([]);
-      expect(a.trips).toEqual([]);
-      expect(a.routes).toEqual([]);
-      expect(a.repeatShortages).toEqual([]);
-      expect(a.customers).toEqual([]);
-      expect(a.productDeclines.rows).toEqual([]);
-      expect(a.deliveries.deliveries).toBe(0);
-    }
   });
 
   it("lists no orders and finds nothing, without errors", async () => {

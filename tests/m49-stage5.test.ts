@@ -21,9 +21,7 @@ const files = walk(app).map((p) => ({ path: relative(root, p), src: readFileSync
 const MANAGEMENT_ONLY = [
   "app/reports/profitability/page.tsx",
   "app/routes-costs/page.tsx",
-  "app/reports/management/page.tsx",
-  "app/reports/management/[reportId]/page.tsx",
-  "app/reports/management/actions/page.tsx",
+  "app/reports/outlook/page.tsx",
 ];
 
 describe("M49 cost visibility", () => {

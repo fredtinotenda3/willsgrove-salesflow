@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { getCommunicationsMonitoringReport } from "@/lib/reporting/communications-monitoring";
 import { getReportFilterOptions } from "@/lib/reporting/filter-options";
 import { parseReportFilters } from "@/lib/reporting/filters";
-import { toFlatSearchParams, toURLSearchParams, filtersOnly, type ReportSearchParams } from "../_components/search-params";
+import { toFlatSearchParams, toURLSearchParams, type ReportSearchParams } from "../_components/search-params";
 import Sidebar from "../../components/sidebar";
 import { PageHeader, SectionCard, MetricCard, EmptyState } from "../_components/ui";
 import { ReportFilterBar } from "../_components/filter-bar";
@@ -66,7 +66,7 @@ export default async function CommunicationsReportPage({ searchParams }: RoutePa
       <main className="min-h-screen md:pl-[260px]">
         <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#E8EBE6] bg-white px-8">
           <div>
-            <Trail parts={["Results", "Reports", "Communications"]} />
+            <Trail parts={["Other pages", "Message health"]} />
             <h2 className="mt-1 text-lg font-bold text-[#17251E]">Communications &amp; Exception Monitoring</h2>
           </div>
         </header>
@@ -137,7 +137,7 @@ export default async function CommunicationsReportPage({ searchParams }: RoutePa
                 <Row label="Delivery exceptions never successfully notified" value={report.exceptions.deliveryExceptionsWithNoSuccessfulNotification} />
               </div>
               <Link
-                href={{ pathname: "/reports/management/communication-failures", query: filtersOnly(resolvedSearchParams) }}
+                href="/communications?status=FAILED"
                 className="mt-4 inline-block text-xs font-semibold text-[#173D2E] hover:text-[#28583F]"
               >
                 View communication failures →

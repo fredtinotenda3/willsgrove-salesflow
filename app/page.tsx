@@ -393,8 +393,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               <SectionHeading
                 title="Needs attention"
                 description="Each opens the records behind it"
-                action="Reports"
-                actionHref="/reports"
+                action={canSeeMoney ? "All actions" : "Reports"}
+                actionHref={canSeeMoney ? "/reports/outlook?tab=actions" : "/insights"}
               />
 
               <div className="space-y-1.5">

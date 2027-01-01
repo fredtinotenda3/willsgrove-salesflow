@@ -2,8 +2,6 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { loadContribution } from "@/lib/contribution/queries";
 import type { TripContribution } from "@/lib/contribution/core";
-import { buildTrips } from "@/lib/director/analysis";
-import { tripInputs } from "@/lib/director/analysis-build";
 import { addDays, startOfLocalDay } from "@/lib/director/period";
 import { ACCEPTED_ORDER, orderDayWhere } from "@/lib/metrics/order-day";
 import { loadEconomics } from "@/lib/profitability/queries";
@@ -22,5 +20,13 @@ export async function topCustomers(dateFrom: string, dateTo: string, currency = 
 export async function tripResults(dateFrom: string, dateTo: string): Promise<TripResult[]> {
   const econ = await loadEconomics({ from: startOfLocalDay(dateFrom), to: startOfLocalDay(addDays(dateTo, 1)), includeDemo: false });
   const contribution = await loadContribution(econ.trips.map((t) => t.tripId), { withInvoices: false });
-  return buildTrips(tripInputs(contribution.trips as TripContribution[], econ.trips), true).trips.map((t) => ({ id: t.tripId, reference: t.reference, route: t.corridor, amount: t.contributionUsd, note: t.note }));
+  const routes = new Map(econ.trips.map((t) => [t.tripId, t.corridorName]));
+  return contribution.trips.map((t) => ({ id: t.tripId, reference: t.reference, route: routes.get(t.tripId) ?? "No corridor", amount: t.status === "COMPLETE" && t.contribution !== null ? Number(t.contribution) : null, note: noteOf(t) }));
+}
+
+/** Why a trip has no result yet, or how final the one it has is. */
+function noteOf(t: TripContribution): string {
+  if (t.status === "NOT_COMPUTED") return "No trip cost or no prices: no contribution.";
+  if (t.status === "PARTIAL") return `${t.missingCostLines} line(s) without a buying cost${t.missingPriceLines ? `, ${t.missingPriceLines} without a price` : ""}: partial, not added.`;
+  return t.basis === "SETTLED" ? "Settled." : "Not settled: trip cost is the cash advance.";
 }

@@ -37,6 +37,8 @@ export type ReportLine = {
   lost: string;
   /** What staff wrote about the difference. */
   note: string | null;
+  /** Named on the order as its salesperson; not who typed it in. */
+  salesperson?: { id: string; name: string } | null;
 };
 /** An invoice line of the order's invoice that is linked to none of its lines. */
 export type UnlinkedLine = { orderId: string; reference: string; customerId: string; customer: string; invoice: string; product: string; unit: string; quantity: string; value: string };
@@ -44,7 +46,7 @@ export type UnlinkedLine = { orderId: string; reference: string; customerId: str
 export type Parts = Partial<Record<Reason, number>>;
 export type Group = { key: string; label: string; orders: number; ordered: number; waiting: number; /** Everything but waiting. */ difference: number; invoiced: number; /** Not supplied, positive. */ lost: number; /** Of what was ordered on compared orders, by value. */ supplied: number | null; parts: Parts };
 export type ProductGroup = Group & { unit: string; orderedQuantity: number; /** Null when an invoice used another unit. */ invoicedQuantity: number | null };
-export type OrderGroup = Group & { customer: string; customerId: string; po: string | null; day: string; invoices: string[]; compared: boolean; differing: number };
+export type OrderGroup = Group & { salespersonKey: string; customer: string; customerId: string; po: string | null; day: string; invoices: string[]; compared: boolean; differing: number };
 export type LineResult = {
   key: string; orderId: string; reference: string; customerId: string; customer: string; day: string; productKey: string; product: string; unit: string; invoices: string[];
   ordered: number; invoiced: number; orderPrice: number | null; invoicePrice: number | null; orderValue: number | null; invoiceValue: number; difference: number;
@@ -52,11 +54,12 @@ export type LineResult = {
 };
 export type OrderReport = {
   totals: Group & { lines: number; compared: number; waitingOrders: number };
-  products: ProductGroup[]; customers: Group[]; orders: OrderGroup[]; /** Only lines that differ. */ lines: LineResult[];
+  products: ProductGroup[]; customers: Group[]; /** For managers only. */ salespeople: Group[]; orders: OrderGroup[]; /** Only lines that differ. */ lines: LineResult[];
   unlinked: UnlinkedLine[]; unlinkedValue: number;
   sales: SalesOverTime; /** How the days are grouped in `sales`. */ period: LostSalesAnalyticsPeriod;
 };
 
+export const NOBODY = "none";
 export const productKeyOf = (l: Pick<ReportLine, "productId" | "product" | "unit">) => `${l.productId ?? l.product.trim().toUpperCase()}|${l.unit.trim().toUpperCase()}`;
 
 type LineParts = { orderValue: Dec; invoiced: Dec; parts: Map<Reason, Dec>; notable: Reason[] };
@@ -112,7 +115,7 @@ export function buildOrderReport(lines: readonly ReportLine[], unlinked: readonl
   const period: LostSalesAnalyticsPeriod = days <= 45 ? "day" : days <= 200 ? "week" : "month";
 
   const total = empty("");
-  const customers = new Map<string, Sum>(), products = new Map<string, Sum>(), orders = new Map<string, Sum>(), buckets = new Map<string, Sum>();
+  const customers = new Map<string, Sum>(), people = new Map<string, Sum>(), products = new Map<string, Sum>(), orders = new Map<string, Sum>(), buckets = new Map<string, Sum>();
   const quantity = new Map<string, { unit: string; ordered: Dec; invoiced: Dec; same: boolean }>();
   const results: LineResult[] = [];
   const differing = new Map<string, number>();
@@ -128,6 +131,7 @@ export function buildOrderReport(lines: readonly ReportLine[], unlinked: readonl
       const pk = productKeyOf(l);
       put(total, l, p);
       put(at(customers, l.customerId, l.customer), l, p);
+      put(at(people, l.salesperson?.id ?? NOBODY, l.salesperson?.name ?? "No salesperson on the order"), l, p);
       put(at(products, pk, l.product), l, p);
       put(at(orders, l.orderId, l.reference), l, p);
       put(at(buckets, bucketKeyForDate(new Date(`${l.day}T00:00:00Z`), period), ""), l, p);
@@ -159,8 +163,9 @@ export function buildOrderReport(lines: readonly ReportLine[], unlinked: readonl
   return {
     totals: { ...groupOf("total", total), lines: lines.length, compared: [...byOrder.values()].filter((o) => o[0]!.compared).length, waitingOrders: [...byOrder.values()].filter((o) => !o[0]!.compared).length },
     customers: biggest([...customers].map(([k, s]) => groupOf(k, s))),
+    salespeople: [...people].map(([k, s]) => groupOf(k, s)).sort((a, b) => b.ordered - a.ordered || a.label.localeCompare(b.label)),
     products: biggest([...products].map(([k, s]): ProductGroup => { const q = quantity.get(k)!; return { ...groupOf(k, s), unit: q.unit, orderedQuantity: Number(q.ordered), invoicedQuantity: q.same ? Number(q.invoiced) : null }; })),
-    orders: biggest([...orders].map(([k, s]): OrderGroup => { const l = byOrder.get(k)![0]!; return { ...groupOf(k, s), customer: l.customer, customerId: l.customerId, po: l.po, day: l.day, invoices: l.invoices, compared: l.compared, differing: differing.get(k) ?? 0 }; })),
+    orders: biggest([...orders].map(([k, s]): OrderGroup => { const l = byOrder.get(k)![0]!; return { ...groupOf(k, s), salespersonKey: l.salesperson?.id ?? NOBODY, customer: l.customer, customerId: l.customerId, po: l.po, day: l.day, invoices: l.invoices, compared: l.compared, differing: differing.get(k) ?? 0 }; })),
     lines: results.sort((a, b) => a.difference - b.difference || a.product.localeCompare(b.product)),
     unlinked: [...unlinked].sort((a, b) => Number(b.value) - Number(a.value)),
     unlinkedValue: money(unlinked.reduce((s, u) => s.plus(u.value), ZERO)),
@@ -174,7 +179,7 @@ function pointOf(bucket: string, label: string, s: Sum): SalesPoint {
   return { bucket, label, orders: s.orders.size, ordered: money(s.ordered), invoiced: money(s.invoiced), waiting: money(waiting), lost: money(s.lost), other: money(s.ordered.minus(s.invoiced).minus(waiting).minus(s.lost)) };
 }
 
-export type Tab = "overview" | "products" | "customers" | "orders" | "lines";
+export type Tab = "overview" | "products" | "customers" | "salespeople" | "orders" | "lines" | "invoices";
 export type Finding = { key: string; title: string; detail: string; action: string; href: string; amount: number };
 const n = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 

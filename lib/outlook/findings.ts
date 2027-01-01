@@ -5,7 +5,7 @@
  */
 import { formatMoney, formatQuantity } from "@/lib/format/analytics";
 import { finishIntelligence, makeFinding, type EvidenceItem, type FindingLink, type ManagementFinding, type ManagementIntelligence } from "@/lib/management-intelligence/types";
-import { dayLabel, type CustomerStanding, type Dependence, type OddPrice, type ProductOutlook, type SalesChange } from "./analysis";
+import { NO_CUSTOMER, dayLabel, type CustomerStanding, type Dependence, type OddPrice, type ProductOutlook, type SalesChange } from "./analysis";
 import { METHOD_LABELS, NEXT_WEEK, type Confidence } from "./stats";
 
 export const OUTLOOK_REPORT_ID = "business-outlook";
@@ -116,7 +116,7 @@ export function buildOutlookFindings(f: OutlookFacts, rules: OutlookRules): Mana
   } else if (f.change.percent !== null && f.change.percent <= -15) {
     const parts = [["smaller quantities", f.change.parts.quantity], ["lower prices", f.change.parts.price], ["products no longer sold", f.change.parts.stopped]] as const;
     const worst = [...parts].sort((a, b) => a[1] - b[1])[0]!;
-    const customer = f.change.customers.find((c) => c.change < 0);
+    const customer = f.change.customers.find((c) => c.change < 0 && c.name !== NO_CUSTOMER);
     add({
       key: "sales-falling",
       topic: "sales-falling",
@@ -175,7 +175,7 @@ export function buildOutlookFindings(f: OutlookFacts, rules: OutlookRules): Mana
       priority: "MEDIUM",
       expectedOutcome: "Each price is confirmed as agreed or corrected.",
       measurement: "Lines on this list, after the next invoices.",
-      links: [page, link("Invoiced revenue", "/reports/invoiced-revenue")],
+      links: [page, link("Prices against the order", "/insights?tab=lines&reason=price")],
       basis: { kind: "ESTIMATE", calculation: "At least 25% from the product's middle price, and outside 3.5 times its usual spread, with 8 or more earlier lines.", assumptions: ["A special price agreed with the customer looks the same as a mistake."], confidence: "MEDIUM", confidenceWhy: "the price is counted; whether it is a mistake is not known." },
     });
   }

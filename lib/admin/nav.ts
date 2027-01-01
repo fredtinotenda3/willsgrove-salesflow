@@ -49,9 +49,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     { href: "/admin/integrations", label: "SAP integration", icon: "integrations", description: "Connection health, sync jobs and failed operations." },
     { href: "/admin/communications", label: "Communications", icon: "communications", description: "Message intake and outbound message delivery." },
   ] },
-  { id: "intelligence", label: "Intelligence", items: [
-    { href: "/admin/reports", label: "Reports", icon: "reports", description: "Entry points to the existing reports and management actions." },
-  ] },
   { id: "system", label: "System", items: [
     { href: "/admin/users", label: "Users & access", icon: "users", description: "Accounts, roles, sessions and workload." },
     { href: "/admin/configuration", label: "Configuration", icon: "configuration", description: "Business thresholds with defaults and audit." },

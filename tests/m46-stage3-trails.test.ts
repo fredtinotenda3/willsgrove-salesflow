@@ -15,11 +15,11 @@ describe("M46 breadcrumb trails", () => {
   it("never links the section or the current page; links list pages in between", () => {
     expect(trailCrumbs(["Deliver", "Trips", "Plan trip"])).toEqual([{ label: "Deliver" }, { label: "Trips", href: "/trips" }, { label: "Plan trip" }]);
     expect(trailCrumbs(["Sell", "Orders"])).toEqual([{ label: "Sell" }, { label: "Orders" }]);
-    expect(trailCrumbs(splitTrail("Insights / Reports / Management Reports / Pack"))).toEqual([
+    expect(trailCrumbs(splitTrail("Insights / Reports / Lost sales / Records"))).toEqual([
       { label: "Insights" },
       { label: "Reports", href: "/reports" },
-      { label: "Management Reports", href: "/reports/management" },
-      { label: "Pack" },
+      { label: "Lost sales", href: "/lost-sales" },
+      { label: "Records" },
     ]);
     expect(trailCrumbs(["Money", "Something unknown", "Page"])[1]).toEqual({ label: "Something unknown" });
   });

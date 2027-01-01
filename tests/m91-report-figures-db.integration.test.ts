@@ -121,7 +121,7 @@ describe.skipIf(!RUN)("M91 report figures on the database", () => {
     const card = (await getDecisionDashboard(ids.user, "ADMINISTRATOR", await filters())).kpis.find((k) => k.id === "estimatedLostSalesValue")!;
     expect(card.currencyBreakdown?.map((b) => b.currencyCode)).toEqual(["USD", "ZWG"]);
     expect(card.value).toMatch(/8\.00 \+1 more$/);
-    expect(card.drillDown.href).toBe(`/lost-sales/analytics?dateFrom=${FROM}&dateTo=${TO}`);
+    expect(card.drillDown.href).toBe(`/lost-sales?tab=lost&from=${FROM}&to=${TO}`);
   });
 
   it("counts only thrown away goods as the loss, at purchase cost, and only for people who may see costs", async () => {

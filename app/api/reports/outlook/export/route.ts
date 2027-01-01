@@ -1,28 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { toCsv } from "@/lib/admin/csv";
-import { requireManagementReportAccess } from "@/lib/reporting/access";
-import { addDays, mondayOf } from "@/lib/outlook/analysis";
 import { getBusinessOutlook } from "@/lib/outlook/queries";
-import { CONFIDENCE_LABELS, NEXT_WEEK } from "@/lib/outlook/stats";
+import { outlookSheets } from "@/lib/outlook/sheets";
+import { requireManagementReportAccess } from "@/lib/reporting/access";
+import { recordReportExport } from "@/lib/reporting/export-csv";
+import { reportWorkbook } from "@/lib/reporting/workbook";
 
-/** GET /api/reports/outlook/export (M71) -- expected orders per product, for whoever buys. Managers only. Audited. */
+/** GET /api/reports/outlook/export (M71, Excel since M97) -- Forecast and advice: what to buy, customers, prices to check. Managers only. Audited. */
 export async function GET(request: NextRequest) {
   const auth = await requireManagementReportAccess();
   if (!auth.ok) return auth.response;
   const currency = request.nextUrl.searchParams.get("currency") === "ZWG" ? "ZWG" : "USD";
+  const now = new Date();
   try {
-    const data = await getBusinessOutlook(currency);
-    const rows = data.products.map((p) => {
-      const next = p.forecast.ok ? p.forecast.points[NEXT_WEEK]! : null;
-      return [p.name, p.unit, p.lastWeek, next?.expected ?? null, next?.low ?? null, next?.high ?? null, p.missingRate === null ? null : Math.round(p.missingRate * 100), p.expectedMissing, p.missingValue, p.forecast.ok ? CONFIDENCE_LABELS[p.forecast.confidence] : p.forecast.reason];
-    });
-    await prisma.auditEvent.create({ data: { actorId: auth.user.id, action: "DATA_EXPORT", entityType: "BusinessOutlook", entityId: `${data.today}:${currency}`, afterData: { rows: rows.length } } });
-    return new Response(toCsv(["Product", "Unit", "Ordered last week", `Expected in the week of ${addDays(mondayOf(data.today), 7)} (estimate)`, "Low", "High", "Usually missing %", "Expected shortage", `Shortage value ${currency}`, "Confidence"], rows), {
-      headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="expected-orders-${data.today}.csv"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+    const data = await getBusinessOutlook(currency, now);
+    const sheets = outlookSheets(data);
+    const buffer = await reportWorkbook(sheets, now);
+    await recordReportExport({ actorId: auth.user.id, reportId: "forecast-and-advice", filters: { currency, today: data.today, format: "xlsx" }, rowCount: sheets.reduce((s, x) => s + x.rows.length, 0) });
+    return new NextResponse(new Uint8Array(buffer), {
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="forecast-and-advice-${data.today}.xlsx"`,
+        "Cache-Control": "no-store",
+      },
     });
   } catch (error) {
-    console.error("Forecast export failed:", error);
+    console.error("[forecast and advice] export failed", error instanceof Error ? error.message : "unknown error");
     return NextResponse.json({ success: false, message: "The export failed. Try again." }, { status: 500 });
   }
 }

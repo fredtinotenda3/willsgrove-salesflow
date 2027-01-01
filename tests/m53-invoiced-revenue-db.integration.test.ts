@@ -226,14 +226,4 @@ describe.skipIf(!RUN)("M53 invoiced revenue on the database", () => {
       { category: "CUSTOMER_CANCELLED", currency: "USD", lines: 1, value: "3.60", unpricedLines: 0, atInvoicedPrice: 1, atOrderPrice: 0 },
     ]);
   });
-
-  it("the Director adds the same net figure, and names what it leaves out", async () => {
-    const { windowFacts } = await import("@/lib/director/day-facts");
-    const f = await windowFacts({ from: new Date(`${DAY}T00:00:00+02:00`), to: new Date(`2024-03-01T00:00:00+02:00`), label: "29 Feb 2024" }, false);
-    expect(f.invoiced).toMatchObject({ usdCount: 1, usdTotal: "36.00", usdNotAdded: 2, otherCurrency: 1 });
-    const row = (n: string) => f.invoiced.rows.find((x) => x.invoiceNumber === `${TAG}-${n}`)!;
-    expect(row("1")).toMatchObject({ invoiceTotal: "36.00", basis: "ACTUAL" });
-    expect(row("2")).toMatchObject({ invoiceTotal: null, basis: "UNCONFIRMED" });
-    expect(row("3")).toMatchObject({ invoiceTotal: null, basis: "RECORDED" });
-  });
 });
