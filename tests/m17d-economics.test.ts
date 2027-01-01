@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeEconomics, weekStart, type EconTripInput, type EconLineInput } from "@/lib/profitability/economics";
-import { costStructure, fleetEfficiency, weekList, weeklySeries } from "@/lib/profitability/views";
+import { weekList, weeklySeries } from "@/lib/profitability/views";
 import { splitLostSales } from "@/lib/profitability/leakage-core";
 
 const costed = (cost: string) => ({ status: "COSTED" as const, unitCost: "0", cost });
@@ -99,12 +99,6 @@ describe("trip economics (USD only, two profit levels never blended)", () => {
 
 describe("profitability views", () => {
   const e = computeEconomics([trip(), trip({ tripId: "t2", reference: "TRP-2", date: "2026-11-18", corridorId: null, corridorName: null, costBreakdown: [{ category: "Tolls", amount: "20.00" }] })]);
-  it("cost structure shares add to 100%", () => {
-    const s = costStructure(e.costBreakdown);
-    expect(s.total).toBe("40.00");
-    expect(s.rows[0]).toEqual({ category: "Tolls", amount: 25, percent: 62.5 });
-    expect(s.rows.reduce((a, r) => a + r.percent, 0)).toBeCloseTo(100, 5);
-  });
   it("weekly series puts each trip in its Monday week, empty weeks as zero", () => {
     const weeks = weekList("2026-11-25", 3);
     expect(weeks).toEqual(["2026-11-09", "2026-11-16", "2026-11-23"]);
@@ -112,10 +106,6 @@ describe("profitability views", () => {
     expect(s[0]).toMatchObject({ trips: 0, sales: 0, costPercentOfSales: null });
     expect(s[1]).toMatchObject({ trips: 1, sales: 26, cost: 20, costPercentOfSales: 76.9 });
     expect(s[2].byCategory).toEqual({ "Fuel (company account)": 15, Tolls: 5 });
-  });
-  it("fleet efficiency averages fuel against the standard", () => {
-    const [v] = fleetEfficiency(e.trips, (t) => ({ key: t.vehicleId, label: t.vehicleLabel }));
-    expect(v).toMatchObject({ trips: 2, km: 400, costPerKm: 0.1, fuelL100: 12, fuelStandardL100: 11 });
   });
 });
 

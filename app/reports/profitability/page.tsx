@@ -24,11 +24,10 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "customers", label: "Customers" },
   { id: "products", label: "Products" },
   { id: "orders", label: "Orders" },
-  { id: "costs", label: "Trip costs" },
   { id: "missing", label: "Missing costs" },
 ];
 /** Links made before this milestone. */
-const OLD_TABS: Record<string, Tab> = { routes: "trips", fleet: "costs" };
+const OLD_TABS: Record<string, Tab> = { routes: "trips" };
 
 type Params = { tab?: string; from?: string; to?: string; customer?: string; product?: string; route?: string; trip?: string; only?: string };
 type LinkTo = (tab: Tab, extra?: Record<string, string>) => string;
@@ -42,6 +41,8 @@ export default async function ProfitabilityPage({ searchParams }: { searchParams
   if (!user) redirect("/login");
   if (user.role !== "SALES_MANAGER" && user.role !== "ADMINISTRATOR") redirect("/reports");
   const sp = await searchParams;
+  // M96: what trips cost is a tab of Trips and delivery.
+  if (sp.tab === "costs" || sp.tab === "fleet") redirect(`/reports/fulfilment?${new URLSearchParams({ tab: "costs", ...(sp.from ? { from: sp.from } : {}), ...(sp.to ? { to: sp.to } : {}) })}`);
   const now = new Date();
   const wanted = OLD_TABS[sp.tab ?? ""] ?? sp.tab;
   const tab: Tab = TABS.find((t) => t.id === wanted)?.id ?? "overview";
@@ -65,7 +66,6 @@ export default async function ProfitabilityPage({ searchParams }: { searchParams
           {tab === "customers" ? <Ranking r={r} rows={r.results.customers} before={r.resultsBefore.customers} noun="customers" name="Customer" href={(x) => link("orders", { customer: x.key })} question="Which customers make money" /> : null}
           {tab === "products" ? <Products r={r} link={link} /> : null}
           {tab === "orders" ? <Orders r={r} sp={sp} link={link} /> : null}
-          {tab === "costs" ? <Costs r={r} /> : null}
           {tab === "missing" ? <Missing r={r} /> : null}
           <p className="text-[11px] text-[#5E6B63]">Contribution = goods accepted at the order price, less what they cost to buy, goods thrown away and the cost of the trip. Overheads are not in it.</p>
     </ReportPage>
@@ -85,7 +85,7 @@ function Overview({ r, link }: { r: ProfitabilityReport; link: LinkTo }) {
   const figures = [
     figure("Contribution", usd(c.contribution), Number(c.contribution), Number(b.contribution), {}, was ? `${usd(b.contribution)} in the ${r.period.days} days before` : "No known trip in the period before", link("trips")),
     figure("Kept from each $100 sold", margin === null ? "Not known" : usd(margin), margin, share(b.contribution, b.sales), { points: true }, `On ${usd(c.sales)} of sales`, link("customers")),
-    figure("Trip cost, share of sales", percent(costShare), costShare, share(b.tripCost, b.sales), { points: true, up: "plain" }, `${usd(c.tripCost)} on ${plural(c.completeTrips, "trip")}`, link("costs")),
+    figure("Trip cost, share of sales", percent(costShare), costShare, share(b.tripCost, b.sales), { points: true, up: "plain" }, `${usd(c.tripCost)} on ${plural(c.completeTrips, "trip")}`, `/reports/fulfilment?tab=costs&from=${r.period.from}&to=${r.period.to}`),
     { label: "Trips that lost money", value: known ? `${c.losing} of ${c.completeTrips}` : "Not known", change: null, detail: c.losing > 0 ? usd(total(r.results.trips.filter((t) => t.contribution < 0), (t) => t.contribution)) : "None", href: link("trips") },
     { label: "Purchase cost known", value: percent(c.coveragePercent), change: null, detail: "Share of all sales on trips", href: link("missing") },
   ];
@@ -227,34 +227,6 @@ function Orders({ r, sp, link }: { r: ProfitabilityReport; sp: Params; link: Lin
         total={["Total", null, null, ...(rows.length === all.length ? m.whole : m.part(rows))]} noun="orders" empty="No order here with every cost known."
       />
     </ReportCard>
-  );
-}
-
-function Costs({ r }: { r: ProfitabilityReport }) {
-  const s = r.costStructure;
-  const fuel: Column[] = [{ label: "Trips", kind: "count" }, { label: "Km", kind: "count" }, { label: "Cost per km", kind: "money" }, { label: "Litres per 100 km", kind: "count", empty: "No litres recorded" }, { label: "Standard", kind: "count", empty: "Not set" }];
-  const cells = (v: ProfitabilityReport["vehicles"][number]) => [v.label, v.trips, v.km || null, v.costPerKm, v.fuelL100, v.fuelStandardL100];
-  return (
-    <>
-      <ReportCard title="What trips cost" sub={`${usd(s.total)} on every trip of the period with a cost, also those without a result`}>
-        {s.rows.length === 0 ? <p className="py-8 text-center text-sm text-[#5E6B63]">No trip cost recorded in this period.</p> : (
-          <ol className="space-y-2">
-            {s.rows.map((x) => (
-              <li key={x.category} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-xs text-[#17251E] sm:grid-cols-[220px_1fr_130px]">
-                <span className="font-medium">{x.category}</span>
-                <span aria-hidden className="order-last col-span-2 h-3 rounded bg-[#F1F4F1] sm:order-none sm:col-span-1"><span className="block h-full rounded bg-[#B7791F]" style={{ width: `${Math.max(0.5, x.percent)}%` }} /></span>
-                <span className="text-right font-bold tabular-nums">{usd(x.amount)} <span className="font-normal text-[#5E6B63]">{x.percent}%</span></span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </ReportCard>
-      <div className="grid items-start gap-4 *:min-w-0 xl:grid-cols-2">
-        <ReportCard title="By truck"><DataTable columns={[{ label: "Truck", kind: "text" }, ...fuel]} rows={r.vehicles.map((v) => ({ key: v.key, cells: cells(v) }))} sort={{ column: 3, down: true }} noun="trucks" empty="No trip in this period." /></ReportCard>
-        <ReportCard title="By driver"><DataTable columns={[{ label: "Driver", kind: "text" }, ...fuel]} rows={r.drivers.map((v) => ({ key: v.key, cells: cells(v) }))} sort={{ column: 3, down: true }} noun="drivers" empty="No trip in this period." /></ReportCard>
-      </div>
-      <p className="text-[11px] text-[#5E6B63]">Cost per km only counts trips with both a distance and a cost. Litres only count settled trips where every fuel line has litres.</p>
-    </>
   );
 }
 

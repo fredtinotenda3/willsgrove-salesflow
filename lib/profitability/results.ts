@@ -115,7 +115,7 @@ export function missingCosts(r: ContributionResult): MissingCosts {
 }
 
 export type Finding = { key: string; title: string; detail: string; action: string; href: string; amount: number };
-export type Tab = "overview" | "trips" | "customers" | "products" | "orders" | "costs" | "missing";
+export type Tab = "overview" | "trips" | "customers" | "products" | "orders" | "missing";
 
 const n = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const add = (rows: readonly Result[], of: (r: Result) => number) => money(rows.reduce((s, r) => s.plus(of(r)), D(0)));

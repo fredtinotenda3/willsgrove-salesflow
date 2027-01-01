@@ -79,6 +79,7 @@ export default async function TripsPage({ searchParams }: RouteParams) {
         <div className="space-y-6 p-8">
           <section className="flex flex-wrap items-start justify-between gap-4">
             <PageHeader title="Trips" purpose="One trip is one truck run and every order it carries. Crew cash is settled after the truck returns." />
+            <Link href="/reports/fulfilment" className="rounded-lg border border-[#D5DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#17251E] hover:bg-gray-50">Report</Link>
             <Link href="/trips/plan" className="rounded-lg bg-[#173D2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#122E23]">Plan trip</Link>
             <DataCompletenessBadge
               subject="trips"

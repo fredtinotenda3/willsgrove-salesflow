@@ -23,6 +23,11 @@ pages and exports use those, and the Power BI views will too. USD and ZWG are ne
 | Credited by SAP | Credit notes, linked to a claim or not | Credit note date |
 | Goods thrown away | Rejected goods recorded as thrown away, at purchase cost, USD orders | Delivery |
 | Goods that came back | Rejected goods at selling price. Not a loss by itself | Delivery |
+| Delivered | Orders that left and have a recorded delivery, accepted or not | Departure |
+| Accepted in full | Share of delivered orders from which nothing came back | Departure |
+| On the day asked for | Delivery recorded on the requested day or before, of the orders with a requested day. Not delivered after that day counts as late | Departure |
+| Trip cost per $100 | Trip cost over the value of the goods carried, only on trips with a cost and every price | Departure |
+| Cash not accounted for | Cash given less spent less brought back, on settled trips with their spend written down. A trip settled without any spend is listed apart | Departure |
 | Trip cost | The trip's cash (advance until settled, then actual spend) and truck hire | Departure |
 | Contribution | Accepted sales less purchase cost, thrown away goods and trip cost. Overheads are not in it | Departure |
 | Contribution of a customer, product, route or order | The same contribution. An order's trip cost is shared over its lines by selling value. Only trips with every cost known; every table adds up to the same total | Departure |

@@ -1154,3 +1154,21 @@ No database change, no new dependency. One report at `/lost-sales`.
 
 Known limits: goods taken back on a claim (not at the door) have no purchase cost and are only counted. A rejected claim
 that somebody then closes counts as settled without a credit note.
+
+## Milestone 96 -- Trips and delivery
+
+No database change, no new dependency. Address unchanged: `/reports/fulfilment` (was "Dispatch & Delivery").
+
+- Everything belongs to the day the goods left. Left, delivered and accepted are three counts, never one.
+- `lib/trips/delivery-report-core.ts` (pure) builds deliveries, trips and trip cash; `delivery-report.ts` reads only the
+  parts a tab shows. A trip costs here what the contribution costs it; a database test holds the two together.
+- The Trip costs tab moved here from Profitability; old links to it are sent on. Profitability says whether a trip made
+  money, this report says how it ran.
+- Trip cost needs the prices permission, on the page and in the Excel file. Trip cash is open to all staff, as on the trip.
+- A trip settled without any spend written down is not called a shortfall.
+- Hired: a hire cost on the trip, otherwise the truck's own setting, otherwise "not said".
+- The delivery map removed in M93 does not come back: a map of branches answers no question here, and which routes are
+  dear is a ranking. The route planner keeps its map.
+
+Known limits: a delivery has only the day it was recorded, so recording late looks like delivering late. Repairs, tyres
+and insurance of our own trucks are not recorded, so own against hired compares the trip only.

@@ -5,12 +5,12 @@ import { addDays, localDate, startOfLocalDay } from "@/lib/director/period";
 import { weekStart } from "@/lib/profitability/economics";
 import { loadEconomics } from "@/lib/profitability/queries";
 import { buildResults, contributionWeeks, missingCosts, type TripFacts } from "@/lib/profitability/results";
-import { costStructure, fleetEfficiency, weekList } from "@/lib/profitability/views";
+import { weekList } from "@/lib/profitability/views";
 
 /**
  * Milestone 93 -- everything the Profitability page and its Excel file show, for the trips that left in one period
- * (Harare dates, inclusive) and the equal-length period before it. One result everywhere: the contribution. Distances,
- * fuel and what trip money was spent on come from the trip economics, which use the same trip cost.
+ * (Harare dates, inclusive) and the equal-length period before it. One result everywhere: the contribution. Distances
+ * come from the trip economics, which use the same trip cost.
  * Callers MUST have passed requireManagementReportAccess.
  */
 
@@ -66,9 +66,6 @@ export async function getProfitabilityReport(period: ReturnType<typeof resolvePr
     settledTrips: settled,
     invoiceDifferences: { invoices: differing.size, total: Math.round([...differing.values()].reduce((s, d) => s + d.difference, 0) * 100) / 100, byOrder: new Map([...differing.values()].flatMap((d) => (d.orderId ? [[d.orderId, d.difference] as const] : []))) },
     excluded: { otherCurrencyOrders: econ.trips.reduce((s, t) => s + t.excludedOrders, 0), otherCostCurrencies: [...new Set(econ.trips.flatMap((t) => t.otherCostCurrencies))] },
-    costStructure: costStructure(econ.costBreakdown),
-    vehicles: fleetEfficiency(econ.trips, (t) => ({ key: t.vehicleId, label: t.vehicleLabel })),
-    drivers: fleetEfficiency(econ.trips, (t) => ({ key: t.driverId, label: t.driverName })),
   };
 }
 
